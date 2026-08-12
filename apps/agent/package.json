@@ -1,0 +1,9 @@
+{
+  "name": "@devorbit/agent",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "sync": "uv sync",
+    "dev": "uv run uvicorn app.main:app --reload --port 8000"
+  }
+}

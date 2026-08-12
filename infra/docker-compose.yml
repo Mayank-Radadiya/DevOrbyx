@@ -1,0 +1,33 @@
+# Local infra for DevOrbit. Bring up with: docker compose -f infra/docker-compose.yml up -d
+# Custom bridge network so containerized app/agent services can resolve these hostnames by name.
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: devorbit-postgres
+    environment:
+      POSTGRES_USER: devorbit
+      POSTGRES_PASSWORD: devorbit
+      POSTGRES_DB: devorbit
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - devorbit
+
+  redis:
+    image: redis:7-alpine
+    container_name: devorbit-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - devorbit
+
+networks:
+  devorbit:
+    driver: bridge
+
+volumes:
+  pg_data:
