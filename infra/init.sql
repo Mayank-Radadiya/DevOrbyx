@@ -3,4 +3,4 @@
 -- migrations (apps/api/src/db) once Drizzle/Prisma is chosen.
 
 CREATE EXTENSION IF NOT EXISTS vector;
-GRANT ALL ON DATABASE devorbit TO devorbit;
+GRANT ALL ON DATABASE devorbyx TO devorbyx;

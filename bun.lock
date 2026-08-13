@@ -2,21 +2,21 @@
   "lockfileVersion": 1,
   "workspaces": {
     "": {
-      "name": "devorbit",
+      "name": "devorbyx",
       "devDependencies": {
         "turbo": "^2.10.9",
       },
     },
     "apps/agent": {
-      "name": "@devorbit/agent",
+      "name": "@devorbyx/agent",
       "version": "0.1.0",
     },
     "apps/api": {
-      "name": "@devorbit/api",
+      "name": "@devorbyx/api",
       "version": "0.1.0",
       "dependencies": {
-        "@devorbit/contracts": "*",
-        "@devorbit/db": "*",
+        "@devorbyx/contracts": "*",
+        "@devorbyx/db": "*",
       },
       "devDependencies": {
         "@types/bun": "latest",
@@ -24,7 +24,7 @@
       },
     },
     "apps/web": {
-      "name": "@devorbit/web",
+      "name": "@devorbyx/web",
       "version": "0.1.0",
       "dependencies": {
         "next": "^16.3.0",
@@ -39,15 +39,15 @@
       },
     },
     "packages/configs": {
-      "name": "@devorbit/configs",
+      "name": "@devorbyx/configs",
       "version": "0.1.0",
     },
     "packages/contracts": {
-      "name": "@devorbit/contracts",
+      "name": "@devorbyx/contracts",
       "version": "0.1.0",
     },
     "packages/db": {
-      "name": "@devorbit/db",
+      "name": "@devorbyx/db",
       "version": "0.1.0",
       "devDependencies": {
         "typescript": "^5",
@@ -55,17 +55,17 @@
     },
   },
   "packages": {
-    "@devorbit/agent": ["@devorbit/agent@workspace:apps/agent"],
+    "@devorbyx/agent": ["@devorbyx/agent@workspace:apps/agent"],
 
-    "@devorbit/api": ["@devorbit/api@workspace:apps/api"],
+    "@devorbyx/api": ["@devorbyx/api@workspace:apps/api"],
 
-    "@devorbit/configs": ["@devorbit/configs@workspace:packages/configs"],
+    "@devorbyx/configs": ["@devorbyx/configs@workspace:packages/configs"],
 
-    "@devorbit/contracts": ["@devorbit/contracts@workspace:packages/contracts"],
+    "@devorbyx/contracts": ["@devorbyx/contracts@workspace:packages/contracts"],
 
-    "@devorbit/db": ["@devorbit/db@workspace:packages/db"],
+    "@devorbyx/db": ["@devorbyx/db@workspace:packages/db"],
 
-    "@devorbit/web": ["@devorbit/web@workspace:apps/web"],
+    "@devorbyx/web": ["@devorbyx/web@workspace:apps/web"],
 
     "@emnapi/runtime": ["@emnapi/runtime@1.11.3", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA=="],
 

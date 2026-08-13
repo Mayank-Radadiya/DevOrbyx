@@ -1,4 +1,4 @@
-// DevOrbit TS contracts — shapes shared between web and api.
+// DevOrbyx TS contracts — shapes shared between web and api.
 // Placeholder types below; evolve as real contracts land. The Python agent is
 // INDEPENDENT of this package — it mirrors its own Pydantic schemas in apps/agent/app/schemas
 // and its HTTP surface is defined by packages/contracts/openapi/agent-service.openapi.yaml.

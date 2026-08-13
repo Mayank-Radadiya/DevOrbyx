@@ -1,4 +1,4 @@
-# @devorbit/contracts
+# @devorbyx/contracts
 
 Types and API specs shared across the **TypeScript** services (web + api).
 

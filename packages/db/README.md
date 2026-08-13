@@ -1,4 +1,4 @@
-# @devorbit/db
+# @devorbyx/db
 
 Shared DB layer, consumed by the Bun backend (`api`) — the sole DB owner.
 Layering stays `web → api → database`; only `api` depends on this package.

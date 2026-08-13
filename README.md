@@ -1,6 +1,6 @@
-# DevOrbit
+# DevOrbyx
 
-Governance and trust layer for AI coding agents. See `devorbit-prd .md` (PRD) and `Task.md` (build checklist).
+Governance and trust layer for AI coding agents. See `task/devorbyx-prd.md` (PRD) and `task/Task.md` (build checklist).
 
 ## Stack — monorepo (bun workspaces)
 

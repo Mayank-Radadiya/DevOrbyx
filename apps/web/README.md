@@ -1,4 +1,4 @@
-# @devorbit/web — Next.js UI
+# @devorbyx/web — Next.js UI
 
 **Presentation layer only.** Owns no backend logic and never touches the
 database directly. All backend behavior flows `web → api (Bun) → database`

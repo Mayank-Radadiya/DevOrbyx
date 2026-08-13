@@ -1,5 +1,5 @@
 {
-  "name": "@devorbit/api",
+  "name": "@devorbyx/api",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -9,8 +9,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@devorbit/db": "*",
-    "@devorbit/contracts": "*"
+    "@devorbyx/db": "*",
+    "@devorbyx/contracts": "*"
   },
   "devDependencies": {
     "@types/bun": "latest",

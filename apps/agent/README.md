@@ -1,4 +1,4 @@
-# @devorbit/agent — FastAPI worker
+# @devorbyx/agent — FastAPI worker
 
 Agent execution + Project Brain. Python is managed with **uv** (high-speed
 equivalent of Bun on the JS side).

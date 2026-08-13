@@ -1,5 +1,5 @@
 {
-  "name": "devorbit",
+  "name": "devorbyx",
   "version": "0.1.0",
   "private": true,
   "packageManager": "bun@1.2.21",
@@ -13,9 +13,9 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "clean": "turbo run clean",
-    "dev:web": "turbo run dev --filter=@devorbit/web",
-    "dev:api": "turbo run dev --filter=@devorbit/api",
-    "dev:agent": "turbo run dev --filter=@devorbit/agent"
+    "dev:web": "turbo run dev --filter=@devorbyx/web",
+    "dev:api": "turbo run dev --filter=@devorbyx/api",
+    "dev:agent": "turbo run dev --filter=@devorbyx/agent"
   },
   "devDependencies": {
     "turbo": "^2.10.9"

@@ -1,11 +1,11 @@
-# WIRE CONTRACT between DevOrbit's api (Bun) and agent (FastAPI).
+# WIRE CONTRACT between DevOrbyx's api (Bun) and agent (FastAPI).
 #
 # FastAPI auto-serves its own OpenAPI at /openapi.json at runtime; this file is
 # the checked-in draft source of truth for pre-implementation agreement.
 # Keep it in sync, or generate the Bun client from the live spec.
 openapi: 3.1.0
 info:
-  title: DevOrbit Agent Service
+  title: DevOrbyx Agent Service
   version: 0.1.0
 servers:
   - url: http://localhost:8000

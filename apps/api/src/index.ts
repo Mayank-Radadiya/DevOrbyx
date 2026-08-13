@@ -1,4 +1,4 @@
-// DevOrbit heavy backend (Bun).
+// DevOrbyx heavy backend (Bun).
 // Scaffold only: health probe + server shell. Routes/orchestration to be filled in.
 
 const port = Number(process.env.PORT_API ?? 4000);

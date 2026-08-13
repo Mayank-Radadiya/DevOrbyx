@@ -1,6 +1,6 @@
-# @devorbit/api — Bun heavy backend (primary app backend)
+# @devorbyx/api — Bun heavy backend (primary app backend)
 
-**`api` is the orchestration and backend layer of DevOrbit.** The web app is a
+**`api` is the orchestration and backend layer of DevOrbyx.** The web app is a
 presentation client: it owns no backend logic and never touches the database.
 
 Data flow:
