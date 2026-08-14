@@ -15,7 +15,7 @@ services:
       - pg_data:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U devorbyx -d devorbyx && psql -U devorbyx -d devorbyx -c 'SELECT extname FROM pg_extension WHERE extname = \"vector\";' | grep -q vector"]
+      test: ["CMD-SHELL", "pg_isready -U devorbyx -d devorbyx && psql -U devorbyx -d devorbyx -c \"SELECT extname FROM pg_extension WHERE extname = 'vector';\" | grep -q vector"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -36,6 +36,42 @@ services:
       timeout: 3s
       retries: 5
       start_period: 5s
+    networks:
+      - devorbyx
+
+  temporal:
+    image: temporalio/auto-setup:1.26.2
+    container_name: devorbyx-temporal
+    ports:
+      - "7233:7233"
+    environment:
+      - DB=postgres12
+      - DB_PORT=5432
+      - POSTGRES_USER=devorbyx
+      - POSTGRES_PWD=devorbyx
+      - POSTGRES_SEEDS=postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 7233 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - devorbyx
+
+  temporal-ui:
+    image: temporalio/ui:2.30.0
+    container_name: devorbyx-temporal-ui
+    ports:
+      - "8233:8080"
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+      - TEMPORAL_CORS_ORIGINS=http://localhost:8233
+    depends_on:
+      - temporal
     networks:
       - devorbyx
 

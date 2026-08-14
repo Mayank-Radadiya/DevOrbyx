@@ -8,7 +8,11 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "turbo run dev",
+    "dev": "bun run infra:up && turbo run dev",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "infra:logs": "docker compose -f infra/docker-compose.yml logs -f",
+    "infra:ps": "docker compose -f infra/docker-compose.yml ps",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
@@ -17,7 +21,8 @@
     "dev:api": "turbo run dev --filter=@devorbyx/api",
     "dev:agent": "turbo run dev --filter=@devorbyx/agent",
     "db:verify": "bash infra/scripts/verify-postgres.sh",
-    "redis:verify": "bash infra/scripts/verify-redis.sh"
+    "redis:verify": "bash infra/scripts/verify-redis.sh",
+    "temporal:verify": "bash infra/scripts/verify-temporal.sh"
   },
   "devDependencies": {
     "turbo": "^2.10.9"
