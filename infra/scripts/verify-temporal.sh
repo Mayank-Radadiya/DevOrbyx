@@ -21,4 +21,4 @@ fi
 echo "✅ Temporal Server gRPC is listening on port 7233."
 echo "🚀 Running end-to-end TypeScript Worker verification script..."
 
-bun run apps/api/src/orchestration/temporal/runner.ts
+bun run infra/temporal/runner.ts

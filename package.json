@@ -5,21 +5,23 @@
   "packageManager": "bun@1.2.21",
   "workspaces": [
     "apps/*",
+    "services/*",
     "packages/*"
   ],
   "scripts": {
-    "dev": "bun run infra:up && turbo run dev",
-    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
-    "infra:down": "docker compose -f infra/docker-compose.yml down",
-    "infra:logs": "docker compose -f infra/docker-compose.yml logs -f",
-    "infra:ps": "docker compose -f infra/docker-compose.yml ps",
+    "dev": "turbo run dev",
+    "dev:all": "bun run infra:up && turbo run dev",
+    "dev:web": "turbo run dev --filter=@devorbyx/web",
+    "dev:api": "turbo run dev --filter=@devorbyx/api",
+    "dev:sse": "turbo run dev --filter=@devorbyx/sse-relay",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "clean": "turbo run clean",
-    "dev:web": "turbo run dev --filter=@devorbyx/web",
-    "dev:api": "turbo run dev --filter=@devorbyx/api",
-    "dev:agent": "turbo run dev --filter=@devorbyx/agent",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "infra:logs": "docker compose -f infra/docker-compose.yml logs -f",
+    "infra:ps": "docker compose -f infra/docker-compose.yml ps",
     "db:verify": "bash infra/scripts/verify-postgres.sh",
     "redis:verify": "bash infra/scripts/verify-redis.sh",
     "temporal:verify": "bash infra/scripts/verify-temporal.sh",
@@ -28,6 +30,10 @@
     "doppler:setup": "bash infra/scripts/doppler-setup.sh"
   },
   "devDependencies": {
+    "@temporalio/activity": "^1.11.8",
+    "@temporalio/client": "^1.11.8",
+    "@temporalio/worker": "^1.11.8",
+    "@temporalio/workflow": "^1.11.8",
     "turbo": "^2.10.9"
   }
 }

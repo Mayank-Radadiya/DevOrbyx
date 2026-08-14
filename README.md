@@ -1,33 +1,154 @@
 # DevOrbyx
 
-Governance and trust layer for AI coding agents. See `task/devorbyx-prd.md` (PRD) and `task/Task.md` (build checklist).
+> Governance and trust layer for AI coding agents.
 
-## Stack — monorepo (bun workspaces)
+DevOrbyx provides role-gated access, real-time observability, blast-radius constraints, and budget caps around AI agents executing code changes.
 
-| App | Path | Runtime | Role |
-|---|---|---|---|
-| web | `apps/web` | Next.js (App Router) | presentation only — no backend logic, no direct DB access |
-| api | `apps/api` | Bun | primary backend + orchestration: SSE relay, approval gates, billing/spend, sole DB owner |
-| agent | `apps/agent` | FastAPI (uv) | agent worker: Project Brain (RAG), tool loop, sandbox exec — independent of TS packages |
+---
 
-Layering: `web → api → database`, and `api → agent` via a pinned OpenAPI
-contract. TS contracts live in `packages/contracts` (types + `openapi/`), shared
-config in `packages/configs`, local infra in `infra/`. The Python agent mirrors
-its own schemas and takes nothing from the TS packages.
+## 🏛️ Monorepo Architecture
 
-## Quickstart
+The repository is organized as a Turborepo monorepo using Bun workspaces with isolated Python environments:
 
-```bash
-# JS/TS workspace + deps (at repo root)
-bun install
-
-# infra (Postgres+pgvector, Redis) — first run seeds infra/init.sql
-docker compose -f infra/docker-compose.yml up -d
-
-# each service
-bun run dev:web
-bun run dev:api
-bun run dev:agent   # requires `uv` — cd apps/agent && uv sync
+```
+devorbyx/
+├── apps/
+│   ├── web/                     # Next.js 16 App Router (Port 3000)
+│   └── api/                     # FastAPI backend & Agent worker (Port 8000)
+├── services/
+│   └── sse-relay/               # Node/Bun real-time SSE relay (Port 4001)
+├── packages/
+│   ├── shared-types/            # Shared TypeScript type definitions
+│   ├── configs/                 # Shared base tsconfig & tool configs
+│   ├── contracts/               # OpenAPI specs & contract schemas
+│   └── db/                      # Database schema & client package
+├── infra/                       # Docker Compose & verification scripts
+│   ├── docker-compose.yml       # Postgres 16 (pgvector), Redis, Temporal, Vault
+│   ├── init.sql                 # Database initialization script
+│   └── scripts/                 # Health check & secret setup scripts
+└── docs/                        # Architectural documentation & specifications
 ```
 
-Copy `.env.example` → `.env` and fill in values. See each app's README for details.
+### Services & Port Allocation
+
+| Service / App | Location | Runtime | Default Port | Role |
+|---|---|---|---|---|
+| **Web** | `apps/web` | Next.js 16 / React 19 | `3000` | Frontend dashboard & UI |
+| **API** | `apps/api` | FastAPI / Python 3.12+ | `8000` | Primary backend, Project Brain, RAG & agent loops |
+| **SSE Relay** | `services/sse-relay` | Bun / Node | `4001` | Real-time event streaming & notifications |
+| **PostgreSQL** | `infra/` (Docker) | Postgres 16 + pgvector | `5432` | Primary database |
+| **Redis** | `infra/` (Docker) | Redis 7 | `6379` | Caching & event pub/sub |
+| **Temporal** | `infra/` (Docker) | Temporal Server | `7233` (Web: `8233`) | Workflow orchestration |
+| **Vault** | `infra/` (Docker) | HashiCorp Vault | `8200` | Local secrets management |
+
+---
+
+## 🚀 Getting Started
+
+### 1. Prerequisites
+
+Ensure you have the following installed on your machine:
+- **[Bun](https://bun.sh/)** (`>= 1.2.0`)
+- **[uv](https://docs.astral.sh/uv/)** (`>= 0.4.0`) for Python management
+- **[Docker Desktop](https://www.docker.com/)** or Docker Engine (`>= 24.0`)
+
+---
+
+### 2. Installation
+
+Clone the repository and install all Node/Bun and Python dependencies:
+
+```bash
+# Clone the repository
+git clone https://github.com/Mayank-Radadiya/DevOrbit.git devorbyx
+cd devorbyx
+
+# Install JS/TS workspace dependencies (Turborepo, Next.js, etc.)
+bun install
+
+# Sync Python dependencies for FastAPI backend
+(cd apps/api && uv sync)
+```
+
+---
+
+### 3. Environment Configuration
+
+Copy the provided `.env.example` templates to `.env.local` in each application and service:
+
+```bash
+# Apps
+cp apps/web/.env.example apps/web/.env.local
+cp apps/api/.env.example apps/api/.env.local
+
+# Services
+cp services/sse-relay/.env.example services/sse-relay/.env.local
+```
+
+> **Note**: For secrets management with Doppler or HashiCorp Vault, refer to [`docs/SECRETS_MANAGEMENT.md`](docs/SECRETS_MANAGEMENT.md).
+
+---
+
+### 4. Start Local Infrastructure
+
+Boot the containerized services (Postgres with pgvector, Redis, Temporal, Vault):
+
+```bash
+bun run infra:up
+```
+
+Verify infrastructure connectivity:
+```bash
+bun run db:verify        # Checks Postgres connection & pgvector extension
+bun run redis:verify     # Checks Redis ping
+bun run temporal:verify  # Checks Temporal workflow server
+bun run vault:verify     # Checks HashiCorp Vault status
+```
+
+---
+
+### 5. Start Development Stack
+
+Start all applications and services simultaneously using Turborepo:
+
+```bash
+bun run dev
+```
+
+This starts:
+- **Next.js Web**: [http://localhost:3000](http://localhost:3000)
+- **FastAPI Backend**: [http://localhost:8000](http://localhost:8000) (Health: [http://localhost:8000/health](http://localhost:8000/health))
+- **SSE Relay**: [http://localhost:4001](http://localhost:4001) (Health: [http://localhost:4001/health](http://localhost:4001/health))
+
+---
+
+## 🛠️ Individual Service Commands
+
+You can run and test individual services independently:
+
+```bash
+# Run single service via Turbo filter
+bun run dev:web   # Next.js web only
+bun run dev:api   # FastAPI backend only
+bun run dev:sse   # SSE relay only
+
+# Type checking across all packages
+bun run typecheck
+
+# Build all packages
+bun run build
+
+# Run FastAPI backend tests
+(cd apps/api && uv run pytest)
+
+# Tear down infrastructure
+bun run infra:down
+```
+
+---
+
+## 🔒 Security & Secrets
+
+- Real credentials and `.env.local` files are strictly excluded from version control.
+- Never commit API keys or private certificates to git.
+- For Doppler setup and Vault seeding, use `bun run doppler:setup` and `bun run vault:seed`.

@@ -1,7 +1,7 @@
 [project]
-name = "devorbyx-agent"
+name = "devorbyx-api"
 version = "0.1.0"
-description = "DevOrbyx agent worker: Project Brain (RAG), tool loop, sandbox exec"
+description = "DevOrbyx backend API: Project Brain (RAG), tool loop, sandbox exec, health endpoints"
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.115",

@@ -3,12 +3,12 @@ import redis.asyncio as aioredis
 from app.core.config import settings
 from app.core.secrets import secrets_manager, SecretsManager
 
-app = FastAPI(title="DevOrbyx Agent", version="0.1.0")
+app = FastAPI(title="DevOrbyx API", version="0.1.0")
 
 
 @app.get("/health")
 async def health() -> dict:
-    return {"status": "ok", "service": "agent"}
+    return {"status": "ok", "service": "api"}
 
 
 @app.get("/health/redis")

@@ -1,19 +1,33 @@
-# @devorbyx/api — Bun heavy backend (primary app backend)
+# @devorbyx/api — FastAPI Backend & Agent Service
 
-**`api` is the orchestration and backend layer of DevOrbyx.** The web app is a
-presentation client: it owns no backend logic and never touches the database.
+FastAPI backend service responsible for Project Brain (RAG), tool execution loops, secret validation, and core API endpoints.
 
-Data flow:
+## Tech Stack
+- **Framework**: FastAPI (Python 3.12+)
+- **Package Manager**: `uv`
+- **Server**: Uvicorn
+- **Default Port**: `8000`
 
+## Structure
+- `app/main.py`: Application entry point and `/health` probe endpoints.
+- `app/core/`: Configuration settings and secrets management (Doppler / Vault fallback).
+- `app/routers/`: API endpoints and routing logic.
+- `app/schemas/`: Pydantic data schemas.
+- `app/services/`: Background processing and RAG/Agent services.
+- `tests/`: Pytest test suite.
+
+## Local Setup
+
+```bash
+# 1. Sync dependencies with uv
+uv sync
+
+# 2. Copy environment template
+cp .env.example .env.local
+
+# 3. Run development server
+uv run uvicorn app.main:app --reload --port 8000
+
+# 4. Run tests
+uv run pytest
 ```
-web (Next.js) ──HTTP──▶ api (Bun) ───────────────────────────▶ postgres/pgvector
-                            │
-                            └──HTTP (OpenAPI contract)──▶ agent (FastAPI)
-```
-
-- `src/index.ts` — server entry (health probe). Router + routes land here next.
-- `src/orchestration/` — event-driven workflows, approval gates (Gate 1 / Gate 2), SSE relay
-- `src/db/` — ORM + migrations (sole DB owner; choice pending)
-- Agent calls use the contract in `packages/contracts/openapi/agent-service.openapi.yaml`
-
-Run: `bun run dev:api` (from repo root) or `bun --watch src/index.ts` (from here).
