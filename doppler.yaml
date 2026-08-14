@@ -1,0 +1,4 @@
+# Doppler CLI configuration for DevOrbyx monorepo
+setup:
+  project: devorbyx
+  config: dev

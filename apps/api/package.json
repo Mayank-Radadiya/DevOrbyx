@@ -11,6 +11,7 @@
   "dependencies": {
     "@devorbyx/db": "*",
     "@devorbyx/contracts": "*",
+    "@devorbyx/configs": "*",
     "@temporalio/activity": "^1.11.8",
     "@temporalio/client": "^1.11.8",
     "@temporalio/worker": "^1.11.8",

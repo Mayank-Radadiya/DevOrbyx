@@ -1,0 +1,78 @@
+import { z } from "zod";
+
+/**
+ * Server-side environment variables schema.
+ * Defines required and optional runtime configuration across Next.js, API, and agent services.
+ */
+export const serverEnvSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  ENVIRONMENT: z.enum(["development", "staging", "production"]).default("development"),
+
+  // Infrastructure Services
+  DATABASE_URL: z.string().url().default("postgresql://devorbyx:devorbyx@localhost:5432/devorbyx"),
+  REDIS_URL: z.string().url().default("redis://localhost:6379"),
+  TEMPORAL_ADDRESS: z.string().default("localhost:7233"),
+
+  // Service Ports
+  PORT_WEB: z.coerce.number().default(3000),
+  PORT_API: z.coerce.number().default(4000),
+  PORT_AGENT: z.coerce.number().default(8000),
+
+  // Secrets Management Providers
+  VAULT_ADDR: z.string().url().default("http://127.0.0.1:8200"),
+  VAULT_TOKEN: z.string().optional().default("devorbyx-vault-root-token"),
+  VAULT_PATH: z.string().default("devorbyx/dev"),
+  DOPPLER_TOKEN: z.string().optional(),
+  DOPPLER_PROJECT: z.string().default("devorbyx"),
+  DOPPLER_CONFIG: z.string().default("dev"),
+
+  // Auth & Cryptographic Keys
+  AUTH_SECRET: z.string().min(16).default("devorbyx_dev_auth_secret_32chars_long_key!!"),
+  JWT_SECRET: z.string().min(16).default("devorbyx_dev_jwt_secret_32chars_long_key!!"),
+  ENCRYPTION_KEY: z.string().min(16).default("devorbyx_dev_aes_key_32chars_secure!!"),
+
+  // GitHub App Integration (Task 41)
+  GITHUB_APP_ID: z.string().optional(),
+  GITHUB_APP_PRIVATE_KEY: z.string().optional(),
+  GITHUB_WEBHOOK_SECRET: z.string().optional(),
+  GITHUB_CLIENT_ID: z.string().optional(),
+  GITHUB_CLIENT_SECRET: z.string().optional(),
+
+  // LLM Providers & Proxies
+  ANTHROPIC_API_KEY: z.string().optional(),
+  OPENAI_API_KEY: z.string().optional(),
+  GEMINI_API_KEY: z.string().optional(),
+  LITELLM_PROXY_URL: z.string().url().optional().default("http://localhost:4000"),
+  LITELLM_MASTER_KEY: z.string().optional(),
+});
+
+/**
+ * Client-side (public) environment variables schema.
+ */
+export const clientEnvSchema = z.object({
+  NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
+  NEXT_PUBLIC_API_URL: z.string().url().default("http://localhost:4000"),
+  NEXT_PUBLIC_ENVIRONMENT: z.enum(["development", "staging", "production"]).default("development"),
+});
+
+export type ServerEnv = z.infer<typeof serverEnvSchema>;
+export type ClientEnv = z.infer<typeof clientEnvSchema>;
+
+/**
+ * Validates and returns parsed environment variables.
+ * Logs a clean diagnostic error if validation fails in non-dev mode.
+ */
+export function validateEnv(customEnv?: Record<string, string | undefined>): ServerEnv {
+  const envToValidate = customEnv || process.env;
+  const parsed = serverEnvSchema.safeParse(envToValidate);
+
+  if (!parsed.success) {
+    console.error("❌ Environment validation error:");
+    console.error(JSON.stringify(parsed.error.format(), null, 2));
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Invalid production environment configuration");
+    }
+  }
+
+  return parsed.success ? parsed.data : (serverEnvSchema.parse({}) as ServerEnv);
+}

@@ -22,7 +22,10 @@
     "dev:agent": "turbo run dev --filter=@devorbyx/agent",
     "db:verify": "bash infra/scripts/verify-postgres.sh",
     "redis:verify": "bash infra/scripts/verify-redis.sh",
-    "temporal:verify": "bash infra/scripts/verify-temporal.sh"
+    "temporal:verify": "bash infra/scripts/verify-temporal.sh",
+    "vault:verify": "bash infra/scripts/verify-vault.sh",
+    "vault:seed": "bash infra/scripts/init-vault.sh",
+    "doppler:setup": "bash infra/scripts/doppler-setup.sh"
   },
   "devDependencies": {
     "turbo": "^2.10.9"

@@ -1,23 +1,59 @@
-import os
 from fastapi import FastAPI, HTTPException
 import redis.asyncio as aioredis
+from app.core.config import settings
+from app.core.secrets import secrets_manager, SecretsManager
 
 app = FastAPI(title="DevOrbyx Agent", version="0.1.0")
-
-REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")
 
 
 @app.get("/health")
 async def health() -> dict:
-    return {"status": "ok"}
+    return {"status": "ok", "service": "agent"}
 
 
 @app.get("/health/redis")
 async def health_redis() -> dict:
     try:
-        client = aioredis.from_url(REDIS_URL)
+        client = aioredis.from_url(settings.REDIS_URL)
         pong = await client.ping()
         await client.aclose()
         return {"status": "ok", "redis": pong}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/health/secrets")
+async def health_secrets() -> dict:
+    """Diagnostic health route for secrets management connectivity and resolution."""
+    vault_health = await secrets_manager.check_health()
+
+    # Attempt to resolve essential secrets (checking Vault with local settings fallback)
+    db_url = await secrets_manager.get_secret("DATABASE_URL")
+    redis_url = await secrets_manager.get_secret("REDIS_URL")
+    auth_secret = await secrets_manager.get_secret("AUTH_SECRET")
+    anthropic_key = await secrets_manager.get_secret("ANTHROPIC_API_KEY")
+    openai_key = await secrets_manager.get_secret("OPENAI_API_KEY")
+
+    return {
+        "status": "ok" if vault_health["ok"] else "healthy_fallback",
+        "environment": settings.ENVIRONMENT,
+        "vault": vault_health,
+        "doppler": {
+            "configured": bool(settings.DOPPLER_TOKEN or settings.DOPPLER_CONFIG),
+            "config": settings.DOPPLER_CONFIG,
+        },
+        "resolved_secrets": {
+            "DATABASE_URL": SecretsManager.mask_secret(db_url),
+            "REDIS_URL": SecretsManager.mask_secret(redis_url),
+            "AUTH_SECRET": SecretsManager.mask_secret(auth_secret),
+            "ANTHROPIC_API_KEY": SecretsManager.mask_secret(anthropic_key)
+            if anthropic_key
+            else "not_configured",
+            "OPENAI_API_KEY": SecretsManager.mask_secret(openai_key)
+            if openai_key
+            else "not_configured",
+            "GITHUB_APP_ID": "[CONFIGURED]"
+            if settings.GITHUB_APP_ID
+            else "[UNSET]",
+        },
+    }
