@@ -3,6 +3,6 @@ from fastapi import FastAPI
 app = FastAPI(title="DevOrbyx Agent", version="0.1.0")
 
 
-@app.get("/")
+@app.get("/health")
 async def health() -> dict:
-    return {"status": "ok", "service": "agent"}
+    return {"status": "ok"}
