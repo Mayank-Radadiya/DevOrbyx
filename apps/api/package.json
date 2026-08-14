@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@devorbyx/db": "*",
-    "@devorbyx/contracts": "*"
+    "@devorbyx/contracts": "*",
+    "ioredis": "^5.4.1"
   },
   "devDependencies": {
     "@types/bun": "latest",

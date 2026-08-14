@@ -4,14 +4,17 @@ Local development infrastructure.
 
 - `docker-compose.yml` — Postgres 16 (with `pgvector` extension) + Redis 7 on a shared custom bridge network `devorbyx`
 - `init.sql` — first-run schema init (`CREATE EXTENSION IF NOT EXISTS vector;`)
-- `scripts/verify-postgres.sh` — verification startup script confirming container readiness & `pgvector` loading
+- `scripts/verify-postgres.sh` — PostgreSQL & `pgvector` extension verification script
+- `scripts/verify-redis.sh` — Redis container readiness verification script
 
 ## Connection Strings & Network Resolution
 
-| Client Context | Hostname / Address | Full Database URL |
-|---|---|---|
-| **Host machine** (Local Bun, Next.js, FastAPI running directly) | `localhost:5432` | `DATABASE_URL=postgresql://devorbyx:devorbyx@localhost:5432/devorbyx` |
-| **Docker container** (Services on `devorbyx` bridge network) | `postgres:5432` | `DATABASE_URL=postgresql://devorbyx:devorbyx@postgres:5432/devorbyx` |
+| Service | Client Context | Hostname / Address | Full Connection URL |
+|---|---|---|---|
+| **PostgreSQL** | Host machine | `localhost:5432` | `DATABASE_URL=postgresql://devorbyx:devorbyx@localhost:5432/devorbyx` |
+| **PostgreSQL** | Docker container | `postgres:5432` | `DATABASE_URL=postgresql://devorbyx:devorbyx@postgres:5432/devorbyx` |
+| **Redis** | Host machine | `localhost:6379` | `REDIS_URL=redis://localhost:6379` |
+| **Redis** | Docker container | `redis:6379` | `REDIS_URL=redis://redis:6379` |
 
 ## Quickstart & Verification
 
@@ -21,5 +24,7 @@ docker compose -f infra/docker-compose.yml up -d
 
 # Verify PostgreSQL and pgvector extension
 bun run db:verify
-# or: bash infra/scripts/verify-postgres.sh
+
+# Verify Redis connection
+bun run redis:verify
 ```
