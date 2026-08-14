@@ -31,15 +31,15 @@ devorbyx/
 
 ### Services & Port Allocation
 
-| Service / App | Location | Runtime | Default Port | Role |
-|---|---|---|---|---|
-| **Web** | `apps/web` | Next.js 16 / React 19 | `3000` | Frontend dashboard & UI |
-| **API** | `apps/api` | FastAPI / Python 3.12+ | `8000` | Primary backend, Project Brain, RAG & agent loops |
-| **SSE Relay** | `services/sse-relay` | Bun / Node | `4001` | Real-time event streaming & notifications |
-| **PostgreSQL** | `infra/` (Docker) | Postgres 16 + pgvector | `5432` | Primary database |
-| **Redis** | `infra/` (Docker) | Redis 7 | `6379` | Caching & event pub/sub |
-| **Temporal** | `infra/` (Docker) | Temporal Server | `7233` (Web: `8233`) | Workflow orchestration |
-| **Vault** | `infra/` (Docker) | HashiCorp Vault | `8200` | Local secrets management |
+| Service / App  | Location             | Runtime                | Default Port         | Role                                              |
+| -------------- | -------------------- | ---------------------- | -------------------- | ------------------------------------------------- |
+| **Web**        | `apps/web`           | Next.js 16 / React 19  | `3000`               | Frontend dashboard & UI                           |
+| **API**        | `apps/api`           | FastAPI / Python 3.12+ | `8000`               | Primary backend, Project Brain, RAG & agent loops |
+| **SSE Relay**  | `services/sse-relay` | Bun / Node             | `4001`               | Real-time event streaming & notifications         |
+| **PostgreSQL** | `infra/` (Docker)    | Postgres 16 + pgvector | `5432`               | Primary database                                  |
+| **Redis**      | `infra/` (Docker)    | Redis 7                | `6379`               | Caching & event pub/sub                           |
+| **Temporal**   | `infra/` (Docker)    | Temporal Server        | `7233` (Web: `8233`) | Workflow orchestration                            |
+| **Vault**      | `infra/` (Docker)    | HashiCorp Vault        | `8200`               | Local secrets management                          |
 
 ---
 
@@ -48,6 +48,7 @@ devorbyx/
 ### 1. Prerequisites
 
 Ensure you have the following installed on your machine:
+
 - **[Bun](https://bun.sh/)** (`>= 1.2.0`)
 - **[uv](https://docs.astral.sh/uv/)** (`>= 0.4.0`) for Python management
 - **[Docker Desktop](https://www.docker.com/)** or Docker Engine (`>= 24.0`)
@@ -98,6 +99,7 @@ bun run infra:up
 ```
 
 Verify infrastructure connectivity:
+
 ```bash
 bun run db:verify        # Checks Postgres connection & pgvector extension
 bun run redis:verify     # Checks Redis ping
@@ -116,6 +118,7 @@ bun run dev
 ```
 
 This starts:
+
 - **Next.js Web**: [http://localhost:3000](http://localhost:3000)
 - **FastAPI Backend**: [http://localhost:8000](http://localhost:8000) (Health: [http://localhost:8000/health](http://localhost:8000/health))
 - **SSE Relay**: [http://localhost:4001](http://localhost:4001) (Health: [http://localhost:4001/health](http://localhost:4001/health))

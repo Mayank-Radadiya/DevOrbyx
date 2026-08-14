@@ -1,0 +1,8 @@
+{
+  "*.{ts,tsx,js,jsx}": ["eslint --fix", "prettier --write"],
+  "*.py": [
+    "uv run --directory apps/api ruff check --fix",
+    "uv run --directory apps/api ruff format"
+  ],
+  "*.{json,md,yaml,yml}": ["prettier --write"]
+}

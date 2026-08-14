@@ -15,7 +15,11 @@ services:
       - pg_data:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U devorbyx -d devorbyx && psql -U devorbyx -d devorbyx -c \"SELECT extname FROM pg_extension WHERE extname = 'vector';\" | grep -q vector"]
+      test:
+        [
+          "CMD-SHELL",
+          'pg_isready -U devorbyx -d devorbyx && psql -U devorbyx -d devorbyx -c "SELECT extname FROM pg_extension WHERE extname = ''vector'';" | grep -q vector',
+        ]
       interval: 5s
       timeout: 5s
       retries: 5

@@ -1,6 +1,7 @@
 # DevOrbyx — Monorepo Architecture & Workspace Specification (Task 8)
 
 ## 1. Understanding Summary
+
 - **Purpose**: Establish a robust multi-runtime Turborepo workspace topology for DevOrbyx, supporting Next.js (web frontend), FastAPI (agent/API worker), Node/Bun microservices (SSE relay), shared TypeScript types, and local containerized infrastructure.
 - **Audience**: All developers collaborating on or onboarding to DevOrbyx.
 - **Core Problem Solved**: Eliminates runtime/dependency hoisting collisions between Node and Python, avoids port collisions during concurrent startup, enables shared typing, and gives a predictable single-command development experience.
@@ -8,6 +9,7 @@
 ---
 
 ## 2. Assumptions & Constraints
+
 - **Package Manager & Orchestration**: Bun workspaces (`packageManager: bun@1.2.21`) + Turborepo (`turbo`).
 - **Python Management**: Python 3.12+ managed via `uv` with `.venv` isolated within `apps/api`.
 - **Port Allocation**:
@@ -20,12 +22,12 @@
 
 ## 3. Decision Log
 
-| Decision | Chosen Approach | Alternatives Considered | Rationale |
-|---|---|---|---|
-| **Workspace Topology** | Move FastAPI to `apps/api`, create `services/sse-relay`, keep `packages/shared-types` | Keep Bun server at `apps/api` and FastAPI at `apps/agent` | Adheres strictly to Task 8 requirements and clean microservice boundaries. |
-| **Python Isolation** | Proxy `apps/api` dev commands to `uv run uvicorn` via `package.json` | Run Python via global environment or Docker-only | Allows Turborepo to orchestrate Python services without Node hoisting issues or Docker overhead in local dev. |
-| **Port Scheme** | Web: 3000, API: 8000, SSE: 4001 | 3000 / 5000 / 5001 | Eliminates port collisions and adheres to standard FastAPI and Next.js defaults. |
-| **Shared Types Package** | `@devorbyx/shared-types` in `packages/shared-types` | Inlining types in `apps/web` | Provides single source of truth for cross-service TypeScript interfaces. |
+| Decision                 | Chosen Approach                                                                       | Alternatives Considered                                   | Rationale                                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| **Workspace Topology**   | Move FastAPI to `apps/api`, create `services/sse-relay`, keep `packages/shared-types` | Keep Bun server at `apps/api` and FastAPI at `apps/agent` | Adheres strictly to Task 8 requirements and clean microservice boundaries.                                    |
+| **Python Isolation**     | Proxy `apps/api` dev commands to `uv run uvicorn` via `package.json`                  | Run Python via global environment or Docker-only          | Allows Turborepo to orchestrate Python services without Node hoisting issues or Docker overhead in local dev. |
+| **Port Scheme**          | Web: 3000, API: 8000, SSE: 4001                                                       | 3000 / 5000 / 5001                                        | Eliminates port collisions and adheres to standard FastAPI and Next.js defaults.                              |
+| **Shared Types Package** | `@devorbyx/shared-types` in `packages/shared-types`                                   | Inlining types in `apps/web`                              | Provides single source of truth for cross-service TypeScript interfaces.                                      |
 
 ---
 

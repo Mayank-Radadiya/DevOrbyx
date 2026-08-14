@@ -1,4 +1,9 @@
-import { serverEnvSchema, clientEnvSchema, type ServerEnv, type ClientEnv } from "@devorbyx/configs/env";
+import {
+  serverEnvSchema,
+  clientEnvSchema,
+  type ServerEnv,
+  type ClientEnv,
+} from "@devorbyx/configs/env";
 
 /**
  * Validated server-side environment variables for Next.js.

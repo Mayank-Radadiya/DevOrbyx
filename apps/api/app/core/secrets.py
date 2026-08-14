@@ -1,8 +1,10 @@
+import logging
 import os
 import time
-import logging
-from typing import Any, Dict, Optional
+from typing import Any
+
 import httpx
+
 from app.core.config import settings
 
 logger = logging.getLogger("devorbyx.secrets")
@@ -17,19 +19,19 @@ class SecretsManager:
 
     def __init__(
         self,
-        vault_addr: Optional[str] = None,
-        vault_token: Optional[str] = None,
-        default_path: Optional[str] = None,
+        vault_addr: str | None = None,
+        vault_token: str | None = None,
+        default_path: str | None = None,
         cache_ttl_seconds: int = 300,
     ):
         self.vault_addr = vault_addr or settings.VAULT_ADDR
         self.vault_token = vault_token or settings.VAULT_TOKEN
         self.default_path = default_path or settings.VAULT_PATH
         self.cache_ttl = cache_ttl_seconds
-        self._cache: Dict[str, Dict[str, Any]] = {}
+        self._cache: dict[str, dict[str, Any]] = {}
 
     @staticmethod
-    def mask_secret(secret: Optional[str]) -> str:
+    def mask_secret(secret: str | None) -> str:
         """Safely mask secret strings to prevent credential leakage in logs/APIs."""
         if not secret:
             return "[EMPTY]"
@@ -37,7 +39,7 @@ class SecretsManager:
             return "********"
         return f"{secret[:6]}***{secret[-4:]}"
 
-    async def check_health(self) -> Dict[str, Any]:
+    async def check_health(self) -> dict[str, Any]:
         """Check connection health to HashiCorp Vault."""
         start_time = time.time()
         try:
@@ -65,9 +67,7 @@ class SecretsManager:
                 "error": str(e),
             }
 
-    async def get_secret_dict(
-        self, path: str, bypass_cache: bool = False
-    ) -> Dict[str, Any]:
+    async def get_secret_dict(self, path: str, bypass_cache: bool = False) -> dict[str, Any]:
         """Fetch all key-value secrets from a KV-v2 path."""
         clean_path = path.removeprefix("secret/").removeprefix("data/")
         cache_key = f"kv:{clean_path}"
@@ -94,14 +94,10 @@ class SecretsManager:
                     }
                     return data
                 elif res.status_code == 404:
-                    logger.warning(
-                        f"Vault secret path 'secret/data/{clean_path}' not found."
-                    )
+                    logger.warning(f"Vault secret path 'secret/data/{clean_path}' not found.")
                     return {}
                 else:
-                    logger.warning(
-                        f"Vault HTTP {res.status_code} fetching path '{clean_path}'."
-                    )
+                    logger.warning(f"Vault HTTP {res.status_code} fetching path '{clean_path}'.")
                     return {}
         except Exception as e:
             logger.warning(
@@ -109,9 +105,7 @@ class SecretsManager:
             )
             return {}
 
-    async def get_secret(
-        self, key: str, path: Optional[str] = None
-    ) -> Optional[str]:
+    async def get_secret(self, key: str, path: str | None = None) -> str | None:
         """Fetch a specific secret key from Vault or fallback to settings/env."""
         target_path = path or self.default_path
         secrets = await self.get_secret_dict(target_path)
@@ -126,13 +120,11 @@ class SecretsManager:
 
         return os.getenv(key)
 
-    async def get_byok_key(
-        self, org_id: str, provider: str
-    ) -> Dict[str, Any]:
+    async def get_byok_key(self, org_id: str, provider: str) -> dict[str, Any]:
         """Resolve tenant BYOK (Bring Your Own Key) secret for LLM execution (Task 30)."""
         return await self.get_secret_dict(f"devorbyx/byok/{org_id}/{provider}")
 
-    async def get_github_app_credentials(self) -> Dict[str, Any]:
+    async def get_github_app_credentials(self) -> dict[str, Any]:
         """Resolve GitHub App private key and webhook secret (Task 41)."""
         vault_data = await self.get_secret_dict("devorbyx/github-app")
         if vault_data:

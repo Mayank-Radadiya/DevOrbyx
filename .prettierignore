@@ -1,0 +1,28 @@
+# Dependencies & package managers
+node_modules/
+bun.lock
+uv.lock
+
+# Build & runtime artifacts
+.next/
+dist/
+.turbo/
+*.tsbuildinfo
+coverage/
+
+# Python virtualenvs & cache
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Environment files & secrets
+.env
+.env.*
+!.env.example
+
+# Sandboxes & ephemeral folders
+tmp/
+run_artifacts/
+.agents/
+.claude/

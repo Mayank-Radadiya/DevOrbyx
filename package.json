@@ -16,8 +16,11 @@
     "dev:sse": "turbo run dev --filter=@devorbyx/sse-relay",
     "build": "turbo run build",
     "lint": "turbo run lint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "typecheck": "turbo run typecheck",
     "clean": "turbo run clean",
+    "prepare": "husky",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
     "infra:down": "docker compose -f infra/docker-compose.yml down",
     "infra:logs": "docker compose -f infra/docker-compose.yml logs -f",
@@ -30,10 +33,17 @@
     "doppler:setup": "bash infra/scripts/doppler-setup.sh"
   },
   "devDependencies": {
+    "@eslint/js": "^9.20.0",
     "@temporalio/activity": "^1.11.8",
     "@temporalio/client": "^1.11.8",
     "@temporalio/worker": "^1.11.8",
     "@temporalio/workflow": "^1.11.8",
-    "turbo": "^2.10.9"
+    "eslint": "^9.20.0",
+    "eslint-config-prettier": "^10.0.1",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.4.3",
+    "prettier": "^3.5.1",
+    "turbo": "^2.10.9",
+    "typescript-eslint": "^8.24.0"
   }
 }

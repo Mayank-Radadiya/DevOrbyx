@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+
+# Safety check: ensure node_modules and bunx exist
+if [ ! -d "node_modules" ]; then
+  echo "⚠️ node_modules not found. Please run 'bun install' first."
+  exit 1
+fi
+
+bunx lint-staged

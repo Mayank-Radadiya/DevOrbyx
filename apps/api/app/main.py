@@ -1,7 +1,8 @@
-from fastapi import FastAPI, HTTPException
 import redis.asyncio as aioredis
+from fastapi import FastAPI, HTTPException
+
 from app.core.config import settings
-from app.core.secrets import secrets_manager, SecretsManager
+from app.core.secrets import SecretsManager, secrets_manager
 
 app = FastAPI(title="DevOrbyx API", version="0.1.0")
 
@@ -19,7 +20,7 @@ async def health_redis() -> dict:
         await client.aclose()
         return {"status": "ok", "redis": pong}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 
 @app.get("/health/secrets")
@@ -52,8 +53,6 @@ async def health_secrets() -> dict:
             "OPENAI_API_KEY": SecretsManager.mask_secret(openai_key)
             if openai_key
             else "not_configured",
-            "GITHUB_APP_ID": "[CONFIGURED]"
-            if settings.GITHUB_APP_ID
-            else "[UNSET]",
+            "GITHUB_APP_ID": "[CONFIGURED]" if settings.GITHUB_APP_ID else "[UNSET]",
         },
     }

@@ -10,7 +10,10 @@ export const maskSecret = VaultSecretsClient.maskSecret;
 /**
  * Resolve tenant BYOK (Bring Your Own Key) for LLM orchestration (Task 30).
  */
-export async function getTenantByok(orgId: string, provider: "anthropic" | "openai" | "google" | "custom") {
+export async function getTenantByok(
+  orgId: string,
+  provider: "anthropic" | "openai" | "google" | "custom"
+) {
   return secretsClient.getByokSecret(orgId, provider);
 }
 

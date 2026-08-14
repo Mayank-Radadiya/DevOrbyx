@@ -11,10 +11,10 @@ DevOrbyx enforces a **Zero Plaintext Secrets in Code / Database** policy. Sensit
 
 ### The Two-Tier Strategy
 
-| Component | Technology | Purpose |
-|---|---|---|
-| **Local Offline Development** | **HashiCorp Vault Dev Container** (`infra/docker-compose.yml`) | Zero-cloud-dependency local environment with a fully functional KV-v2 secrets engine, web UI (port 8200), and automated seed scripts. |
-| **Cloud Teams & CI/CD / Production** | **Doppler** or **Enterprise Vault Cluster** | Cloud-native secret synchronization across development, staging, and production environments with fine-grained RBAC and audit logs. |
+| Component                            | Technology                                                     | Purpose                                                                                                                               |
+| ------------------------------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Local Offline Development**        | **HashiCorp Vault Dev Container** (`infra/docker-compose.yml`) | Zero-cloud-dependency local environment with a fully functional KV-v2 secrets engine, web UI (port 8200), and automated seed scripts. |
+| **Cloud Teams & CI/CD / Production** | **Doppler** or **Enterprise Vault Cluster**                    | Cloud-native secret synchronization across development, staging, and production environments with fine-grained RBAC and audit logs.   |
 
 ---
 
@@ -24,37 +24,37 @@ To prevent configuration drift and security leaks, every configuration variable 
 
 ### Stored in Doppler / Vault (`dev`, `staging`, `prod`)
 
-| Variable / Path | Purpose | Environment |
-|---|---|---|
-| `DATABASE_URL` | Production & Staging database connection string with credentials | Staging / Prod |
-| `REDIS_URL` | Production & Staging Redis connection URL with auth | Staging / Prod |
-| `TEMPORAL_ADDRESS` | Production & Staging Temporal cluster address and TLS certs | Staging / Prod |
-| `AUTH_SECRET` | Primary cryptographic secret for session signing & CSRF | All (per-env) |
-| `JWT_SECRET` | Secret key for signing internal microservice JWT tokens | All (per-env) |
-| `ENCRYPTION_KEY` | AES-256 GCM key for encrypting data at rest | All (per-env) |
-| `GITHUB_APP_PRIVATE_KEY` | GitHub App RSA private key for authenticated API calls (Task 41) | All (per-env) |
-| `GITHUB_WEBHOOK_SECRET` | Secret for HMAC SHA-256 verification of GitHub webhooks | All (per-env) |
-| `GITHUB_CLIENT_SECRET` | GitHub OAuth app client secret | All (per-env) |
-| `ANTHROPIC_API_KEY` | Master platform API key for Claude models | All (per-env) |
-| `OPENAI_API_KEY` | Master platform API key for GPT models | All (per-env) |
-| `GEMINI_API_KEY` | Master platform API key for Gemini models | All (per-env) |
-| `LITELLM_MASTER_KEY` | Master authentication token for LiteLLM proxy | Staging / Prod |
-| `secret/devorbyx/byok/{org_id}/{provider}` | Customer-supplied API keys (Task 30) | Dynamic (All) |
-| `secret/devorbyx/github-app` | Dedicated GitHub App integration credentials | All (per-env) |
+| Variable / Path                            | Purpose                                                          | Environment    |
+| ------------------------------------------ | ---------------------------------------------------------------- | -------------- |
+| `DATABASE_URL`                             | Production & Staging database connection string with credentials | Staging / Prod |
+| `REDIS_URL`                                | Production & Staging Redis connection URL with auth              | Staging / Prod |
+| `TEMPORAL_ADDRESS`                         | Production & Staging Temporal cluster address and TLS certs      | Staging / Prod |
+| `AUTH_SECRET`                              | Primary cryptographic secret for session signing & CSRF          | All (per-env)  |
+| `JWT_SECRET`                               | Secret key for signing internal microservice JWT tokens          | All (per-env)  |
+| `ENCRYPTION_KEY`                           | AES-256 GCM key for encrypting data at rest                      | All (per-env)  |
+| `GITHUB_APP_PRIVATE_KEY`                   | GitHub App RSA private key for authenticated API calls (Task 41) | All (per-env)  |
+| `GITHUB_WEBHOOK_SECRET`                    | Secret for HMAC SHA-256 verification of GitHub webhooks          | All (per-env)  |
+| `GITHUB_CLIENT_SECRET`                     | GitHub OAuth app client secret                                   | All (per-env)  |
+| `ANTHROPIC_API_KEY`                        | Master platform API key for Claude models                        | All (per-env)  |
+| `OPENAI_API_KEY`                           | Master platform API key for GPT models                           | All (per-env)  |
+| `GEMINI_API_KEY`                           | Master platform API key for Gemini models                        | All (per-env)  |
+| `LITELLM_MASTER_KEY`                       | Master authentication token for LiteLLM proxy                    | Staging / Prod |
+| `secret/devorbyx/byok/{org_id}/{provider}` | Customer-supplied API keys (Task 30)                             | Dynamic (All)  |
+| `secret/devorbyx/github-app`               | Dedicated GitHub App integration credentials                     | All (per-env)  |
 
 ### Stored in `.env.local` (Developer Local Machine ONLY)
 
 `.env.local` is git-ignored and should only contain machine-specific overrides:
 
-| Variable | Purpose | Example |
-|---|---|---|
-| `PORT_WEB` | Override Next.js port if 3000 is occupied | `PORT_WEB=3001` |
-| `PORT_API` | Override API server port | `PORT_API=4001` |
-| `PORT_AGENT` | Override Python FastAPI agent port | `PORT_AGENT=8001` |
-| `DEBUG` | Enable verbose debugging and stacktraces | `DEBUG=true` |
-| `VAULT_ADDR` | Local Vault address | `http://127.0.0.1:8200` |
-| `VAULT_TOKEN` | Local Vault dev root token | `devorbyx-vault-root-token` |
-| `DOPPLER_TOKEN` | Developer's personal Doppler service token | `dp.st.dev.xxx` |
+| Variable        | Purpose                                    | Example                     |
+| --------------- | ------------------------------------------ | --------------------------- |
+| `PORT_WEB`      | Override Next.js port if 3000 is occupied  | `PORT_WEB=3001`             |
+| `PORT_API`      | Override API server port                   | `PORT_API=4001`             |
+| `PORT_AGENT`    | Override Python FastAPI agent port         | `PORT_AGENT=8001`           |
+| `DEBUG`         | Enable verbose debugging and stacktraces   | `DEBUG=true`                |
+| `VAULT_ADDR`    | Local Vault address                        | `http://127.0.0.1:8200`     |
+| `VAULT_TOKEN`   | Local Vault dev root token                 | `devorbyx-vault-root-token` |
+| `DOPPLER_TOKEN` | Developer's personal Doppler service token | `dp.st.dev.xxx`             |
 
 ---
 
@@ -105,6 +105,7 @@ Visit `GET http://localhost:8000/health/secrets` to view connection status, late
 ## 4. Multi-Tenant BYOK (Bring Your Own Key) Architecture (Task 30)
 
 When customers bring their own LLM API keys:
+
 1. The web application receives the key via an encrypted HTTPS POST request.
 2. The key is **NEVER** written to the `byok_keys` PostgreSQL table.
 3. The key is written directly to HashiCorp Vault (or Doppler) at:
@@ -117,12 +118,15 @@ When customers bring their own LLM API keys:
 ## 5. HashiCorp Vault Local Development Workflow
 
 ### Starting Vault
+
 Vault is included in `infra/docker-compose.yml`:
+
 ```bash
 bun run infra:up
 ```
 
 ### Initializing & Seeding Default Secrets
+
 ```bash
 # Seed dev, staging, prod, byok, and github-app paths
 bun run vault:seed
@@ -132,6 +136,7 @@ bun run vault:verify
 ```
 
 ### Accessing the Vault Web UI
+
 - **URL**: `http://localhost:8200`
 - **Method**: Token
 - **Token**: `devorbyx-vault-root-token`
@@ -143,12 +148,14 @@ bun run vault:verify
 For teams utilizing Doppler for cloud synchronization:
 
 ### 1. Configure Doppler CLI
+
 ```bash
 # Run the automated setup helper
 bash infra/scripts/doppler-setup.sh
 ```
 
 ### 2. Running Services with Doppler Injected Variables
+
 ```bash
 # Run the full monorepo with Doppler dev secrets
 doppler run -- bun run dev

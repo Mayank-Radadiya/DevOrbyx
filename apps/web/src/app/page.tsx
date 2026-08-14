@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BellIcon, Heart, SettingsIcon, UserIcon } from "lucide-react";
+import { Heart, SettingsIcon, UserIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -46,13 +46,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="rounded-xl border p-6">
       <h2 className="mb-5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
@@ -72,8 +66,7 @@ export default function Home() {
       <header className="space-y-2">
         <h1 className="text-3xl font-semibold">coss ui components</h1>
         <p className="text-muted-foreground">
-          Basic components from the coss library, wired up with the existing
-          theme.
+          Basic components from the coss library, wired up with the existing theme.
         </p>
       </header>
 
@@ -129,10 +122,7 @@ export default function Home() {
           <span className="text-sm">Notifications</span>
         </label>
         <label className="flex items-center gap-2">
-          <Checkbox
-            checked={checked}
-            onCheckedChange={(c) => setChecked(c === true)}
-          />
+          <Checkbox checked={checked} onCheckedChange={(c) => setChecked(c === true)} />
           <span className="text-sm">I agree to the terms</span>
         </label>
       </Section>
@@ -173,8 +163,7 @@ export default function Home() {
             <DialogHeader>
               <DialogTitle>Edit profile</DialogTitle>
               <DialogDescription>
-                Make changes to your profile here. Click save when you&apos;re
-                done.
+                Make changes to your profile here. Click save when you&apos;re done.
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-2">
@@ -195,8 +184,7 @@ export default function Home() {
             <AlertDialogHeader>
               <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
               <AlertDialogDescription>
-                This action cannot be undone. This will permanently delete your
-                account.
+                This action cannot be undone. This will permanently delete your account.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

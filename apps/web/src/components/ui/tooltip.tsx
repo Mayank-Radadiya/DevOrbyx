@@ -1,12 +1,7 @@
 "use client";
 // beui.dev/components/motion/tooltip
 
-import {
-  AnimatePresence,
-  motion,
-  useReducedMotion,
-  type Variants,
-} from "motion/react";
+import { AnimatePresence, motion, useReducedMotion, type Variants } from "motion/react";
 import {
   cloneElement,
   isValidElement,
@@ -120,9 +115,7 @@ export function Tooltip({
   wrapperClassName,
 }: TooltipProps) {
   const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState<{ top: number; left: number } | null>(
-    null,
-  );
+  const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
   const id = useId();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -156,7 +149,7 @@ export function Tooltip({
         place();
         setOpen(true);
       },
-      warm ? 0 : delay,
+      warm ? 0 : delay
     );
   }, [canHover, delay, place]);
 
@@ -182,30 +175,21 @@ export function Tooltip({
     };
   }, [open, place]);
 
-  const variants = useMemo(
-    () => (reduce ? REDUCED_VARIANTS : buildVariants(side)),
-    [reduce, side],
-  );
+  const variants = useMemo(() => (reduce ? REDUCED_VARIANTS : buildVariants(side)), [reduce, side]);
 
   if (!isValidElement(children)) return children;
 
-  const trigger = cloneElement(
-    children as ReactElement<Record<string, unknown>>,
-    {
-      onMouseEnter: show,
-      onMouseLeave: hide,
-      onFocus: show,
-      onBlur: hide,
-      "aria-describedby": id,
-    },
-  );
+  const trigger = cloneElement(children as ReactElement<Record<string, unknown>>, {
+    onMouseEnter: show,
+    onMouseLeave: hide,
+    onFocus: show,
+    onBlur: hide,
+    "aria-describedby": id,
+  });
 
   return (
     <>
-      <span
-        ref={anchorRef}
-        className={cn("relative inline-flex align-middle", wrapperClassName)}
-      >
+      <span ref={anchorRef} className={cn("relative inline-flex align-middle", wrapperClassName)}>
         {trigger}
       </span>
       {typeof document !== "undefined"
@@ -231,7 +215,7 @@ export function Tooltip({
                     style={{ transformOrigin: transformOrigin[side] }}
                     className={cn(
                       "block whitespace-nowrap rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-lg",
-                      className,
+                      className
                     )}
                   >
                     {content}
@@ -239,7 +223,7 @@ export function Tooltip({
                 </span>
               ) : null}
             </AnimatePresence>,
-            document.body,
+            document.body
           )
         : null}
     </>

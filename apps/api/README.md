@@ -3,12 +3,14 @@
 FastAPI backend service responsible for Project Brain (RAG), tool execution loops, secret validation, and core API endpoints.
 
 ## Tech Stack
+
 - **Framework**: FastAPI (Python 3.12+)
 - **Package Manager**: `uv`
 - **Server**: Uvicorn
 - **Default Port**: `8000`
 
 ## Structure
+
 - `app/main.py`: Application entry point and `/health` probe endpoints.
 - `app/core/`: Configuration settings and secrets management (Doppler / Vault fallback).
 - `app/routers/`: API endpoints and routing logic.

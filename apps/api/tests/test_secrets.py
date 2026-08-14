@@ -1,8 +1,9 @@
-import pytest
 import httpx
-from app.main import app
+import pytest
+
 from app.core.config import settings
 from app.core.secrets import SecretsManager
+from app.main import app
 
 
 def test_secrets_masking():

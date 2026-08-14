@@ -8,11 +8,7 @@ const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html
-      lang="en"
-      className={cn("dark", "font-sans", geist.variable)}
-      suppressHydrationWarning
-    >
+    <html lang="en" className={cn("dark", "font-sans", geist.variable)} suppressHydrationWarning>
       <body className="antialiased min-h-screen bg-background text-foreground">
         <ToastProvider>
           <AnchoredToastProvider>

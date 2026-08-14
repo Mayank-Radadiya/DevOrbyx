@@ -13,16 +13,16 @@ Local development infrastructure.
 
 ## Connection Strings & Network Resolution
 
-| Service | Client Context | Hostname / Address | Full Connection URL / Configuration |
-|---|---|---|---|
-| **PostgreSQL** | Host machine | `localhost:5432` | `DATABASE_URL=postgresql://devorbyx:devorbyx@localhost:5432/devorbyx` |
-| **PostgreSQL** | Docker container | `postgres:5432` | `DATABASE_URL=postgresql://devorbyx:devorbyx@postgres:5432/devorbyx` |
-| **Redis** | Host machine | `localhost:6379` | `REDIS_URL=redis://localhost:6379` |
-| **Redis** | Docker container | `redis:6379` | `REDIS_URL=redis://redis:6379` |
-| **Temporal Server** | Host machine | `localhost:7233` | `TEMPORAL_ADDRESS=localhost:7233` (Web UI at `http://localhost:8233`) |
-| **Temporal Server** | Docker container | `temporal:7233` | `TEMPORAL_ADDRESS=temporal:7233` |
-| **HashiCorp Vault** | Host machine | `localhost:8200` | `VAULT_ADDR=http://127.0.0.1:8200`, token: `devorbyx-vault-root-token` |
-| **HashiCorp Vault** | Docker container | `vault:8200` | `VAULT_ADDR=http://vault:8200`, token: `devorbyx-vault-root-token` |
+| Service             | Client Context   | Hostname / Address | Full Connection URL / Configuration                                    |
+| ------------------- | ---------------- | ------------------ | ---------------------------------------------------------------------- |
+| **PostgreSQL**      | Host machine     | `localhost:5432`   | `DATABASE_URL=postgresql://devorbyx:devorbyx@localhost:5432/devorbyx`  |
+| **PostgreSQL**      | Docker container | `postgres:5432`    | `DATABASE_URL=postgresql://devorbyx:devorbyx@postgres:5432/devorbyx`   |
+| **Redis**           | Host machine     | `localhost:6379`   | `REDIS_URL=redis://localhost:6379`                                     |
+| **Redis**           | Docker container | `redis:6379`       | `REDIS_URL=redis://redis:6379`                                         |
+| **Temporal Server** | Host machine     | `localhost:7233`   | `TEMPORAL_ADDRESS=localhost:7233` (Web UI at `http://localhost:8233`)  |
+| **Temporal Server** | Docker container | `temporal:7233`    | `TEMPORAL_ADDRESS=temporal:7233`                                       |
+| **HashiCorp Vault** | Host machine     | `localhost:8200`   | `VAULT_ADDR=http://127.0.0.1:8200`, token: `devorbyx-vault-root-token` |
+| **HashiCorp Vault** | Docker container | `vault:8200`       | `VAULT_ADDR=http://vault:8200`, token: `devorbyx-vault-root-token`     |
 
 ## Quickstart & Verification
 

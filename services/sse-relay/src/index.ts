@@ -46,10 +46,13 @@ const server = Bun.serve({
 
     // Placeholder for SSE subscription endpoint (to be implemented in Task 102)
     if (url.pathname === "/events") {
-      return new Response("SSE Relay Service Active. Event streams will be available in Task 102.", {
-        status: 200,
-        headers: { "Content-Type": "text/plain" },
-      });
+      return new Response(
+        "SSE Relay Service Active. Event streams will be available in Task 102.",
+        {
+          status: 200,
+          headers: { "Content-Type": "text/plain" },
+        }
+      );
     }
 
     return new Response("Not Found", { status: 404 });

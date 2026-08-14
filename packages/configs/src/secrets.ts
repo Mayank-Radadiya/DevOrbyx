@@ -45,7 +45,12 @@ export class VaultSecretsClient {
   /**
    * Healthcheck method to verify Vault connectivity.
    */
-  public async checkHealth(): Promise<{ ok: boolean; latencyMs: number; error?: string; provider: string }> {
+  public async checkHealth(): Promise<{
+    ok: boolean;
+    latencyMs: number;
+    error?: string;
+    provider: string;
+  }> {
     const start = Date.now();
     try {
       const res = await fetch(`${this.vaultAddr}/v1/sys/health`, {
@@ -120,7 +125,9 @@ export class VaultSecretsClient {
 
       return secrets;
     } catch (err: any) {
-      console.warn(`[Vault] Failed to fetch secrets from path '${cleanPath}': ${err.message}. Falling back to process.env.`);
+      console.warn(
+        `[Vault] Failed to fetch secrets from path '${cleanPath}': ${err.message}. Falling back to process.env.`
+      );
       return {} as T;
     }
   }
@@ -143,7 +150,9 @@ export class VaultSecretsClient {
   /**
    * Fetch environment secrets for dev, staging, or prod.
    */
-  public async getEnvironmentSecrets(env?: "dev" | "staging" | "prod"): Promise<Record<string, string>> {
+  public async getEnvironmentSecrets(
+    env?: "dev" | "staging" | "prod"
+  ): Promise<Record<string, string>> {
     const targetEnv = env || (process.env.ENVIRONMENT as any) || "dev";
     return this.getSecretPath(`devorbyx/${targetEnv}`);
   }
