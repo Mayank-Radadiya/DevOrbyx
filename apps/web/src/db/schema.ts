@@ -21,3 +21,24 @@ export const orgs = pgTable("orgs", {
 
 export type Org = InferSelectModel<typeof orgs>;
 export type NewOrg = InferInsertModel<typeof orgs>;
+
+/**
+ * Users table — Developer profiles, emails, and GitHub identity data across DevOrbit.
+ */
+export const users = pgTable("users", {
+  id: uuid("id")
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  githubId: varchar("github_id", { length: 255 }).notNull().unique(),
+  githubUsername: varchar("github_username", { length: 255 }).notNull(),
+  email: varchar("email", { length: 255 }).notNull(),
+  avatarUrl: varchar("avatar_url", { length: 1024 }),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export type User = InferSelectModel<typeof users>;
+export type NewUser = InferInsertModel<typeof users>;
