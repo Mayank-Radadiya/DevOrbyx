@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, timestamp } from "drizzle-orm/pg-core";
+import { pgEnum, pgTable, unique, uuid, varchar, timestamp } from "drizzle-orm/pg-core";
 import { sql, type InferSelectModel, type InferInsertModel } from "drizzle-orm";
 
 /**
@@ -42,3 +42,37 @@ export const users = pgTable("users", {
 
 export type User = InferSelectModel<typeof users>;
 export type NewUser = InferInsertModel<typeof users>;
+
+/**
+ * Organization Role ENUM — Multi-tiered RBAC permission levels.
+ */
+export const orgRoleEnum = pgEnum("org_role", ["owner", "maintainer", "contributor", "viewer"]);
+
+/**
+ * Organization Memberships table — RBAC join table linking users to orgs.
+ */
+export const orgMemberships = pgTable(
+  "org_memberships",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: orgRoleEnum("role").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [unique("org_memberships_org_id_user_id_unique").on(t.orgId, t.userId)]
+);
+
+export type OrgRole = (typeof orgRoleEnum.enumValues)[number];
+export type OrgMembership = InferSelectModel<typeof orgMemberships>;
+export type NewOrgMembership = InferInsertModel<typeof orgMemberships>;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { eq, getTableColumns } from "drizzle-orm";
 import { db, schema } from "../src/db";
-import { orgs, users } from "../src/db/schema";
+import { orgMemberships, orgRoleEnum, orgs, users } from "../src/db/schema";
 
 describe("@devorbyx/web db schema suite", () => {
   it("exports valid db client and schema", () => {
@@ -9,6 +9,9 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema).toBeDefined();
     expect(schema.orgs).toBeDefined();
     expect(schema.users).toBeDefined();
+    expect(schema.orgRoleEnum).toBeDefined();
+    expect(schema.orgMemberships).toBeDefined();
+    expect(orgRoleEnum.enumValues).toEqual(["owner", "maintainer", "contributor", "viewer"]);
   });
 
   it("defines orgs table with expected columns and configuration", () => {
@@ -46,6 +49,24 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.githubUsername.notNull).toBe(true);
     expect(columns.email.notNull).toBe(true);
     expect(columns.avatarUrl.notNull).toBe(false);
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
+  });
+
+  it("defines org_memberships table with expected columns and configuration", () => {
+    const columns = getTableColumns(orgMemberships);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.userId).toBeDefined();
+    expect(columns.role).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.userId.notNull).toBe(true);
+    expect(columns.role.notNull).toBe(true);
     expect(columns.createdAt.notNull).toBe(true);
     expect(columns.updatedAt.notNull).toBe(true);
   });
@@ -93,5 +114,78 @@ describe("@devorbyx/web db schema suite", () => {
 
     // Clean up
     await db.delete(users).where(eq(users.githubId, testGithubId));
+  });
+
+  it("enforces compound unique constraint on org_memberships(org_id, user_id) and cascades delete", async () => {
+    const timestamp = Date.now();
+    const testSlug = `test-org-rbac-${timestamp}`;
+    const testGithubId = `test_user_rbac_${timestamp}`;
+
+    // 1. Create dummy org
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({
+        name: "Test RBAC Org",
+        slug: testSlug,
+      })
+      .returning();
+    expect(createdOrg).toBeDefined();
+
+    // 2. Create dummy user
+    const [createdUser] = await db
+      .insert(users)
+      .values({
+        githubId: testGithubId,
+        githubUsername: "rbac_user",
+        email: "rbac@devorbyx.io",
+      })
+      .returning();
+    expect(createdUser).toBeDefined();
+
+    // 3. Insert membership with role 'owner'
+    const [membership] = await db
+      .insert(orgMemberships)
+      .values({
+        orgId: createdOrg.id,
+        userId: createdUser.id,
+        role: "owner",
+      })
+      .returning();
+    expect(membership).toBeDefined();
+    expect(membership.role).toBe("owner");
+    expect(membership.orgId).toBe(createdOrg.id);
+    expect(membership.userId).toBe(createdUser.id);
+
+    // 4. Attempt second insert with same (orgId, userId) with different role — must fail
+    let duplicateMembershipFailed = false;
+    try {
+      await db.insert(orgMemberships).values({
+        orgId: createdOrg.id,
+        userId: createdUser.id,
+        role: "maintainer",
+      });
+    } catch (err: unknown) {
+      duplicateMembershipFailed = true;
+      const errorStr =
+        String((err as { cause?: { message?: string } })?.cause?.message || "") +
+        " " +
+        String((err as Error)?.message || "");
+      expect(errorStr).toMatch(
+        /duplicate key value violates unique constraint|org_memberships_org_id_user_id_unique/i
+      );
+    }
+    expect(duplicateMembershipFailed).toBe(true);
+
+    // 5. Test cascade delete: deleting user should automatically delete the membership
+    await db.delete(users).where(eq(users.id, createdUser.id));
+
+    const remainingMemberships = await db
+      .select()
+      .from(orgMemberships)
+      .where(eq(orgMemberships.orgId, createdOrg.id));
+    expect(remainingMemberships.length).toBe(0);
+
+    // 6. Clean up org
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
   });
 });
