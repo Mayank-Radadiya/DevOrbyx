@@ -31,6 +31,7 @@
     "temporal:verify": "bash infra/scripts/verify-temporal.sh",
     "vault:verify": "bash infra/scripts/verify-vault.sh",
     "vault:seed": "bash infra/scripts/init-vault.sh",
+    "litellm:verify": "bash infra/scripts/verify-litellm.sh",
     "doppler:setup": "bash infra/scripts/doppler-setup.sh"
   },
   "devDependencies": {

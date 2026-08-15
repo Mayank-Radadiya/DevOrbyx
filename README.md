@@ -23,7 +23,8 @@ devorbyx/
 │   ├── contracts/               # OpenAPI specs & contract schemas
 │   └── db/                      # Database schema & client package
 ├── infra/                       # Docker Compose & verification scripts
-│   ├── docker-compose.yml       # Postgres 16 (pgvector), Redis, Temporal, Vault
+│   ├── docker-compose.yml       # Postgres 16 (pgvector), Redis, Temporal, Vault, LiteLLM
+│   ├── litellm_config.yaml      # LiteLLM model routing definitions (Anthropic, Gemini, OpenAI)
 │   ├── init.sql                 # Database initialization script
 │   └── scripts/                 # Health check & secret setup scripts
 └── docs/                        # Architectural documentation & specifications
@@ -31,15 +32,16 @@ devorbyx/
 
 ### Services & Port Allocation
 
-| Service / App  | Location             | Runtime                | Default Port         | Role                                              |
-| -------------- | -------------------- | ---------------------- | -------------------- | ------------------------------------------------- |
-| **Web**        | `apps/web`           | Next.js 16 / React 19  | `3000`               | Frontend dashboard & UI                           |
-| **API**        | `apps/api`           | FastAPI / Python 3.12+ | `8000`               | Primary backend, Project Brain, RAG & agent loops |
-| **SSE Relay**  | `services/sse-relay` | Bun / Node             | `4001`               | Real-time event streaming & notifications         |
-| **PostgreSQL** | `infra/` (Docker)    | Postgres 16 + pgvector | `5432`               | Primary database                                  |
-| **Redis**      | `infra/` (Docker)    | Redis 7                | `6379`               | Caching & event pub/sub                           |
-| **Temporal**   | `infra/` (Docker)    | Temporal Server        | `7233` (Web: `8233`) | Workflow orchestration                            |
-| **Vault**      | `infra/` (Docker)    | HashiCorp Vault        | `8200`               | Local secrets management                          |
+| Service / App     | Location             | Runtime                | Default Port         | Role                                              |
+| ----------------- | -------------------- | ---------------------- | -------------------- | ------------------------------------------------- |
+| **Web**           | `apps/web`           | Next.js 16 / React 19  | `3000`               | Frontend dashboard & UI                           |
+| **LiteLLM Proxy** | `infra/` (Docker)    | LiteLLM Proxy          | `4000`               | Multi-model LLM routing gateway & governance      |
+| **SSE Relay**     | `services/sse-relay` | Bun / Node             | `4001`               | Real-time event streaming & notifications         |
+| **API**           | `apps/api`           | FastAPI / Python 3.12+ | `8000`               | Primary backend, Project Brain, RAG & agent loops |
+| **PostgreSQL**    | `infra/` (Docker)    | Postgres 16 + pgvector | `5432`               | Primary database                                  |
+| **Redis**         | `infra/` (Docker)    | Redis 7                | `6379`               | Caching & event pub/sub                           |
+| **Temporal**      | `infra/` (Docker)    | Temporal Server        | `7233` (Web: `8233`) | Workflow orchestration                            |
+| **Vault**         | `infra/` (Docker)    | HashiCorp Vault        | `8200`               | Local secrets management                          |
 
 ---
 
@@ -92,7 +94,7 @@ cp services/sse-relay/.env.example services/sse-relay/.env.local
 
 ### 4. Start Local Infrastructure
 
-Boot the containerized services (Postgres with pgvector, Redis, Temporal, Vault):
+Boot the containerized services (Postgres with pgvector, Redis, Temporal, Vault, LiteLLM):
 
 ```bash
 bun run infra:up
@@ -105,6 +107,29 @@ bun run db:verify        # Checks Postgres connection & pgvector extension
 bun run redis:verify     # Checks Redis ping
 bun run temporal:verify  # Checks Temporal workflow server
 bun run vault:verify     # Checks HashiCorp Vault status
+bun run litellm:verify   # Checks LiteLLM proxy health & multi-provider model routing
+```
+
+#### Testing LiteLLM Multi-Model Routing
+
+You can test provider routing directly via standard OpenAI-compatible requests:
+
+```bash
+# Anthropic Claude 3.5 Sonnet
+curl -X POST http://localhost:4000/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "claude-3-5-sonnet-20240620",
+    "messages": [{"role": "user", "content": "Hello Claude!"}]
+  }'
+
+# Google Gemini 1.5 Pro
+curl -X POST http://localhost:4000/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gemini-1.5-pro",
+    "messages": [{"role": "user", "content": "Hello Gemini!"}]
+  }'
 ```
 
 ---
