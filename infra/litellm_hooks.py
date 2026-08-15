@@ -103,19 +103,90 @@ def extract_request_metadata(
             metadata.update(kwargs["litellm_metadata"])
 
     # Validate presence of context IDs
+    run_id = metadata.get("run_id")
     org_id = metadata.get("org_id")
     repo_id = metadata.get("repo_id")
     issue_id = metadata.get("issue_id")
 
-    if not metadata or not (org_id or repo_id or issue_id):
+    if not metadata or not (run_id or org_id or repo_id or issue_id):
         logger.warning(
-            "WARN: Request missing budget context metadata (org_id: %s, repo_id: %s, issue_id: %s)",
+            "WARN: Request missing budget/cost context metadata "
+            "(run_id: %s, org_id: %s, repo_id: %s, issue_id: %s)",
+            run_id,
             org_id,
             repo_id,
             issue_id,
         )
 
     return metadata
+
+
+def extract_token_usage(
+    response_obj: Any = None,
+    kwargs: dict[str, Any] | None = None,
+) -> dict[str, int]:
+    """Safely extracts token usage numbers from response_obj or kwargs."""
+    usage_data: dict[str, int] = {
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+    }
+
+    usage = None
+    if response_obj is not None:
+        if isinstance(response_obj, dict):
+            usage = response_obj.get("usage")
+        else:
+            usage = getattr(response_obj, "usage", None)
+
+    if usage is None and isinstance(kwargs, dict):
+        usage = kwargs.get("response_usage")
+
+    if usage is not None:
+        if isinstance(usage, dict):
+            usage_data["prompt_tokens"] = int(usage.get("prompt_tokens") or 0)
+            usage_data["completion_tokens"] = int(usage.get("completion_tokens") or 0)
+            usage_data["total_tokens"] = int(usage.get("total_tokens") or 0)
+        else:
+            usage_data["prompt_tokens"] = int(getattr(usage, "prompt_tokens", 0) or 0)
+            usage_data["completion_tokens"] = int(getattr(usage, "completion_tokens", 0) or 0)
+            usage_data["total_tokens"] = int(getattr(usage, "total_tokens", 0) or 0)
+
+    if usage_data["total_tokens"] == 0:
+        usage_data["total_tokens"] = usage_data["prompt_tokens"] + usage_data["completion_tokens"]
+
+    return usage_data
+
+
+def record_cost_delta(
+    metadata: dict[str, Any] | None,
+    cost_delta: float,
+    usage: dict[str, int],
+    model: str = "unknown",
+) -> str:
+    """Formats and logs structured cost tracking entry to stdout/logger.
+
+    Stubbed for Task 15. In Tasks 23, 24, 28 this will persist entries
+    into agent_event_logs, budget_caps, and runs database tables.
+    """
+    meta = metadata if isinstance(metadata, dict) else {}
+    run_id = meta.get("run_id", "unknown")
+    org_id = meta.get("org_id", "unknown")
+    repo_id = meta.get("repo_id", "unknown")
+    issue_id = meta.get("issue_id", "unknown")
+
+    prompt_tokens = usage.get("prompt_tokens", 0)
+    completion_tokens = usage.get("completion_tokens", 0)
+    total_tokens = usage.get("total_tokens", 0)
+
+    log_line = (
+        f"COST_TRACK: run_id={run_id} org_id={org_id} repo_id={repo_id} issue_id={issue_id} "
+        f"model={model} prompt_tokens={prompt_tokens} completion_tokens={completion_tokens} "
+        f"total_tokens={total_tokens} cost=${cost_delta:.6f}"
+    )
+    print(log_line, flush=True)
+    logger.info(log_line)
+    return log_line
 
 
 def check_budget_cap(metadata: dict[str, Any] | None) -> bool:
@@ -302,6 +373,83 @@ class SecretRedactionHook(CustomLogger):
 
         return data
 
+    async def async_success_hook(
+        self,
+        kwargs: dict[str, Any],
+        response_obj: Any,
+        start_time: Any = None,
+        end_time: Any = None,
+    ) -> None:
+        """LiteLLM proxy post-call hook invoked after a successful LLM provider response.
+
+        Extracts native cost calculation and token usage, and logs them for accounting.
+        """
+        try:
+            raw_cost = kwargs.get("response_cost") if isinstance(kwargs, dict) else None
+            cost_delta = float(raw_cost) if raw_cost is not None else 0.0
+
+            usage = extract_token_usage(response_obj=response_obj, kwargs=kwargs)
+            metadata = extract_request_metadata(kwargs=kwargs)
+
+            model = "unknown"
+            if isinstance(kwargs, dict):
+                model = kwargs.get("model") or "unknown"
+            if model == "unknown" and response_obj is not None:
+                if isinstance(response_obj, dict):
+                    model = response_obj.get("model", "unknown")
+                else:
+                    model = getattr(response_obj, "model", "unknown")
+
+            record_cost_delta(
+                metadata=metadata,
+                cost_delta=cost_delta,
+                usage=usage,
+                model=model,
+            )
+        except Exception:
+            # Guarantee cost tracking errors never crash proxy response pipeline
+            logger.exception("ERROR: [COST_TRACK] Exception in async_success_hook")
+
+    async def async_log_success_event(
+        self,
+        kwargs: dict[str, Any],
+        response_obj: Any,
+        start_time: Any = None,
+        end_time: Any = None,
+    ) -> None:
+        """LiteLLM logging pipeline success handler."""
+        await self.async_success_hook(
+            kwargs=kwargs,
+            response_obj=response_obj,
+            start_time=start_time,
+            end_time=end_time,
+        )
+
+    def log_success_event(
+        self,
+        kwargs: dict[str, Any],
+        response_obj: Any,
+        start_time: Any = None,
+        end_time: Any = None,
+    ) -> None:
+        """Synchronous fallback logger success handler."""
+        try:
+            raw_cost = kwargs.get("response_cost") if isinstance(kwargs, dict) else None
+            cost_delta = float(raw_cost) if raw_cost is not None else 0.0
+
+            usage = extract_token_usage(response_obj=response_obj, kwargs=kwargs)
+            metadata = extract_request_metadata(kwargs=kwargs)
+            model = kwargs.get("model", "unknown") if isinstance(kwargs, dict) else "unknown"
+
+            record_cost_delta(
+                metadata=metadata,
+                cost_delta=cost_delta,
+                usage=usage,
+                model=model,
+            )
+        except Exception:
+            logger.exception("ERROR: [COST_TRACK] Exception in sync log_success_event")
+
 
 # Instantiate singleton instance for LiteLLM proxy registration
 proxy_handler_instance: Final = SecretRedactionHook()
@@ -314,6 +462,8 @@ __all__ = [
     "SecretRedactionHook",
     "check_budget_cap",
     "extract_request_metadata",
+    "extract_token_usage",
     "proxy_handler_instance",
+    "record_cost_delta",
     "redaction_hook",
 ]

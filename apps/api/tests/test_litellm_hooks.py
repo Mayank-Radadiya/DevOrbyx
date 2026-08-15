@@ -16,7 +16,9 @@ from infra.litellm_hooks import (  # noqa: E402
     SecretRedactionHook,
     check_budget_cap,
     extract_request_metadata,
+    extract_token_usage,
     proxy_handler_instance,
+    record_cost_delta,
 )
 
 
@@ -197,12 +199,14 @@ def test_extract_request_metadata():
     # 1. Standard payload metadata
     data_standard = {
         "metadata": {
+            "run_id": "run_123",
             "org_id": "org_abc",
             "repo_id": "repo_def",
             "issue_id": "issue_ghi",
         }
     }
     extracted = extract_request_metadata(data=data_standard)
+    assert extracted["run_id"] == "run_123"
     assert extracted["org_id"] == "org_abc"
     assert extracted["repo_id"] == "repo_def"
     assert extracted["issue_id"] == "issue_ghi"
@@ -227,7 +231,7 @@ def test_missing_metadata_logs_warning(caplog):
         meta = extract_request_metadata(data={}, kwargs={})
 
     assert meta == {}
-    assert "Request missing budget context metadata" in caplog.text
+    assert "Request missing budget/cost context metadata" in caplog.text
 
 
 def test_check_budget_cap_stubbed():
@@ -299,3 +303,152 @@ async def test_async_pre_call_hook_redacts_before_budget_check():
     assert result is payload
     assert REDACTED_SECRET in payload["messages"][0]["content"]
     assert raw_secret not in payload["messages"][0]["content"]
+
+
+def test_extract_token_usage_variations():
+    """Test extract_token_usage with various response object types and kwargs."""
+
+    # 1. Mock Usage object with attributes
+    class MockUsage:
+        prompt_tokens = 120
+        completion_tokens = 45
+        total_tokens = 165
+
+    class MockResponse:
+        usage = MockUsage()
+
+    usage = extract_token_usage(response_obj=MockResponse())
+    assert usage["prompt_tokens"] == 120
+    assert usage["completion_tokens"] == 45
+    assert usage["total_tokens"] == 165
+
+    # 2. Dictionary usage structure
+    dict_response = {
+        "usage": {
+            "prompt_tokens": 50,
+            "completion_tokens": 25,
+            "total_tokens": 75,
+        }
+    }
+    usage_dict = extract_token_usage(response_obj=dict_response)
+    assert usage_dict["prompt_tokens"] == 50
+    assert usage_dict["completion_tokens"] == 25
+    assert usage_dict["total_tokens"] == 75
+
+    # 3. Fallback to kwargs response_usage
+    kwargs = {
+        "response_usage": {
+            "prompt_tokens": 10,
+            "completion_tokens": 5,
+        }
+    }
+    usage_kw = extract_token_usage(response_obj=None, kwargs=kwargs)
+    assert usage_kw["prompt_tokens"] == 10
+    assert usage_kw["completion_tokens"] == 5
+    assert usage_kw["total_tokens"] == 15  # Auto-computed
+
+    # 4. None response and None kwargs
+    usage_empty = extract_token_usage(response_obj=None, kwargs=None)
+    assert usage_empty == {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+
+
+def test_record_cost_delta_output(caplog):
+    """Test record_cost_delta logs and formats structured line."""
+    metadata = {
+        "run_id": "run_999",
+        "org_id": "org_abc",
+        "repo_id": "repo_def",
+        "issue_id": "issue_123",
+    }
+    usage = {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150}
+
+    with caplog.at_level(logging.INFO):
+        line = record_cost_delta(
+            metadata=metadata,
+            cost_delta=0.003456,
+            usage=usage,
+            model="claude-3-5-sonnet-20240620",
+        )
+
+    expected = (
+        "COST_TRACK: run_id=run_999 org_id=org_abc repo_id=repo_def issue_id=issue_123 "
+        "model=claude-3-5-sonnet-20240620 prompt_tokens=100 completion_tokens=50 "
+        "total_tokens=150 cost=$0.003456"
+    )
+    assert line == expected
+    assert expected in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_async_success_hook_standard(caplog):
+    """Test async_success_hook extracts native cost and records structured ledger log."""
+    kwargs = {
+        "model": "gpt-4o",
+        "response_cost": 0.0045,
+        "litellm_params": {
+            "metadata": {
+                "run_id": "run_test_success",
+                "org_id": "org_test",
+                "repo_id": "repo_test",
+                "issue_id": "issue_test",
+            }
+        },
+    }
+
+    response_obj = {
+        "model": "gpt-4o",
+        "usage": {
+            "prompt_tokens": 200,
+            "completion_tokens": 80,
+            "total_tokens": 280,
+        },
+    }
+
+    with caplog.at_level(logging.INFO):
+        await proxy_handler_instance.async_success_hook(
+            kwargs=kwargs,
+            response_obj=response_obj,
+        )
+
+    assert "COST_TRACK: run_id=run_test_success" in caplog.text
+    assert "model=gpt-4o" in caplog.text
+    assert "prompt_tokens=200 completion_tokens=80 total_tokens=280" in caplog.text
+    assert "cost=$0.004500" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_async_success_hook_cached_zero_cost(caplog):
+    """Test async_success_hook handles None response_cost / cached responses without crashing."""
+    kwargs = {
+        "model": "gemini-1.5-pro",
+        "response_cost": None,  # e.g. cache hit
+        "litellm_params": {"metadata": {}},
+    }
+
+    with caplog.at_level(logging.INFO):
+        await proxy_handler_instance.async_success_hook(
+            kwargs=kwargs,
+            response_obj=None,
+        )
+
+    assert "COST_TRACK:" in caplog.text
+    assert "cost=$0.000000" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_async_success_hook_exception_safety(monkeypatch, caplog):
+    """Test that unexpected exceptions inside the hook never crash the caller."""
+
+    def broken_record(*args, **kwargs):
+        raise RuntimeError("Unexpected DB or logging failure")
+
+    monkeypatch.setattr("infra.litellm_hooks.record_cost_delta", broken_record)
+
+    with caplog.at_level(logging.ERROR):
+        # Should not raise exception
+        await proxy_handler_instance.async_success_hook(
+            kwargs={"model": "gpt-4o"},
+            response_obj=None,
+        )
+
+    assert "ERROR: [COST_TRACK] Exception in async_success_hook" in caplog.text
