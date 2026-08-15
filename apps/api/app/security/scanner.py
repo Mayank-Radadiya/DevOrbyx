@@ -61,7 +61,7 @@ GITHUB_TOKEN_REGEX = re.compile(
 STRIPE_KEY_REGEX = re.compile(r"\b[sr]k_(?:live|test)_[0-9a-zA-Z]{24,99}\b")
 
 # Slack Tokens (bot, user, app, refresh)
-SLACK_TOKEN_REGEX = re.compile(r"\bxox[baprs]-[0-9a-zA-Z]{10,48}\b")
+SLACK_TOKEN_REGEX = re.compile(r"\bxox[baprs]-[0-9a-zA-Z-]{10,80}\b")
 
 # OpenAI / Anthropic / Google AI API Keys
 LLM_API_KEY_REGEX = re.compile(
@@ -95,8 +95,8 @@ SSN_REGEX = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
 
 # Phone Numbers (International with + country code or standard US 10-digit formats)
 PHONE_REGEX = re.compile(
-    r"(?:\b\+(?:[0-9][ -.]?){6,14}[0-9]\b|"
-    r"\b(?:\+?1[-.\s]?)?\(?[2-9]\d{2}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b)"
+    r"(?:\+(?:[0-9][ -.]?){6,14}[0-9]\b|"
+    r"(?:(?:\b|\()(?:\+?1[-.\s]?)?\(?[2-9]\d{2}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b))"
 )
 
 KNOWN_PII_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
@@ -119,7 +119,7 @@ UUID_REGEX = re.compile(
 HEX_HASH_REGEX = re.compile(r"^[0-9a-fA-F]{32,64}$")
 
 # Continuous alphanumeric candidate token for entropy checking
-ENTROPY_CANDIDATE_REGEX = re.compile(r"\b[a-zA-Z0-9+/=_-]{24,}\b")
+ENTROPY_CANDIDATE_REGEX = re.compile(r"\b[a-zA-Z0-9+/_-]{24,}={0,2}\b")
 
 
 def calculate_shannon_entropy(data: str) -> float:
