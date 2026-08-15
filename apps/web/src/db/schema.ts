@@ -1,0 +1,23 @@
+import { pgTable, uuid, varchar, timestamp } from "drizzle-orm/pg-core";
+import { sql, type InferSelectModel, type InferInsertModel } from "drizzle-orm";
+
+/**
+ * Organizations table — Top-level multi-tenancy hierarchy in DevOrbit.
+ * Serves as the parent entity for repositories, team members, workflows, and billing.
+ */
+export const orgs = pgTable("orgs", {
+  id: uuid("id")
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  name: varchar("name", { length: 255 }).notNull(),
+  slug: varchar("slug", { length: 255 }).notNull().unique(),
+  githubInstallationId: varchar("github_installation_id", { length: 255 }),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export type Org = InferSelectModel<typeof orgs>;
+export type NewOrg = InferInsertModel<typeof orgs>;
