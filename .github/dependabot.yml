@@ -1,0 +1,136 @@
+version: 2
+updates:
+  # GitHub Actions Workflows
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    commit-message:
+      prefix: "chore(deps-actions)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  # Root Monorepo Node Dependencies
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      dependencies:
+        patterns:
+          - "*"
+
+  # Web App (Next.js)
+  - package-ecosystem: "npm"
+    directory: "/apps/web"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    commit-message:
+      prefix: "chore(deps-web)"
+    groups:
+      dependencies:
+        patterns:
+          - "*"
+
+  # Python API (FastAPI / uv / pip)
+  - package-ecosystem: "pip"
+    directory: "/apps/api"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    commit-message:
+      prefix: "chore(deps-api)"
+    groups:
+      dependencies:
+        patterns:
+          - "*"
+
+  # SSE Relay Service
+  - package-ecosystem: "npm"
+    directory: "/services/sse-relay"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    commit-message:
+      prefix: "chore(deps-sse)"
+    groups:
+      dependencies:
+        patterns:
+          - "*"
+
+  # Packages: Shared Types
+  - package-ecosystem: "npm"
+    directory: "/packages/shared-types"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    commit-message:
+      prefix: "chore(deps-types)"
+    groups:
+      dependencies:
+        patterns:
+          - "*"
+
+  # Packages: Contracts
+  - package-ecosystem: "npm"
+    directory: "/packages/contracts"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    commit-message:
+      prefix: "chore(deps-contracts)"
+    groups:
+      dependencies:
+        patterns:
+          - "*"
+
+  # Packages: Configs
+  - package-ecosystem: "npm"
+    directory: "/packages/configs"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    commit-message:
+      prefix: "chore(deps-configs)"
+    groups:
+      dependencies:
+        patterns:
+          - "*"
+
+  # Packages: DB
+  - package-ecosystem: "npm"
+    directory: "/packages/db"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "Etc/UTC"
+    commit-message:
+      prefix: "chore(deps-db)"
+    groups:
+      dependencies:
+        patterns:
+          - "*"
