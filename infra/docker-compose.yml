@@ -106,6 +106,8 @@ services:
       - "4000:4000"
     volumes:
       - ./litellm_config.yaml:/app/config.yaml
+      - ./litellm_hooks.py:/app/litellm_hooks.py
+      - ../apps/api/app/security/scanner.py:/app/scanner.py
     environment:
       - ANTHROPIC_API_KEY
       - GEMINI_API_KEY
