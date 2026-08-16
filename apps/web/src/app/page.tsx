@@ -45,6 +45,34 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+} from "@/components/ui/sidebar";
+import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -56,6 +84,25 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     </section>
   );
 }
+
+interface User {
+  id: number;
+  name: string;
+  plan: string;
+  progress: string;
+}
+
+const columns: ColumnDef<User>[] = [
+  { key: "name", header: "User", accessor: (u) => <span className="font-medium">{u.name}</span> },
+  { key: "plan", header: "Plan", accessor: (u) => u.plan },
+  { key: "progress", header: "Progress", accessor: (u) => u.progress, className: "text-right" },
+];
+
+const rows: User[] = [
+  { id: 1, name: "Mayank", plan: "Pro", progress: "80%" },
+  { id: 2, name: "Aarav", plan: "Free", progress: "40%" },
+  { id: 3, name: "Zara", plan: "Team", progress: "95%" },
+];
 
 export default function Home() {
   const [on, setOn] = useState(true);
@@ -222,6 +269,74 @@ export default function Home() {
             </TableRow>
           </TableBody>
         </Table>
+      </Section>
+
+      <Section title="Cards">
+        <Card className="max-w-sm">
+          <CardHeader>
+            <CardTitle>Project budget</CardTitle>
+            <CardDescription>Monthly cap for the release train</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-semibold">$240.00</div>
+            <p className="text-sm text-muted-foreground">of $500.00 used</p>
+          </CardContent>
+          <CardFooter>
+            <Button size="sm">Manage</Button>
+          </CardFooter>
+        </Card>
+      </Section>
+
+      <Section title="Dropdown menu">
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="outline">Actions</Button>} />
+          <DropdownMenuContent className="w-48">
+            <DropdownMenuItem>Edit</DropdownMenuItem>
+            <DropdownMenuItem>Duplicate</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className="text-destructive focus:text-destructive">
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </Section>
+
+      <Section title="Sidebar">
+        <div className="flex h-56 w-full max-w-xl overflow-hidden rounded-xl border">
+          <Sidebar className="w-48">
+            <SidebarHeader>
+              <span className="font-semibold">Acme</span>
+            </SidebarHeader>
+            <SidebarContent>
+              <SidebarGroup>
+                <SidebarGroupLabel>Overview</SidebarGroupLabel>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton href="#" isActive>
+                      Dashboard
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton href="#">Projects</SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton href="#">Settings</SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroup>
+            </SidebarContent>
+            <SidebarFooter>
+              <SidebarMenuButton href="#">Signed in as Mayank</SidebarMenuButton>
+            </SidebarFooter>
+          </Sidebar>
+          <SidebarInset className="items-center justify-center bg-muted/20">
+            <span className="text-sm text-muted-foreground">Main content</span>
+          </SidebarInset>
+        </div>
+      </Section>
+
+      <Section title="Data table">
+        <DataTable columns={columns} data={rows} className="max-w-xl" caption="Team members" />
       </Section>
     </main>
   );
