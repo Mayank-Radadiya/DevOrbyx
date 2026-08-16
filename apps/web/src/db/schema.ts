@@ -320,3 +320,30 @@ export const noGoZones = pgTable(
 
 export type NoGoZone = InferSelectModel<typeof noGoZones>;
 export type NewNoGoZone = InferInsertModel<typeof noGoZones>;
+
+/**
+ * Blast Radius Rules table — Repository-level guardrail configuration capping
+ * the maximum allowable files and lines an autonomous AI agent can change per task.
+ */
+export const blastRadiusRules = pgTable("blast_radius_rules", {
+  id: uuid("id")
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  repoId: uuid("repo_id")
+    .notNull()
+    .unique()
+    .references(() => repos.id, { onDelete: "cascade" }),
+  maxFilesChanged: integer("max_files_changed"),
+  maxLinesChanged: integer("max_lines_changed"),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export type BlastRadiusRule = InferSelectModel<typeof blastRadiusRules>;
+export type NewBlastRadiusRule = InferInsertModel<typeof blastRadiusRules>;

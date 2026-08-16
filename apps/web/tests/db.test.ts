@@ -3,6 +3,7 @@ import { asc, eq, getTableColumns, sql } from "drizzle-orm";
 import { db, schema } from "../src/db";
 import {
   agentEventLogs,
+  blastRadiusRules,
   issueStateEnum,
   issues,
   noGoZones,
@@ -46,6 +47,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.agentEventLogs).toBeDefined();
     expect(schema.runSnapshots).toBeDefined();
     expect(schema.noGoZones).toBeDefined();
+    expect(schema.blastRadiusRules).toBeDefined();
     expect(runStatusEnum.enumValues).toEqual([
       "queued",
       "plan_generating",
@@ -136,6 +138,27 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.createdByUserId.notNull).toBe(false);
     expect(columns.reason.notNull).toBe(false);
     expect(columns.createdAt.notNull).toBe(true);
+  });
+
+  it("defines blast_radius_rules table with expected columns and configuration", () => {
+    const columns = getTableColumns(blastRadiusRules);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.repoId).toBeDefined();
+    expect(columns.maxFilesChanged).toBeDefined();
+    expect(columns.maxLinesChanged).toBeDefined();
+    expect(columns.createdByUserId).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.repoId.notNull).toBe(true);
+    expect(columns.repoId.isUnique).toBe(true);
+    expect(columns.maxFilesChanged.notNull).toBe(false);
+    expect(columns.maxLinesChanged.notNull).toBe(false);
+    expect(columns.createdByUserId.notNull).toBe(false);
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
   });
 
   it("defines runs table with expected columns and configuration", () => {
@@ -1493,6 +1516,145 @@ describe("@devorbyx/web db schema suite", () => {
     expect(remainingRepoBZones.length).toBe(1);
 
     // 9. Clean up hierarchy
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+  });
+
+  it("enforces unique constraint on blast_radius_rules(repo_id), nullable limits, creator set-null, and repo cascade delete in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-blastrules-org-${timestamp}`;
+
+    // 1. Setup parent hierarchy (org, 2 repos, creator user)
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({ name: "Blast Rules Test Org", slug: testSlug })
+      .returning();
+
+    const [repoA] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_br_a_${timestamp}`,
+        fullName: "devorbyx/br-repo-a",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    const [repoB] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_br_b_${timestamp}`,
+        fullName: "devorbyx/br-repo-b",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    const [creatorUser] = await db
+      .insert(users)
+      .values({
+        githubId: `gh_user_br_creator_${timestamp}`,
+        githubUsername: "guardrail_admin",
+        email: "guardrail@devorbyx.io",
+      })
+      .returning();
+
+    // 2. Insert primary blast radius rule for RepoA with bounded limits
+    const [ruleRepoA] = await db
+      .insert(blastRadiusRules)
+      .values({
+        repoId: repoA.id,
+        maxFilesChanged: 10,
+        maxLinesChanged: 500,
+        createdByUserId: creatorUser.id,
+      })
+      .returning();
+
+    expect(ruleRepoA).toBeDefined();
+    expect(ruleRepoA.id).toBeDefined();
+    expect(ruleRepoA.repoId).toBe(repoA.id);
+    expect(ruleRepoA.maxFilesChanged).toBe(10);
+    expect(ruleRepoA.maxLinesChanged).toBe(500);
+    expect(ruleRepoA.createdByUserId).toBe(creatorUser.id);
+    expect(ruleRepoA.createdAt).toBeInstanceOf(Date);
+    expect(ruleRepoA.updatedAt).toBeInstanceOf(Date);
+
+    // 3. The Constraint Test: Attempt second insert for same repoId -> must fail unique constraint
+    let duplicateRuleFailed = false;
+    try {
+      await db.insert(blastRadiusRules).values({
+        repoId: repoA.id,
+        maxFilesChanged: 20,
+        maxLinesChanged: 1000,
+      });
+    } catch (err: unknown) {
+      duplicateRuleFailed = true;
+      const errorStr =
+        String((err as { cause?: { message?: string } })?.cause?.message || "") +
+        " " +
+        String((err as Error)?.message || "");
+      expect(errorStr).toMatch(
+        /duplicate key value violates unique constraint|blast_radius_rules_repo_id_unique/i
+      );
+    }
+    expect(duplicateRuleFailed).toBe(true);
+
+    // 4. Insert rule for RepoB with unbounded limits (nulls)
+    const [ruleRepoB] = await db
+      .insert(blastRadiusRules)
+      .values({
+        repoId: repoB.id,
+        maxFilesChanged: null,
+        maxLinesChanged: null,
+      })
+      .returning();
+
+    expect(ruleRepoB).toBeDefined();
+    expect(ruleRepoB.repoId).toBe(repoB.id);
+    expect(ruleRepoB.maxFilesChanged).toBeNull();
+    expect(ruleRepoB.maxLinesChanged).toBeNull();
+    expect(ruleRepoB.createdByUserId).toBeNull();
+
+    // 5. Creator user deletion test (onDelete: 'set null')
+    await db.delete(users).where(eq(users.id, creatorUser.id));
+
+    const [ruleAfterCreatorDeleted] = await db
+      .select()
+      .from(blastRadiusRules)
+      .where(eq(blastRadiusRules.id, ruleRepoA.id));
+    expect(ruleAfterCreatorDeleted).toBeDefined();
+    expect(ruleAfterCreatorDeleted.createdByUserId).toBeNull();
+
+    // 6. Update limits on RepoB
+    const [updatedRuleRepoB] = await db
+      .update(blastRadiusRules)
+      .set({ maxFilesChanged: 5, maxLinesChanged: 250 })
+      .where(eq(blastRadiusRules.id, ruleRepoB.id))
+      .returning();
+
+    expect(updatedRuleRepoB.maxFilesChanged).toBe(5);
+    expect(updatedRuleRepoB.maxLinesChanged).toBe(250);
+
+    // 7. Cascade deletion test (onDelete: 'cascade' from repos)
+    await db.delete(repos).where(eq(repos.id, repoA.id));
+
+    const remainingRepoARules = await db
+      .select()
+      .from(blastRadiusRules)
+      .where(eq(blastRadiusRules.repoId, repoA.id));
+    expect(remainingRepoARules.length).toBe(0);
+
+    const remainingRepoBRules = await db
+      .select()
+      .from(blastRadiusRules)
+      .where(eq(blastRadiusRules.repoId, repoB.id));
+    expect(remainingRepoBRules.length).toBe(1);
+
+    // 8. Clean up hierarchy
     await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
   });
 });

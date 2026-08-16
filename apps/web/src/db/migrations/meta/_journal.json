@@ -64,6 +64,13 @@
       "when": 1786855186594,
       "tag": "0008_busy_shadow_king",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1786855337570,
+      "tag": "0009_nice_goblin_queen",
+      "breakpoints": true
     }
   ]
 }
