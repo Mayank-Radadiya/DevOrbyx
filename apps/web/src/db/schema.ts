@@ -1,5 +1,7 @@
 import {
   boolean,
+  integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -9,6 +11,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { sql, type InferSelectModel, type InferInsertModel } from "drizzle-orm";
+import type { IssueTriageSummary } from "@devorbyx/shared-types";
 
 /**
  * Organizations table — Top-level multi-tenancy hierarchy in DevOrbit.
@@ -123,3 +126,44 @@ export const repos = pgTable("repos", {
 export type RepoIngestionStatus = (typeof repoIngestionStatusEnum.enumValues)[number];
 export type Repo = InferSelectModel<typeof repos>;
 export type NewRepo = InferInsertModel<typeof repos>;
+
+/**
+ * Issue State ENUM — GitHub open/closed lifecycle status.
+ */
+export const issueStateEnum = pgEnum("issue_state", ["open", "closed"]);
+
+/**
+ * Issues table — Synced GitHub issues, triage metadata, and dispatch records.
+ */
+export const issues = pgTable(
+  "issues",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    githubIssueId: varchar("github_issue_id", { length: 255 }).notNull(),
+    githubIssueNumber: integer("github_issue_number").notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    state: issueStateEnum("state").default("open").notNull(),
+    authorGithubUsername: varchar("author_github_username", { length: 255 }).notNull(),
+    labels: jsonb("labels")
+      .$type<string[]>()
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    aiTriage: jsonb("ai_triage").$type<IssueTriageSummary>(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [unique("issues_repo_id_github_issue_number_unique").on(t.repoId, t.githubIssueNumber)]
+);
+
+export type IssueState = (typeof issueStateEnum.enumValues)[number];
+export type Issue = InferSelectModel<typeof issues>;
+export type NewIssue = InferInsertModel<typeof issues>;
