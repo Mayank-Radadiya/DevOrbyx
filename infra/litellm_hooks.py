@@ -59,10 +59,12 @@ class BudgetLimitExceededException(HTTPException, BudgetExceededError):
         status_code: int = 400,
         current_cost: float = 0.0,
         max_budget: float = 0.0,
+        entity_type: str = "general",
     ) -> None:
         super().__init__(status_code=status_code, detail=detail)
         self.current_cost = current_cost
         self.max_budget = max_budget
+        self.entity_type = entity_type  # required by litellm's internal error logging
         self.message = detail
 
 
@@ -555,7 +557,7 @@ class SecretRedactionHook(CustomLogger):
                 f"(org_id={org_id}, repo_id={repo_id}, issue_id={issue_id})"
             )
             logger.error("ERROR: [BUDGET] %s", err_msg)
-            raise BudgetLimitExceededException(detail=err_msg)
+            raise BudgetLimitExceededException(detail=err_msg, entity_type="org")
 
         return data
 

@@ -340,6 +340,18 @@ async def test_async_pre_call_hook_blocks_when_budget_exceeded():
     assert exc_info.value.status_code == 400
     assert "Budget limit exceeded for run" in str(exc_info.value)
     assert "org_blocked" in str(exc_info.value)
+    # litellm's internal error logging reads .entity_type; its absence would
+    # raise AttributeError during the call and mask the real budget denial.
+    assert exc_info.value.entity_type == "org"
+
+
+@pytest.mark.asyncio
+async def test_budget_exception_defaults_to_general_entity_type():
+    """Regression: BudgetLimitExceededException must expose .entity_type (Task 14)."""
+    exc = BudgetLimitExceededException()
+    assert exc.entity_type == "general"
+    assert exc.current_cost == 0.0
+    assert exc.max_budget == 0.0
 
 
 @pytest.mark.asyncio
