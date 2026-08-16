@@ -8,6 +8,8 @@ import {
   budgetCaps,
   issueStateEnum,
   issues,
+  modelConfigs,
+  modelProviderEnum,
   noGoZones,
   orgMemberships,
   orgRoleEnum,
@@ -50,6 +52,8 @@ describe("@devorbyx/web db schema suite", () => {
       "per_repo_monthly",
       "per_org_monthly",
     ]);
+    expect(schema.modelProviderEnum).toBeDefined();
+    expect(modelProviderEnum.enumValues).toEqual(["anthropic", "openai", "google", "custom"]);
     expect(schema.runStatusEnum).toBeDefined();
     expect(schema.runs).toBeDefined();
     expect(schema.agentEventLogs).toBeDefined();
@@ -57,6 +61,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.noGoZones).toBeDefined();
     expect(schema.blastRadiusRules).toBeDefined();
     expect(schema.budgetCaps).toBeDefined();
+    expect(schema.modelConfigs).toBeDefined();
     expect(runStatusEnum.enumValues).toEqual([
       "queued",
       "plan_generating",
@@ -193,6 +198,27 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.currentSpend.default).toBe("0.000000");
     expect(columns.periodStart.notNull).toBe(false);
     expect(columns.createdByUserId.notNull).toBe(false);
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
+  });
+
+  it("defines model_configs table with expected columns and configuration", () => {
+    const columns = getTableColumns(modelConfigs);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.repoId).toBeDefined();
+    expect(columns.provider).toBeDefined();
+    expect(columns.modelName).toBeDefined();
+    expect(columns.isDefault).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.repoId.notNull).toBe(true);
+    expect(columns.provider.notNull).toBe(true);
+    expect(columns.modelName.notNull).toBe(true);
+    expect(columns.isDefault.notNull).toBe(true);
+    expect(columns.isDefault.default).toBe(true);
     expect(columns.createdAt.notNull).toBe(true);
     expect(columns.updatedAt.notNull).toBe(true);
   });
@@ -1879,5 +1905,109 @@ describe("@devorbyx/web db schema suite", () => {
 
     const remainingAllCaps = await db.select().from(budgetCaps).where(eq(budgetCaps.id, orgCap.id));
     expect(remainingAllCaps.length).toBe(0);
+  });
+
+  it("stores model configurations with provider enums, respects is_default naturally, and cascades repo deletion in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-models-org-${timestamp}`;
+
+    // 1. Setup parent hierarchy (org, repo)
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({ name: "Model Configs Test Org", slug: testSlug })
+      .returning();
+
+    const [createdRepo] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_mc_${timestamp}`,
+        fullName: "devorbyx/model-config-repo",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    // 2. The Integration Test: Insert default Anthropic model config (is_default omitted -> true)
+    const [claudeConfig] = await db
+      .insert(modelConfigs)
+      .values({
+        repoId: createdRepo.id,
+        provider: "anthropic",
+        modelName: "claude-3-5-sonnet-20240620",
+      })
+      .returning();
+
+    expect(claudeConfig).toBeDefined();
+    expect(claudeConfig.id).toBeDefined();
+    expect(claudeConfig.repoId).toBe(createdRepo.id);
+    expect(claudeConfig.provider).toBe("anthropic");
+    expect(claudeConfig.modelName).toBe("claude-3-5-sonnet-20240620");
+    expect(claudeConfig.isDefault).toBe(true);
+    expect(claudeConfig.createdAt).toBeInstanceOf(Date);
+    expect(claudeConfig.updatedAt).toBeInstanceOf(Date);
+
+    // 3. Insert alternative model configs (OpenAI, Google, Custom) with is_default: false
+    const [openaiConfig] = await db
+      .insert(modelConfigs)
+      .values({
+        repoId: createdRepo.id,
+        provider: "openai",
+        modelName: "gpt-4o",
+        isDefault: false,
+      })
+      .returning();
+
+    const [googleConfig] = await db
+      .insert(modelConfigs)
+      .values({
+        repoId: createdRepo.id,
+        provider: "google",
+        modelName: "gemini-1.5-pro",
+        isDefault: false,
+      })
+      .returning();
+
+    const [customConfig] = await db
+      .insert(modelConfigs)
+      .values({
+        repoId: createdRepo.id,
+        provider: "custom",
+        modelName: "local-deepseek-r1",
+        isDefault: false,
+      })
+      .returning();
+
+    expect(openaiConfig.provider).toBe("openai");
+    expect(openaiConfig.isDefault).toBe(false);
+    expect(googleConfig.provider).toBe("google");
+    expect(googleConfig.isDefault).toBe(false);
+    expect(customConfig.provider).toBe("custom");
+    expect(customConfig.isDefault).toBe(false);
+
+    // 4. Query all model configs for this repository
+    const configs = await db
+      .select()
+      .from(modelConfigs)
+      .where(eq(modelConfigs.repoId, createdRepo.id));
+
+    expect(configs.length).toBe(4);
+
+    // 5. Cascade deletion test: deleting parent repo removes all linked model configs
+    await db.delete(repos).where(eq(repos.id, createdRepo.id));
+
+    const remainingConfigs = await db
+      .select()
+      .from(modelConfigs)
+      .where(eq(modelConfigs.repoId, createdRepo.id));
+
+    expect(remainingConfigs.length).toBe(0);
+
+    // 6. Clean up org
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
   });
 });

@@ -397,3 +397,37 @@ export const budgetCaps = pgTable(
 export type BudgetCapType = (typeof budgetCapTypeEnum.enumValues)[number];
 export type BudgetCap = InferSelectModel<typeof budgetCaps>;
 export type NewBudgetCap = InferInsertModel<typeof budgetCaps>;
+
+/**
+ * Model Provider ENUM — Supported LLM foundation providers across DevOrbit.
+ */
+export const modelProviderEnum = pgEnum("model_provider", [
+  "anthropic",
+  "openai",
+  "google",
+  "custom",
+]);
+
+/**
+ * Model Configs table — Per-repository model configuration and override settings.
+ */
+export const modelConfigs = pgTable("model_configs", {
+  id: uuid("id")
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  repoId: uuid("repo_id")
+    .notNull()
+    .references(() => repos.id, { onDelete: "cascade" }),
+  provider: modelProviderEnum("provider").notNull(),
+  modelName: varchar("model_name", { length: 128 }).notNull(),
+  isDefault: boolean("is_default").default(true).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export type ModelProvider = (typeof modelProviderEnum.enumValues)[number];
+export type ModelConfig = InferSelectModel<typeof modelConfigs>;
+export type NewModelConfig = InferInsertModel<typeof modelConfigs>;
