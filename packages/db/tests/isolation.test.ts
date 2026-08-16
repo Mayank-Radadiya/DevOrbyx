@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { eq } from "drizzle-orm";
+import postgres from "postgres";
 import {
   byokKeys,
   db,
@@ -13,7 +14,7 @@ import {
 } from "../src";
 
 describe("Multi-Tenancy Cross-Tenant Isolation Integration Suite (Check 9)", () => {
-  it("enforces absolute isolation between Organization A and Organization B", async () => {
+  it("enforces absolute isolation between Organization A and Organization B at application layer", async () => {
     const timestamp = Date.now();
 
     // 1. Provision Tenant Alpha
@@ -181,5 +182,82 @@ describe("Multi-Tenancy Cross-Tenant Isolation Integration Suite (Check 9)", () 
     await db.delete(orgs).where(eq(orgs.id, orgBeta.id));
     await db.delete(users).where(eq(users.id, userAlpha.id));
     await db.delete(users).where(eq(users.id, userBeta.id));
+  });
+
+  it("enforces Row-Level Security (RLS) when app.current_org_id is set in session context", async () => {
+    const timestamp = Date.now();
+    const connStr =
+      process.env.DATABASE_URL || "postgresql://devorbyx:devorbyx@localhost:5432/devorbyx";
+    const sql = postgres(connStr, { max: 1, prepare: false });
+
+    try {
+      // Ensure devorbyx_app role exists with permissions
+      await sql`
+        DO $$
+        BEGIN
+          IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'devorbyx_app') THEN
+            CREATE ROLE devorbyx_app WITH LOGIN NOINHERIT;
+          END IF;
+          GRANT USAGE ON SCHEMA public TO devorbyx_app;
+          GRANT ALL ON ALL TABLES IN SCHEMA public TO devorbyx_app;
+          GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO devorbyx_app;
+          GRANT ALL ON ALL ROUTINES IN SCHEMA public TO devorbyx_app;
+        END $$;
+      `;
+
+      // 1. Provision two organizations
+      const [org1] = await sql`
+        INSERT INTO orgs (name, slug) 
+        VALUES (${`RLS Org 1 ${timestamp}`}, ${`rls-org-1-${timestamp}`}) 
+        RETURNING id;
+      `;
+      const [org2] = await sql`
+        INSERT INTO orgs (name, slug) 
+        VALUES (${`RLS Org 2 ${timestamp}`}, ${`rls-org-2-${timestamp}`}) 
+        RETURNING id;
+      `;
+
+      const [repo1] = await sql`
+        INSERT INTO repos (org_id, github_repo_id, full_name, default_branch)
+        VALUES (${org1.id}, ${`gh_rls_repo1_${timestamp}`}, ${"org1/repo1"}, ${"main"})
+        RETURNING id;
+      `;
+      const [repo2] = await sql`
+        INSERT INTO repos (org_id, github_repo_id, full_name, default_branch)
+        VALUES (${org2.id}, ${`gh_rls_repo2_${timestamp}`}, ${"org2/repo2"}, ${"main"})
+        RETURNING id;
+      `;
+
+      // 2. Query as devorbyx_app with app.current_org_id = org1.id
+      await sql.begin(async (tx) => {
+        await tx`SET LOCAL ROLE devorbyx_app;`;
+        await tx`SELECT set_config('app.current_org_id', ${org1.id}::text, true);`;
+
+        // Unqualified SELECT on repos MUST only return org1's repos
+        const visibleRepos = await tx`SELECT id, org_id FROM repos;`;
+        expect(visibleRepos.some((r) => r.id === repo1.id)).toBe(true);
+        expect(visibleRepos.some((r) => r.id === repo2.id)).toBe(false);
+
+        // Unqualified SELECT on orgs MUST only return org1
+        const visibleOrgs = await tx`SELECT id FROM orgs;`;
+        expect(visibleOrgs.some((o) => o.id === org1.id)).toBe(true);
+        expect(visibleOrgs.some((o) => o.id === org2.id)).toBe(false);
+      });
+
+      // 3. Query as devorbyx_app with app.current_org_id = org2.id
+      await sql.begin(async (tx) => {
+        await tx`SET LOCAL ROLE devorbyx_app;`;
+        await tx`SELECT set_config('app.current_org_id', ${org2.id}::text, true);`;
+
+        const visibleRepos = await tx`SELECT id, org_id FROM repos;`;
+        expect(visibleRepos.some((r) => r.id === repo1.id)).toBe(false);
+        expect(visibleRepos.some((r) => r.id === repo2.id)).toBe(true);
+      });
+
+      // 4. Cleanup
+      await sql`DELETE FROM orgs WHERE id IN (${org1.id}, ${org2.id});`;
+    } finally {
+      await sql.end();
+    }
   });
 });
