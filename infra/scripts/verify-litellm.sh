@@ -4,14 +4,28 @@ set -e
 LITELLM_PROXY_URL="${LITELLM_PROXY_URL:-http://127.0.0.1:4000}"
 LITELLM_MASTER_KEY="${LITELLM_MASTER_KEY:-}"
 
-# Load .env.local or .env if present for test keys
-if [ -f ".env.local" ]; then
-  # shellcheck disable=SC2046
-  export $(grep -v '^#' .env.local | xargs -0 2>/dev/null || true)
-elif [ -f ".env" ]; then
-  # shellcheck disable=SC2046
-  export $(grep -v '^#' .env | xargs -0 2>/dev/null || true)
-fi
+load_env() {
+  local file="$1"
+  if [ -f "$file" ]; then
+    while IFS='=' read -r key val || [ -n "$key" ]; do
+      # Strip leading/trailing whitespace
+      key=$(echo "$key" | xargs)
+      # Skip comments and empty lines
+      if [[ "$key" =~ ^# ]] || [ -z "$key" ]; then
+        continue
+      fi
+      # Strip inline comments from value
+      val=$(echo "$val" | sed -e 's/[[:space:]]*#.*//' | xargs)
+      export "$key=$val"
+    done < "$file"
+  fi
+}
+
+load_env "infra/.env"
+load_env ".env.local"
+load_env ".env"
+
+LITELLM_MASTER_KEY="${LITELLM_MASTER_KEY:-sk-litellm-master-key}"
 
 litellm_curl() {
   if [ -n "$LITELLM_MASTER_KEY" ]; then
@@ -60,10 +74,12 @@ else
   exit 1
 fi
 
-if echo "${MODELS_RESP}" | grep -q "gemini-1.5-pro"; then
-  echo "  ✅ Model 'gemini-1.5-pro' (Google Gemini) is registered."
+if echo "${MODELS_RESP}" | grep -q "gemini-flash-latest"; then
+  echo "  ✅ Model 'gemini-flash-latest' (Google Gemini) is registered."
+elif echo "${MODELS_RESP}" | grep -q "gemini-3.7-flash"; then
+  echo "  ✅ Model 'gemini-3.7-flash' (Google Gemini) is registered."
 else
-  echo "  ❌ Model 'gemini-1.5-pro' missing from proxy model list!"
+  echo "  ❌ Google Gemini model missing from proxy model list!"
   echo "  Response: ${MODELS_RESP}"
   exit 1
 fi
@@ -90,9 +106,9 @@ else
   echo "  Response: ${CLAUDE_BODY}"
 fi
 
-# 4. Test Google Gemini routing
-echo "🤖 Testing Google Gemini routing (/chat/completions)..."
-GEMINI_PAYLOAD='{"model": "gemini-1.5-pro", "messages": [{"role": "user", "content": "ping"}], "max_tokens": 5}'
+# 4. Test Google Gemini routing & execution
+echo "🤖 Testing Google Gemini routing & live completion (/chat/completions)..."
+GEMINI_PAYLOAD='{"model": "gemini-flash-latest", "messages": [{"role": "user", "content": "ping"}], "max_tokens": 5}'
 
 GEMINI_HTTP_CODE=$(litellm_curl -s -o /tmp/litellm_gemini_resp.json -w "%{http_code}" \
   -H "Content-Type: application/json" \
@@ -103,7 +119,8 @@ GEMINI_HTTP_CODE=$(litellm_curl -s -o /tmp/litellm_gemini_resp.json -w "%{http_c
 GEMINI_BODY=$(cat /tmp/litellm_gemini_resp.json 2>/dev/null || echo "")
 
 if [ "$GEMINI_HTTP_CODE" = "200" ]; then
-  echo "  ✅ Google Gemini test request succeeded (HTTP 200)!"
+  echo "  ✅ Google Gemini test completion succeeded (HTTP 200)!"
+  echo "  Response snippet: $(echo "${GEMINI_BODY}" | head -c 200)"
 elif [ "$GEMINI_HTTP_CODE" = "400" ] || [ "$GEMINI_HTTP_CODE" = "401" ] || [ "$GEMINI_HTTP_CODE" = "404" ] || [ "$GEMINI_HTTP_CODE" = "422" ]; then
   echo "  ✅ Google Gemini route reached provider handler (HTTP ${GEMINI_HTTP_CODE}, provider auth/key handled gracefully)."
   echo "  Response snippet: $(echo "${GEMINI_BODY}" | head -c 200)"
