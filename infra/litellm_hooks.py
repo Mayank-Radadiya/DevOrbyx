@@ -305,6 +305,81 @@ async def record_agent_event_log_db(
         return False
 
 
+async def record_cost_db(metadata: dict[str, Any] | None, cost_delta: float) -> bool:
+    """Increments live spend counters for Task 15 (replaces the Task 15 stub).
+
+    Updates budget_caps.current_spend (matching org_id/repo_id) and
+    runs.total_cost (matching run_id). Fail-safe: returns False and never
+    raises on validation/DB errors.
+    """
+    if not isinstance(metadata, dict) or cost_delta <= 0:
+        return False
+
+    run_id = metadata.get("run_id")
+    org_id = metadata.get("org_id")
+    repo_id = metadata.get("repo_id")
+
+    run_uuid = None
+    if run_id:
+        try:
+            run_uuid = uuid_pkg.UUID(str(run_id))
+        except (ValueError, TypeError, AttributeError):
+            run_uuid = None
+
+    org_uuid = None
+    if org_id:
+        try:
+            org_uuid = uuid_pkg.UUID(str(org_id))
+        except (ValueError, TypeError, AttributeError):
+            org_uuid = None
+
+    repo_uuid = None
+    if repo_id:
+        try:
+            repo_uuid = uuid_pkg.UUID(str(repo_id))
+        except (ValueError, TypeError, AttributeError):
+            repo_uuid = None
+
+    if not run_uuid and not org_uuid and not repo_uuid:
+        return False
+
+    pool = await get_db_pool()
+    if pool is None:
+        logger.warning("Database pool unavailable, skipping spend increment for run %s", run_id)
+        return False
+
+    cost = Decimal(f"{cost_delta:.6f}")
+    try:
+        async with pool.acquire() as conn:
+            if org_uuid or repo_uuid:
+                await conn.execute(
+                    """
+                    UPDATE budget_caps
+                    SET current_spend = current_spend + $1,
+                        updated_at = clock_timestamp()
+                    WHERE ($2::uuid IS NULL OR org_id = $2)
+                      AND ($3::uuid IS NULL OR repo_id = $3)
+                    """,
+                    cost,
+                    org_uuid,
+                    repo_uuid,
+                )
+            if run_uuid:
+                await conn.execute(
+                    """
+                    UPDATE runs
+                    SET total_cost = total_cost + $1
+                    WHERE id = $2::uuid
+                    """,
+                    cost,
+                    run_uuid,
+                )
+        return True
+    except Exception:
+        logger.exception("Failed to increment spend counters for run %s", run_id)
+        return False
+
+
 async def check_budget_cap(metadata: dict[str, Any] | None) -> bool:
     """Checks whether the requested run has exceeded its allocated budget cap.
 
@@ -613,6 +688,9 @@ class SecretRedactionHook(CustomLogger):
                     cost_delta=cost_delta,
                     actor_id=str(actor_id) if actor_id else None,
                 )
+
+            # Task 15: increment live spend counters (budget_caps, runs).
+            await record_cost_db(metadata=metadata, cost_delta=cost_delta)
         except Exception:
             # Guarantee cost tracking errors never crash proxy response pipeline
             logger.exception("ERROR: [COST_TRACK] Exception in async_success_hook")
@@ -674,6 +752,7 @@ __all__ = [
     "get_db_pool",
     "proxy_handler_instance",
     "record_agent_event_log_db",
+    "record_cost_db",
     "record_cost_delta",
     "redaction_hook",
 ]

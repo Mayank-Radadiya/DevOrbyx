@@ -21,8 +21,14 @@ from infra.litellm_hooks import (  # noqa: E402
     get_db_pool,
     proxy_handler_instance,
     record_agent_event_log_db,
+    record_cost_db,
     record_cost_delta,
 )
+
+
+async def async_mock_noop(*args: object, **kwargs: object) -> bool:
+    """Async no-op mock for DB-persisting hooks in non-live tests."""
+    return True
 
 
 @pytest.fixture
@@ -622,6 +628,9 @@ async def test_async_success_hook_invokes_db_persistence(monkeypatch):
         return True
 
     monkeypatch.setattr("infra.litellm_hooks.record_agent_event_log_db", mock_record_db)
+    # record_cost_db must be mocked too — an unpached real call would touch the
+    # DB pool from a non-live test and contaminate later live-postgres tests.
+    monkeypatch.setattr("infra.litellm_hooks.record_cost_db", async_mock_noop)
 
     kwargs = {
         "model": "claude-3-5-sonnet-20240620",
@@ -762,6 +771,121 @@ async def test_async_success_hook_live_postgres_insertion():
 
     finally:
         await close_db_pool()
+
+
+@pytest.mark.asyncio
+async def test_record_cost_db_live_postgres_increments_spend():
+    """Live PostgreSQL test: Task 15 — record_cost_db increments counters."""
+    pool = await get_db_pool()
+    if pool is None:
+        pytest.skip("PostgreSQL database is not reachable")
+
+    import time
+    from decimal import Decimal
+
+    ts = int(time.time() * 1000)
+
+    try:
+        async with pool.acquire() as conn:
+            org_id = await conn.fetchval(
+                "INSERT INTO orgs (name, slug) VALUES ($1, $2) RETURNING id",
+                "Spend Test Org",
+                f"spend-test-org-{ts}",
+            )
+            repo_id = await conn.fetchval(
+                """
+                INSERT INTO repos (org_id, github_repo_id, full_name, default_branch)
+                VALUES ($1, $2, $3, $4) RETURNING id
+                """,
+                org_id,
+                f"gh-spend-repo-{ts}",
+                "devorbyx/spend-repo",
+                "main",
+            )
+            user_id = await conn.fetchval(
+                """
+                INSERT INTO users (github_id, github_username, email)
+                VALUES ($1, $2, $3) RETURNING id
+                """,
+                f"gh-spend-user-{ts}",
+                "spend_user",
+                "spend@devorbyx.io",
+            )
+            issue_id = await conn.fetchval(
+                """
+                INSERT INTO issues (
+                    repo_id, github_issue_id, github_issue_number, title, author_github_username
+                ) VALUES ($1, $2, $3, $4, $5) RETURNING id
+                """,
+                repo_id,
+                f"gh-spend-issue-{ts}",
+                1,
+                "Spend issue",
+                "spend_user",
+            )
+            run_id = await conn.fetchval(
+                """
+                INSERT INTO runs (repo_id, issue_id, triggered_by_user_id)
+                VALUES ($1, $2, $3) RETURNING id
+                """,
+                repo_id,
+                issue_id,
+                user_id,
+            )
+            cap_id = await conn.fetchval(
+                """
+                INSERT INTO budget_caps (
+                    org_id, repo_id, cap_type, cap_amount, current_spend, created_by_user_id
+                ) VALUES ($1, $2, 'per_repo_monthly', $3, $4, $5) RETURNING id
+                """,
+                org_id,
+                repo_id,
+                Decimal("100.00"),
+                Decimal("0.000000"),
+                user_id,
+            )
+
+            # Invoke the Task 15 hook with a known cost delta.
+            result = await record_cost_db(
+                metadata={
+                    "run_id": str(run_id),
+                    "org_id": str(org_id),
+                    "repo_id": str(repo_id),
+                },
+                cost_delta=0.003125,
+            )
+            assert result is True
+
+            run_cost = await conn.fetchval("SELECT total_cost FROM runs WHERE id = $1", run_id)
+            assert float(run_cost) == 0.003125
+
+            spend = await conn.fetchval(
+                "SELECT current_spend FROM budget_caps WHERE id = $1", cap_id
+            )
+            assert float(spend) == 0.003125
+
+            # Increment again to confirm accumulation, not overwrite.
+            await record_cost_db(
+                metadata={"run_id": str(run_id), "org_id": str(org_id), "repo_id": str(repo_id)},
+                cost_delta=0.000375,
+            )
+            run_cost = await conn.fetchval("SELECT total_cost FROM runs WHERE id = $1", run_id)
+            assert float(run_cost) == 0.0035
+
+            # 4. Clean up (cascade)
+            await conn.execute("DELETE FROM orgs WHERE id = $1", org_id)
+            await conn.execute("DELETE FROM users WHERE id = $1", user_id)
+
+    finally:
+        await close_db_pool()
+
+
+@pytest.mark.asyncio
+async def test_record_cost_db_noop_on_invalid_input():
+    """Task 15: record_cost_db is a no-op without parseable ids or non-positive cost."""
+    assert await record_cost_db(metadata={}, cost_delta=0.0) is False
+    assert await record_cost_db(metadata={"run_id": "not-a-uuid"}, cost_delta=1.0) is False
+    assert await record_cost_db(metadata=None, cost_delta=1.0) is False
 
 
 @pytest.mark.asyncio
