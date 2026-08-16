@@ -108,6 +108,10 @@ services:
       - ./litellm_config.yaml:/app/config.yaml
       - ./litellm_hooks.py:/app/litellm_hooks.py
       - ../apps/api/app/security/scanner.py:/app/scanner.py
+    # Provider keys live in the gitignored infra/.env (see docs/SECRETS_MANAGEMENT.md).
+    # Keep the bare-name pass-through entries as host-shell fallbacks.
+    env_file:
+      - ./.env
     environment:
       - DATABASE_URL=postgresql://devorbyx:devorbyx@postgres:5432/devorbyx
       - ANTHROPIC_API_KEY
