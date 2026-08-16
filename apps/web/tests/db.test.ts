@@ -9,6 +9,8 @@ import {
   orgs,
   repoIngestionStatusEnum,
   repos,
+  runStatusEnum,
+  runs,
   users,
 } from "../src/db/schema";
 
@@ -36,6 +38,75 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.issueStateEnum).toBeDefined();
     expect(schema.issues).toBeDefined();
     expect(issueStateEnum.enumValues).toEqual(["open", "closed"]);
+    expect(schema.runStatusEnum).toBeDefined();
+    expect(schema.runs).toBeDefined();
+    expect(runStatusEnum.enumValues).toEqual([
+      "queued",
+      "plan_generating",
+      "plan_generated",
+      "gate_a_checking",
+      "auto_rejected",
+      "awaiting_approval",
+      "rejected",
+      "approved",
+      "sandbox_provisioning",
+      "executing",
+      "paused_budget_exceeded",
+      "gate_b_checking",
+      "paused_rogue_agent_rollback",
+      "testing",
+      "test_failed",
+      "pr_opening",
+      "pr_opened",
+      "sandbox_teardown",
+      "completed",
+      "cancelled",
+      "human_takeover",
+    ]);
+  });
+
+  it("defines runs table with expected columns and configuration", () => {
+    const columns = getTableColumns(runs);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.repoId).toBeDefined();
+    expect(columns.issueId).toBeDefined();
+    expect(columns.triggeredByUserId).toBeDefined();
+    expect(columns.approvedByUserId).toBeDefined();
+    expect(columns.status).toBeDefined();
+    expect(columns.temporalWorkflowId).toBeDefined();
+    expect(columns.plan).toBeDefined();
+    expect(columns.planEditHistory).toBeDefined();
+    expect(columns.rejectionReason).toBeDefined();
+    expect(columns.prUrl).toBeDefined();
+    expect(columns.prNumber).toBeDefined();
+    expect(columns.branchName).toBeDefined();
+    expect(columns.sandboxId).toBeDefined();
+    expect(columns.modelName).toBeDefined();
+    expect(columns.totalCost).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.repoId.notNull).toBe(true);
+    expect(columns.issueId.notNull).toBe(true);
+    expect(columns.triggeredByUserId.notNull).toBe(true);
+    expect(columns.approvedByUserId.notNull).toBe(false);
+    expect(columns.status.notNull).toBe(true);
+    expect(columns.status.default).toBe("queued");
+    expect(columns.temporalWorkflowId.notNull).toBe(false);
+    expect(columns.plan.notNull).toBe(false);
+    expect(columns.planEditHistory.notNull).toBe(false);
+    expect(columns.rejectionReason.notNull).toBe(false);
+    expect(columns.prUrl.notNull).toBe(false);
+    expect(columns.prNumber.notNull).toBe(false);
+    expect(columns.branchName.notNull).toBe(false);
+    expect(columns.sandboxId.notNull).toBe(false);
+    expect(columns.modelName.notNull).toBe(false);
+    expect(columns.totalCost.notNull).toBe(true);
+    expect(columns.totalCost.default).toBe("0.000000");
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
   });
 
   it("defines issues table with expected columns and configuration", () => {
@@ -599,5 +670,221 @@ describe("@devorbyx/web db schema suite", () => {
 
     const remainingIssues = await db.select().from(issues).where(eq(issues.repoId, repoA.id));
     expect(remainingIssues.length).toBe(0);
+  });
+
+  it("enforces default status ('queued') and numeric precision for total_cost ('0.000000') on minimal runs insert in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-runs-minimal-${timestamp}`;
+
+    // 1. Setup parent hierarchy (org, repo, user, issue)
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({ name: "Runs Test Org", slug: testSlug })
+      .returning();
+
+    const [createdRepo] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_runs_${timestamp}`,
+        fullName: "devorbyx/runs-test-repo",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    const [createdUser] = await db
+      .insert(users)
+      .values({
+        githubId: `gh_user_runs_${timestamp}`,
+        githubUsername: "runs_trigger_user",
+        email: "trigger@devorbyx.io",
+      })
+      .returning();
+
+    const [createdIssue] = await db
+      .insert(issues)
+      .values({
+        repoId: createdRepo.id,
+        githubIssueId: `gh_issue_runs_${timestamp}`,
+        githubIssueNumber: 10,
+        title: "Test issue for runs",
+        authorGithubUsername: "runs_trigger_user",
+      })
+      .returning();
+
+    // 2. Insert minimal run record (only mandatory fields)
+    const [createdRun] = await db
+      .insert(runs)
+      .values({
+        repoId: createdRepo.id,
+        issueId: createdIssue.id,
+        triggeredByUserId: createdUser.id,
+      })
+      .returning();
+
+    expect(createdRun).toBeDefined();
+    expect(createdRun.id).toBeDefined();
+    expect(createdRun.repoId).toBe(createdRepo.id);
+    expect(createdRun.issueId).toBe(createdIssue.id);
+    expect(createdRun.triggeredByUserId).toBe(createdUser.id);
+    expect(createdRun.approvedByUserId).toBeNull();
+    expect(createdRun.status).toBe("queued");
+    expect(createdRun.temporalWorkflowId).toBeNull();
+    expect(createdRun.plan).toBeNull();
+    expect(createdRun.planEditHistory).toBeNull();
+    expect(createdRun.rejectionReason).toBeNull();
+    expect(createdRun.prUrl).toBeNull();
+    expect(createdRun.prNumber).toBeNull();
+    expect(createdRun.branchName).toBeNull();
+    expect(createdRun.sandboxId).toBeNull();
+    expect(createdRun.modelName).toBeNull();
+    expect(createdRun.totalCost).toBe("0.000000");
+    expect(createdRun.createdAt).toBeInstanceOf(Date);
+    expect(createdRun.updatedAt).toBeInstanceOf(Date);
+
+    // 3. Clean up org (cascades deletion across repos, issues, and runs)
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+    await db.delete(users).where(eq(users.id, createdUser.id));
+
+    const remainingRuns = await db.select().from(runs).where(eq(runs.id, createdRun.id));
+    expect(remainingRuns.length).toBe(0);
+  });
+
+  it("supports approval workflows, complex JSONB plans, and micro-dollar cost tracking across run statuses in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-runs-workflow-${timestamp}`;
+
+    // 1. Setup parent hierarchy (org, repo, trigger user, approver user, issue)
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({ name: "Runs Workflow Org", slug: testSlug })
+      .returning();
+
+    const [createdRepo] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_wf_${timestamp}`,
+        fullName: "devorbyx/runs-wf-repo",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    const [triggerUser] = await db
+      .insert(users)
+      .values({
+        githubId: `gh_user_trig_${timestamp}`,
+        githubUsername: "contributor_dev",
+        email: "contrib@devorbyx.io",
+      })
+      .returning();
+
+    const [approverUser] = await db
+      .insert(users)
+      .values({
+        githubId: `gh_user_appr_${timestamp}`,
+        githubUsername: "maintainer_lead",
+        email: "lead@devorbyx.io",
+      })
+      .returning();
+
+    const [createdIssue] = await db
+      .insert(issues)
+      .values({
+        repoId: createdRepo.id,
+        githubIssueId: `gh_issue_wf_${timestamp}`,
+        githubIssueNumber: 55,
+        title: "Optimize database queries",
+        authorGithubUsername: "contributor_dev",
+      })
+      .returning();
+
+    // 2. Start run in 'plan_generating' status with model and initial cost
+    const [initialRun] = await db
+      .insert(runs)
+      .values({
+        repoId: createdRepo.id,
+        issueId: createdIssue.id,
+        triggeredByUserId: triggerUser.id,
+        status: "plan_generating",
+        modelName: "claude-3-5-sonnet-20241022",
+        temporalWorkflowId: `wf_run_${timestamp}`,
+        totalCost: "0.001250",
+      })
+      .returning();
+
+    expect(initialRun.status).toBe("plan_generating");
+    expect(initialRun.totalCost).toBe("0.001250");
+    expect(initialRun.modelName).toBe("claude-3-5-sonnet-20241022");
+
+    // 3. Update to 'plan_generated' with JSONB plan metadata
+    const testPlan = {
+      summary: "Add composite index on org_memberships",
+      steps: ["Generate migration", "Run smoke tests"],
+    };
+    await db
+      .update(runs)
+      .set({
+        status: "plan_generated",
+        plan: testPlan,
+        totalCost: "0.004500",
+      })
+      .where(eq(runs.id, initialRun.id));
+
+    // 4. Update to 'approved' by maintainer
+    await db
+      .update(runs)
+      .set({
+        status: "approved",
+        approvedByUserId: approverUser.id,
+      })
+      .where(eq(runs.id, initialRun.id));
+
+    // 5. Update through 'executing' and 'pr_opened'
+    const [finalRun] = await db
+      .update(runs)
+      .set({
+        status: "pr_opened",
+        branchName: "devorbyx/fix-db-indexes",
+        sandboxId: `sbx_${timestamp}`,
+        prUrl: "https://github.com/devorbyx/runs-wf-repo/pull/101",
+        prNumber: 101,
+        totalCost: "0.089421",
+      })
+      .where(eq(runs.id, initialRun.id))
+      .returning();
+
+    expect(finalRun.status).toBe("pr_opened");
+    expect(finalRun.approvedByUserId).toBe(approverUser.id);
+    expect(finalRun.plan).toEqual(testPlan);
+    expect(finalRun.branchName).toBe("devorbyx/fix-db-indexes");
+    expect(finalRun.sandboxId).toBe(`sbx_${timestamp}`);
+    expect(finalRun.prUrl).toBe("https://github.com/devorbyx/runs-wf-repo/pull/101");
+    expect(finalRun.prNumber).toBe(101);
+    expect(finalRun.totalCost).toBe("0.089421");
+
+    // 6. Test onDelete: 'set null' when approver user is deleted
+    await db.delete(users).where(eq(users.id, approverUser.id));
+
+    const [runAfterApproverDeleted] = await db
+      .select()
+      .from(runs)
+      .where(eq(runs.id, initialRun.id));
+    expect(runAfterApproverDeleted).toBeDefined();
+    expect(runAfterApproverDeleted.approvedByUserId).toBeNull();
+
+    // 7. Clean up org and remaining user
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+    await db.delete(users).where(eq(users.id, triggerUser.id));
   });
 });

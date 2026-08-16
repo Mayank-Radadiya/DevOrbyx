@@ -2,6 +2,7 @@ import {
   boolean,
   integer,
   jsonb,
+  numeric,
   pgEnum,
   pgTable,
   text,
@@ -167,3 +168,71 @@ export const issues = pgTable(
 export type IssueState = (typeof issueStateEnum.enumValues)[number];
 export type Issue = InferSelectModel<typeof issues>;
 export type NewIssue = InferInsertModel<typeof issues>;
+
+/**
+ * Run Status ENUM — 21-state lifecycle tracking for autonomous agent execution.
+ */
+export const runStatusEnum = pgEnum("run_status", [
+  "queued",
+  "plan_generating",
+  "plan_generated",
+  "gate_a_checking",
+  "auto_rejected",
+  "awaiting_approval",
+  "rejected",
+  "approved",
+  "sandbox_provisioning",
+  "executing",
+  "paused_budget_exceeded",
+  "gate_b_checking",
+  "paused_rogue_agent_rollback",
+  "testing",
+  "test_failed",
+  "pr_opening",
+  "pr_opened",
+  "sandbox_teardown",
+  "completed",
+  "cancelled",
+  "human_takeover",
+]);
+
+/**
+ * Runs table — Core state machine record for AI agent execution lifecycle, workflow state, and costs.
+ */
+export const runs = pgTable("runs", {
+  id: uuid("id")
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  repoId: uuid("repo_id")
+    .notNull()
+    .references(() => repos.id, { onDelete: "cascade" }),
+  issueId: uuid("issue_id")
+    .notNull()
+    .references(() => issues.id, { onDelete: "cascade" }),
+  triggeredByUserId: uuid("triggered_by_user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  approvedByUserId: uuid("approved_by_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  status: runStatusEnum("status").default("queued").notNull(),
+  temporalWorkflowId: text("temporal_workflow_id"),
+  plan: jsonb("plan"),
+  planEditHistory: jsonb("plan_edit_history"),
+  rejectionReason: text("rejection_reason"),
+  prUrl: text("pr_url"),
+  prNumber: integer("pr_number"),
+  branchName: text("branch_name"),
+  sandboxId: text("sandbox_id"),
+  modelName: varchar("model_name", { length: 64 }),
+  totalCost: numeric("total_cost", { precision: 10, scale: 6 }).default("0.000000").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export type RunStatusEnum = (typeof runStatusEnum.enumValues)[number];
+export type Run = InferSelectModel<typeof runs>;
+export type NewRun = InferInsertModel<typeof runs>;
