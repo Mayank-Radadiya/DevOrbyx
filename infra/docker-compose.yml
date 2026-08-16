@@ -57,6 +57,29 @@ services:
     networks:
       - devorbyx
 
+  db-backup:
+    image: postgres:16-alpine
+    container_name: devorbyx-db-backup
+    environment:
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: devorbyx
+      DB_NAME: devorbyx
+      PGPASSWORD: devorbyx
+      BACKUP_CRON: "0 2 * * *"
+      RETENTION_DAYS: "30"
+      BACKUP_DIR: "/backups/postgres"
+    volumes:
+      - ./scripts/backup-entrypoint.sh:/usr/local/bin/backup-entrypoint.sh:ro
+      - ./scripts/backup-db.sh:/usr/local/bin/backup-db.sh:ro
+      - ../backups/postgres:/backups/postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/usr/local/bin/backup-entrypoint.sh"]
+    networks:
+      - devorbyx
+
   redis:
     image: redis:7-alpine
     container_name: devorbyx-redis

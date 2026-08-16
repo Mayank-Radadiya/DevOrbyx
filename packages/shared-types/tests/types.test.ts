@@ -1,11 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import {
   EmbeddingMetadataSchema,
+  IssueDifficultySchema,
+  IssueTriageSummarySchema,
   ModelParametersPayloadSchema,
   PlanEditHistoryItemSchema,
   PlanPayloadSchema,
   RagChunkPayloadSchema,
   validateEmbeddingMetadata,
+  validateIssueTriageSummary,
   validateModelParameters,
   validatePlanEditHistory,
   validatePlanPayload,
@@ -19,6 +22,8 @@ describe("@devorbyx/shared-types validation suite", () => {
     expect(RagChunkPayloadSchema).toBeDefined();
     expect(ModelParametersPayloadSchema).toBeDefined();
     expect(EmbeddingMetadataSchema).toBeDefined();
+    expect(IssueDifficultySchema).toBeDefined();
+    expect(IssueTriageSummarySchema).toBeDefined();
   });
 
   it("validates valid PlanPayload and rejects malformed payload", () => {
@@ -117,5 +122,29 @@ describe("@devorbyx/shared-types validation suite", () => {
     const parsed = validateEmbeddingMetadata(validMeta);
     expect(parsed.language).toBe("typescript");
     expect(parsed.tokenCount).toBe(512);
+  });
+
+  it("validates IssueTriageSummarySchema and rejects invalid values", () => {
+    const validTriage = {
+      type: "bug" as const,
+      difficulty: "medium" as const,
+      likely_files: ["apps/api/main.py", "packages/db/src/schema.ts"],
+      confidence: 0.94,
+    };
+
+    const parsed = validateIssueTriageSummary(validTriage);
+    expect(parsed.type).toBe("bug");
+    expect(parsed.difficulty).toBe("medium");
+    expect(parsed.confidence).toBe(0.94);
+    expect(parsed.likely_files.length).toBe(2);
+
+    expect(() => {
+      validateIssueTriageSummary({
+        type: "invalid_type",
+        difficulty: "super_hard",
+        likely_files: "not-an-array",
+        confidence: 1.5, // > 1.0
+      });
+    }).toThrow();
   });
 });

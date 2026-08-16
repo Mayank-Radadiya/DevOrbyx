@@ -127,6 +127,13 @@
       "when": 1786895375055,
       "tag": "0017_enterprise_scale",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1786900000000,
+      "tag": "0018_autovacuum_tuning",
+      "breakpoints": true
     }
   ]
 }

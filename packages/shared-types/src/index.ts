@@ -43,7 +43,17 @@ export type RunStatus =
   | "cancelled"
   | "human_takeover";
 
-export type IssueDifficulty = "easy" | "medium" | "hard";
+export const IssueDifficultySchema = z.enum(["easy", "medium", "hard"]);
+export type IssueDifficulty = z.infer<typeof IssueDifficultySchema>;
+
+export const IssueTriageSummarySchema = z
+  .object({
+    type: z.enum(["bug", "feature", "chore", "documentation"]),
+    difficulty: IssueDifficultySchema,
+    likely_files: z.array(z.string()).default([]),
+    confidence: z.number().min(0).max(1),
+  })
+  .passthrough();
 
 export interface IssueTriageSummary {
   type: "bug" | "feature" | "chore" | "documentation";
@@ -185,4 +195,8 @@ export function validateModelParameters(data: unknown): ModelParametersPayload {
 
 export function validateEmbeddingMetadata(data: unknown): EmbeddingMetadata {
   return EmbeddingMetadataSchema.parse(data);
+}
+
+export function validateIssueTriageSummary(data: unknown): IssueTriageSummary {
+  return IssueTriageSummarySchema.parse(data);
 }

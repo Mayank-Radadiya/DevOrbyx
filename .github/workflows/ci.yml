@@ -97,3 +97,42 @@ jobs:
 
       - name: Run unit tests (Bun test & Pytest)
         run: bun run turbo test
+
+  schema-integrity:
+    name: Database Schema Integrity
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.21
+
+      - name: Install Node dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Verify Migration Rollback Parity
+        run: |
+          echo "🔍 Checking migration rollback parity..."
+          MISSING=0
+          for migration in packages/db/src/migrations/*.sql; do
+            [ -e "$migration" ] || continue
+            base=$(basename "$migration" .sql)
+            rollback="packages/db/src/migrations/rollbacks/${base}.down.sql"
+            if [ ! -f "$rollback" ]; then
+              echo "❌ Missing rollback file for migration: $migration (expected: $rollback)"
+              MISSING=$((MISSING + 1))
+            else
+              echo "✅ $base -> ${base}.down.sql"
+            fi
+          done
+          if [ $MISSING -gt 0 ]; then
+            echo "❌ Total missing rollbacks: $MISSING"
+            exit 1
+          fi
+          echo "✨ All migrations have corresponding rollback files!"
+
+      - name: Verify Schema Drift (drizzle-kit check)
+        run: bun run --filter=@devorbyx/db db:check
