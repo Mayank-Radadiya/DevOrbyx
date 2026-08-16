@@ -10,6 +10,7 @@ import {
   orgs,
   repoIngestionStatusEnum,
   repos,
+  runSnapshots,
   runStatusEnum,
   runs,
   users,
@@ -42,6 +43,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.runStatusEnum).toBeDefined();
     expect(schema.runs).toBeDefined();
     expect(schema.agentEventLogs).toBeDefined();
+    expect(schema.runSnapshots).toBeDefined();
     expect(runStatusEnum.enumValues).toEqual([
       "queued",
       "plan_generating",
@@ -86,6 +88,34 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.actorId.notNull).toBe(false);
     expect(columns.costDelta.notNull).toBe(true);
     expect(columns.costDelta.default).toBe("0.000000");
+  });
+
+  it("defines run_snapshots table with expected columns and configuration", () => {
+    const columns = getTableColumns(runSnapshots);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.eventId).toBeDefined();
+    expect(columns.runId).toBeDefined();
+    expect(columns.stepNumber).toBeDefined();
+    expect(columns.repoCommitSha).toBeDefined();
+    expect(columns.fullSystemPrompt).toBeDefined();
+    expect(columns.fullUserPrompt).toBeDefined();
+    expect(columns.retrievedRagChunks).toBeDefined();
+    expect(columns.modelName).toBeDefined();
+    expect(columns.modelParameters).toBeDefined();
+    expect(columns.rawLlmResponse).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.eventId.notNull).toBe(true);
+    expect(columns.runId.notNull).toBe(true);
+    expect(columns.stepNumber.notNull).toBe(true);
+    expect(columns.repoCommitSha.notNull).toBe(true);
+    expect(columns.fullSystemPrompt.notNull).toBe(true);
+    expect(columns.fullUserPrompt.notNull).toBe(true);
+    expect(columns.retrievedRagChunks.notNull).toBe(true);
+    expect(columns.modelName.notNull).toBe(true);
+    expect(columns.modelParameters.notNull).toBe(true);
+    expect(columns.rawLlmResponse.notNull).toBe(true);
   });
 
   it("defines runs table with expected columns and configuration", () => {
@@ -1061,6 +1091,233 @@ describe("@devorbyx/web db schema suite", () => {
     expect(remainingLogs.length).toBe(0);
 
     // 6. Clean up hierarchy
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+    await db.delete(users).where(eq(users.id, triggerUser.id));
+  });
+
+  it("stores heavy deterministic context snapshots, enables ordered timeline queries, and enforces cascading deletion from event_id and run_id in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-snapshots-org-${timestamp}`;
+
+    // 1. Setup parent hierarchy (org, repo, user, issue, run)
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({ name: "Snapshots Test Org", slug: testSlug })
+      .returning();
+
+    const [createdRepo] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_snap_${timestamp}`,
+        fullName: "devorbyx/snapshots-test-repo",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    const [triggerUser] = await db
+      .insert(users)
+      .values({
+        githubId: `gh_user_snap_trig_${timestamp}`,
+        githubUsername: "snapshots_trigger_user",
+        email: "snap_trig@devorbyx.io",
+      })
+      .returning();
+
+    const [createdIssue] = await db
+      .insert(issues)
+      .values({
+        repoId: createdRepo.id,
+        githubIssueId: `gh_issue_snap_${timestamp}`,
+        githubIssueNumber: 88,
+        title: "Test issue for run snapshots deterministic replay",
+        authorGithubUsername: "snapshots_trigger_user",
+      })
+      .returning();
+
+    const [createdRun] = await db
+      .insert(runs)
+      .values({
+        repoId: createdRepo.id,
+        issueId: createdIssue.id,
+        triggeredByUserId: triggerUser.id,
+        status: "executing",
+      })
+      .returning();
+
+    // 2. Insert 3 agent event logs corresponding to agent steps
+    const [event1] = await db
+      .insert(agentEventLogs)
+      .values({
+        runId: createdRun.id,
+        eventType: "STEP_1_PLAN",
+        summaryText: "Step 1: Generated initial plan",
+        costDelta: "0.001200",
+      })
+      .returning();
+
+    const [event2] = await db
+      .insert(agentEventLogs)
+      .values({
+        runId: createdRun.id,
+        eventType: "STEP_2_PATCH",
+        summaryText: "Step 2: Generated file modifications",
+        costDelta: "0.004800",
+      })
+      .returning();
+
+    const [event3] = await db
+      .insert(agentEventLogs)
+      .values({
+        runId: createdRun.id,
+        eventType: "STEP_3_VERIFY",
+        summaryText: "Step 3: Verification command executed",
+        costDelta: "0.000950",
+      })
+      .returning();
+
+    const testCommitSha = "e2c2190922b34bb08a64559871e6b1aa01234567";
+    const largeSystemPrompt =
+      "You are DevOrbit Autonomous Software Engineer.\n" +
+      "<context_rules>\nAlways write secure, modular code.\n" +
+      "Never expose database secrets.\n".repeat(50) +
+      "</context_rules>";
+
+    const sampleRagChunks = [
+      {
+        path: "apps/web/src/db/schema.ts",
+        text: "export const runs = pgTable('runs', ...);",
+        score: 0.945,
+      },
+      {
+        path: "apps/web/src/db/migrate.ts",
+        text: "export async function runMigrations() { ... }",
+        score: 0.887,
+      },
+    ];
+
+    const sampleModelParams = {
+      temperature: 0.1,
+      top_p: 0.95,
+      max_tokens: 4096,
+      presence_penalty: 0.0,
+    };
+
+    // 3. Insert snapshots out of order (step 2, step 1, step 3) to test timeline ordering
+    const [snapshot2] = await db
+      .insert(runSnapshots)
+      .values({
+        eventId: event2.id,
+        runId: createdRun.id,
+        stepNumber: 2,
+        repoCommitSha: testCommitSha,
+        fullSystemPrompt: largeSystemPrompt,
+        fullUserPrompt: "Fix the migration cascade foreign key",
+        retrievedRagChunks: sampleRagChunks,
+        modelName: "claude-3-5-sonnet-20241022",
+        modelParameters: sampleModelParams,
+        rawLlmResponse: '```json\n{"action": "modify_file", "file": "schema.ts"}\n```',
+      })
+      .returning();
+
+    const [snapshot1] = await db
+      .insert(runSnapshots)
+      .values({
+        eventId: event1.id,
+        runId: createdRun.id,
+        stepNumber: 1,
+        repoCommitSha: testCommitSha,
+        fullSystemPrompt: largeSystemPrompt,
+        fullUserPrompt: "Plan how to fix the migration cascade foreign key",
+        retrievedRagChunks: sampleRagChunks,
+        modelName: "claude-3-5-sonnet-20241022",
+        modelParameters: sampleModelParams,
+        rawLlmResponse: "1. Inspect schema.ts\n2. Add cascade rule\n3. Run db:generate",
+      })
+      .returning();
+
+    const [snapshot3] = await db
+      .insert(runSnapshots)
+      .values({
+        eventId: event3.id,
+        runId: createdRun.id,
+        stepNumber: 3,
+        repoCommitSha: testCommitSha,
+        fullSystemPrompt: largeSystemPrompt,
+        fullUserPrompt: "Run verification tests",
+        retrievedRagChunks: [],
+        modelName: "claude-3-5-sonnet-20241022",
+        modelParameters: sampleModelParams,
+        rawLlmResponse: "All 20 tests pass with 0 errors.",
+      })
+      .returning();
+
+    // Verify properties of inserted snapshots
+    expect(snapshot1).toBeDefined();
+    expect(snapshot1.id).toBeDefined();
+    expect(snapshot1.eventId).toBe(event1.id);
+    expect(snapshot1.runId).toBe(createdRun.id);
+    expect(snapshot1.stepNumber).toBe(1);
+    expect(snapshot1.repoCommitSha).toBe(testCommitSha);
+    expect(snapshot1.fullSystemPrompt).toBe(largeSystemPrompt);
+    expect(snapshot1.retrievedRagChunks).toEqual(sampleRagChunks);
+    expect(snapshot1.modelName).toBe("claude-3-5-sonnet-20241022");
+    expect(snapshot1.modelParameters).toEqual(sampleModelParams);
+    expect(snapshot1.rawLlmResponse).toBe(
+      "1. Inspect schema.ts\n2. Add cascade rule\n3. Run db:generate"
+    );
+
+    // 4. Query ordered timeline by (run_id, step_number)
+    const timeline = await db
+      .select()
+      .from(runSnapshots)
+      .where(eq(runSnapshots.runId, createdRun.id))
+      .orderBy(asc(runSnapshots.stepNumber));
+
+    expect(timeline.length).toBe(3);
+    expect(timeline[0].id).toBe(snapshot1.id);
+    expect(timeline[0].stepNumber).toBe(1);
+    expect(timeline[1].id).toBe(snapshot2.id);
+    expect(timeline[1].stepNumber).toBe(2);
+    expect(timeline[2].id).toBe(snapshot3.id);
+    expect(timeline[2].stepNumber).toBe(3);
+
+    // 5. The Cascade Test: Delete event1 -> snapshot1 must be automatically cascade deleted
+    await db.delete(agentEventLogs).where(eq(agentEventLogs.id, event1.id));
+
+    const snapshot1Query = await db
+      .select()
+      .from(runSnapshots)
+      .where(eq(runSnapshots.id, snapshot1.id));
+    expect(snapshot1Query.length).toBe(0);
+
+    const remainingTimeline = await db
+      .select()
+      .from(runSnapshots)
+      .where(eq(runSnapshots.runId, createdRun.id));
+    expect(remainingTimeline.length).toBe(2);
+
+    // 6. The Cascade Test: Delete parent run -> all remaining event logs and snapshots must cascade delete
+    await db.delete(runs).where(eq(runs.id, createdRun.id));
+
+    const remainingSnapshotsAfterRunDelete = await db
+      .select()
+      .from(runSnapshots)
+      .where(eq(runSnapshots.runId, createdRun.id));
+    expect(remainingSnapshotsAfterRunDelete.length).toBe(0);
+
+    const remainingLogsAfterRunDelete = await db
+      .select()
+      .from(agentEventLogs)
+      .where(eq(agentEventLogs.runId, createdRun.id));
+    expect(remainingLogsAfterRunDelete.length).toBe(0);
+
+    // 7. Clean up hierarchy
     await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
     await db.delete(users).where(eq(users.id, triggerUser.id));
   });

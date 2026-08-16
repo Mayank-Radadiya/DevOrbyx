@@ -263,3 +263,34 @@ export const agentEventLogs = pgTable(
 
 export type AgentEventLog = InferSelectModel<typeof agentEventLogs>;
 export type NewAgentEventLog = InferInsertModel<typeof agentEventLogs>;
+
+/**
+ * Run Snapshots table — Heavy deterministic context snapshots (prompts, RAG chunks, raw LLM responses)
+ * captured for every step of an agent's execution to enable perfect replay and re-runs.
+ */
+export const runSnapshots = pgTable(
+  "run_snapshots",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => agentEventLogs.id, { onDelete: "cascade" }),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    stepNumber: integer("step_number").notNull(),
+    repoCommitSha: varchar("repo_commit_sha", { length: 40 }).notNull(),
+    fullSystemPrompt: text("full_system_prompt").notNull(),
+    fullUserPrompt: text("full_user_prompt").notNull(),
+    retrievedRagChunks: jsonb("retrieved_rag_chunks").notNull(),
+    modelName: varchar("model_name", { length: 64 }).notNull(),
+    modelParameters: jsonb("model_parameters").notNull(),
+    rawLlmResponse: text("raw_llm_response").notNull(),
+  },
+  (t) => [index("run_snapshots_run_id_step_number_idx").on(t.runId, t.stepNumber)]
+);
+
+export type RunSnapshot = InferSelectModel<typeof runSnapshots>;
+export type NewRunSnapshot = InferInsertModel<typeof runSnapshots>;
