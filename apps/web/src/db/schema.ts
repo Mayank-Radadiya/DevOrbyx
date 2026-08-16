@@ -431,3 +431,30 @@ export const modelConfigs = pgTable("model_configs", {
 export type ModelProvider = (typeof modelProviderEnum.enumValues)[number];
 export type ModelConfig = InferSelectModel<typeof modelConfigs>;
 export type NewModelConfig = InferInsertModel<typeof modelConfigs>;
+
+/**
+ * Bring Your Own Key (BYOK) table — Organization-level mapping of AI model providers
+ * to external encrypted secret paths stored in Doppler or HashiCorp Vault.
+ */
+export const byokKeys = pgTable("byok_keys", {
+  id: uuid("id")
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  orgId: uuid("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  provider: modelProviderEnum("provider").notNull(),
+  vaultSecretPath: text("vault_secret_path").notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export type ByokKey = InferSelectModel<typeof byokKeys>;
+export type NewByokKey = InferInsertModel<typeof byokKeys>;

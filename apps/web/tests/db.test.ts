@@ -6,6 +6,7 @@ import {
   blastRadiusRules,
   budgetCapTypeEnum,
   budgetCaps,
+  byokKeys,
   issueStateEnum,
   issues,
   modelConfigs,
@@ -62,6 +63,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.blastRadiusRules).toBeDefined();
     expect(schema.budgetCaps).toBeDefined();
     expect(schema.modelConfigs).toBeDefined();
+    expect(schema.byokKeys).toBeDefined();
     expect(runStatusEnum.enumValues).toEqual([
       "queued",
       "plan_generating",
@@ -219,6 +221,29 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.modelName.notNull).toBe(true);
     expect(columns.isDefault.notNull).toBe(true);
     expect(columns.isDefault.default).toBe(true);
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
+  });
+
+  it("defines byok_keys table with expected columns and configuration", () => {
+    const columns = getTableColumns(byokKeys);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.provider).toBeDefined();
+    expect(columns.vaultSecretPath).toBeDefined();
+    expect(columns.isActive).toBeDefined();
+    expect(columns.createdByUserId).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.provider.notNull).toBe(true);
+    expect(columns.vaultSecretPath.notNull).toBe(true);
+    expect(columns.isActive.notNull).toBe(true);
+    expect(columns.isActive.default).toBe(true);
+    expect(columns.createdByUserId.notNull).toBe(false);
     expect(columns.createdAt.notNull).toBe(true);
     expect(columns.updatedAt.notNull).toBe(true);
   });
@@ -2009,5 +2034,124 @@ describe("@devorbyx/web db schema suite", () => {
 
     // 6. Clean up org
     await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+  });
+
+  it("stores BYOK provider secret paths, supports key rotation, handles creator set-null, and cascades org deletion in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-byok-org-${timestamp}`;
+
+    // 1. Setup parent hierarchy (org, creator user)
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({ name: "BYOK Keys Test Org", slug: testSlug })
+      .returning();
+
+    const [creatorUser] = await db
+      .insert(users)
+      .values({
+        githubId: `gh_user_byok_creator_${timestamp}`,
+        githubUsername: "secops_admin",
+        email: "secops@devorbyx.io",
+      })
+      .returning();
+
+    // 2. The Insertion Test: Insert Anthropic BYOK key with natural default is_active: true
+    const [anthropicKey] = await db
+      .insert(byokKeys)
+      .values({
+        orgId: createdOrg.id,
+        provider: "anthropic",
+        vaultSecretPath: "doppler://devorbit/prod/ORG_123_ANTHROPIC",
+        createdByUserId: creatorUser.id,
+      })
+      .returning();
+
+    expect(anthropicKey).toBeDefined();
+    expect(anthropicKey.id).toBeDefined();
+    expect(anthropicKey.orgId).toBe(createdOrg.id);
+    expect(anthropicKey.provider).toBe("anthropic");
+    expect(anthropicKey.vaultSecretPath).toBe("doppler://devorbit/prod/ORG_123_ANTHROPIC");
+    expect(anthropicKey.isActive).toBe(true);
+    expect(anthropicKey.createdByUserId).toBe(creatorUser.id);
+    expect(anthropicKey.createdAt).toBeInstanceOf(Date);
+    expect(anthropicKey.updatedAt).toBeInstanceOf(Date);
+
+    // 3. Key Rotation & Multiple Keys Per Provider: Insert rotated key and additional providers
+    const [rotatedAnthropicKey] = await db
+      .insert(byokKeys)
+      .values({
+        orgId: createdOrg.id,
+        provider: "anthropic",
+        vaultSecretPath: "doppler://devorbit/prod/ORG_123_ANTHROPIC_V2",
+        createdByUserId: creatorUser.id,
+      })
+      .returning();
+
+    // Deactivate previous key
+    await db.update(byokKeys).set({ isActive: false }).where(eq(byokKeys.id, anthropicKey.id));
+
+    const [openaiKey] = await db
+      .insert(byokKeys)
+      .values({
+        orgId: createdOrg.id,
+        provider: "openai",
+        vaultSecretPath: "vault://devorbit/prod/openai",
+        isActive: true,
+      })
+      .returning();
+
+    const [googleKey] = await db
+      .insert(byokKeys)
+      .values({
+        orgId: createdOrg.id,
+        provider: "google",
+        vaultSecretPath: "vault://devorbit/prod/google",
+        isActive: true,
+      })
+      .returning();
+
+    const [customKey] = await db
+      .insert(byokKeys)
+      .values({
+        orgId: createdOrg.id,
+        provider: "custom",
+        vaultSecretPath: "vault://devorbit/prod/custom-llm-gateway",
+        isActive: true,
+      })
+      .returning();
+
+    expect(rotatedAnthropicKey.isActive).toBe(true);
+    expect(openaiKey.provider).toBe("openai");
+    expect(googleKey.provider).toBe("google");
+    expect(customKey.provider).toBe("custom");
+
+    // Query all keys for this org
+    const allOrgKeys = await db.select().from(byokKeys).where(eq(byokKeys.orgId, createdOrg.id));
+    expect(allOrgKeys.length).toBe(5);
+
+    // Query active keys for this org
+    const activeKeys = await db.select().from(byokKeys).where(eq(byokKeys.isActive, true));
+    expect(activeKeys.length).toBeGreaterThanOrEqual(4);
+
+    // 4. Creator Deletion (onDelete: 'set null')
+    await db.delete(users).where(eq(users.id, creatorUser.id));
+
+    const [keyAfterCreatorDeleted] = await db
+      .select()
+      .from(byokKeys)
+      .where(eq(byokKeys.id, anthropicKey.id));
+    expect(keyAfterCreatorDeleted).toBeDefined();
+    expect(keyAfterCreatorDeleted.createdByUserId).toBeNull();
+
+    // 5. Cascade Deletion (onDelete: 'cascade') when org is deleted
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+
+    const remainingKeys = await db.select().from(byokKeys).where(eq(byokKeys.orgId, createdOrg.id));
+    expect(remainingKeys.length).toBe(0);
   });
 });
