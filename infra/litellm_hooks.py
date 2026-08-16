@@ -6,8 +6,18 @@ local network, ensuring:
 2. The run has not exceeded its allocated budget cap before incurring provider costs.
 """
 
+import asyncio
 import logging
+import os
+import uuid as uuid_pkg
+from decimal import Decimal
 from typing import Any, Final
+
+# Try importing asyncpg for database audit event persistence
+try:
+    import asyncpg
+except ImportError:  # pragma: no cover
+    asyncpg = None  # type: ignore[assignment]
 
 # Try importing LiteLLM CustomLogger if available in runtime environment
 try:
@@ -187,6 +197,110 @@ def record_cost_delta(
     print(log_line, flush=True)
     logger.info(log_line)
     return log_line
+
+
+_db_pool: Any = None
+_pool_lock = asyncio.Lock()
+
+
+async def get_db_pool() -> Any:
+    """Returns or lazily creates a singleton asyncpg connection pool for audit logging."""
+    global _db_pool
+    if asyncpg is None:
+        return None
+
+    if _db_pool is None:
+        async with _pool_lock:
+            if _db_pool is None:
+                db_url = os.getenv(
+                    "DATABASE_URL",
+                    "postgresql://devorbyx:devorbyx@localhost:5432/devorbyx",
+                )
+                if db_url.startswith("postgres://"):
+                    db_url = "postgresql://" + db_url[len("postgres://") :]
+                try:
+                    _db_pool = await asyncpg.create_pool(
+                        dsn=db_url,
+                        min_size=1,
+                        max_size=5,
+                        command_timeout=10,
+                    )
+                except Exception as exc:
+                    logger.warning("Failed to initialize asyncpg pool for litellm hooks: %s", exc)
+                    return None
+    return _db_pool
+
+
+async def close_db_pool() -> None:
+    """Closes the asyncpg connection pool if active."""
+    global _db_pool
+    if _db_pool is not None:
+        try:
+            await _db_pool.close()
+        except Exception:
+            pass
+        _db_pool = None
+
+
+async def record_agent_event_log_db(
+    run_id: str,
+    event_type: str,
+    summary_text: str,
+    cost_delta: float,
+    actor_id: str | None = None,
+) -> bool:
+    """Asynchronously inserts an audit row into agent_event_logs in PostgreSQL.
+
+    Fail-safe: Returns False on any validation/DB error and never raises exceptions to callers.
+    """
+    if not run_id:
+        return False
+
+    # Validate UUID format for run_id
+    try:
+        run_uuid = uuid_pkg.UUID(str(run_id))
+    except (ValueError, TypeError, AttributeError):
+        logger.debug("Skipping agent_event_logs write for non-UUID run_id: %s", run_id)
+        return False
+
+    actor_uuid = None
+    if actor_id:
+        try:
+            actor_uuid = uuid_pkg.UUID(str(actor_id))
+        except (ValueError, TypeError, AttributeError):
+            actor_uuid = None
+
+    pool = await get_db_pool()
+    if pool is None:
+        logger.warning(
+            "Database pool unavailable, skipping agent_event_logs write for run_id %s",
+            run_id,
+        )
+        return False
+
+    try:
+        async with pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO agent_event_logs (
+                    run_id,
+                    event_type,
+                    summary_text,
+                    actor_id,
+                    cost_delta,
+                    timestamp
+                ) VALUES ($1, $2, $3, $4, $5, clock_timestamp())
+                """,
+                run_uuid,
+                event_type,
+                summary_text,
+                actor_uuid,
+                Decimal(f"{cost_delta:.6f}"),
+            )
+        return True
+    except Exception:
+        logger.exception("Failed to insert agent_event_log for run_id %s", run_id)
+        return False
 
 
 def check_budget_cap(metadata: dict[str, Any] | None) -> bool:
@@ -382,7 +496,8 @@ class SecretRedactionHook(CustomLogger):
     ) -> None:
         """LiteLLM proxy post-call hook invoked after a successful LLM provider response.
 
-        Extracts native cost calculation and token usage, and logs them for accounting.
+        Extracts native cost calculation and token usage, logs them, and persists
+        the audit record into PostgreSQL agent_event_logs.
         """
         try:
             raw_cost = kwargs.get("response_cost") if isinstance(kwargs, dict) else None
@@ -406,6 +521,24 @@ class SecretRedactionHook(CustomLogger):
                 usage=usage,
                 model=model,
             )
+
+            # Un-stubbed: Persist LLM_CALL audit log into agent_event_logs table
+            run_id = metadata.get("run_id") if isinstance(metadata, dict) else None
+            actor_id = metadata.get("actor_id") if isinstance(metadata, dict) else None
+            if run_id:
+                prompt_tokens = usage.get("prompt_tokens", 0)
+                completion_tokens = usage.get("completion_tokens", 0)
+                summary_text = (
+                    f"LLM call {model}: {prompt_tokens} prompt tokens, "
+                    f"{completion_tokens} completion tokens, cost ${cost_delta:.6f}"
+                )
+                await record_agent_event_log_db(
+                    run_id=str(run_id),
+                    event_type="LLM_CALL",
+                    summary_text=summary_text,
+                    cost_delta=cost_delta,
+                    actor_id=str(actor_id) if actor_id else None,
+                )
         except Exception:
             # Guarantee cost tracking errors never crash proxy response pipeline
             logger.exception("ERROR: [COST_TRACK] Exception in async_success_hook")
@@ -461,9 +594,12 @@ __all__ = [
     "BudgetLimitExceededException",
     "SecretRedactionHook",
     "check_budget_cap",
+    "close_db_pool",
     "extract_request_metadata",
     "extract_token_usage",
+    "get_db_pool",
     "proxy_handler_instance",
+    "record_agent_event_log_db",
     "record_cost_delta",
     "redaction_hook",
 ]

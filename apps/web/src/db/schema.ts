@@ -1,5 +1,6 @@
 import {
   boolean,
+  index,
   integer,
   jsonb,
   numeric,
@@ -236,3 +237,29 @@ export const runs = pgTable("runs", {
 export type RunStatusEnum = (typeof runStatusEnum.enumValues)[number];
 export type Run = InferSelectModel<typeof runs>;
 export type NewRun = InferInsertModel<typeof runs>;
+
+/**
+ * Agent Event Logs table — Append-only audit log powering live feeds, replay, and cost tracking.
+ */
+export const agentEventLogs = pgTable(
+  "agent_event_logs",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
+    timestamp: timestamp("timestamp", { withTimezone: true, mode: "date" })
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+    eventType: varchar("event_type", { length: 64 }).notNull(),
+    summaryText: text("summary_text").notNull(),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    costDelta: numeric("cost_delta", { precision: 10, scale: 6 }).default("0.000000").notNull(),
+  },
+  (t) => [index("agent_event_logs_run_id_timestamp_idx").on(t.runId, t.timestamp)]
+);
+
+export type AgentEventLog = InferSelectModel<typeof agentEventLogs>;
+export type NewAgentEventLog = InferInsertModel<typeof agentEventLogs>;

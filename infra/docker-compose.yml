@@ -109,6 +109,7 @@ services:
       - ./litellm_hooks.py:/app/litellm_hooks.py
       - ../apps/api/app/security/scanner.py:/app/scanner.py
     environment:
+      - DATABASE_URL=postgresql://devorbyx:devorbyx@postgres:5432/devorbyx
       - ANTHROPIC_API_KEY
       - GEMINI_API_KEY
       - OPENAI_API_KEY

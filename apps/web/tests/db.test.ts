@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { eq, getTableColumns, sql } from "drizzle-orm";
+import { asc, eq, getTableColumns, sql } from "drizzle-orm";
 import { db, schema } from "../src/db";
 import {
+  agentEventLogs,
   issueStateEnum,
   issues,
   orgMemberships,
@@ -40,6 +41,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(issueStateEnum.enumValues).toEqual(["open", "closed"]);
     expect(schema.runStatusEnum).toBeDefined();
     expect(schema.runs).toBeDefined();
+    expect(schema.agentEventLogs).toBeDefined();
     expect(runStatusEnum.enumValues).toEqual([
       "queued",
       "plan_generating",
@@ -63,6 +65,27 @@ describe("@devorbyx/web db schema suite", () => {
       "cancelled",
       "human_takeover",
     ]);
+  });
+
+  it("defines agent_event_logs table with expected columns and configuration", () => {
+    const columns = getTableColumns(agentEventLogs);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.runId).toBeDefined();
+    expect(columns.timestamp).toBeDefined();
+    expect(columns.eventType).toBeDefined();
+    expect(columns.summaryText).toBeDefined();
+    expect(columns.actorId).toBeDefined();
+    expect(columns.costDelta).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.runId.notNull).toBe(true);
+    expect(columns.timestamp.notNull).toBe(true);
+    expect(columns.eventType.notNull).toBe(true);
+    expect(columns.summaryText.notNull).toBe(true);
+    expect(columns.actorId.notNull).toBe(false);
+    expect(columns.costDelta.notNull).toBe(true);
+    expect(columns.costDelta.default).toBe("0.000000");
   });
 
   it("defines runs table with expected columns and configuration", () => {
@@ -884,6 +907,160 @@ describe("@devorbyx/web db schema suite", () => {
     expect(runAfterApproverDeleted.approvedByUserId).toBeNull();
 
     // 7. Clean up org and remaining user
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+    await db.delete(users).where(eq(users.id, triggerUser.id));
+  });
+
+  it("enforces chronological microsecond ordering (clock_timestamp()), compound indexing, actor set-null, and cascading deletions for agent_event_logs in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-events-org-${timestamp}`;
+
+    // 1. Setup parent hierarchy (org, repo, user, actor, issue, run)
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({ name: "Events Test Org", slug: testSlug })
+      .returning();
+
+    const [createdRepo] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_ev_${timestamp}`,
+        fullName: "devorbyx/events-test-repo",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    const [triggerUser] = await db
+      .insert(users)
+      .values({
+        githubId: `gh_user_ev_trig_${timestamp}`,
+        githubUsername: "events_trigger_user",
+        email: "events_trig@devorbyx.io",
+      })
+      .returning();
+
+    const [actorUser] = await db
+      .insert(users)
+      .values({
+        githubId: `gh_user_ev_actor_${timestamp}`,
+        githubUsername: "events_actor_user",
+        email: "events_actor@devorbyx.io",
+      })
+      .returning();
+
+    const [createdIssue] = await db
+      .insert(issues)
+      .values({
+        repoId: createdRepo.id,
+        githubIssueId: `gh_issue_ev_${timestamp}`,
+        githubIssueNumber: 55,
+        title: "Test issue for agent event logs",
+        authorGithubUsername: "events_trigger_user",
+      })
+      .returning();
+
+    const [createdRun] = await db
+      .insert(runs)
+      .values({
+        repoId: createdRepo.id,
+        issueId: createdIssue.id,
+        triggeredByUserId: triggerUser.id,
+        status: "executing",
+      })
+      .returning();
+
+    // 2. The Chronology Test: Insert sequential back-to-back event logs for the same run
+    const [event1] = await db
+      .insert(agentEventLogs)
+      .values({
+        runId: createdRun.id,
+        eventType: "RUN_STARTED",
+        summaryText: "Agent workflow started in sandbox",
+        actorId: triggerUser.id,
+      })
+      .returning();
+
+    // Minor delay to guarantee clock_timestamp advance
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    const [event2] = await db
+      .insert(agentEventLogs)
+      .values({
+        runId: createdRun.id,
+        eventType: "LLM_CALL",
+        summaryText: "LLM call claude-3-5-sonnet-20241022: 450 prompt, 120 completion",
+        costDelta: "0.003450",
+      })
+      .returning();
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    const [event3] = await db
+      .insert(agentEventLogs)
+      .values({
+        runId: createdRun.id,
+        eventType: "HUMAN_INPUT",
+        summaryText: "Human review approval granted",
+        actorId: actorUser.id,
+        costDelta: "0.000000",
+      })
+      .returning();
+
+    expect(event1).toBeDefined();
+    expect(event2).toBeDefined();
+    expect(event3).toBeDefined();
+
+    expect(event1.costDelta).toBe("0.000000");
+    expect(event2.costDelta).toBe("0.003450");
+    expect(event3.costDelta).toBe("0.000000");
+
+    // Assert chronological ordering: event1.timestamp <= event2.timestamp <= event3.timestamp
+    expect(event1.timestamp.getTime()).toBeLessThanOrEqual(event2.timestamp.getTime());
+    expect(event2.timestamp.getTime()).toBeLessThanOrEqual(event3.timestamp.getTime());
+
+    // 3. Query feed ordered by timestamp ascending (utilizing compound index (run_id, timestamp))
+    const feed = await db
+      .select()
+      .from(agentEventLogs)
+      .where(eq(agentEventLogs.runId, createdRun.id))
+      .orderBy(asc(agentEventLogs.timestamp));
+
+    expect(feed.length).toBe(3);
+    expect(feed[0].id).toBe(event1.id);
+    expect(feed[0].eventType).toBe("RUN_STARTED");
+    expect(feed[1].id).toBe(event2.id);
+    expect(feed[1].eventType).toBe("LLM_CALL");
+    expect(feed[2].id).toBe(event3.id);
+    expect(feed[2].eventType).toBe("HUMAN_INPUT");
+    expect(feed[2].actorId).toBe(actorUser.id);
+
+    // 4. Test actor deletion (onDelete: 'set null')
+    await db.delete(users).where(eq(users.id, actorUser.id));
+
+    const [event3AfterActorDeleted] = await db
+      .select()
+      .from(agentEventLogs)
+      .where(eq(agentEventLogs.id, event3.id));
+
+    expect(event3AfterActorDeleted).toBeDefined();
+    expect(event3AfterActorDeleted.actorId).toBeNull();
+
+    // 5. Test cascading deletion: deleting parent run should automatically delete all event logs
+    await db.delete(runs).where(eq(runs.id, createdRun.id));
+
+    const remainingLogs = await db
+      .select()
+      .from(agentEventLogs)
+      .where(eq(agentEventLogs.runId, createdRun.id));
+    expect(remainingLogs.length).toBe(0);
+
+    // 6. Clean up hierarchy
     await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
     await db.delete(users).where(eq(users.id, triggerUser.id));
   });

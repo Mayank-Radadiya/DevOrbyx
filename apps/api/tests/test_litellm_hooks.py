@@ -15,9 +15,12 @@ from infra.litellm_hooks import (  # noqa: E402
     BudgetLimitExceededException,
     SecretRedactionHook,
     check_budget_cap,
+    close_db_pool,
     extract_request_metadata,
     extract_token_usage,
+    get_db_pool,
     proxy_handler_instance,
+    record_agent_event_log_db,
     record_cost_delta,
 )
 
@@ -452,3 +455,241 @@ async def test_async_success_hook_exception_safety(monkeypatch, caplog):
         )
 
     assert "ERROR: [COST_TRACK] Exception in async_success_hook" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_record_agent_event_log_db_validation_and_safety():
+    """Test validation checks on record_agent_event_log_db."""
+    # 1. Empty run_id
+    assert await record_agent_event_log_db("", "LLM_CALL", "Test", 0.001) is False
+
+    # 2. Non-UUID run_id
+    assert await record_agent_event_log_db("not-a-uuid", "LLM_CALL", "Test", 0.001) is False
+
+    # 3. None DB pool fallback
+    import uuid
+
+    valid_uuid = str(uuid.uuid4())
+    import infra.litellm_hooks as hooks_module
+
+    async def mock_none_pool():
+        return None
+
+    original_get_pool = hooks_module.get_db_pool
+    try:
+        hooks_module.get_db_pool = mock_none_pool  # type: ignore[assignment]
+        # When pool is None, returns False safely without error
+        assert await record_agent_event_log_db(valid_uuid, "LLM_CALL", "Test", 0.001) is False
+    finally:
+        hooks_module.get_db_pool = original_get_pool
+
+
+@pytest.mark.asyncio
+async def test_record_agent_event_log_db_mock_success(monkeypatch):
+    """Test record_agent_event_log_db query execution with mock asyncpg pool."""
+    import uuid
+
+    test_run_id = str(uuid.uuid4())
+    test_actor_id = str(uuid.uuid4())
+
+    executed_calls = []
+
+    class MockConn:
+        async def execute(self, query, *args):
+            executed_calls.append({"query": query, "args": args})
+
+    class MockPoolAcquireContext:
+        async def __aenter__(self):
+            return MockConn()
+
+        async def __aexit__(self, exc_type, exc_val, exc_tb):
+            pass
+
+    class MockPool:
+        def acquire(self):
+            return MockPoolAcquireContext()
+
+    async def mock_get_db_pool():
+        return MockPool()
+
+    monkeypatch.setattr("infra.litellm_hooks.get_db_pool", mock_get_db_pool)
+
+    success = await record_agent_event_log_db(
+        run_id=test_run_id,
+        event_type="LLM_CALL",
+        summary_text="LLM call gpt-4o: 100 tokens, cost $0.002500",
+        cost_delta=0.0025,
+        actor_id=test_actor_id,
+    )
+
+    assert success is True
+    assert len(executed_calls) == 1
+    assert "INSERT INTO agent_event_logs" in executed_calls[0]["query"]
+    assert executed_calls[0]["args"][0] == uuid.UUID(test_run_id)
+    assert executed_calls[0]["args"][1] == "LLM_CALL"
+    assert executed_calls[0]["args"][2] == "LLM call gpt-4o: 100 tokens, cost $0.002500"
+    assert executed_calls[0]["args"][3] == uuid.UUID(test_actor_id)
+
+
+@pytest.mark.asyncio
+async def test_async_success_hook_invokes_db_persistence(monkeypatch):
+    """Test async_success_hook delegates to record_agent_event_log_db."""
+    import uuid
+
+    test_run_id = str(uuid.uuid4())
+    test_actor_id = str(uuid.uuid4())
+    db_calls = []
+
+    async def mock_record_db(run_id, event_type, summary_text, cost_delta, actor_id=None):
+        db_calls.append(
+            {
+                "run_id": run_id,
+                "event_type": event_type,
+                "summary_text": summary_text,
+                "cost_delta": cost_delta,
+                "actor_id": actor_id,
+            }
+        )
+        return True
+
+    monkeypatch.setattr("infra.litellm_hooks.record_agent_event_log_db", mock_record_db)
+
+    kwargs = {
+        "model": "claude-3-5-sonnet-20240620",
+        "response_cost": 0.006450,
+        "litellm_params": {
+            "metadata": {
+                "run_id": test_run_id,
+                "actor_id": test_actor_id,
+            }
+        },
+    }
+
+    response_obj = {
+        "model": "claude-3-5-sonnet-20240620",
+        "usage": {
+            "prompt_tokens": 150,
+            "completion_tokens": 75,
+            "total_tokens": 225,
+        },
+    }
+
+    await proxy_handler_instance.async_success_hook(
+        kwargs=kwargs,
+        response_obj=response_obj,
+    )
+
+    assert len(db_calls) == 1
+    assert db_calls[0]["run_id"] == test_run_id
+    assert db_calls[0]["actor_id"] == test_actor_id
+    assert db_calls[0]["event_type"] == "LLM_CALL"
+    assert db_calls[0]["cost_delta"] == 0.00645
+    assert (
+        "LLM call claude-3-5-sonnet-20240620: 150 prompt tokens, "
+        "75 completion tokens, cost $0.006450"
+    ) in db_calls[0]["summary_text"]
+
+
+@pytest.mark.asyncio
+async def test_async_success_hook_live_postgres_insertion():
+    """Live PostgreSQL test: inserts hierarchy, calls hook, queries agent_event_logs."""
+    pool = await get_db_pool()
+    if pool is None:
+        pytest.skip("PostgreSQL database is not reachable")
+
+    import time
+
+    ts = int(time.time() * 1000)
+
+    try:
+        async with pool.acquire() as conn:
+            # 1. Create org, repo, user, issue, run
+            org_id = await conn.fetchval(
+                "INSERT INTO orgs (name, slug) VALUES ($1, $2) RETURNING id",
+                "Hook Test Org",
+                f"hook-test-org-{ts}",
+            )
+            repo_id = await conn.fetchval(
+                """
+                INSERT INTO repos (org_id, github_repo_id, full_name, default_branch)
+                VALUES ($1, $2, $3, $4) RETURNING id
+                """,
+                org_id,
+                f"gh-hook-repo-{ts}",
+                "devorbyx/hook-repo",
+                "main",
+            )
+            user_id = await conn.fetchval(
+                """
+                INSERT INTO users (github_id, github_username, email)
+                VALUES ($1, $2, $3) RETURNING id
+                """,
+                f"gh-hook-user-{ts}",
+                "hook_user",
+                "hook@devorbyx.io",
+            )
+            issue_id = await conn.fetchval(
+                """
+                INSERT INTO issues (
+                    repo_id, github_issue_id, github_issue_number, title, author_github_username
+                ) VALUES ($1, $2, $3, $4, $5) RETURNING id
+                """,
+                repo_id,
+                f"gh-hook-issue-{ts}",
+                1,
+                "Hook issue",
+                "hook_user",
+            )
+            run_id = await conn.fetchval(
+                """
+                INSERT INTO runs (repo_id, issue_id, triggered_by_user_id)
+                VALUES ($1, $2, $3) RETURNING id
+                """,
+                repo_id,
+                issue_id,
+                user_id,
+            )
+
+        # 2. Invoke async_success_hook with live run_id
+        kwargs = {
+            "model": "gpt-4o",
+            "response_cost": 0.003125,
+            "litellm_params": {
+                "metadata": {
+                    "run_id": str(run_id),
+                    "actor_id": str(user_id),
+                }
+            },
+        }
+        response_obj = {
+            "model": "gpt-4o",
+            "usage": {"prompt_tokens": 120, "completion_tokens": 40, "total_tokens": 160},
+        }
+
+        await proxy_handler_instance.async_success_hook(
+            kwargs=kwargs,
+            response_obj=response_obj,
+        )
+
+        # 3. Query agent_event_logs directly from PostgreSQL
+        async with pool.acquire() as conn:
+            rows = await conn.fetch(
+                "SELECT * FROM agent_event_logs WHERE run_id = $1 ORDER BY timestamp ASC",
+                run_id,
+            )
+
+            assert len(rows) == 1
+            row = rows[0]
+            assert row["run_id"] == run_id
+            assert row["actor_id"] == user_id
+            assert row["event_type"] == "LLM_CALL"
+            assert float(row["cost_delta"]) == 0.003125
+            assert "LLM call gpt-4o: 120 prompt tokens, 40 completion tokens" in row["summary_text"]
+            assert row["timestamp"] is not None
+
+            # 4. Clean up org (cascades deletion)
+            await conn.execute("DELETE FROM orgs WHERE id = $1", org_id)
+            await conn.execute("DELETE FROM users WHERE id = $1", user_id)
+
+    finally:
+        await close_db_pool()
