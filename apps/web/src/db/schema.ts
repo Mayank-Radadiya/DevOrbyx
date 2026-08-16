@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   uuid,
   varchar,
+  vector,
 } from "drizzle-orm/pg-core";
 import { sql, type InferSelectModel, type InferInsertModel } from "drizzle-orm";
 import type { IssueTriageSummary } from "@devorbyx/shared-types";
@@ -458,3 +459,39 @@ export const byokKeys = pgTable("byok_keys", {
 
 export type ByokKey = InferSelectModel<typeof byokKeys>;
 export type NewByokKey = InferInsertModel<typeof byokKeys>;
+
+/**
+ * Chunk Type ENUM — Classification of tokenized codebase and knowledge artifacts for RAG search.
+ */
+export const chunkTypeEnum = pgEnum("chunk_type", ["code", "issue", "pr", "commit", "doc"]);
+
+/**
+ * Embeddings table — Vector embeddings repository for the persistent "Project Brain"
+ * with 1536-dimensional vectors and HNSW similarity indexing.
+ */
+export const embeddings = pgTable(
+  "embeddings",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    chunkType: chunkTypeEnum("chunk_type").notNull(),
+    filePath: text("file_path"),
+    chunkText: text("chunk_text").notNull(),
+    embedding: vector("embedding", { dimensions: 1536 }).notNull(),
+    metadata: jsonb("metadata"),
+    repoCommitSha: varchar("repo_commit_sha", { length: 40 }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("embeddings_embedding_hnsw_idx").using("hnsw", t.embedding.op("vector_cosine_ops")),
+    index("embeddings_repo_id_chunk_type_idx").on(t.repoId, t.chunkType),
+  ]
+);
+
+export type ChunkType = (typeof chunkTypeEnum.enumValues)[number];
+export type Embedding = InferSelectModel<typeof embeddings>;
+export type NewEmbedding = InferInsertModel<typeof embeddings>;

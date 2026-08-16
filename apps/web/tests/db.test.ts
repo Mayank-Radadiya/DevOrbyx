@@ -7,6 +7,8 @@ import {
   budgetCapTypeEnum,
   budgetCaps,
   byokKeys,
+  chunkTypeEnum,
+  embeddings,
   issueStateEnum,
   issues,
   modelConfigs,
@@ -55,6 +57,8 @@ describe("@devorbyx/web db schema suite", () => {
     ]);
     expect(schema.modelProviderEnum).toBeDefined();
     expect(modelProviderEnum.enumValues).toEqual(["anthropic", "openai", "google", "custom"]);
+    expect(schema.chunkTypeEnum).toBeDefined();
+    expect(chunkTypeEnum.enumValues).toEqual(["code", "issue", "pr", "commit", "doc"]);
     expect(schema.runStatusEnum).toBeDefined();
     expect(schema.runs).toBeDefined();
     expect(schema.agentEventLogs).toBeDefined();
@@ -64,6 +68,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.budgetCaps).toBeDefined();
     expect(schema.modelConfigs).toBeDefined();
     expect(schema.byokKeys).toBeDefined();
+    expect(schema.embeddings).toBeDefined();
     expect(runStatusEnum.enumValues).toEqual([
       "queued",
       "plan_generating",
@@ -246,6 +251,30 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.createdByUserId.notNull).toBe(false);
     expect(columns.createdAt.notNull).toBe(true);
     expect(columns.updatedAt.notNull).toBe(true);
+  });
+
+  it("defines embeddings table with expected columns and configuration", () => {
+    const columns = getTableColumns(embeddings);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.repoId).toBeDefined();
+    expect(columns.chunkType).toBeDefined();
+    expect(columns.filePath).toBeDefined();
+    expect(columns.chunkText).toBeDefined();
+    expect(columns.embedding).toBeDefined();
+    expect(columns.metadata).toBeDefined();
+    expect(columns.repoCommitSha).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.repoId.notNull).toBe(true);
+    expect(columns.chunkType.notNull).toBe(true);
+    expect(columns.filePath.notNull).toBe(false);
+    expect(columns.chunkText.notNull).toBe(true);
+    expect(columns.embedding.notNull).toBe(true);
+    expect(columns.metadata.notNull).toBe(false);
+    expect(columns.repoCommitSha.notNull).toBe(false);
+    expect(columns.createdAt.notNull).toBe(true);
   });
 
   it("defines runs table with expected columns and configuration", () => {
@@ -2153,5 +2182,143 @@ describe("@devorbyx/web db schema suite", () => {
 
     const remainingKeys = await db.select().from(byokKeys).where(eq(byokKeys.orgId, createdOrg.id));
     expect(remainingKeys.length).toBe(0);
+  });
+
+  it("stores 1536-dimensional vectors with HNSW indexing, supports all chunk types, and cascades repo deletion in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-embeddings-org-${timestamp}`;
+
+    // 1. Setup parent hierarchy (org, repo)
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({ name: "Embeddings Test Org", slug: testSlug })
+      .returning();
+
+    const [createdRepo] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_emb_${timestamp}`,
+        fullName: "devorbyx/embeddings-repo",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    // 2. The Vector Insertion Test: Generate a 1536-dimensional vector
+    const dummyVector1536 = Array.from({ length: 1536 }, (_, i) =>
+      i === 0 ? 0.05 : i === 1 ? 0.1 : i === 2 ? -0.05 : 0.001
+    );
+
+    const [codeEmbedding] = await db
+      .insert(embeddings)
+      .values({
+        repoId: createdRepo.id,
+        chunkType: "code",
+        filePath: "src/auth/jwt.ts",
+        chunkText: "export function verifyJwtToken(token: string) { return jwt.verify(token); }",
+        embedding: dummyVector1536,
+        metadata: {
+          language: "typescript",
+          startLine: 1,
+          endLine: 25,
+          functionName: "verifyJwtToken",
+        },
+        repoCommitSha: "a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0",
+      })
+      .returning();
+
+    expect(codeEmbedding).toBeDefined();
+    expect(codeEmbedding.id).toBeDefined();
+    expect(codeEmbedding.repoId).toBe(createdRepo.id);
+    expect(codeEmbedding.chunkType).toBe("code");
+    expect(codeEmbedding.filePath).toBe("src/auth/jwt.ts");
+    expect(codeEmbedding.chunkText).toBe(
+      "export function verifyJwtToken(token: string) { return jwt.verify(token); }"
+    );
+    expect(codeEmbedding.embedding).toBeDefined();
+    expect(Array.isArray(codeEmbedding.embedding)).toBe(true);
+    expect(codeEmbedding.embedding.length).toBe(1536);
+    expect(codeEmbedding.metadata).toEqual({
+      language: "typescript",
+      startLine: 1,
+      endLine: 25,
+      functionName: "verifyJwtToken",
+    });
+    expect(codeEmbedding.repoCommitSha).toBe("a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0");
+    expect(codeEmbedding.createdAt).toBeInstanceOf(Date);
+
+    // 3. Test other chunk types: issue, pr, commit, doc
+    const [issueEmbedding] = await db
+      .insert(embeddings)
+      .values({
+        repoId: createdRepo.id,
+        chunkType: "issue",
+        chunkText: "Issue #42: Authentication token expiry handling",
+        embedding: dummyVector1536,
+        metadata: { issueNumber: 42, author: "dev_user" },
+      })
+      .returning();
+
+    const [prEmbedding] = await db
+      .insert(embeddings)
+      .values({
+        repoId: createdRepo.id,
+        chunkType: "pr",
+        chunkText: "PR #108: Implement refreshed JWT token rotation",
+        embedding: dummyVector1536,
+        metadata: { prNumber: 108 },
+      })
+      .returning();
+
+    const [commitEmbedding] = await db
+      .insert(embeddings)
+      .values({
+        repoId: createdRepo.id,
+        chunkType: "commit",
+        chunkText: "commit 8f3b2a: add rate limiting to token refresh endpoint",
+        embedding: dummyVector1536,
+        repoCommitSha: "8f3b2a0000000000000000000000000000000000",
+      })
+      .returning();
+
+    const [docEmbedding] = await db
+      .insert(embeddings)
+      .values({
+        repoId: createdRepo.id,
+        chunkType: "doc",
+        filePath: "docs/architecture.md",
+        chunkText: "# Architecture Overview\nDevOrbit uses an autonomous multi-agent pipeline.",
+        embedding: dummyVector1536,
+      })
+      .returning();
+
+    expect(issueEmbedding.chunkType).toBe("issue");
+    expect(prEmbedding.chunkType).toBe("pr");
+    expect(commitEmbedding.chunkType).toBe("commit");
+    expect(docEmbedding.chunkType).toBe("doc");
+
+    // 4. Query all embeddings for this repository
+    const allRepoEmbeddings = await db
+      .select()
+      .from(embeddings)
+      .where(eq(embeddings.repoId, createdRepo.id));
+    expect(allRepoEmbeddings.length).toBe(5);
+
+    // 5. Cascade Deletion (onDelete: 'cascade') when repo is deleted
+    await db.delete(repos).where(eq(repos.id, createdRepo.id));
+
+    const remainingEmbeddings = await db
+      .select()
+      .from(embeddings)
+      .where(eq(embeddings.repoId, createdRepo.id));
+    expect(remainingEmbeddings.length).toBe(0);
+
+    // 6. Clean up org
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
   });
 });
