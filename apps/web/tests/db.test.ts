@@ -14,6 +14,8 @@ import {
   modelConfigs,
   modelProviderEnum,
   noGoZones,
+  notificationTypeEnum,
+  notifications,
   orgMemberships,
   orgRoleEnum,
   orgs,
@@ -59,6 +61,15 @@ describe("@devorbyx/web db schema suite", () => {
     expect(modelProviderEnum.enumValues).toEqual(["anthropic", "openai", "google", "custom"]);
     expect(schema.chunkTypeEnum).toBeDefined();
     expect(chunkTypeEnum.enumValues).toEqual(["code", "issue", "pr", "commit", "doc"]);
+    expect(schema.notificationTypeEnum).toBeDefined();
+    expect(notificationTypeEnum.enumValues).toEqual([
+      "approval_requested",
+      "budget_exceeded",
+      "run_completed",
+      "run_failed",
+      "takeover",
+      "clarifying_question",
+    ]);
     expect(schema.runStatusEnum).toBeDefined();
     expect(schema.runs).toBeDefined();
     expect(schema.agentEventLogs).toBeDefined();
@@ -69,6 +80,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.modelConfigs).toBeDefined();
     expect(schema.byokKeys).toBeDefined();
     expect(schema.embeddings).toBeDefined();
+    expect(schema.notifications).toBeDefined();
     expect(runStatusEnum.enumValues).toEqual([
       "queued",
       "plan_generating",
@@ -274,6 +286,33 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.embedding.notNull).toBe(true);
     expect(columns.metadata.notNull).toBe(false);
     expect(columns.repoCommitSha.notNull).toBe(false);
+    expect(columns.createdAt.notNull).toBe(true);
+  });
+
+  it("defines notifications table with expected columns and configuration", () => {
+    const columns = getTableColumns(notifications);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.userId).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.type).toBeDefined();
+    expect(columns.title).toBeDefined();
+    expect(columns.body).toBeDefined();
+    expect(columns.link).toBeDefined();
+    expect(columns.isRead).toBeDefined();
+    expect(columns.relatedRunId).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.userId.notNull).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.type.notNull).toBe(true);
+    expect(columns.title.notNull).toBe(true);
+    expect(columns.body.notNull).toBe(true);
+    expect(columns.link.notNull).toBe(false);
+    expect(columns.isRead.notNull).toBe(true);
+    expect(columns.isRead.default).toBe(false);
+    expect(columns.relatedRunId.notNull).toBe(false);
     expect(columns.createdAt.notNull).toBe(true);
   });
 
@@ -2320,5 +2359,217 @@ describe("@devorbyx/web db schema suite", () => {
 
     // 6. Clean up org
     await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+  });
+
+  it("stores in-app notifications with types, respects is_read default false, supports deep links, and cascades deletion in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-notifs-org-${timestamp}`;
+
+    // 1. Setup parent hierarchy (org, user A, user B, repo, issue, run)
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({ name: "Notifications Test Org", slug: testSlug })
+      .returning();
+
+    const [userA] = await db
+      .insert(users)
+      .values({
+        githubId: `gh_user_notif_a_${timestamp}`,
+        githubUsername: "lead_dev",
+        email: "lead@devorbyx.io",
+      })
+      .returning();
+
+    const [userB] = await db
+      .insert(users)
+      .values({
+        githubId: `gh_user_notif_b_${timestamp}`,
+        githubUsername: "reviewer_dev",
+        email: "reviewer@devorbyx.io",
+      })
+      .returning();
+
+    const [createdRepo] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_notif_${timestamp}`,
+        fullName: "devorbyx/notifs-repo",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    const [createdIssue] = await db
+      .insert(issues)
+      .values({
+        repoId: createdRepo.id,
+        githubIssueId: `gh_issue_notif_${timestamp}`,
+        githubIssueNumber: 77,
+        title: "Database connection leak in webhook handler",
+        authorGithubUsername: "lead_dev",
+      })
+      .returning();
+
+    const [createdRun] = await db
+      .insert(runs)
+      .values({
+        repoId: createdRepo.id,
+        issueId: createdIssue.id,
+        triggeredByUserId: userA.id,
+        status: "awaiting_approval",
+      })
+      .returning();
+
+    // 2. The Index and Default Test: Insert approval requested notification (is_read omitted -> false)
+    const [approvalNotif] = await db
+      .insert(notifications)
+      .values({
+        userId: userA.id,
+        orgId: createdOrg.id,
+        type: "approval_requested",
+        title: "Plan Ready for Review",
+        body: "AI generated an implementation plan for issue #77. Review and approve to proceed.",
+        link: `/runs/${createdRun.id}/plan`,
+        relatedRunId: createdRun.id,
+      })
+      .returning();
+
+    expect(approvalNotif).toBeDefined();
+    expect(approvalNotif.id).toBeDefined();
+    expect(approvalNotif.userId).toBe(userA.id);
+    expect(approvalNotif.orgId).toBe(createdOrg.id);
+    expect(approvalNotif.type).toBe("approval_requested");
+    expect(approvalNotif.title).toBe("Plan Ready for Review");
+    expect(approvalNotif.body).toContain("issue #77");
+    expect(approvalNotif.link).toBe(`/runs/${createdRun.id}/plan`);
+    expect(approvalNotif.isRead).toBe(false);
+    expect(approvalNotif.relatedRunId).toBe(createdRun.id);
+    expect(approvalNotif.createdAt).toBeInstanceOf(Date);
+
+    // 3. Test all notification types & unlinked alerts
+    const [budgetNotif] = await db
+      .insert(notifications)
+      .values({
+        userId: userA.id,
+        orgId: createdOrg.id,
+        type: "budget_exceeded",
+        title: "Monthly Budget Limit Reached",
+        body: "Organization has consumed 100% of its monthly compute budget.",
+        link: "/settings/billing",
+        relatedRunId: null,
+      })
+      .returning();
+
+    const [completedNotif] = await db
+      .insert(notifications)
+      .values({
+        userId: userA.id,
+        orgId: createdOrg.id,
+        type: "run_completed",
+        title: "Pull Request Created",
+        body: "Autonomous run successfully finished and created PR #12.",
+        relatedRunId: createdRun.id,
+      })
+      .returning();
+
+    const [failedNotif] = await db
+      .insert(notifications)
+      .values({
+        userId: userA.id,
+        orgId: createdOrg.id,
+        type: "run_failed",
+        title: "Run Failed during Validation",
+        body: "Sandbox tests failed on regression check.",
+        relatedRunId: createdRun.id,
+      })
+      .returning();
+
+    const [takeoverNotif] = await db
+      .insert(notifications)
+      .values({
+        userId: userA.id,
+        orgId: createdOrg.id,
+        type: "takeover",
+        title: "Human Takeover Activated",
+        body: "User intervened and took manual control of sandbox environment.",
+        relatedRunId: createdRun.id,
+      })
+      .returning();
+
+    const [questionNotif] = await db
+      .insert(notifications)
+      .values({
+        userId: userA.id,
+        orgId: createdOrg.id,
+        type: "clarifying_question",
+        title: "Agent Needs Clarification",
+        body: "Which auth provider should be configured: OAuth2 or SAML?",
+        relatedRunId: createdRun.id,
+      })
+      .returning();
+
+    // Notification for User B
+    const [userBNotif] = await db
+      .insert(notifications)
+      .values({
+        userId: userB.id,
+        orgId: createdOrg.id,
+        type: "approval_requested",
+        title: "Approval Needed from Maintainer",
+        body: "Run requires secondary approval.",
+        relatedRunId: createdRun.id,
+      })
+      .returning();
+
+    expect(budgetNotif.type).toBe("budget_exceeded");
+    expect(budgetNotif.relatedRunId).toBeNull();
+    expect(completedNotif.type).toBe("run_completed");
+    expect(failedNotif.type).toBe("run_failed");
+    expect(takeoverNotif.type).toBe("takeover");
+    expect(questionNotif.type).toBe("clarifying_question");
+    expect(userBNotif.userId).toBe(userB.id);
+
+    // Query unread notifications for User A
+    const userAUnreadNotifs = await db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.userId, userA.id));
+    expect(userAUnreadNotifs.length).toBe(6);
+
+    // 4. Cascade Deletion from Run: deleting run cascades to delete run-associated notifications
+    await db.delete(runs).where(eq(runs.id, createdRun.id));
+
+    const remainingUserANotifs = await db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.userId, userA.id));
+    // The budget_exceeded notification was unlinked (relatedRunId: null), so it remains
+    expect(remainingUserANotifs.length).toBe(1);
+    expect(remainingUserANotifs[0].type).toBe("budget_exceeded");
+
+    // User B's notification was linked to run, so it was deleted
+    const remainingUserBNotifs = await db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.userId, userB.id));
+    expect(remainingUserBNotifs.length).toBe(0);
+
+    // 5. Cascade Deletion from User: deleting user cascades to delete their notifications
+    await db.delete(users).where(eq(users.id, userA.id));
+
+    const remainingUserNotifs = await db
+      .select()
+      .from(notifications)
+      .where(eq(notifications.userId, userA.id));
+    expect(remainingUserNotifs.length).toBe(0);
+
+    // 6. Clean up hierarchy (org and user B)
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+    await db.delete(users).where(eq(users.id, userB.id));
   });
 });

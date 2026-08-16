@@ -495,3 +495,45 @@ export const embeddings = pgTable(
 export type ChunkType = (typeof chunkTypeEnum.enumValues)[number];
 export type Embedding = InferSelectModel<typeof embeddings>;
 export type NewEmbedding = InferInsertModel<typeof embeddings>;
+
+/**
+ * Notification Type ENUM — Platform alert classifications for approvals, budgets, runs, and human takeovers.
+ */
+export const notificationTypeEnum = pgEnum("notification_type", [
+  "approval_requested",
+  "budget_exceeded",
+  "run_completed",
+  "run_failed",
+  "takeover",
+  "clarifying_question",
+]);
+
+/**
+ * Notifications table — Central persistent store for in-app user alerts, approval requests, and system events.
+ */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    type: notificationTypeEnum("type").notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    link: text("link"),
+    isRead: boolean("is_read").default(false).notNull(),
+    relatedRunId: uuid("related_run_id").references(() => runs.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("notifications_user_id_is_read_created_at_idx").on(t.userId, t.isRead, t.createdAt)]
+);
+
+export type NotificationType = (typeof notificationTypeEnum.enumValues)[number];
+export type Notification = InferSelectModel<typeof notifications>;
+export type NewNotification = InferInsertModel<typeof notifications>;
