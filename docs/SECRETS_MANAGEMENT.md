@@ -80,7 +80,7 @@ console.log(`Using key: ${maskSecret(apiKey)}`);
 Health & Diagnostic Route:  
 Visit `GET http://localhost:3000/api/health/secrets` to verify secrets resolution and Vault connectivity without exposing raw credentials.
 
-### Python FastAPI Agent (`apps/agent`)
+### Python FastAPI Agent (`apps/api`)
 
 FastAPI uses Pydantic Settings (`app.core.config.Settings`) and `SecretsManager` (`app.core.secrets.secrets_manager`):
 
