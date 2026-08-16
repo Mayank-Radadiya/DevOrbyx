@@ -17,7 +17,14 @@ import {
 import { relations, sql, type InferSelectModel, type InferInsertModel } from "drizzle-orm";
 import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
-import type { IssueTriageSummary } from "@devorbyx/shared-types";
+import type {
+  EmbeddingMetadata,
+  IssueTriageSummary,
+  ModelParametersPayload,
+  PlanEditHistoryItem,
+  PlanPayload,
+  RagChunkPayload,
+} from "@devorbyx/shared-types";
 
 /**
  * Organizations table — Top-level multi-tenancy hierarchy in DevOrbit.
@@ -31,10 +38,7 @@ export const orgs = pgTable("orgs", {
   slug: varchar("slug", { length: 255 }).notNull().unique(),
   githubInstallationId: varchar("github_installation_id", { length: 255 }),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
 });
 
 export type Org = InferSelectModel<typeof orgs>;
@@ -52,10 +56,7 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 255 }).notNull(),
   avatarUrl: varchar("avatar_url", { length: 1024 }),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
 });
 
 export type User = InferSelectModel<typeof users>;
@@ -83,12 +84,12 @@ export const orgMemberships = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     role: orgRoleEnum("role").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
-  (t) => [unique("org_memberships_org_id_user_id_unique").on(t.orgId, t.userId)]
+  (t) => [
+    unique("org_memberships_org_id_user_id_unique").on(t.orgId, t.userId),
+    index("org_memberships_user_id_idx").on(t.userId),
+  ]
 );
 
 export type OrgRole = (typeof orgRoleEnum.enumValues)[number];
@@ -108,26 +109,27 @@ export const repoIngestionStatusEnum = pgEnum("repo_ingestion_status", [
 /**
  * Repositories table — Activated GitHub repositories, custom command configs, and ingestion state.
  */
-export const repos = pgTable("repos", {
-  id: uuid("id")
-    .primaryKey()
-    .default(sql`gen_random_uuid()`),
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => orgs.id, { onDelete: "cascade" }),
-  githubRepoId: varchar("github_repo_id", { length: 255 }).notNull().unique(),
-  fullName: varchar("full_name", { length: 255 }).notNull(),
-  defaultBranch: varchar("default_branch", { length: 255 }).notNull(),
-  isActive: boolean("is_active").default(true).notNull(),
-  ingestionStatus: repoIngestionStatusEnum("ingestion_status").default("pending").notNull(),
-  testCommand: text("test_command"),
-  lintCommand: text("lint_command"),
-  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-});
+export const repos = pgTable(
+  "repos",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    githubRepoId: varchar("github_repo_id", { length: 255 }).notNull().unique(),
+    fullName: varchar("full_name", { length: 255 }).notNull(),
+    defaultBranch: varchar("default_branch", { length: 255 }).notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    ingestionStatus: repoIngestionStatusEnum("ingestion_status").default("pending").notNull(),
+    testCommand: text("test_command"),
+    lintCommand: text("lint_command"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("repos_org_id_idx").on(t.orgId)]
+);
 
 export type RepoIngestionStatus = (typeof repoIngestionStatusEnum.enumValues)[number];
 export type Repo = InferSelectModel<typeof repos>;
@@ -162,10 +164,7 @@ export const issues = pgTable(
       .notNull(),
     aiTriage: jsonb("ai_triage").$type<IssueTriageSummary>(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
   (t) => [unique("issues_repo_id_github_issue_number_unique").on(t.repoId, t.githubIssueNumber)]
 );
@@ -203,40 +202,46 @@ export const runStatusEnum = pgEnum("run_status", [
 
 /**
  * Runs table — Core state machine record for AI agent execution lifecycle, workflow state, and costs.
+ * triggered_by_user_id is nullable and ON DELETE SET NULL to preserve audit trail upon user deletion.
  */
-export const runs = pgTable("runs", {
-  id: uuid("id")
-    .primaryKey()
-    .default(sql`gen_random_uuid()`),
-  repoId: uuid("repo_id")
-    .notNull()
-    .references(() => repos.id, { onDelete: "cascade" }),
-  issueId: uuid("issue_id")
-    .notNull()
-    .references(() => issues.id, { onDelete: "cascade" }),
-  triggeredByUserId: uuid("triggered_by_user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  approvedByUserId: uuid("approved_by_user_id").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  status: runStatusEnum("status").default("queued").notNull(),
-  temporalWorkflowId: text("temporal_workflow_id"),
-  plan: jsonb("plan"),
-  planEditHistory: jsonb("plan_edit_history"),
-  rejectionReason: text("rejection_reason"),
-  prUrl: text("pr_url"),
-  prNumber: integer("pr_number"),
-  branchName: text("branch_name"),
-  sandboxId: text("sandbox_id"),
-  modelName: varchar("model_name", { length: 64 }),
-  totalCost: numeric("total_cost", { precision: 10, scale: 6 }).default("0.000000").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-});
+export const runs = pgTable(
+  "runs",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    issueId: uuid("issue_id")
+      .notNull()
+      .references(() => issues.id, { onDelete: "cascade" }),
+    triggeredByUserId: uuid("triggered_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    approvedByUserId: uuid("approved_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    status: runStatusEnum("status").default("queued").notNull(),
+    temporalWorkflowId: text("temporal_workflow_id"),
+    plan: jsonb("plan").$type<PlanPayload>(),
+    planEditHistory: jsonb("plan_edit_history").$type<PlanEditHistoryItem[]>(),
+    rejectionReason: text("rejection_reason"),
+    prUrl: text("pr_url"),
+    prNumber: integer("pr_number"),
+    branchName: text("branch_name"),
+    sandboxId: text("sandbox_id"),
+    modelName: varchar("model_name", { length: 64 }),
+    totalCost: numeric("total_cost", { precision: 10, scale: 6 }).default("0.000000").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("runs_repo_id_created_at_idx").on(t.repoId, t.createdAt),
+    index("runs_issue_id_idx").on(t.issueId),
+    index("runs_status_idx").on(t.status),
+  ]
+);
 
 export type RunStatusEnum = (typeof runStatusEnum.enumValues)[number];
 export type Run = InferSelectModel<typeof runs>;
@@ -288,9 +293,9 @@ export const runSnapshots = pgTable(
     repoCommitSha: varchar("repo_commit_sha", { length: 40 }).notNull(),
     fullSystemPrompt: text("full_system_prompt").notNull(),
     fullUserPrompt: text("full_user_prompt").notNull(),
-    retrievedRagChunks: jsonb("retrieved_rag_chunks").notNull(),
+    retrievedRagChunks: jsonb("retrieved_rag_chunks").$type<RagChunkPayload[]>().notNull(),
     modelName: varchar("model_name", { length: 64 }).notNull(),
-    modelParameters: jsonb("model_parameters").notNull(),
+    modelParameters: jsonb("model_parameters").$type<ModelParametersPayload>().notNull(),
     rawLlmResponse: text("raw_llm_response").notNull(),
   },
   (t) => [index("run_snapshots_run_id_step_number_idx").on(t.runId, t.stepNumber)]
@@ -343,10 +348,7 @@ export const blastRadiusRules = pgTable("blast_radius_rules", {
     onDelete: "set null",
   }),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
 });
 
 export type BlastRadiusRule = InferSelectModel<typeof blastRadiusRules>;
@@ -384,10 +386,7 @@ export const budgetCaps = pgTable(
       onDelete: "set null",
     }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
-      .defaultNow()
-      .$onUpdate(() => new Date())
-      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
   (t) => [
     unique("budget_caps_org_id_repo_id_cap_type_unique").on(t.orgId, t.repoId, t.capType),
@@ -414,22 +413,23 @@ export const modelProviderEnum = pgEnum("model_provider", [
 /**
  * Model Configs table — Per-repository model configuration and override settings.
  */
-export const modelConfigs = pgTable("model_configs", {
-  id: uuid("id")
-    .primaryKey()
-    .default(sql`gen_random_uuid()`),
-  repoId: uuid("repo_id")
-    .notNull()
-    .references(() => repos.id, { onDelete: "cascade" }),
-  provider: modelProviderEnum("provider").notNull(),
-  modelName: varchar("model_name", { length: 128 }).notNull(),
-  isDefault: boolean("is_default").default(true).notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-});
+export const modelConfigs = pgTable(
+  "model_configs",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    provider: modelProviderEnum("provider").notNull(),
+    modelName: varchar("model_name", { length: 128 }).notNull(),
+    isDefault: boolean("is_default").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("model_configs_repo_id_idx").on(t.repoId)]
+);
 
 export type ModelProvider = (typeof modelProviderEnum.enumValues)[number];
 export type ModelConfig = InferSelectModel<typeof modelConfigs>;
@@ -439,25 +439,26 @@ export type NewModelConfig = InferInsertModel<typeof modelConfigs>;
  * Bring Your Own Key (BYOK) table — Organization-level mapping of AI model providers
  * to external encrypted secret paths stored in Doppler or HashiCorp Vault.
  */
-export const byokKeys = pgTable("byok_keys", {
-  id: uuid("id")
-    .primaryKey()
-    .default(sql`gen_random_uuid()`),
-  orgId: uuid("org_id")
-    .notNull()
-    .references(() => orgs.id, { onDelete: "cascade" }),
-  provider: modelProviderEnum("provider").notNull(),
-  vaultSecretPath: text("vault_secret_path").notNull(),
-  isActive: boolean("is_active").default(true).notNull(),
-  createdByUserId: uuid("created_by_user_id").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull(),
-});
+export const byokKeys = pgTable(
+  "byok_keys",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    provider: modelProviderEnum("provider").notNull(),
+    vaultSecretPath: text("vault_secret_path").notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("byok_keys_org_id_idx").on(t.orgId)]
+);
 
 export type ByokKey = InferSelectModel<typeof byokKeys>;
 export type NewByokKey = InferInsertModel<typeof byokKeys>;
@@ -484,7 +485,7 @@ export const embeddings = pgTable(
     filePath: text("file_path"),
     chunkText: text("chunk_text").notNull(),
     embedding: vector("embedding", { dimensions: 1536 }).notNull(),
-    metadata: jsonb("metadata"),
+    metadata: jsonb("metadata").$type<EmbeddingMetadata>(),
     repoCommitSha: varchar("repo_commit_sha", { length: 40 }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
@@ -533,16 +534,19 @@ export const notifications = pgTable(
     relatedRunId: uuid("related_run_id").references(() => runs.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
-  (t) => [index("notifications_user_id_is_read_created_at_idx").on(t.userId, t.isRead, t.createdAt)]
+  (t) => [
+    index("notifications_user_id_is_read_created_at_idx").on(t.userId, t.isRead, t.createdAt),
+    index("notifications_org_id_idx").on(t.orgId),
+  ]
 );
 
 export type NotificationType = (typeof notificationTypeEnum.enumValues)[number];
 export type Notification = InferSelectModel<typeof notifications>;
 export type NewNotification = InferInsertModel<typeof notifications>;
 
-/* ==========================================================================
- * RELATIONS DEFINITIONS (Drizzle ORM Relational Queries)
- * ========================================================================== */
+// ==============================================================================
+// Relational Graph Definitions (Relations API)
+// ==============================================================================
 
 export const orgsRelations = relations(orgs, ({ many }) => ({
   memberships: many(orgMemberships),
@@ -554,9 +558,9 @@ export const orgsRelations = relations(orgs, ({ many }) => ({
 
 export const usersRelations = relations(users, ({ many }) => ({
   memberships: many(orgMemberships),
-  triggeredRuns: many(runs, { relationName: "runs_triggered_by_user" }),
-  approvedRuns: many(runs, { relationName: "runs_approved_by_user" }),
-  agentEventLogs: many(agentEventLogs),
+  triggeredRuns: many(runs, { relationName: "triggeredRuns" }),
+  approvedRuns: many(runs, { relationName: "approvedRuns" }),
+  eventLogs: many(agentEventLogs),
   createdNoGoZones: many(noGoZones),
   createdBlastRadiusRules: many(blastRadiusRules),
   createdBudgetCaps: many(budgetCaps),
@@ -609,12 +613,12 @@ export const runsRelations = relations(runs, ({ one, many }) => ({
   triggeredByUser: one(users, {
     fields: [runs.triggeredByUserId],
     references: [users.id],
-    relationName: "runs_triggered_by_user",
+    relationName: "triggeredRuns",
   }),
   approvedByUser: one(users, {
     fields: [runs.approvedByUserId],
     references: [users.id],
-    relationName: "runs_approved_by_user",
+    relationName: "approvedRuns",
   }),
   eventLogs: many(agentEventLogs),
   snapshots: many(runSnapshots),
@@ -634,13 +638,13 @@ export const agentEventLogsRelations = relations(agentEventLogs, ({ one, many })
 }));
 
 export const runSnapshotsRelations = relations(runSnapshots, ({ one }) => ({
+  event: one(agentEventLogs, {
+    fields: [runSnapshots.eventId],
+    references: [agentEventLogs.id],
+  }),
   run: one(runs, {
     fields: [runSnapshots.runId],
     references: [runs.id],
-  }),
-  eventLog: one(agentEventLogs, {
-    fields: [runSnapshots.eventId],
-    references: [agentEventLogs.id],
   }),
 }));
 
@@ -721,11 +725,10 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
   }),
 }));
 
-/* ==========================================================================
- * DRIZZLE-ZOD SCHEMAS AND TYPES (Type-Safe RBAC and Validation)
- * ========================================================================== */
+// ==============================================================================
+// Enums & Drizzle-Zod Schemas & Inferred Types
+// ==============================================================================
 
-// Zod Enums
 export const orgRoleZodSchema = z.enum(orgRoleEnum.enumValues);
 export const repoIngestionStatusZodSchema = z.enum(repoIngestionStatusEnum.enumValues);
 export const issueStateZodSchema = z.enum(issueStateEnum.enumValues);
@@ -738,89 +741,89 @@ export const notificationTypeZodSchema = z.enum(notificationTypeEnum.enumValues)
 // Orgs
 export const insertOrgSchema = createInsertSchema(orgs);
 export const selectOrgSchema = createSelectSchema(orgs);
-export type InsertOrg = z.infer<typeof insertOrgSchema>;
-export type SelectOrg = z.infer<typeof selectOrgSchema>;
+export type InsertOrg = InferInsertModel<typeof orgs>;
+export type SelectOrg = InferSelectModel<typeof orgs>;
 
 // Users
 export const insertUserSchema = createInsertSchema(users);
 export const selectUserSchema = createSelectSchema(users);
-export type InsertUser = z.infer<typeof insertUserSchema>;
-export type SelectUser = z.infer<typeof selectUserSchema>;
+export type InsertUser = InferInsertModel<typeof users>;
+export type SelectUser = InferSelectModel<typeof users>;
 
 // Org Memberships (RBAC)
 export const insertOrgMembershipSchema = createInsertSchema(orgMemberships);
 export const selectOrgMembershipSchema = createSelectSchema(orgMemberships);
-export type InsertOrgMembership = z.infer<typeof insertOrgMembershipSchema>;
-export type SelectOrgMembership = z.infer<typeof selectOrgMembershipSchema>;
+export type InsertOrgMembership = InferInsertModel<typeof orgMemberships>;
+export type SelectOrgMembership = InferSelectModel<typeof orgMemberships>;
 
 // Repos
 export const insertRepoSchema = createInsertSchema(repos);
 export const selectRepoSchema = createSelectSchema(repos);
-export type InsertRepo = z.infer<typeof insertRepoSchema>;
-export type SelectRepo = z.infer<typeof selectRepoSchema>;
+export type InsertRepo = InferInsertModel<typeof repos>;
+export type SelectRepo = InferSelectModel<typeof repos>;
 
 // Issues
 export const insertIssueSchema = createInsertSchema(issues);
 export const selectIssueSchema = createSelectSchema(issues);
-export type InsertIssue = z.infer<typeof insertIssueSchema>;
-export type SelectIssue = z.infer<typeof selectIssueSchema>;
+export type InsertIssue = InferInsertModel<typeof issues>;
+export type SelectIssue = InferSelectModel<typeof issues>;
 
 // Runs
 export const insertRunSchema = createInsertSchema(runs);
 export const selectRunSchema = createSelectSchema(runs);
-export type InsertRun = z.infer<typeof insertRunSchema>;
-export type SelectRun = z.infer<typeof selectRunSchema>;
+export type InsertRun = InferInsertModel<typeof runs>;
+export type SelectRun = InferSelectModel<typeof runs>;
 
 // Agent Event Logs
 export const insertAgentEventLogSchema = createInsertSchema(agentEventLogs);
 export const selectAgentEventLogSchema = createSelectSchema(agentEventLogs);
-export type InsertAgentEventLog = z.infer<typeof insertAgentEventLogSchema>;
-export type SelectAgentEventLog = z.infer<typeof selectAgentEventLogSchema>;
+export type InsertAgentEventLog = InferInsertModel<typeof agentEventLogs>;
+export type SelectAgentEventLog = InferSelectModel<typeof agentEventLogs>;
 
 // Run Snapshots
 export const insertRunSnapshotSchema = createInsertSchema(runSnapshots);
 export const selectRunSnapshotSchema = createSelectSchema(runSnapshots);
-export type InsertRunSnapshot = z.infer<typeof insertRunSnapshotSchema>;
-export type SelectRunSnapshot = z.infer<typeof selectRunSnapshotSchema>;
+export type InsertRunSnapshot = InferInsertModel<typeof runSnapshots>;
+export type SelectRunSnapshot = InferSelectModel<typeof runSnapshots>;
 
 // No Go Zones
 export const insertNoGoZoneSchema = createInsertSchema(noGoZones);
 export const selectNoGoZoneSchema = createSelectSchema(noGoZones);
-export type InsertNoGoZone = z.infer<typeof insertNoGoZoneSchema>;
-export type SelectNoGoZone = z.infer<typeof selectNoGoZoneSchema>;
+export type InsertNoGoZone = InferInsertModel<typeof noGoZones>;
+export type SelectNoGoZone = InferSelectModel<typeof noGoZones>;
 
 // Blast Radius Rules
 export const insertBlastRadiusRuleSchema = createInsertSchema(blastRadiusRules);
 export const selectBlastRadiusRuleSchema = createSelectSchema(blastRadiusRules);
-export type InsertBlastRadiusRule = z.infer<typeof insertBlastRadiusRuleSchema>;
-export type SelectBlastRadiusRule = z.infer<typeof selectBlastRadiusRuleSchema>;
+export type InsertBlastRadiusRule = InferInsertModel<typeof blastRadiusRules>;
+export type SelectBlastRadiusRule = InferSelectModel<typeof blastRadiusRules>;
 
 // Budget Caps
 export const insertBudgetCapSchema = createInsertSchema(budgetCaps);
 export const selectBudgetCapSchema = createSelectSchema(budgetCaps);
-export type InsertBudgetCap = z.infer<typeof insertBudgetCapSchema>;
-export type SelectBudgetCap = z.infer<typeof selectBudgetCapSchema>;
+export type InsertBudgetCap = InferInsertModel<typeof budgetCaps>;
+export type SelectBudgetCap = InferSelectModel<typeof budgetCaps>;
 
 // Model Configs
 export const insertModelConfigSchema = createInsertSchema(modelConfigs);
 export const selectModelConfigSchema = createSelectSchema(modelConfigs);
-export type InsertModelConfig = z.infer<typeof insertModelConfigSchema>;
-export type SelectModelConfig = z.infer<typeof selectModelConfigSchema>;
+export type InsertModelConfig = InferInsertModel<typeof modelConfigs>;
+export type SelectModelConfig = InferSelectModel<typeof modelConfigs>;
 
 // BYOK Keys
 export const insertByokKeySchema = createInsertSchema(byokKeys);
 export const selectByokKeySchema = createSelectSchema(byokKeys);
-export type InsertByokKey = z.infer<typeof insertByokKeySchema>;
-export type SelectByokKey = z.infer<typeof selectByokKeySchema>;
+export type InsertByokKey = InferInsertModel<typeof byokKeys>;
+export type SelectByokKey = InferSelectModel<typeof byokKeys>;
 
 // Embeddings
 export const insertEmbeddingSchema = createInsertSchema(embeddings);
 export const selectEmbeddingSchema = createSelectSchema(embeddings);
-export type InsertEmbedding = z.infer<typeof insertEmbeddingSchema>;
-export type SelectEmbedding = z.infer<typeof selectEmbeddingSchema>;
+export type InsertEmbedding = InferInsertModel<typeof embeddings>;
+export type SelectEmbedding = InferSelectModel<typeof embeddings>;
 
 // Notifications
 export const insertNotificationSchema = createInsertSchema(notifications);
 export const selectNotificationSchema = createSelectSchema(notifications);
-export type InsertNotification = z.infer<typeof insertNotificationSchema>;
-export type SelectNotification = z.infer<typeof selectNotificationSchema>;
+export type InsertNotification = InferInsertModel<typeof notifications>;
+export type SelectNotification = InferSelectModel<typeof notifications>;

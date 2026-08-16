@@ -9,14 +9,16 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
-    "db:generate": "drizzle-kit generate",
-    "db:migrate": "bun run src/db/migrate.ts",
-    "db:push": "drizzle-kit push",
-    "db:studio": "drizzle-kit studio"
+    "db:generate": "bun run --filter=@devorbyx/db db:generate",
+    "db:migrate": "bun run --filter=@devorbyx/db db:migrate",
+    "db:seed": "bun run --filter=@devorbyx/db db:seed",
+    "db:push": "bun run --filter=@devorbyx/db db:push",
+    "db:studio": "bun run --filter=@devorbyx/db db:studio"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
     "@devorbyx/configs": "*",
+    "@devorbyx/db": "*",
     "@devorbyx/shared-types": "*",
     "@radix-ui/react-dialog": "^1.1.23",
     "@radix-ui/react-dropdown-menu": "^2.1.24",

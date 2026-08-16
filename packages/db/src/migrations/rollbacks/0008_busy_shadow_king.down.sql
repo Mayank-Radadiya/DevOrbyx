@@ -1,0 +1,1 @@
+DROP TABLE IF EXISTS "no_go_zones" CASCADE;

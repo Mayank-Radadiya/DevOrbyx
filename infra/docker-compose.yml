@@ -27,6 +27,36 @@ services:
     networks:
       - devorbyx
 
+  pgbouncer:
+    image: edoburu/pgbouncer:latest
+    container_name: devorbyx-pgbouncer
+    environment:
+      DB_USER: devorbyx
+      DB_PASSWORD: devorbyx
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: devorbyx
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: "1000"
+      DEFAULT_POOL_SIZE: "20"
+      MIN_POOL_SIZE: "5"
+      LISTEN_PORT: "6432"
+      AUTH_TYPE: plain
+      IGNORE_STARTUP_PARAMETERS: extra_float_digits
+    ports:
+      - "6432:6432"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -p 6432 -U devorbyx -d devorbyx || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    networks:
+      - devorbyx
+
   redis:
     image: redis:7-alpine
     container_name: devorbyx-redis

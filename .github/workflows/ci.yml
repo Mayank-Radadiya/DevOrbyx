@@ -93,7 +93,7 @@ jobs:
         run: bun run turbo typecheck
 
       - name: Apply Database Schema
-        run: bun run --filter=@devorbyx/web db:push
+        run: bun run --filter=@devorbyx/db db:migrate
 
       - name: Run unit tests (Bun test & Pytest)
         run: bun run turbo test

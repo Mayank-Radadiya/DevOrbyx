@@ -6,14 +6,18 @@ import postgres from "postgres";
 const connectionString =
   process.env.DATABASE_URL || "postgresql://devorbyx:devorbyx@localhost:5432/devorbyx";
 
-export async function runMigrations() {
-  const sql = postgres(connectionString, { max: 1 });
+export async function runMigrations(targetDatabaseUrl?: string) {
+  const connStr = targetDatabaseUrl || connectionString;
+  const sql = postgres(connStr, { max: 1, prepare: false });
   const db = drizzle(sql);
 
   const migrationsFolder =
     typeof import.meta !== "undefined" && import.meta.dir
       ? path.resolve(import.meta.dir, "migrations")
-      : path.resolve(process.cwd(), "src/db/migrations");
+      : path.resolve(process.cwd(), "packages/db/src/migrations");
+
+  console.log("⏳ Initializing required database extensions (pgvector)...");
+  await sql`CREATE EXTENSION IF NOT EXISTS vector;`;
 
   console.log(`⏳ Applying database migrations from: ${migrationsFolder}`);
   await migrate(db, { migrationsFolder });

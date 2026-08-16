@@ -226,6 +226,7 @@ async def get_db_pool() -> Any:
                         min_size=1,
                         max_size=5,
                         command_timeout=10,
+                        statement_cache_size=0,
                     )
                 except Exception as exc:
                     logger.warning("Failed to initialize asyncpg pool for litellm hooks: %s", exc)

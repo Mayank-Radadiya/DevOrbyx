@@ -1,7 +1,13 @@
+import { z } from "zod";
+
 /**
- * Shared TypeScript type definitions for DevOrbyx.
- * Used across @devorbyx/web, @devorbyx/sse-relay, and other TS workspace packages.
+ * Shared TypeScript type definitions and Zod validation schemas for DevOrbit.
+ * Used across @devorbyx/web, @devorbyx/db, @devorbyx/sse-relay, and backend services.
  */
+
+// ==============================================================================
+// 1. Core Health & System Types
+// ==============================================================================
 
 export interface HealthResponse {
   status: "ok" | "error" | "healthy_fallback";
@@ -60,4 +66,123 @@ export interface SSEMessage<T = unknown> {
   event: string;
   data: T;
   timestamp: string;
+}
+
+// ==============================================================================
+// 2. Structured JSONB Schemas & Runtime Validators (Check 6 Remediation)
+// ==============================================================================
+
+// --- Plan Payload Schema (runs.plan) ---
+export const PlanStepSchema = z.object({
+  id: z.string(),
+  description: z.string(),
+  files: z.array(z.string()).default([]),
+  estimatedCost: z.number().optional(),
+  status: z
+    .enum(["pending", "running", "completed", "failed", "skipped"])
+    .optional()
+    .default("pending"),
+});
+export type PlanStep = z.infer<typeof PlanStepSchema>;
+
+export const PlanRiskAssessmentSchema = z.object({
+  blastRadius: z.enum(["low", "medium", "high"]),
+  modifiedFilesCount: z.number().nonnegative(),
+  criticalFilesCount: z.number().nonnegative(),
+});
+export type PlanRiskAssessment = z.infer<typeof PlanRiskAssessmentSchema>;
+
+export const PlanPayloadSchema = z.object({
+  summary: z.string(),
+  steps: z.array(PlanStepSchema),
+  riskAssessment: PlanRiskAssessmentSchema.optional(),
+  confidence: z.number().min(0).max(1).optional(),
+});
+export type PlanPayload = z.infer<typeof PlanPayloadSchema>;
+
+// --- Plan Edit History Schema (runs.plan_edit_history) ---
+export const PlanEditChangeItemSchema = z.object({
+  action: z.enum(["add_step", "remove_step", "modify_step", "reorder"]),
+  stepId: z.string().optional(),
+  details: z.record(z.unknown()).optional(),
+});
+export type PlanEditChangeItem = z.infer<typeof PlanEditChangeItemSchema>;
+
+export const PlanEditHistoryItemSchema = z.object({
+  timestamp: z.string(),
+  editorUserId: z.string(),
+  comment: z.string().optional(),
+  changes: z.array(PlanEditChangeItemSchema),
+});
+export type PlanEditHistoryItem = z.infer<typeof PlanEditHistoryItemSchema>;
+
+// --- RAG Chunk Payload Schema (run_snapshots.retrieved_rag_chunks) ---
+export const RagChunkPayloadSchema = z
+  .object({
+    chunkId: z.string().optional(),
+    filePath: z.string().optional(),
+    similarity: z.number().optional(),
+    content: z.string().optional(),
+    startLine: z.number().int().positive().optional(),
+    endLine: z.number().int().positive().optional(),
+  })
+  .passthrough();
+export type RagChunkPayload = z.infer<typeof RagChunkPayloadSchema>;
+
+// --- Model Parameters Payload Schema (run_snapshots.model_parameters) ---
+export const ModelParametersPayloadSchema = z
+  .object({
+    model: z.string().optional(),
+    temperature: z.number().min(0).max(2).optional().default(0),
+    maxTokens: z.number().int().positive().optional(),
+    topP: z.number().min(0).max(1).optional(),
+    frequencyPenalty: z.number().optional(),
+    presencePenalty: z.number().optional(),
+    top_p: z.number().optional(),
+    max_tokens: z.number().optional(),
+    presence_penalty: z.number().optional(),
+    frequency_penalty: z.number().optional(),
+  })
+  .passthrough();
+export type ModelParametersPayload = z.infer<typeof ModelParametersPayloadSchema>;
+
+// --- Embedding Metadata Schema (embeddings.metadata) ---
+export const EmbeddingMetadataSchema = z
+  .object({
+    branch: z.string().optional(),
+    commitSha: z.string().optional(),
+    language: z.string().optional(),
+    tokenCount: z.number().int().nonnegative().optional(),
+    startLine: z.number().optional(),
+    endLine: z.number().optional(),
+    issueNumber: z.number().optional(),
+    prNumber: z.number().optional(),
+    author: z.string().optional(),
+    custom: z.record(z.unknown()).optional(),
+  })
+  .passthrough();
+export type EmbeddingMetadata = z.infer<typeof EmbeddingMetadataSchema>;
+
+// ==============================================================================
+// 3. Runtime Validation Helper Functions
+// ==============================================================================
+
+export function validatePlanPayload(data: unknown): PlanPayload {
+  return PlanPayloadSchema.parse(data);
+}
+
+export function validatePlanEditHistory(data: unknown): PlanEditHistoryItem[] {
+  return z.array(PlanEditHistoryItemSchema).parse(data);
+}
+
+export function validateRagChunks(data: unknown): RagChunkPayload[] {
+  return z.array(RagChunkPayloadSchema).parse(data);
+}
+
+export function validateModelParameters(data: unknown): ModelParametersPayload {
+  return ModelParametersPayloadSchema.parse(data);
+}
+
+export function validateEmbeddingMetadata(data: unknown): EmbeddingMetadata {
+  return EmbeddingMetadataSchema.parse(data);
 }
