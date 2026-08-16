@@ -1,7 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import { eq, getTableColumns, sql } from "drizzle-orm";
 import { db, schema } from "../src/db";
-import { orgMemberships, orgRoleEnum, orgs, users } from "../src/db/schema";
+import {
+  orgMemberships,
+  orgRoleEnum,
+  orgs,
+  repoIngestionStatusEnum,
+  repos,
+  users,
+} from "../src/db/schema";
 
 async function isDbAvailable(): Promise<boolean> {
   try {
@@ -21,6 +28,40 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.orgRoleEnum).toBeDefined();
     expect(schema.orgMemberships).toBeDefined();
     expect(orgRoleEnum.enumValues).toEqual(["owner", "maintainer", "contributor", "viewer"]);
+    expect(schema.repoIngestionStatusEnum).toBeDefined();
+    expect(schema.repos).toBeDefined();
+    expect(repoIngestionStatusEnum.enumValues).toEqual(["pending", "indexing", "ready", "error"]);
+  });
+
+  it("defines repos table with expected columns and configuration", () => {
+    const columns = getTableColumns(repos);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.githubRepoId).toBeDefined();
+    expect(columns.fullName).toBeDefined();
+    expect(columns.defaultBranch).toBeDefined();
+    expect(columns.isActive).toBeDefined();
+    expect(columns.ingestionStatus).toBeDefined();
+    expect(columns.testCommand).toBeDefined();
+    expect(columns.lintCommand).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.githubRepoId.notNull).toBe(true);
+    expect(columns.githubRepoId.isUnique).toBe(true);
+    expect(columns.fullName.notNull).toBe(true);
+    expect(columns.defaultBranch.notNull).toBe(true);
+    expect(columns.isActive.notNull).toBe(true);
+    expect(columns.isActive.default).toBe(true);
+    expect(columns.ingestionStatus.notNull).toBe(true);
+    expect(columns.ingestionStatus.default).toBe("pending");
+    expect(columns.testCommand.notNull).toBe(false);
+    expect(columns.lintCommand.notNull).toBe(false);
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
   });
 
   it("defines orgs table with expected columns and configuration", () => {
@@ -206,5 +247,132 @@ describe("@devorbyx/web db schema suite", () => {
 
     // 6. Clean up org
     await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+  });
+
+  it("enforces unique constraint on repos.github_repo_id and respects defaults in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-repo-org-${timestamp}`;
+    const testGithubRepoId = `gh_repo_${timestamp}`;
+
+    // 1. Create parent org
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({
+        name: "Test Repo Org",
+        slug: testSlug,
+      })
+      .returning();
+    expect(createdOrg).toBeDefined();
+
+    // 2. Insert repository with default values
+    const [createdRepo] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: testGithubRepoId,
+        fullName: "devorbyx/test-repo",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    expect(createdRepo).toBeDefined();
+    expect(createdRepo.id).toBeDefined();
+    expect(createdRepo.orgId).toBe(createdOrg.id);
+    expect(createdRepo.githubRepoId).toBe(testGithubRepoId);
+    expect(createdRepo.fullName).toBe("devorbyx/test-repo");
+    expect(createdRepo.defaultBranch).toBe("main");
+    expect(createdRepo.isActive).toBe(true);
+    expect(createdRepo.ingestionStatus).toBe("pending");
+    expect(createdRepo.testCommand).toBeNull();
+    expect(createdRepo.lintCommand).toBeNull();
+    expect(createdRepo.createdAt).toBeInstanceOf(Date);
+    expect(createdRepo.updatedAt).toBeInstanceOf(Date);
+
+    // 3. The Constraint Test: Attempt to insert second repo with same githubRepoId but different full_name
+    let duplicateRepoFailed = false;
+    try {
+      await db.insert(repos).values({
+        orgId: createdOrg.id,
+        githubRepoId: testGithubRepoId,
+        fullName: "devorbyx/another-repo-name",
+        defaultBranch: "main",
+      });
+    } catch (err: unknown) {
+      duplicateRepoFailed = true;
+      const errorStr =
+        String((err as { cause?: { message?: string } })?.cause?.message || "") +
+        " " +
+        String((err as Error)?.message || "");
+      expect(errorStr).toMatch(
+        /duplicate key value violates unique constraint|repos_github_repo_id_unique/i
+      );
+    }
+    expect(duplicateRepoFailed).toBe(true);
+
+    // 4. Test cascading delete: deleting parent org should delete the repository
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+
+    const remainingRepos = await db.select().from(repos).where(eq(repos.id, createdRepo.id));
+    expect(remainingRepos.length).toBe(0);
+  });
+
+  it("supports custom commands and ingestion status updates in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-repo-custom-${timestamp}`;
+    const testGithubRepoId = `gh_repo_custom_${timestamp}`;
+
+    // 1. Create parent org
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({
+        name: "Test Repo Custom Org",
+        slug: testSlug,
+      })
+      .returning();
+
+    // 2. Insert repository with custom commands and ingestion status
+    const [createdRepo] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: testGithubRepoId,
+        fullName: "devorbyx/monorepo",
+        defaultBranch: "master",
+        isActive: true,
+        ingestionStatus: "indexing",
+        testCommand: "bun test --coverage",
+        lintCommand: "bun run lint",
+      })
+      .returning();
+
+    expect(createdRepo).toBeDefined();
+    expect(createdRepo.ingestionStatus).toBe("indexing");
+    expect(createdRepo.testCommand).toBe("bun test --coverage");
+    expect(createdRepo.lintCommand).toBe("bun run lint");
+
+    // 3. Update ingestion status to 'ready'
+    const [updatedRepo] = await db
+      .update(repos)
+      .set({ ingestionStatus: "ready" })
+      .where(eq(repos.id, createdRepo.id))
+      .returning();
+
+    expect(updatedRepo.ingestionStatus).toBe("ready");
+
+    // 4. Clean up parent org (cascades repo deletion)
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+
+    const remainingRepos = await db.select().from(repos).where(eq(repos.id, createdRepo.id));
+    expect(remainingRepos.length).toBe(0);
   });
 });

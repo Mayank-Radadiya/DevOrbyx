@@ -1,4 +1,13 @@
-import { pgEnum, pgTable, unique, uuid, varchar, timestamp } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
 import { sql, type InferSelectModel, type InferInsertModel } from "drizzle-orm";
 
 /**
@@ -76,3 +85,41 @@ export const orgMemberships = pgTable(
 export type OrgRole = (typeof orgRoleEnum.enumValues)[number];
 export type OrgMembership = InferSelectModel<typeof orgMemberships>;
 export type NewOrgMembership = InferInsertModel<typeof orgMemberships>;
+
+/**
+ * Repository Ingestion Status ENUM — Lifecycle state of repository codebase indexing for Project Brain.
+ */
+export const repoIngestionStatusEnum = pgEnum("repo_ingestion_status", [
+  "pending",
+  "indexing",
+  "ready",
+  "error",
+]);
+
+/**
+ * Repositories table — Activated GitHub repositories, custom command configs, and ingestion state.
+ */
+export const repos = pgTable("repos", {
+  id: uuid("id")
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  orgId: uuid("org_id")
+    .notNull()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  githubRepoId: varchar("github_repo_id", { length: 255 }).notNull().unique(),
+  fullName: varchar("full_name", { length: 255 }).notNull(),
+  defaultBranch: varchar("default_branch", { length: 255 }).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  ingestionStatus: repoIngestionStatusEnum("ingestion_status").default("pending").notNull(),
+  testCommand: text("test_command"),
+  lintCommand: text("lint_command"),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+    .defaultNow()
+    .$onUpdate(() => new Date())
+    .notNull(),
+});
+
+export type RepoIngestionStatus = (typeof repoIngestionStatusEnum.enumValues)[number];
+export type Repo = InferSelectModel<typeof repos>;
+export type NewRepo = InferInsertModel<typeof repos>;
