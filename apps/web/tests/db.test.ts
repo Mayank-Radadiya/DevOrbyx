@@ -3,28 +3,81 @@ import { asc, eq, getTableColumns, sql } from "drizzle-orm";
 import { db, schema } from "../src/db";
 import {
   agentEventLogs,
+  agentEventLogsRelations,
   blastRadiusRules,
+  blastRadiusRulesRelations,
   budgetCapTypeEnum,
+  budgetCapTypeZodSchema,
   budgetCaps,
+  budgetCapsRelations,
   byokKeys,
+  byokKeysRelations,
   chunkTypeEnum,
+  chunkTypeZodSchema,
   embeddings,
+  embeddingsRelations,
+  insertAgentEventLogSchema,
+  insertBlastRadiusRuleSchema,
+  insertBudgetCapSchema,
+  insertByokKeySchema,
+  insertEmbeddingSchema,
+  insertIssueSchema,
+  insertModelConfigSchema,
+  insertNoGoZoneSchema,
+  insertNotificationSchema,
+  insertOrgMembershipSchema,
+  insertOrgSchema,
+  insertRepoSchema,
+  insertRunSchema,
+  insertRunSnapshotSchema,
+  insertUserSchema,
   issueStateEnum,
+  issueStateZodSchema,
   issues,
+  issuesRelations,
   modelConfigs,
+  modelConfigsRelations,
   modelProviderEnum,
+  modelProviderZodSchema,
   noGoZones,
+  noGoZonesRelations,
   notificationTypeEnum,
+  notificationTypeZodSchema,
   notifications,
+  notificationsRelations,
   orgMemberships,
+  orgMembershipsRelations,
   orgRoleEnum,
+  orgRoleZodSchema,
   orgs,
+  orgsRelations,
   repoIngestionStatusEnum,
+  repoIngestionStatusZodSchema,
   repos,
+  reposRelations,
   runSnapshots,
+  runSnapshotsRelations,
   runStatusEnum,
+  runStatusZodSchema,
   runs,
+  runsRelations,
+  selectAgentEventLogSchema,
+  selectBlastRadiusRuleSchema,
+  selectBudgetCapSchema,
+  selectByokKeySchema,
+  selectEmbeddingSchema,
+  selectIssueSchema,
+  selectModelConfigSchema,
+  selectNoGoZoneSchema,
+  selectNotificationSchema,
+  selectOrgMembershipSchema,
+  selectOrgSchema,
+  selectRepoSchema,
+  selectRunSchema,
+  selectRunSnapshotSchema,
+  selectUserSchema,
   users,
+  usersRelations,
 } from "../src/db/schema";
 
 async function isDbAvailable(): Promise<boolean> {
@@ -81,6 +134,32 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.byokKeys).toBeDefined();
     expect(schema.embeddings).toBeDefined();
     expect(schema.notifications).toBeDefined();
+
+    // Relations
+    expect(schema.orgsRelations).toBeDefined();
+    expect(schema.usersRelations).toBeDefined();
+    expect(schema.orgMembershipsRelations).toBeDefined();
+    expect(schema.reposRelations).toBeDefined();
+    expect(schema.issuesRelations).toBeDefined();
+    expect(schema.runsRelations).toBeDefined();
+    expect(schema.agentEventLogsRelations).toBeDefined();
+    expect(schema.runSnapshotsRelations).toBeDefined();
+    expect(schema.noGoZonesRelations).toBeDefined();
+    expect(schema.blastRadiusRulesRelations).toBeDefined();
+    expect(schema.budgetCapsRelations).toBeDefined();
+    expect(schema.modelConfigsRelations).toBeDefined();
+    expect(schema.byokKeysRelations).toBeDefined();
+    expect(schema.embeddingsRelations).toBeDefined();
+    expect(schema.notificationsRelations).toBeDefined();
+
+    // Drizzle-Zod Schemas
+    expect(schema.insertOrgSchema).toBeDefined();
+    expect(schema.selectOrgSchema).toBeDefined();
+    expect(schema.insertUserSchema).toBeDefined();
+    expect(schema.selectUserSchema).toBeDefined();
+    expect(schema.insertOrgMembershipSchema).toBeDefined();
+    expect(schema.selectOrgMembershipSchema).toBeDefined();
+    expect(schema.orgRoleZodSchema).toBeDefined();
     expect(runStatusEnum.enumValues).toEqual([
       "queued",
       "plan_generating",
@@ -104,6 +183,118 @@ describe("@devorbyx/web db schema suite", () => {
       "cancelled",
       "human_takeover",
     ]);
+  });
+
+  it("validates RBAC roles and entity schemas via drizzle-zod validators", () => {
+    // 1. Validate orgRoleZodSchema
+    expect(orgRoleZodSchema.safeParse("owner").success).toBe(true);
+    expect(orgRoleZodSchema.safeParse("maintainer").success).toBe(true);
+    expect(orgRoleZodSchema.safeParse("contributor").success).toBe(true);
+    expect(orgRoleZodSchema.safeParse("viewer").success).toBe(true);
+    expect(orgRoleZodSchema.safeParse("superadmin").success).toBe(false);
+    expect(orgRoleZodSchema.safeParse("admin").success).toBe(false);
+    expect(orgRoleZodSchema.safeParse("").success).toBe(false);
+
+    // 2. Validate insertOrgMembershipSchema
+    const validMembership = {
+      orgId: "550e8400-e29b-41d4-a716-446655440000",
+      userId: "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+      role: "maintainer",
+    };
+    expect(insertOrgMembershipSchema.safeParse(validMembership).success).toBe(true);
+
+    const invalidRoleMembership = {
+      orgId: "550e8400-e29b-41d4-a716-446655440000",
+      userId: "6ba7b810-9dad-11d1-80b4-00c04fd430c8",
+      role: "root_admin",
+    };
+    expect(insertOrgMembershipSchema.safeParse(invalidRoleMembership).success).toBe(false);
+
+    // 3. Validate insertOrgSchema
+    expect(
+      insertOrgSchema.safeParse({
+        name: "Acme Corp",
+        slug: "acme-corp",
+      }).success
+    ).toBe(true);
+
+    expect(
+      insertOrgSchema.safeParse({
+        name: "Acme Corp",
+        // missing slug
+      }).success
+    ).toBe(false);
+
+    // 4. Validate insertUserSchema
+    expect(
+      insertUserSchema.safeParse({
+        githubId: "gh_12345",
+        githubUsername: "octocat",
+        email: "octocat@github.com",
+      }).success
+    ).toBe(true);
+
+    expect(
+      insertUserSchema.safeParse({
+        githubId: "gh_12345",
+        // missing email
+      }).success
+    ).toBe(false);
+
+    // 5. Validate relations definitions are all exported
+    expect(orgsRelations).toBeDefined();
+    expect(usersRelations).toBeDefined();
+    expect(orgMembershipsRelations).toBeDefined();
+    expect(reposRelations).toBeDefined();
+    expect(issuesRelations).toBeDefined();
+    expect(runsRelations).toBeDefined();
+    expect(agentEventLogsRelations).toBeDefined();
+    expect(runSnapshotsRelations).toBeDefined();
+    expect(noGoZonesRelations).toBeDefined();
+    expect(blastRadiusRulesRelations).toBeDefined();
+    expect(budgetCapsRelations).toBeDefined();
+    expect(modelConfigsRelations).toBeDefined();
+    expect(byokKeysRelations).toBeDefined();
+    expect(embeddingsRelations).toBeDefined();
+    expect(notificationsRelations).toBeDefined();
+
+    // 6. Validate table-level insert/select Zod schemas
+    expect(selectOrgSchema).toBeDefined();
+    expect(selectUserSchema).toBeDefined();
+    expect(selectOrgMembershipSchema).toBeDefined();
+    expect(insertRepoSchema).toBeDefined();
+    expect(selectRepoSchema).toBeDefined();
+    expect(insertIssueSchema).toBeDefined();
+    expect(selectIssueSchema).toBeDefined();
+    expect(insertRunSchema).toBeDefined();
+    expect(selectRunSchema).toBeDefined();
+    expect(insertAgentEventLogSchema).toBeDefined();
+    expect(selectAgentEventLogSchema).toBeDefined();
+    expect(insertRunSnapshotSchema).toBeDefined();
+    expect(selectRunSnapshotSchema).toBeDefined();
+    expect(insertNoGoZoneSchema).toBeDefined();
+    expect(selectNoGoZoneSchema).toBeDefined();
+    expect(insertBlastRadiusRuleSchema).toBeDefined();
+    expect(selectBlastRadiusRuleSchema).toBeDefined();
+    expect(insertBudgetCapSchema).toBeDefined();
+    expect(selectBudgetCapSchema).toBeDefined();
+    expect(insertModelConfigSchema).toBeDefined();
+    expect(selectModelConfigSchema).toBeDefined();
+    expect(insertByokKeySchema).toBeDefined();
+    expect(selectByokKeySchema).toBeDefined();
+    expect(insertEmbeddingSchema).toBeDefined();
+    expect(selectEmbeddingSchema).toBeDefined();
+    expect(insertNotificationSchema).toBeDefined();
+    expect(selectNotificationSchema).toBeDefined();
+
+    // 7. Validate Zod Enums
+    expect(repoIngestionStatusZodSchema.safeParse("ready").success).toBe(true);
+    expect(issueStateZodSchema.safeParse("open").success).toBe(true);
+    expect(runStatusZodSchema.safeParse("queued").success).toBe(true);
+    expect(budgetCapTypeZodSchema.safeParse("per_issue").success).toBe(true);
+    expect(modelProviderZodSchema.safeParse("anthropic").success).toBe(true);
+    expect(chunkTypeZodSchema.safeParse("code").success).toBe(true);
+    expect(notificationTypeZodSchema.safeParse("approval_requested").success).toBe(true);
   });
 
   it("defines agent_event_logs table with expected columns and configuration", () => {
@@ -2571,5 +2762,110 @@ describe("@devorbyx/web db schema suite", () => {
     // 6. Clean up hierarchy (org and user B)
     await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
     await db.delete(users).where(eq(users.id, userB.id));
+  });
+
+  it("supports Drizzle relational queries with nested with relations in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping relational query test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-rq-org-${timestamp}`;
+
+    // 1. Create org, user, repo, membership, and notification
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({ name: "Relational Query Org", slug: testSlug })
+      .returning();
+
+    const [createdUser] = await db
+      .insert(users)
+      .values({
+        githubId: `gh_user_rq_${timestamp}`,
+        githubUsername: "relational_dev",
+        email: "relational@devorbyx.io",
+      })
+      .returning();
+
+    const [createdMembership] = await db
+      .insert(orgMemberships)
+      .values({
+        orgId: createdOrg.id,
+        userId: createdUser.id,
+        role: "owner",
+      })
+      .returning();
+
+    const [createdRepo] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_rq_${timestamp}`,
+        fullName: "devorbyx/rq-repo",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    const [createdNotif] = await db
+      .insert(notifications)
+      .values({
+        userId: createdUser.id,
+        orgId: createdOrg.id,
+        type: "approval_requested",
+        title: "Relational Review Required",
+        body: "Nested relation verification notification",
+      })
+      .returning();
+
+    expect(createdMembership.role).toBe("owner");
+    expect(createdRepo.id).toBeDefined();
+    expect(createdNotif.id).toBeDefined();
+
+    // 2. Query Org with nested relations (memberships -> user, repos, notifications)
+    const orgWithRelations = await db.query.orgs.findFirst({
+      where: eq(orgs.id, createdOrg.id),
+      with: {
+        memberships: {
+          with: {
+            user: true,
+          },
+        },
+        repos: true,
+        notifications: true,
+      },
+    });
+
+    expect(orgWithRelations).toBeDefined();
+    expect(orgWithRelations?.name).toBe("Relational Query Org");
+    expect(orgWithRelations?.memberships.length).toBe(1);
+    expect(orgWithRelations?.memberships[0].role).toBe("owner");
+    expect(orgWithRelations?.memberships[0].user.githubUsername).toBe("relational_dev");
+    expect(orgWithRelations?.repos.length).toBe(1);
+    expect(orgWithRelations?.repos[0].fullName).toBe("devorbyx/rq-repo");
+    expect(orgWithRelations?.notifications.length).toBe(1);
+    expect(orgWithRelations?.notifications[0].title).toBe("Relational Review Required");
+
+    // 3. Query User with nested relations (memberships -> org, notifications)
+    const userWithRelations = await db.query.users.findFirst({
+      where: eq(users.id, createdUser.id),
+      with: {
+        memberships: {
+          with: {
+            org: true,
+          },
+        },
+        notifications: true,
+      },
+    });
+
+    expect(userWithRelations).toBeDefined();
+    expect(userWithRelations?.memberships.length).toBe(1);
+    expect(userWithRelations?.memberships[0].org.name).toBe("Relational Query Org");
+    expect(userWithRelations?.notifications.length).toBe(1);
+
+    // 4. Cleanup
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+    await db.delete(users).where(eq(users.id, createdUser.id));
   });
 });

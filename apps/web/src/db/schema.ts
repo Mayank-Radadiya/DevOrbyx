@@ -14,7 +14,9 @@ import {
   varchar,
   vector,
 } from "drizzle-orm/pg-core";
-import { sql, type InferSelectModel, type InferInsertModel } from "drizzle-orm";
+import { relations, sql, type InferSelectModel, type InferInsertModel } from "drizzle-orm";
+import { createInsertSchema, createSelectSchema } from "drizzle-zod";
+import { z } from "zod";
 import type { IssueTriageSummary } from "@devorbyx/shared-types";
 
 /**
@@ -537,3 +539,288 @@ export const notifications = pgTable(
 export type NotificationType = (typeof notificationTypeEnum.enumValues)[number];
 export type Notification = InferSelectModel<typeof notifications>;
 export type NewNotification = InferInsertModel<typeof notifications>;
+
+/* ==========================================================================
+ * RELATIONS DEFINITIONS (Drizzle ORM Relational Queries)
+ * ========================================================================== */
+
+export const orgsRelations = relations(orgs, ({ many }) => ({
+  memberships: many(orgMemberships),
+  repos: many(repos),
+  budgetCaps: many(budgetCaps),
+  byokKeys: many(byokKeys),
+  notifications: many(notifications),
+}));
+
+export const usersRelations = relations(users, ({ many }) => ({
+  memberships: many(orgMemberships),
+  triggeredRuns: many(runs, { relationName: "runs_triggered_by_user" }),
+  approvedRuns: many(runs, { relationName: "runs_approved_by_user" }),
+  agentEventLogs: many(agentEventLogs),
+  createdNoGoZones: many(noGoZones),
+  createdBlastRadiusRules: many(blastRadiusRules),
+  createdBudgetCaps: many(budgetCaps),
+  createdByokKeys: many(byokKeys),
+  notifications: many(notifications),
+}));
+
+export const orgMembershipsRelations = relations(orgMemberships, ({ one }) => ({
+  org: one(orgs, {
+    fields: [orgMemberships.orgId],
+    references: [orgs.id],
+  }),
+  user: one(users, {
+    fields: [orgMemberships.userId],
+    references: [users.id],
+  }),
+}));
+
+export const reposRelations = relations(repos, ({ one, many }) => ({
+  org: one(orgs, {
+    fields: [repos.orgId],
+    references: [orgs.id],
+  }),
+  issues: many(issues),
+  runs: many(runs),
+  noGoZones: many(noGoZones),
+  blastRadiusRules: many(blastRadiusRules),
+  budgetCaps: many(budgetCaps),
+  modelConfigs: many(modelConfigs),
+  embeddings: many(embeddings),
+}));
+
+export const issuesRelations = relations(issues, ({ one, many }) => ({
+  repo: one(repos, {
+    fields: [issues.repoId],
+    references: [repos.id],
+  }),
+  runs: many(runs),
+}));
+
+export const runsRelations = relations(runs, ({ one, many }) => ({
+  repo: one(repos, {
+    fields: [runs.repoId],
+    references: [repos.id],
+  }),
+  issue: one(issues, {
+    fields: [runs.issueId],
+    references: [issues.id],
+  }),
+  triggeredByUser: one(users, {
+    fields: [runs.triggeredByUserId],
+    references: [users.id],
+    relationName: "runs_triggered_by_user",
+  }),
+  approvedByUser: one(users, {
+    fields: [runs.approvedByUserId],
+    references: [users.id],
+    relationName: "runs_approved_by_user",
+  }),
+  eventLogs: many(agentEventLogs),
+  snapshots: many(runSnapshots),
+  notifications: many(notifications),
+}));
+
+export const agentEventLogsRelations = relations(agentEventLogs, ({ one, many }) => ({
+  run: one(runs, {
+    fields: [agentEventLogs.runId],
+    references: [runs.id],
+  }),
+  actor: one(users, {
+    fields: [agentEventLogs.actorId],
+    references: [users.id],
+  }),
+  snapshots: many(runSnapshots),
+}));
+
+export const runSnapshotsRelations = relations(runSnapshots, ({ one }) => ({
+  run: one(runs, {
+    fields: [runSnapshots.runId],
+    references: [runs.id],
+  }),
+  eventLog: one(agentEventLogs, {
+    fields: [runSnapshots.eventId],
+    references: [agentEventLogs.id],
+  }),
+}));
+
+export const noGoZonesRelations = relations(noGoZones, ({ one }) => ({
+  repo: one(repos, {
+    fields: [noGoZones.repoId],
+    references: [repos.id],
+  }),
+  createdByUser: one(users, {
+    fields: [noGoZones.createdByUserId],
+    references: [users.id],
+  }),
+}));
+
+export const blastRadiusRulesRelations = relations(blastRadiusRules, ({ one }) => ({
+  repo: one(repos, {
+    fields: [blastRadiusRules.repoId],
+    references: [repos.id],
+  }),
+  createdByUser: one(users, {
+    fields: [blastRadiusRules.createdByUserId],
+    references: [users.id],
+  }),
+}));
+
+export const budgetCapsRelations = relations(budgetCaps, ({ one }) => ({
+  org: one(orgs, {
+    fields: [budgetCaps.orgId],
+    references: [orgs.id],
+  }),
+  repo: one(repos, {
+    fields: [budgetCaps.repoId],
+    references: [repos.id],
+  }),
+  createdByUser: one(users, {
+    fields: [budgetCaps.createdByUserId],
+    references: [users.id],
+  }),
+}));
+
+export const modelConfigsRelations = relations(modelConfigs, ({ one }) => ({
+  repo: one(repos, {
+    fields: [modelConfigs.repoId],
+    references: [repos.id],
+  }),
+}));
+
+export const byokKeysRelations = relations(byokKeys, ({ one }) => ({
+  org: one(orgs, {
+    fields: [byokKeys.orgId],
+    references: [orgs.id],
+  }),
+  createdByUser: one(users, {
+    fields: [byokKeys.createdByUserId],
+    references: [users.id],
+  }),
+}));
+
+export const embeddingsRelations = relations(embeddings, ({ one }) => ({
+  repo: one(repos, {
+    fields: [embeddings.repoId],
+    references: [repos.id],
+  }),
+}));
+
+export const notificationsRelations = relations(notifications, ({ one }) => ({
+  user: one(users, {
+    fields: [notifications.userId],
+    references: [users.id],
+  }),
+  org: one(orgs, {
+    fields: [notifications.orgId],
+    references: [orgs.id],
+  }),
+  relatedRun: one(runs, {
+    fields: [notifications.relatedRunId],
+    references: [runs.id],
+  }),
+}));
+
+/* ==========================================================================
+ * DRIZZLE-ZOD SCHEMAS AND TYPES (Type-Safe RBAC and Validation)
+ * ========================================================================== */
+
+// Zod Enums
+export const orgRoleZodSchema = z.enum(orgRoleEnum.enumValues);
+export const repoIngestionStatusZodSchema = z.enum(repoIngestionStatusEnum.enumValues);
+export const issueStateZodSchema = z.enum(issueStateEnum.enumValues);
+export const runStatusZodSchema = z.enum(runStatusEnum.enumValues);
+export const budgetCapTypeZodSchema = z.enum(budgetCapTypeEnum.enumValues);
+export const modelProviderZodSchema = z.enum(modelProviderEnum.enumValues);
+export const chunkTypeZodSchema = z.enum(chunkTypeEnum.enumValues);
+export const notificationTypeZodSchema = z.enum(notificationTypeEnum.enumValues);
+
+// Orgs
+export const insertOrgSchema = createInsertSchema(orgs);
+export const selectOrgSchema = createSelectSchema(orgs);
+export type InsertOrg = z.infer<typeof insertOrgSchema>;
+export type SelectOrg = z.infer<typeof selectOrgSchema>;
+
+// Users
+export const insertUserSchema = createInsertSchema(users);
+export const selectUserSchema = createSelectSchema(users);
+export type InsertUser = z.infer<typeof insertUserSchema>;
+export type SelectUser = z.infer<typeof selectUserSchema>;
+
+// Org Memberships (RBAC)
+export const insertOrgMembershipSchema = createInsertSchema(orgMemberships);
+export const selectOrgMembershipSchema = createSelectSchema(orgMemberships);
+export type InsertOrgMembership = z.infer<typeof insertOrgMembershipSchema>;
+export type SelectOrgMembership = z.infer<typeof selectOrgMembershipSchema>;
+
+// Repos
+export const insertRepoSchema = createInsertSchema(repos);
+export const selectRepoSchema = createSelectSchema(repos);
+export type InsertRepo = z.infer<typeof insertRepoSchema>;
+export type SelectRepo = z.infer<typeof selectRepoSchema>;
+
+// Issues
+export const insertIssueSchema = createInsertSchema(issues);
+export const selectIssueSchema = createSelectSchema(issues);
+export type InsertIssue = z.infer<typeof insertIssueSchema>;
+export type SelectIssue = z.infer<typeof selectIssueSchema>;
+
+// Runs
+export const insertRunSchema = createInsertSchema(runs);
+export const selectRunSchema = createSelectSchema(runs);
+export type InsertRun = z.infer<typeof insertRunSchema>;
+export type SelectRun = z.infer<typeof selectRunSchema>;
+
+// Agent Event Logs
+export const insertAgentEventLogSchema = createInsertSchema(agentEventLogs);
+export const selectAgentEventLogSchema = createSelectSchema(agentEventLogs);
+export type InsertAgentEventLog = z.infer<typeof insertAgentEventLogSchema>;
+export type SelectAgentEventLog = z.infer<typeof selectAgentEventLogSchema>;
+
+// Run Snapshots
+export const insertRunSnapshotSchema = createInsertSchema(runSnapshots);
+export const selectRunSnapshotSchema = createSelectSchema(runSnapshots);
+export type InsertRunSnapshot = z.infer<typeof insertRunSnapshotSchema>;
+export type SelectRunSnapshot = z.infer<typeof selectRunSnapshotSchema>;
+
+// No Go Zones
+export const insertNoGoZoneSchema = createInsertSchema(noGoZones);
+export const selectNoGoZoneSchema = createSelectSchema(noGoZones);
+export type InsertNoGoZone = z.infer<typeof insertNoGoZoneSchema>;
+export type SelectNoGoZone = z.infer<typeof selectNoGoZoneSchema>;
+
+// Blast Radius Rules
+export const insertBlastRadiusRuleSchema = createInsertSchema(blastRadiusRules);
+export const selectBlastRadiusRuleSchema = createSelectSchema(blastRadiusRules);
+export type InsertBlastRadiusRule = z.infer<typeof insertBlastRadiusRuleSchema>;
+export type SelectBlastRadiusRule = z.infer<typeof selectBlastRadiusRuleSchema>;
+
+// Budget Caps
+export const insertBudgetCapSchema = createInsertSchema(budgetCaps);
+export const selectBudgetCapSchema = createSelectSchema(budgetCaps);
+export type InsertBudgetCap = z.infer<typeof insertBudgetCapSchema>;
+export type SelectBudgetCap = z.infer<typeof selectBudgetCapSchema>;
+
+// Model Configs
+export const insertModelConfigSchema = createInsertSchema(modelConfigs);
+export const selectModelConfigSchema = createSelectSchema(modelConfigs);
+export type InsertModelConfig = z.infer<typeof insertModelConfigSchema>;
+export type SelectModelConfig = z.infer<typeof selectModelConfigSchema>;
+
+// BYOK Keys
+export const insertByokKeySchema = createInsertSchema(byokKeys);
+export const selectByokKeySchema = createSelectSchema(byokKeys);
+export type InsertByokKey = z.infer<typeof insertByokKeySchema>;
+export type SelectByokKey = z.infer<typeof selectByokKeySchema>;
+
+// Embeddings
+export const insertEmbeddingSchema = createInsertSchema(embeddings);
+export const selectEmbeddingSchema = createSelectSchema(embeddings);
+export type InsertEmbedding = z.infer<typeof insertEmbeddingSchema>;
+export type SelectEmbedding = z.infer<typeof selectEmbeddingSchema>;
+
+// Notifications
+export const insertNotificationSchema = createInsertSchema(notifications);
+export const selectNotificationSchema = createSelectSchema(notifications);
+export type InsertNotification = z.infer<typeof insertNotificationSchema>;
+export type SelectNotification = z.infer<typeof selectNotificationSchema>;
