@@ -237,25 +237,82 @@ def test_missing_metadata_logs_warning(caplog):
     assert "Request missing budget/cost context metadata" in caplog.text
 
 
-def test_check_budget_cap_stubbed():
-    """Test stubbed budget cap validation logic."""
+@pytest.mark.asyncio
+async def test_check_budget_cap_simulation():
+    """Test stubbed budget cap validation logic with simulation flags."""
     # 1. Normal metadata passes
-    assert check_budget_cap({"org_id": "org_1", "repo_id": "repo_1"}) is True
+    assert await check_budget_cap({"org_id": "org_1", "repo_id": "repo_1"}) is True
 
     # 2. None / empty metadata passes
-    assert check_budget_cap(None) is True
-    assert check_budget_cap({}) is True
+    assert await check_budget_cap(None) is True
+    assert await check_budget_cap({}) is True
 
     # 3. simulate_budget_exceeded boolean True triggers rejection
-    assert check_budget_cap({"simulate_budget_exceeded": True}) is False
+    assert await check_budget_cap({"simulate_budget_exceeded": True}) is False
 
     # 4. simulate_budget_exceeded string 'true' triggers rejection
-    assert check_budget_cap({"simulate_budget_exceeded": "true"}) is False
-    assert check_budget_cap({"simulate_budget_exceeded": "True"}) is False
+    assert await check_budget_cap({"simulate_budget_exceeded": "true"}) is False
+    assert await check_budget_cap({"simulate_budget_exceeded": "True"}) is False
 
     # 5. simulate_budget_exceeded False passes
-    assert check_budget_cap({"simulate_budget_exceeded": False}) is True
-    assert check_budget_cap({"simulate_budget_exceeded": "false"}) is True
+    assert await check_budget_cap({"simulate_budget_exceeded": False}) is True
+    assert await check_budget_cap({"simulate_budget_exceeded": "false"}) is True
+
+
+@pytest.mark.asyncio
+async def test_check_budget_cap_mock_database(monkeypatch):
+    """Test check_budget_cap database querying with mock asyncpg pool."""
+    import uuid
+    from decimal import Decimal
+
+    test_org_id = str(uuid.uuid4())
+    test_repo_id = str(uuid.uuid4())
+
+    mock_rows = []
+
+    class MockConn:
+        async def fetch(self, query, *args):
+            return mock_rows
+
+    class MockPoolAcquireContext:
+        async def __aenter__(self):
+            return MockConn()
+
+        async def __aexit__(self, exc_type, exc_val, exc_tb):
+            pass
+
+    class MockPool:
+        def acquire(self):
+            return MockPoolAcquireContext()
+
+    async def mock_get_db_pool():
+        return MockPool()
+
+    monkeypatch.setattr("infra.litellm_hooks.get_db_pool", mock_get_db_pool)
+
+    # 1. No caps in DB -> returns True
+    mock_rows = []
+    assert await check_budget_cap({"org_id": test_org_id, "repo_id": test_repo_id}) is True
+
+    # 2. Spend within budget -> returns True
+    mock_rows = [
+        {
+            "cap_type": "per_repo_monthly",
+            "cap_amount": Decimal("10.00"),
+            "current_spend": Decimal("4.500000"),
+        }
+    ]
+    assert await check_budget_cap({"org_id": test_org_id, "repo_id": test_repo_id}) is True
+
+    # 3. Spend exceeds budget -> returns False
+    mock_rows = [
+        {
+            "cap_type": "per_repo_monthly",
+            "cap_amount": Decimal("5.00"),
+            "current_spend": Decimal("5.010000"),
+        }
+    ]
+    assert await check_budget_cap({"org_id": test_org_id, "repo_id": test_repo_id}) is False
 
 
 @pytest.mark.asyncio
@@ -688,6 +745,125 @@ async def test_async_success_hook_live_postgres_insertion():
             assert row["timestamp"] is not None
 
             # 4. Clean up org (cascades deletion)
+            await conn.execute("DELETE FROM orgs WHERE id = $1", org_id)
+            await conn.execute("DELETE FROM users WHERE id = $1", user_id)
+
+    finally:
+        await close_db_pool()
+
+
+@pytest.mark.asyncio
+async def test_async_pre_call_hook_live_postgres_budget_enforcement():
+    """Live PostgreSQL test: validates hard budget cap enforcement via check_budget_cap."""
+    pool = await get_db_pool()
+    if pool is None:
+        pytest.skip("PostgreSQL database is not reachable")
+
+    import time
+    from decimal import Decimal
+
+    ts = int(time.time() * 1000)
+
+    try:
+        async with pool.acquire() as conn:
+            # 1. Create org, repo, user
+            org_id = await conn.fetchval(
+                "INSERT INTO orgs (name, slug) VALUES ($1, $2) RETURNING id",
+                "Budget Test Org",
+                f"budget-test-org-{ts}",
+            )
+            repo_id = await conn.fetchval(
+                """
+                INSERT INTO repos (org_id, github_repo_id, full_name, default_branch)
+                VALUES ($1, $2, $3, $4) RETURNING id
+                """,
+                org_id,
+                f"gh-budget-repo-{ts}",
+                "devorbyx/budget-repo",
+                "main",
+            )
+            user_id = await conn.fetchval(
+                """
+                INSERT INTO users (github_id, github_username, email)
+                VALUES ($1, $2, $3) RETURNING id
+                """,
+                f"gh-budget-user-{ts}",
+                "budget_user",
+                "budget@devorbyx.io",
+            )
+
+            # 2. Insert budget cap with cap_amount=5.00, current_spend=5.01 (EXCEEDED)
+            cap_id = await conn.fetchval(
+                """
+                INSERT INTO budget_caps (
+                    org_id, repo_id, cap_type, cap_amount, current_spend, created_by_user_id
+                ) VALUES ($1, $2, 'per_repo_monthly', $3, $4, $5) RETURNING id
+                """,
+                org_id,
+                repo_id,
+                Decimal("5.00"),
+                Decimal("5.010000"),
+                user_id,
+            )
+            assert cap_id is not None
+
+        # 3. Verify check_budget_cap returns False
+        meta = {"org_id": str(org_id), "repo_id": str(repo_id)}
+        assert await check_budget_cap(meta) is False
+
+        # 4. Verify async_pre_call_hook immediately raises BudgetLimitExceededException
+        payload = {
+            "model": "gpt-4o",
+            "messages": [{"role": "user", "content": "Write a feature"}],
+            "metadata": meta,
+        }
+
+        with pytest.raises(BudgetLimitExceededException) as exc_info:
+            await proxy_handler_instance.async_pre_call_hook(
+                data=payload,
+                call_type="completion",
+            )
+
+        assert exc_info.value.status_code == 400
+        assert "Budget limit exceeded" in str(exc_info.value)
+        assert str(org_id) in str(exc_info.value)
+
+        # 5. Update spend to within budget: current_spend=2.50
+        async with pool.acquire() as conn:
+            await conn.execute(
+                "UPDATE budget_caps SET current_spend = $1 WHERE id = $2",
+                Decimal("2.500000"),
+                cap_id,
+            )
+
+        assert await check_budget_cap(meta) is True
+
+        # Pre-call hook should now pass through cleanly
+        res = await proxy_handler_instance.async_pre_call_hook(
+            data=payload,
+            call_type="completion",
+        )
+        assert res is payload
+
+        # 6. Test org-wide cap (repo_id IS NULL)
+        async with pool.acquire() as conn:
+            await conn.execute(
+                """
+                INSERT INTO budget_caps (
+                    org_id, repo_id, cap_type, cap_amount, current_spend
+                ) VALUES ($1, NULL, 'per_org_monthly', $2, $3)
+                """,
+                org_id,
+                Decimal("100.00"),
+                Decimal("100.500000"),
+            )
+
+        # Org-level check should now trigger budget exceeded
+        org_only_meta = {"org_id": str(org_id)}
+        assert await check_budget_cap(org_only_meta) is False
+
+        # 7. Clean up org (cascades deletion across budget_caps and repos)
+        async with pool.acquire() as conn:
             await conn.execute("DELETE FROM orgs WHERE id = $1", org_id)
             await conn.execute("DELETE FROM users WHERE id = $1", user_id)
 

@@ -4,6 +4,8 @@ import { db, schema } from "../src/db";
 import {
   agentEventLogs,
   blastRadiusRules,
+  budgetCapTypeEnum,
+  budgetCaps,
   issueStateEnum,
   issues,
   noGoZones,
@@ -42,12 +44,19 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.issueStateEnum).toBeDefined();
     expect(schema.issues).toBeDefined();
     expect(issueStateEnum.enumValues).toEqual(["open", "closed"]);
+    expect(schema.budgetCapTypeEnum).toBeDefined();
+    expect(budgetCapTypeEnum.enumValues).toEqual([
+      "per_issue",
+      "per_repo_monthly",
+      "per_org_monthly",
+    ]);
     expect(schema.runStatusEnum).toBeDefined();
     expect(schema.runs).toBeDefined();
     expect(schema.agentEventLogs).toBeDefined();
     expect(schema.runSnapshots).toBeDefined();
     expect(schema.noGoZones).toBeDefined();
     expect(schema.blastRadiusRules).toBeDefined();
+    expect(schema.budgetCaps).toBeDefined();
     expect(runStatusEnum.enumValues).toEqual([
       "queued",
       "plan_generating",
@@ -156,6 +165,33 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.repoId.isUnique).toBe(true);
     expect(columns.maxFilesChanged.notNull).toBe(false);
     expect(columns.maxLinesChanged.notNull).toBe(false);
+    expect(columns.createdByUserId.notNull).toBe(false);
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
+  });
+
+  it("defines budget_caps table with expected columns and configuration", () => {
+    const columns = getTableColumns(budgetCaps);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.repoId).toBeDefined();
+    expect(columns.capType).toBeDefined();
+    expect(columns.capAmount).toBeDefined();
+    expect(columns.currentSpend).toBeDefined();
+    expect(columns.periodStart).toBeDefined();
+    expect(columns.createdByUserId).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.repoId.notNull).toBe(false);
+    expect(columns.capType.notNull).toBe(true);
+    expect(columns.capAmount.notNull).toBe(true);
+    expect(columns.currentSpend.notNull).toBe(true);
+    expect(columns.currentSpend.default).toBe("0.000000");
+    expect(columns.periodStart.notNull).toBe(false);
     expect(columns.createdByUserId.notNull).toBe(false);
     expect(columns.createdAt.notNull).toBe(true);
     expect(columns.updatedAt.notNull).toBe(true);
@@ -1656,5 +1692,192 @@ describe("@devorbyx/web db schema suite", () => {
 
     // 8. Clean up hierarchy
     await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+  });
+
+  it("enforces compound unique constraints on budget_caps, handles null repo_id uniqueness, creator set-null, and cascade deletions in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-budgetCaps-org-${timestamp}`;
+
+    // 1. Setup parent hierarchy (org, 2 repos, creator user)
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({ name: "Budget Caps Test Org", slug: testSlug })
+      .returning();
+
+    const [repoA] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_bc_a_${timestamp}`,
+        fullName: "devorbyx/bc-repo-a",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    const [repoB] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_bc_b_${timestamp}`,
+        fullName: "devorbyx/bc-repo-b",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    const [creatorUser] = await db
+      .insert(users)
+      .values({
+        githubId: `gh_user_bc_creator_${timestamp}`,
+        githubUsername: "finance_admin",
+        email: "finance@devorbyx.io",
+      })
+      .returning();
+
+    // 2. Insert repo-level monthly cap
+    const [repoCap] = await db
+      .insert(budgetCaps)
+      .values({
+        orgId: createdOrg.id,
+        repoId: repoA.id,
+        capType: "per_repo_monthly",
+        capAmount: "50.00",
+        currentSpend: "0.000000",
+        createdByUserId: creatorUser.id,
+      })
+      .returning();
+
+    expect(repoCap).toBeDefined();
+    expect(repoCap.id).toBeDefined();
+    expect(repoCap.orgId).toBe(createdOrg.id);
+    expect(repoCap.repoId).toBe(repoA.id);
+    expect(repoCap.capType).toBe("per_repo_monthly");
+    expect(repoCap.capAmount).toBe("50.00");
+    expect(repoCap.currentSpend).toBe("0.000000");
+    expect(repoCap.createdByUserId).toBe(creatorUser.id);
+    expect(repoCap.createdAt).toBeInstanceOf(Date);
+    expect(repoCap.updatedAt).toBeInstanceOf(Date);
+
+    // 3. Insert org-level monthly cap (repoId: null)
+    const [orgCap] = await db
+      .insert(budgetCaps)
+      .values({
+        orgId: createdOrg.id,
+        repoId: null,
+        capType: "per_org_monthly",
+        capAmount: "500.00",
+        currentSpend: "12.345678",
+        createdByUserId: creatorUser.id,
+      })
+      .returning();
+
+    expect(orgCap).toBeDefined();
+    expect(orgCap.orgId).toBe(createdOrg.id);
+    expect(orgCap.repoId).toBeNull();
+    expect(orgCap.capType).toBe("per_org_monthly");
+    expect(orgCap.capAmount).toBe("500.00");
+    expect(orgCap.currentSpend).toBe("12.345678");
+
+    // 4. Insert per-issue cap on same repoA (different cap_type is allowed)
+    const [issueCap] = await db
+      .insert(budgetCaps)
+      .values({
+        orgId: createdOrg.id,
+        repoId: repoA.id,
+        capType: "per_issue",
+        capAmount: "5.00",
+        currentSpend: "1.250000",
+      })
+      .returning();
+    expect(issueCap).toBeDefined();
+    expect(issueCap.capType).toBe("per_issue");
+
+    // 4b. Insert monthly cap on repoB (verifying distinct repo caps under same org succeed)
+    const [repoBCap] = await db
+      .insert(budgetCaps)
+      .values({
+        orgId: createdOrg.id,
+        repoId: repoB.id,
+        capType: "per_repo_monthly",
+        capAmount: "75.00",
+      })
+      .returning();
+    expect(repoBCap).toBeDefined();
+    expect(repoBCap.repoId).toBe(repoB.id);
+
+    // 5. The Constraint Test: Attempt duplicate (orgId, repoId, capType) -> must fail unique constraint
+    let duplicateRepoCapFailed = false;
+    try {
+      await db.insert(budgetCaps).values({
+        orgId: createdOrg.id,
+        repoId: repoA.id,
+        capType: "per_repo_monthly",
+        capAmount: "100.00",
+      });
+    } catch (err: unknown) {
+      duplicateRepoCapFailed = true;
+      const errorStr =
+        String((err as { cause?: { message?: string } })?.cause?.message || "") +
+        " " +
+        String((err as Error)?.message || "");
+      expect(errorStr).toMatch(
+        /duplicate key value violates unique constraint|budget_caps_org_id_repo_id_cap_type_unique/i
+      );
+    }
+    expect(duplicateRepoCapFailed).toBe(true);
+
+    // 6. The Null Repo Constraint Test: Attempt duplicate org-wide cap (orgId, NULL, 'per_org_monthly') -> must fail unique index
+    let duplicateOrgCapFailed = false;
+    try {
+      await db.insert(budgetCaps).values({
+        orgId: createdOrg.id,
+        repoId: null,
+        capType: "per_org_monthly",
+        capAmount: "1000.00",
+      });
+    } catch (err: unknown) {
+      duplicateOrgCapFailed = true;
+      const errorStr =
+        String((err as { cause?: { message?: string } })?.cause?.message || "") +
+        " " +
+        String((err as Error)?.message || "");
+      expect(errorStr).toMatch(
+        /duplicate key value violates unique constraint|budget_caps_org_id_cap_type_null_repo_idx/i
+      );
+    }
+    expect(duplicateOrgCapFailed).toBe(true);
+
+    // 7. Creator deletion test (onDelete: 'set null')
+    await db.delete(users).where(eq(users.id, creatorUser.id));
+
+    const [capAfterCreatorDeleted] = await db
+      .select()
+      .from(budgetCaps)
+      .where(eq(budgetCaps.id, repoCap.id));
+    expect(capAfterCreatorDeleted).toBeDefined();
+    expect(capAfterCreatorDeleted.createdByUserId).toBeNull();
+
+    // 8. Cascade deletion test (onDelete: 'cascade' on repo)
+    await db.delete(repos).where(eq(repos.id, repoA.id));
+
+    const remainingRepoCaps = await db
+      .select()
+      .from(budgetCaps)
+      .where(eq(budgetCaps.repoId, repoA.id));
+    expect(remainingRepoCaps.length).toBe(0);
+
+    // Org-wide cap remains
+    const remainingOrgCaps = await db.select().from(budgetCaps).where(eq(budgetCaps.id, orgCap.id));
+    expect(remainingOrgCaps.length).toBe(1);
+
+    // 9. Cascade deletion test on org
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+
+    const remainingAllCaps = await db.select().from(budgetCaps).where(eq(budgetCaps.id, orgCap.id));
+    expect(remainingAllCaps.length).toBe(0);
   });
 });

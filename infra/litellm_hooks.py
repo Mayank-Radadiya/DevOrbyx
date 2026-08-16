@@ -303,17 +303,18 @@ async def record_agent_event_log_db(
         return False
 
 
-def check_budget_cap(metadata: dict[str, Any] | None) -> bool:
+async def check_budget_cap(metadata: dict[str, Any] | None) -> bool:
     """Checks whether the requested run has exceeded its allocated budget cap.
 
-    Currently stubbed for Task 14:
-    - If metadata has 'simulate_budget_exceeded': True (or 'true'), returns False (budget exceeded).
-    - Otherwise returns True (pass-through).
-    Database checks against Postgres budget_caps table will be added in Task 28.
+    1. Checks simulation flag: 'simulate_budget_exceeded': True (or 'true') returns False.
+    2. Queries Postgres budget_caps table for active caps matching org_id and/or repo_id.
+    3. If any relevant cap has current_spend >= cap_amount, returns False to reject call.
+    4. If no caps are exceeded, returns True.
     """
     if not isinstance(metadata, dict):
         return True
 
+    # 1. Simulation flag check
     simulate_exceeded = metadata.get("simulate_budget_exceeded")
     if simulate_exceeded is True or (
         isinstance(simulate_exceeded, str) and simulate_exceeded.strip().lower() == "true"
@@ -324,7 +325,78 @@ def check_budget_cap(metadata: dict[str, Any] | None) -> bool:
         )
         return False
 
-    return True
+    org_id = metadata.get("org_id")
+    repo_id = metadata.get("repo_id")
+
+    # If no identifiers provided, pass through safely
+    if not org_id and not repo_id:
+        return True
+
+    # Validate UUIDs
+    org_uuid = None
+    if org_id:
+        try:
+            org_uuid = uuid_pkg.UUID(str(org_id))
+        except (ValueError, TypeError, AttributeError):
+            org_uuid = None
+
+    repo_uuid = None
+    if repo_id:
+        try:
+            repo_uuid = uuid_pkg.UUID(str(repo_id))
+        except (ValueError, TypeError, AttributeError):
+            repo_uuid = None
+
+    if not org_uuid and not repo_uuid:
+        logger.debug(
+            "Skipping budget_caps check for non-UUID org_id=%s, repo_id=%s",
+            org_id,
+            repo_id,
+        )
+        return True
+
+    pool = await get_db_pool()
+    if pool is None:
+        logger.warning(
+            "Database pool unavailable, skipping budget_caps check for org_id=%s, repo_id=%s",
+            org_id,
+            repo_id,
+        )
+        return True
+
+    try:
+        async with pool.acquire() as conn:
+            # Query all relevant caps:
+            # - Org-level caps: org_id = $1 AND repo_id IS NULL
+            # - Repo-level caps: repo_id = $2
+            query = """
+                SELECT cap_type, cap_amount, current_spend
+                FROM budget_caps
+                WHERE (
+                    ($1::uuid IS NOT NULL AND org_id = $1 AND repo_id IS NULL)
+                    OR ($2::uuid IS NOT NULL AND repo_id = $2)
+                )
+            """
+            rows = await conn.fetch(query, org_uuid, repo_uuid)
+            for row in rows:
+                cap_amount = Decimal(str(row["cap_amount"]))
+                current_spend = Decimal(str(row["current_spend"]))
+                if current_spend >= cap_amount:
+                    logger.warning(
+                        "WARN: [BUDGET] Budget cap exceeded (type: %s, cap: %s, current: %s) "
+                        "for org_id: %s, repo_id: %s",
+                        row.get("cap_type"),
+                        cap_amount,
+                        current_spend,
+                        org_id,
+                        repo_id,
+                    )
+                    return False
+        return True
+    except Exception as exc:
+        logger.exception("Error checking budget cap in database: %s", exc)
+        # Fail closed on unexpected DB query errors when enforcing limits
+        return False
 
 
 class SecretRedactionHook(CustomLogger):
@@ -474,7 +546,7 @@ class SecretRedactionHook(CustomLogger):
 
         # Stage 2: Budget Cap Validation
         metadata = extract_request_metadata(data=data, kwargs=kwargs)
-        if not check_budget_cap(metadata):
+        if not await check_budget_cap(metadata):
             org_id = metadata.get("org_id", "unknown")
             repo_id = metadata.get("repo_id", "unknown")
             issue_id = metadata.get("issue_id", "unknown")

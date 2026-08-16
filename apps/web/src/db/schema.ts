@@ -9,6 +9,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
@@ -347,3 +348,52 @@ export const blastRadiusRules = pgTable("blast_radius_rules", {
 
 export type BlastRadiusRule = InferSelectModel<typeof blastRadiusRules>;
 export type NewBlastRadiusRule = InferInsertModel<typeof blastRadiusRules>;
+
+/**
+ * Budget Cap Type ENUM — Financial limits on AI compute at issue, repo monthly, or org monthly scopes.
+ */
+export const budgetCapTypeEnum = pgEnum("budget_cap_type", [
+  "per_issue",
+  "per_repo_monthly",
+  "per_org_monthly",
+]);
+
+/**
+ * Budget Caps table — Financial guardrails capping maximum AI model spend per organization or repository.
+ */
+export const budgetCaps = pgTable(
+  "budget_caps",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    repoId: uuid("repo_id").references(() => repos.id, { onDelete: "cascade" }),
+    capType: budgetCapTypeEnum("cap_type").notNull(),
+    capAmount: numeric("cap_amount", { precision: 10, scale: 2 }).notNull(),
+    currentSpend: numeric("current_spend", { precision: 10, scale: 6 })
+      .default("0.000000")
+      .notNull(),
+    periodStart: timestamp("period_start", { withTimezone: true, mode: "date" }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (t) => [
+    unique("budget_caps_org_id_repo_id_cap_type_unique").on(t.orgId, t.repoId, t.capType),
+    uniqueIndex("budget_caps_org_id_cap_type_null_repo_idx")
+      .on(t.orgId, t.capType)
+      .where(sql`repo_id IS NULL`),
+  ]
+);
+
+export type BudgetCapType = (typeof budgetCapTypeEnum.enumValues)[number];
+export type BudgetCap = InferSelectModel<typeof budgetCaps>;
+export type NewBudgetCap = InferInsertModel<typeof budgetCaps>;
