@@ -294,3 +294,29 @@ export const runSnapshots = pgTable(
 
 export type RunSnapshot = InferSelectModel<typeof runSnapshots>;
 export type NewRunSnapshot = InferInsertModel<typeof runSnapshots>;
+
+/**
+ * No-Go Zones table — Repository path exclusion rules defining files and paths
+ * the autonomous AI agent is strictly forbidden from touching or modifying.
+ */
+export const noGoZones = pgTable(
+  "no_go_zones",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    filePattern: text("file_pattern").notNull(),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    reason: text("reason"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [unique("no_go_zones_repo_id_file_pattern_unique").on(t.repoId, t.filePattern)]
+);
+
+export type NoGoZone = InferSelectModel<typeof noGoZones>;
+export type NewNoGoZone = InferInsertModel<typeof noGoZones>;

@@ -5,6 +5,7 @@ import {
   agentEventLogs,
   issueStateEnum,
   issues,
+  noGoZones,
   orgMemberships,
   orgRoleEnum,
   orgs,
@@ -44,6 +45,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.runs).toBeDefined();
     expect(schema.agentEventLogs).toBeDefined();
     expect(schema.runSnapshots).toBeDefined();
+    expect(schema.noGoZones).toBeDefined();
     expect(runStatusEnum.enumValues).toEqual([
       "queued",
       "plan_generating",
@@ -116,6 +118,24 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.modelName.notNull).toBe(true);
     expect(columns.modelParameters.notNull).toBe(true);
     expect(columns.rawLlmResponse.notNull).toBe(true);
+  });
+
+  it("defines no_go_zones table with expected columns and configuration", () => {
+    const columns = getTableColumns(noGoZones);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.repoId).toBeDefined();
+    expect(columns.filePattern).toBeDefined();
+    expect(columns.createdByUserId).toBeDefined();
+    expect(columns.reason).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.repoId.notNull).toBe(true);
+    expect(columns.filePattern.notNull).toBe(true);
+    expect(columns.createdByUserId.notNull).toBe(false);
+    expect(columns.reason.notNull).toBe(false);
+    expect(columns.createdAt.notNull).toBe(true);
   });
 
   it("defines runs table with expected columns and configuration", () => {
@@ -1320,5 +1340,159 @@ describe("@devorbyx/web db schema suite", () => {
     // 7. Clean up hierarchy
     await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
     await db.delete(users).where(eq(users.id, triggerUser.id));
+  });
+
+  it("enforces compound unique constraint on no_go_zones(repo_id, file_pattern), case preservation, creator set-null, and repo cascade delete in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-nogozones-org-${timestamp}`;
+
+    // 1. Setup parent hierarchy (org, 2 repos, creator user)
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({ name: "NoGoZones Test Org", slug: testSlug })
+      .returning();
+
+    const [repoA] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_ngz_a_${timestamp}`,
+        fullName: "devorbyx/ngz-repo-a",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    const [repoB] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_ngz_b_${timestamp}`,
+        fullName: "devorbyx/ngz-repo-b",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    const [creatorUser] = await db
+      .insert(users)
+      .values({
+        githubId: `gh_user_ngz_creator_${timestamp}`,
+        githubUsername: "security_admin",
+        email: "secadmin@devorbyx.io",
+      })
+      .returning();
+
+    // 2. Insert primary No-Go Zone record with full details
+    const [zoneAuth] = await db
+      .insert(noGoZones)
+      .values({
+        repoId: repoA.id,
+        filePattern: "src/auth.ts",
+        createdByUserId: creatorUser.id,
+        reason: "Core authentication and token validation logic must not be modified by agent",
+      })
+      .returning();
+
+    expect(zoneAuth).toBeDefined();
+    expect(zoneAuth.id).toBeDefined();
+    expect(zoneAuth.repoId).toBe(repoA.id);
+    expect(zoneAuth.filePattern).toBe("src/auth.ts");
+    expect(zoneAuth.createdByUserId).toBe(creatorUser.id);
+    expect(zoneAuth.reason).toBe(
+      "Core authentication and token validation logic must not be modified by agent"
+    );
+    expect(zoneAuth.createdAt).toBeInstanceOf(Date);
+
+    // 3. The Constraint Test: Attempt duplicate insert for same (repoId, filePattern) -> must throw unique constraint violation
+    let duplicateZoneFailed = false;
+    try {
+      await db.insert(noGoZones).values({
+        repoId: repoA.id,
+        filePattern: "src/auth.ts",
+        reason: "Duplicate pattern attempt",
+      });
+    } catch (err: unknown) {
+      duplicateZoneFailed = true;
+      const errorStr =
+        String((err as { cause?: { message?: string } })?.cause?.message || "") +
+        " " +
+        String((err as Error)?.message || "");
+      expect(errorStr).toMatch(
+        /duplicate key value violates unique constraint|no_go_zones_repo_id_file_pattern_unique/i
+      );
+    }
+    expect(duplicateZoneFailed).toBe(true);
+
+    // 4. Case-sensitivity test: "src/Auth.ts" (different casing) should succeed because Linux paths are case-sensitive
+    const [zoneAuthUpper] = await db
+      .insert(noGoZones)
+      .values({
+        repoId: repoA.id,
+        filePattern: "src/Auth.ts",
+        reason: "Distinct casing path",
+      })
+      .returning();
+    expect(zoneAuthUpper).toBeDefined();
+    expect(zoneAuthUpper.filePattern).toBe("src/Auth.ts");
+
+    // 5. Glob wildcard pattern with nullable fields
+    const [zoneWildcard] = await db
+      .insert(noGoZones)
+      .values({
+        repoId: repoA.id,
+        filePattern: ".github/workflows/*",
+      })
+      .returning();
+    expect(zoneWildcard).toBeDefined();
+    expect(zoneWildcard.filePattern).toBe(".github/workflows/*");
+    expect(zoneWildcard.createdByUserId).toBeNull();
+    expect(zoneWildcard.reason).toBeNull();
+
+    // 6. Cross-repo test: Same pattern "src/auth.ts" in repoB should succeed
+    const [zoneRepoB] = await db
+      .insert(noGoZones)
+      .values({
+        repoId: repoB.id,
+        filePattern: "src/auth.ts",
+        createdByUserId: creatorUser.id,
+        reason: "Repo B auth exclusion",
+      })
+      .returning();
+    expect(zoneRepoB).toBeDefined();
+    expect(zoneRepoB.repoId).toBe(repoB.id);
+
+    // 7. Creator account deletion test (onDelete: 'set null')
+    await db.delete(users).where(eq(users.id, creatorUser.id));
+
+    const [zoneAfterCreatorDeleted] = await db
+      .select()
+      .from(noGoZones)
+      .where(eq(noGoZones.id, zoneAuth.id));
+    expect(zoneAfterCreatorDeleted).toBeDefined();
+    expect(zoneAfterCreatorDeleted.createdByUserId).toBeNull();
+    expect(zoneAfterCreatorDeleted.filePattern).toBe("src/auth.ts");
+
+    // 8. Cascade deletion test (onDelete: 'cascade' from repos)
+    await db.delete(repos).where(eq(repos.id, repoA.id));
+
+    const remainingRepoAZones = await db
+      .select()
+      .from(noGoZones)
+      .where(eq(noGoZones.repoId, repoA.id));
+    expect(remainingRepoAZones.length).toBe(0);
+
+    // RepoB zones should remain unaffected
+    const remainingRepoBZones = await db
+      .select()
+      .from(noGoZones)
+      .where(eq(noGoZones.repoId, repoB.id));
+    expect(remainingRepoBZones.length).toBe(1);
+
+    // 9. Clean up hierarchy
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
   });
 });

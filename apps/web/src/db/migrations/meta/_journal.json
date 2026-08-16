@@ -57,6 +57,13 @@
       "when": 1786854940050,
       "tag": "0007_careful_mesmero",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1786855186594,
+      "tag": "0008_busy_shadow_king",
+      "breakpoints": true
     }
   ]
 }
