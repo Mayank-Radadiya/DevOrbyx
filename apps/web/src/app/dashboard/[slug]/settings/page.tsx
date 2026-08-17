@@ -1,0 +1,159 @@
+import type { Metadata } from "next";
+import { redirect, notFound } from "next/navigation";
+import { and, eq } from "drizzle-orm";
+import { Users, Settings, Building2 } from "lucide-react";
+import { db, orgs, orgMemberships, users, type OrgRole } from "@/db";
+import { getServerSession } from "@/lib/auth";
+import type { MemberWithUser } from "@/lib/validations/org";
+import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { MembersTable } from "@/components/orgs/members-table";
+
+export const dynamic = "force-dynamic";
+
+interface OrgSettingsPageProps {
+  params: Promise<{
+    slug: string;
+  }>;
+}
+
+export async function generateMetadata({ params }: OrgSettingsPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  return {
+    title: `Settings & Members | ${slug} | DevOrbit`,
+    description: `Manage team members, roles, and settings for ${slug} on DevOrbit.`,
+  };
+}
+
+export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) {
+  const { slug } = await params;
+  const session = await getServerSession();
+
+  if (!session?.user?.id) {
+    redirect(`/sign-in?callbackUrl=/dashboard/${slug}/settings`);
+  }
+
+  // 1. Fetch organization details
+  const [org] = await db
+    .select({
+      id: orgs.id,
+      name: orgs.name,
+      slug: orgs.slug,
+      createdAt: orgs.createdAt,
+    })
+    .from(orgs)
+    .where(eq(orgs.slug, slug))
+    .limit(1);
+
+  if (!org) {
+    notFound();
+  }
+
+  // 2. Check current user's membership and active role
+  const [userMembership] = await db
+    .select({
+      role: orgMemberships.role,
+    })
+    .from(orgMemberships)
+    .where(and(eq(orgMemberships.orgId, org.id), eq(orgMemberships.userId, session.user.id)))
+    .limit(1);
+
+  if (!userMembership) {
+    redirect("/dashboard");
+  }
+
+  const currentUserRole = userMembership.role as OrgRole;
+
+  // 3. Fetch all organization members with user profile details
+  const rawMembers = await db
+    .select({
+      id: orgMemberships.id,
+      orgId: orgMemberships.orgId,
+      userId: orgMemberships.userId,
+      role: orgMemberships.role,
+      createdAt: orgMemberships.createdAt,
+      updatedAt: orgMemberships.updatedAt,
+      user: {
+        id: users.id,
+        githubUsername: users.githubUsername,
+        email: users.email,
+        avatarUrl: users.avatarUrl,
+      },
+    })
+    .from(orgMemberships)
+    .innerJoin(users, eq(orgMemberships.userId, users.id))
+    .where(eq(orgMemberships.orgId, org.id));
+
+  const members: MemberWithUser[] = rawMembers.map((m) => ({
+    id: m.id,
+    orgId: m.orgId,
+    userId: m.userId,
+    role: m.role as OrgRole,
+    createdAt: m.createdAt,
+    updatedAt: m.updatedAt ?? undefined,
+    user: {
+      id: m.user.id,
+      githubUsername: m.user.githubUsername,
+      email: m.user.email,
+      avatarUrl: m.user.avatarUrl,
+    },
+  }));
+
+  return (
+    <div className="min-h-screen bg-background p-4 sm:p-8">
+      <div className="mx-auto max-w-5xl space-y-6">
+        {/* Page Header */}
+        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
+          <div className="flex flex-wrap items-center gap-2.5 text-muted-foreground text-sm">
+            <span className="flex items-center gap-1.5 hover:text-foreground transition-colors">
+              <Building2 className="size-4" />
+              <span>{org.name}</span>
+            </span>
+            <span>/</span>
+            <span className="flex items-center gap-1.5 font-medium text-foreground">
+              <Settings className="size-4" />
+              <span>Settings</span>
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+                <span>Organization Settings</span>
+                <Badge variant="secondary" className="font-mono text-xs font-normal">
+                  {org.slug}
+                </Badge>
+              </h1>
+              <p className="text-muted-foreground text-sm">
+                Manage your team members, workspace access, and organization governance.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Team Members Card */}
+        <Card className="border-border/80 shadow-sm">
+          <CardHeader className="pb-4">
+            <div className="flex items-center gap-2">
+              <Users className="size-5 text-primary" />
+              <CardTitle className="text-lg font-semibold">Team Members & Permissions</CardTitle>
+            </div>
+            <CardDescription>
+              Members can access repository codebases, dispatch agent workflows, and view execution
+              telemetry.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <MembersTable
+              orgId={org.id}
+              orgSlug={org.slug}
+              currentUserId={session.user.id}
+              currentUserRole={currentUserRole}
+              initialMembers={members}
+            />
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

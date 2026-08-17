@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+export const ORG_ROLES = ["owner", "maintainer", "contributor", "viewer"] as const;
+export type OrgRole = (typeof ORG_ROLES)[number];
+
 /**
  * Zod validation schema for organization creation.
  * Enforces URL-safe kebab-case slug formatting.
@@ -23,6 +26,47 @@ export const createOrgSchema = z.object({
 });
 
 export type CreateOrgInput = z.infer<typeof createOrgSchema>;
+
+/**
+ * Zod validation schema for inviting/adding an organization member via UI form.
+ */
+export const inviteMemberSchema = z.object({
+  github_username: z
+    .string()
+    .trim()
+    .min(1, "GitHub username or email is required")
+    .max(255, "Identifier is too long"),
+  role: z.enum(ORG_ROLES),
+});
+
+export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
+
+/**
+ * Zod validation schema for updating a member's role.
+ */
+export const updateMemberRoleSchema = z.object({
+  role: z.enum(ORG_ROLES),
+});
+
+export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleSchema>;
+
+/**
+ * Type representing an organization member record with joined user profile.
+ */
+export interface MemberWithUser {
+  id: string;
+  orgId: string;
+  userId: string;
+  role: OrgRole;
+  createdAt: string | Date;
+  updatedAt?: string | Date;
+  user: {
+    id: string;
+    githubUsername: string | null;
+    email: string | null;
+    avatarUrl: string | null;
+  };
+}
 
 /**
  * Generates a clean, URL-friendly kebab-case slug from a raw string input.
