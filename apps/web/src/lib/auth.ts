@@ -1,0 +1,60 @@
+import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { db, users, sessions, accounts, verifications } from "@/db";
+
+/**
+ * Better Auth Core Configuration
+ *
+ * Configures the Drizzle ORM PostgreSQL adapter with schema mapping to our
+ * existing users table and handles GitHub OAuth profile synchronization.
+ */
+export const auth = betterAuth({
+  database: drizzleAdapter(db, {
+    provider: "pg",
+    schema: {
+      user: users,
+      session: sessions,
+      account: accounts,
+      verification: verifications,
+    },
+  }),
+  user: {
+    fields: {
+      name: "githubUsername",
+      image: "avatarUrl",
+      emailVerified: "emailVerified",
+    },
+    additionalFields: {
+      githubId: {
+        type: "string",
+        required: true,
+        input: false,
+      },
+    },
+  },
+  socialProviders: {
+    github: {
+      clientId: process.env.GITHUB_CLIENT_ID || "",
+      clientSecret: process.env.GITHUB_CLIENT_SECRET || "",
+      scope: ["read:user", "user:email"],
+      mapProfileToUser: async (profile) => {
+        // GitHub users can hide public emails; fallback to verified/noreply format
+        const email =
+          profile.email || `${profile.id}+${profile.login || "user"}@users.noreply.github.com`;
+
+        return {
+          email,
+          githubUsername: profile.login || profile.name || `user-${profile.id}`,
+          avatarUrl: profile.avatar_url || null,
+          githubId: String(profile.id),
+          emailVerified: true,
+        };
+      },
+    },
+  },
+  secret: process.env.BETTER_AUTH_SECRET || process.env.AUTH_SECRET,
+  baseURL:
+    process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+});
+
+export type Auth = typeof auth;

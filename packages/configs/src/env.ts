@@ -28,6 +28,12 @@ export const serverEnvSchema = z.object({
 
   // Auth & Cryptographic Keys
   AUTH_SECRET: z.string().min(16).default("devorbyx_dev_auth_secret_32chars_long_key!!"),
+  BETTER_AUTH_SECRET: z
+    .string()
+    .min(16)
+    .optional()
+    .default("devorbyx_dev_better_auth_secret_32chars_min!!"),
+  BETTER_AUTH_URL: z.string().url().optional().default("http://localhost:3000"),
   JWT_SECRET: z.string().min(16).default("devorbyx_dev_jwt_secret_32chars_long_key!!"),
   ENCRYPTION_KEY: z.string().min(16).default("devorbyx_dev_aes_key_32chars_secure!!"),
 

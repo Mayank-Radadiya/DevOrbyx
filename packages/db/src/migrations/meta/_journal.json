@@ -134,6 +134,13 @@
       "when": 1786900000000,
       "tag": "0018_autovacuum_tuning",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1786933917646,
+      "tag": "0019_useful_puma",
+      "breakpoints": true
     }
   ]
 }

@@ -55,6 +55,7 @@ export const users = pgTable("users", {
   githubUsername: varchar("github_username", { length: 255 }).notNull(),
   email: varchar("email", { length: 255 }).notNull(),
   avatarUrl: varchar("avatar_url", { length: 1024 }),
+  emailVerified: boolean("email_verified").default(false).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
 });
@@ -544,6 +545,88 @@ export type NotificationType = (typeof notificationTypeEnum.enumValues)[number];
 export type Notification = InferSelectModel<typeof notifications>;
 export type NewNotification = InferInsertModel<typeof notifications>;
 
+/**
+ * Sessions table — Active user session tokens managed by Better Auth.
+ */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("sessions_user_id_idx").on(t.userId), uniqueIndex("sessions_token_idx").on(t.token)]
+);
+
+export const session = sessions;
+export type Session = InferSelectModel<typeof sessions>;
+export type NewSession = InferInsertModel<typeof sessions>;
+
+/**
+ * Accounts table — Third-party OAuth and credential accounts managed by Better Auth.
+ */
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: text("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+    scope: text("scope"),
+    idToken: text("id_token"),
+    password: text("password"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("accounts_user_id_idx").on(t.userId),
+    unique("accounts_provider_account_unique").on(t.providerId, t.accountId),
+  ]
+);
+
+export const account = accounts;
+export type Account = InferSelectModel<typeof accounts>;
+export type NewAccount = InferInsertModel<typeof accounts>;
+
+/**
+ * Verifications table — Verification tokens and OTPs managed by Better Auth.
+ */
+export const verifications = pgTable(
+  "verifications",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("verifications_identifier_idx").on(t.identifier)]
+);
+
+export const verification = verifications;
+export type Verification = InferSelectModel<typeof verifications>;
+export type NewVerification = InferInsertModel<typeof verifications>;
+
 // ==============================================================================
 // Relational Graph Definitions (Relations API)
 // ==============================================================================
@@ -558,6 +641,8 @@ export const orgsRelations = relations(orgs, ({ many }) => ({
 
 export const usersRelations = relations(users, ({ many }) => ({
   memberships: many(orgMemberships),
+  sessions: many(sessions),
+  accounts: many(accounts),
   triggeredRuns: many(runs, { relationName: "triggeredRuns" }),
   approvedRuns: many(runs, { relationName: "approvedRuns" }),
   eventLogs: many(agentEventLogs),
@@ -566,6 +651,20 @@ export const usersRelations = relations(users, ({ many }) => ({
   createdBudgetCaps: many(budgetCaps),
   createdByokKeys: many(byokKeys),
   notifications: many(notifications),
+}));
+
+export const sessionsRelations = relations(sessions, ({ one }) => ({
+  user: one(users, {
+    fields: [sessions.userId],
+    references: [users.id],
+  }),
+}));
+
+export const accountsRelations = relations(accounts, ({ one }) => ({
+  user: one(users, {
+    fields: [accounts.userId],
+    references: [users.id],
+  }),
 }));
 
 export const orgMembershipsRelations = relations(orgMemberships, ({ one }) => ({
@@ -827,3 +926,21 @@ export const insertNotificationSchema = createInsertSchema(notifications);
 export const selectNotificationSchema = createSelectSchema(notifications);
 export type InsertNotification = InferInsertModel<typeof notifications>;
 export type SelectNotification = InferSelectModel<typeof notifications>;
+
+// Sessions (Better Auth)
+export const insertSessionSchema = createInsertSchema(sessions);
+export const selectSessionSchema = createSelectSchema(sessions);
+export type InsertSession = InferInsertModel<typeof sessions>;
+export type SelectSession = InferSelectModel<typeof sessions>;
+
+// Accounts (Better Auth)
+export const insertAccountSchema = createInsertSchema(accounts);
+export const selectAccountSchema = createSelectSchema(accounts);
+export type InsertAccount = InferInsertModel<typeof accounts>;
+export type SelectAccount = InferSelectModel<typeof accounts>;
+
+// Verifications (Better Auth)
+export const insertVerificationSchema = createInsertSchema(verifications);
+export const selectVerificationSchema = createSelectSchema(verifications);
+export type InsertVerification = InferInsertModel<typeof verifications>;
+export type SelectVerification = InferSelectModel<typeof verifications>;
