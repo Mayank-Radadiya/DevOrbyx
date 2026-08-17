@@ -26,4 +26,24 @@ describe("@devorbyx/web baseline suite", () => {
     expect(SPRING_PRESS.type).toBe("spring");
     expect(SPRING_PRESS.stiffness).toBeGreaterThan(0);
   });
+
+  it("renders Card component and forwards children", async () => {
+    const React = await import("react");
+    const { renderToString } = await import("react-dom/server");
+    const { Card, CardHeader, CardTitle, CardContent } = await import("../src/components/ui/card");
+    const element = React.createElement(
+      Card,
+      null,
+      React.createElement(
+        CardHeader,
+        null,
+        React.createElement(CardTitle, null, "Welcome to DevOrbit")
+      ),
+      React.createElement(CardContent, null, React.createElement("p", null, "Card body content"))
+    );
+    const html = renderToString(element);
+    expect(html).toContain("Welcome to DevOrbit");
+    expect(html).toContain("Card body content");
+    expect(html).toContain('data-slot="card"');
+  });
 });

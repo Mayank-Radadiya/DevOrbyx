@@ -34,9 +34,8 @@ export function Card({ className, variant, render, ...props }: CardProps): React
   };
   return useRender({
     defaultTagName: "div",
-    props: mergeProps<"div">(defaultProps, {}),
+    props: mergeProps<"div">(defaultProps, props),
     render,
-    ...props,
   });
 }
 
