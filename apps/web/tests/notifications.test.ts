@@ -1,0 +1,404 @@
+import { describe, expect, it, spyOn, afterEach } from "bun:test";
+import { NextRequest } from "next/server";
+import { createNotification, createNotificationSchema } from "../src/lib/notifications";
+import { GET as getNotifications } from "../src/app/api/notifications/route";
+import { PATCH as markNotificationAsRead } from "../src/app/api/notifications/[id]/read/route";
+import { auth } from "../src/lib/auth";
+import { db } from "../src/db";
+
+type MockAuthApi = {
+  getSession: (ctx?: unknown) => Promise<unknown>;
+};
+const authApi = auth.api as unknown as MockAuthApi;
+
+type MockDbChain = {
+  from: (table?: unknown) => MockDbChain;
+  where: (condition?: unknown) => MockDbChain;
+  orderBy: (order?: unknown) => MockDbChain;
+  limit: (n: number) => MockDbChain;
+  offset: (n: number) => Promise<unknown[]>;
+  values: (vals?: unknown) => MockDbChain;
+  returning: () => Promise<unknown[]>;
+  set: (vals?: unknown) => MockDbChain;
+};
+
+type MockDbClient = {
+  select: (fields?: unknown) => unknown;
+  insert: (table?: unknown) => unknown;
+  update: (table?: unknown) => unknown;
+};
+const dbMock = db as unknown as MockDbClient;
+
+const userAId = "a1111111-1111-4111-8111-111111111111";
+const userBId = "b2222222-2222-4222-8222-222222222222";
+const orgId = "c3333333-3333-4333-8333-333333333333";
+const runId = "d4444444-4444-4444-8444-444444444444";
+const notificationAId = "e5555555-5555-4555-8555-555555555555";
+
+const mockAuthUserA = {
+  id: userAId,
+  email: "userA@devorbit.com",
+  name: "userA",
+};
+
+const mockAuthUserB = {
+  id: userBId,
+  email: "userB@devorbit.com",
+  name: "userB",
+};
+
+describe("Task 41: Notification Delivery Service & API", () => {
+  let activeSpies: Array<{ mockRestore: () => void }> = [];
+
+  afterEach(() => {
+    activeSpies.forEach((s) => s.mockRestore());
+    activeSpies = [];
+  });
+
+  describe("createNotification Internal Utility", () => {
+    it("successfully creates a notification record in database", async () => {
+      const mockInserted = {
+        id: notificationAId,
+        userId: userAId,
+        orgId,
+        type: "approval_requested" as const,
+        title: "Action Required: High Blast Radius",
+        body: "Agent requested approval to deploy changes to production.",
+        link: "/dashboard/acme/runs/run-123",
+        isRead: false,
+        relatedRunId: runId,
+        createdAt: new Date(),
+      };
+
+      const chain: MockDbChain = {
+        from: () => chain,
+        where: () => chain,
+        orderBy: () => chain,
+        limit: (() => Promise.resolve([])) as unknown as (
+          n: number
+        ) => Promise<unknown[]> & MockDbChain,
+        offset: async () => [],
+        values: () => chain,
+        returning: async () => [mockInserted],
+        set: () => chain,
+      };
+
+      const insertSpy = spyOn(dbMock, "insert").mockReturnValue(chain);
+      activeSpies.push(insertSpy);
+
+      const result = await createNotification({
+        userId: userAId,
+        orgId,
+        type: "approval_requested",
+        title: "Action Required: High Blast Radius",
+        body: "Agent requested approval to deploy changes to production.",
+        link: "/dashboard/acme/runs/run-123",
+        relatedRunId: runId,
+      });
+
+      expect(result).toBeDefined();
+      expect(result.id).toBe(notificationAId);
+      expect(result.userId).toBe(userAId);
+      expect(result.isRead).toBe(false);
+      expect(result.type).toBe("approval_requested");
+      expect(result.relatedRunId).toBe(runId);
+    });
+
+    it("handles missing/optional link and relatedRunId gracefully", async () => {
+      const mockInserted = {
+        id: notificationAId,
+        userId: userAId,
+        orgId,
+        type: "budget_exceeded" as const,
+        title: "Budget Cap Alert",
+        body: "Organization exceeded 80% of allocated monthly spend.",
+        link: null,
+        isRead: false,
+        relatedRunId: null,
+        createdAt: new Date(),
+      };
+
+      const chain: MockDbChain = {
+        from: () => chain,
+        where: () => chain,
+        orderBy: () => chain,
+        limit: (() => Promise.resolve([])) as unknown as (
+          n: number
+        ) => Promise<unknown[]> & MockDbChain,
+        offset: async () => [],
+        values: () => chain,
+        returning: async () => [mockInserted],
+        set: () => chain,
+      };
+
+      const insertSpy = spyOn(dbMock, "insert").mockReturnValue(chain);
+      activeSpies.push(insertSpy);
+
+      const result = await createNotification({
+        userId: userAId,
+        orgId,
+        type: "budget_exceeded",
+        title: "Budget Cap Alert",
+        body: "Organization exceeded 80% of allocated monthly spend.",
+      });
+
+      expect(result.link).toBeNull();
+      expect(result.relatedRunId).toBeNull();
+    });
+
+    it("rejects invalid input payloads via Zod schema validation", async () => {
+      // Invalid UUID
+      expect(
+        createNotificationSchema.safeParse({
+          userId: "not-a-uuid",
+          orgId,
+          type: "run_completed",
+          title: "Run Completed",
+          body: "Completed successfully",
+        }).success
+      ).toBe(false);
+
+      // Empty title
+      expect(
+        createNotificationSchema.safeParse({
+          userId: userAId,
+          orgId,
+          type: "run_completed",
+          title: "   ",
+          body: "Completed successfully",
+        }).success
+      ).toBe(false);
+
+      // Invalid notification type
+      expect(
+        createNotificationSchema.safeParse({
+          userId: userAId,
+          orgId,
+          type: "invalid_type",
+          title: "Run Completed",
+          body: "Completed successfully",
+        }).success
+      ).toBe(false);
+    });
+  });
+
+  describe("GET /api/notifications API Route", () => {
+    it("returns 401 Unauthorized if caller is unauthenticated", async () => {
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue(null);
+      activeSpies.push(authSpy);
+
+      const req = new NextRequest("http://localhost:3000/api/notifications");
+      const res = await getNotifications(req);
+
+      expect(res.status).toBe(401);
+      const data = await res.json();
+      expect(data.error).toBeDefined();
+    });
+
+    it("returns paginated notification list for authenticated user", async () => {
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: mockAuthUserA,
+        session: { id: "sess_a" },
+      });
+      activeSpies.push(authSpy);
+
+      const mockNotification = {
+        id: notificationAId,
+        userId: userAId,
+        orgId,
+        type: "run_completed",
+        title: "Run Finished",
+        body: "Agent finished run 42",
+        link: "/dashboard/acme/runs/42",
+        isRead: false,
+        relatedRunId: runId,
+        createdAt: new Date(),
+      };
+
+      let selectCallCount = 0;
+      const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
+        selectCallCount++;
+        if (selectCallCount === 1) {
+          // List query
+          const chain = {
+            from: () => chain,
+            where: () => chain,
+            orderBy: () => chain,
+            limit: () => chain,
+            offset: async () => [mockNotification],
+            values: () => chain,
+            returning: async () => [],
+            set: () => chain,
+          } as unknown as MockDbChain;
+          return chain;
+        } else {
+          // Unread count query
+          const chain = {
+            from: () => chain,
+            where: async () => [{ count: 1 }],
+            orderBy: () => chain,
+            limit: () => chain,
+            offset: async () => [],
+            values: () => chain,
+            returning: async () => [],
+            set: () => chain,
+          } as unknown as MockDbChain;
+          return chain;
+        }
+      });
+      activeSpies.push(dbSpy);
+
+      const req = new NextRequest("http://localhost:3000/api/notifications?limit=10&page=1");
+      const res = await getNotifications(req);
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.notifications).toHaveLength(1);
+      expect(data.notifications[0].id).toBe(notificationAId);
+      expect(data.unreadCount).toBe(1);
+      expect(data.pagination.page).toBe(1);
+      expect(data.pagination.limit).toBe(10);
+    });
+
+    it("rejects invalid query parameters with 400 Bad Request", async () => {
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: mockAuthUserA,
+        session: { id: "sess_a" },
+      });
+      activeSpies.push(authSpy);
+
+      const req = new NextRequest("http://localhost:3000/api/notifications?limit=invalid-number");
+      const res = await getNotifications(req);
+
+      expect(res.status).toBe(400);
+      const data = await res.json();
+      expect(data.error).toBe("Invalid query parameters");
+    });
+  });
+
+  describe("PATCH /api/notifications/[id]/read (Mark as Read & IDOR Protection)", () => {
+    it("returns 401 Unauthorized if caller is unauthenticated", async () => {
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue(null);
+      activeSpies.push(authSpy);
+
+      const req = new NextRequest(
+        `http://localhost:3000/api/notifications/${notificationAId}/read`,
+        {
+          method: "PATCH",
+        }
+      );
+      const res = await markNotificationAsRead(req, { params: { id: notificationAId } });
+
+      expect(res.status).toBe(401);
+    });
+
+    it("returns 400 Bad Request for malformed notification UUID", async () => {
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: mockAuthUserA,
+        session: { id: "sess_a" },
+      });
+      activeSpies.push(authSpy);
+
+      const req = new NextRequest("http://localhost:3000/api/notifications/not-a-valid-uuid/read", {
+        method: "PATCH",
+      });
+      const res = await markNotificationAsRead(req, { params: { id: "not-a-valid-uuid" } });
+
+      expect(res.status).toBe(400);
+      const data = await res.json();
+      expect(data.error).toContain("Invalid notification ID format");
+    });
+
+    it("The IDOR Protection Test: User B cannot mark User A's notification as read", async () => {
+      // Authenticated as User B
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: mockAuthUserB,
+        session: { id: "sess_b" },
+      });
+      activeSpies.push(authSpy);
+
+      // Database returns empty array because where clause checks userId == User B
+      const chain: MockDbChain = {
+        from: () => chain,
+        where: () => chain,
+        orderBy: () => chain,
+        limit: (() => Promise.resolve([])) as unknown as (
+          n: number
+        ) => Promise<unknown[]> & MockDbChain,
+        offset: async () => [],
+        values: () => chain,
+        returning: async () => [], // No row updated
+        set: () => chain,
+      };
+
+      const updateSpy = spyOn(dbMock, "update").mockReturnValue(chain);
+      activeSpies.push(updateSpy);
+
+      // User B attempts to mark User A's notification as read
+      const req = new NextRequest(
+        `http://localhost:3000/api/notifications/${notificationAId}/read`,
+        {
+          method: "PATCH",
+        }
+      );
+      const res = await markNotificationAsRead(req, { params: { id: notificationAId } });
+
+      // Must return 404 Not Found (IDOR defense)
+      expect(res.status).toBe(404);
+      const data = await res.json();
+      expect(data.error).toBe("Notification not found");
+    });
+
+    it("successfully marks own notification as read when caller is owner", async () => {
+      // Authenticated as User A
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: mockAuthUserA,
+        session: { id: "sess_a" },
+      });
+      activeSpies.push(authSpy);
+
+      const mockUpdated = {
+        id: notificationAId,
+        userId: userAId,
+        orgId,
+        type: "approval_requested",
+        title: "Action Required",
+        body: "Approval requested",
+        link: "/dashboard/acme/runs/1",
+        isRead: true,
+        relatedRunId: runId,
+        createdAt: new Date(),
+      };
+
+      const chain: MockDbChain = {
+        from: () => chain,
+        where: () => chain,
+        orderBy: () => chain,
+        limit: (() => Promise.resolve([])) as unknown as (
+          n: number
+        ) => Promise<unknown[]> & MockDbChain,
+        offset: async () => [],
+        values: () => chain,
+        returning: async () => [mockUpdated],
+        set: () => chain,
+      };
+
+      const updateSpy = spyOn(dbMock, "update").mockReturnValue(chain);
+      activeSpies.push(updateSpy);
+
+      const req = new NextRequest(
+        `http://localhost:3000/api/notifications/${notificationAId}/read`,
+        {
+          method: "PATCH",
+        }
+      );
+      const res = await markNotificationAsRead(req, { params: { id: notificationAId } });
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.notification.isRead).toBe(true);
+      expect(data.notification.id).toBe(notificationAId);
+    });
+  });
+});
