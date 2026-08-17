@@ -1,0 +1,205 @@
+import { NextResponse, type NextRequest } from "next/server";
+import {
+  requireUser,
+  UnauthorizedError,
+  createUnauthorizedResponse,
+  type AuthUser,
+  type AuthSession,
+} from "./auth-utils";
+import { getUserOrgRole, hasRequiredRole, isValidUuid, type OrgRole } from "./rbac";
+
+/**
+ * Route parameter context types supporting both synchronous param objects
+ * and asynchronous Promise-wrapped params introduced in modern Next.js App Router (Next.js 15+).
+ */
+export type RouteParams =
+  | Promise<Record<string, string | string[] | undefined>>
+  | Record<string, string | string[] | undefined>
+  | undefined;
+
+/**
+ * Context object passed to RBAC-protected API route handlers.
+ * Guarantees authenticated user identity, active session, verified orgId, and active role.
+ */
+export type RoleProtectedContext = {
+  user: AuthUser;
+  session: AuthSession;
+  orgId: string;
+  userRole: OrgRole;
+  params?: Record<string, string | string[] | undefined>;
+};
+
+/**
+ * Handler function signature for RBAC-protected API route endpoints.
+ */
+export type RoleProtectedHandler = (
+  req: NextRequest,
+  ctx: RoleProtectedContext
+) => Promise<Response> | Response;
+
+/**
+ * Custom error thrown when a user lacks sufficient RBAC privileges or accesses an invalid org.
+ * Defaults to HTTP 403 Forbidden status.
+ */
+export class ForbiddenError extends Error {
+  readonly status = 403;
+
+  constructor(message = "Forbidden: Insufficient permissions") {
+    super(message);
+    this.name = "ForbiddenError";
+  }
+}
+
+/**
+ * Helper to construct a standardized 403 Forbidden JSON response.
+ */
+export function createForbiddenResponse(
+  message = "Forbidden: Insufficient permissions"
+): NextResponse<{ error: string }> {
+  return NextResponse.json({ error: message }, { status: 403 });
+}
+
+/**
+ * Safely extracts and validates an organization UUID from route parameters,
+ * request headers, query strings, or request body.
+ *
+ * Enforces strict RFC-4122 UUID validation to fail closed against injection / malformed input.
+ *
+ * @param req - Incoming NextRequest
+ * @param params - Route parameter object or Promise
+ * @returns Promise<string | null> - Validated UUID string or null
+ */
+export async function extractOrgId(req: NextRequest, params?: RouteParams): Promise<string | null> {
+  // 1. Resolve route params (handles sync object or Promise)
+  if (params) {
+    try {
+      const resolvedParams = await Promise.resolve(params);
+      if (resolvedParams) {
+        const rawParam =
+          resolvedParams.orgId ||
+          resolvedParams.org_id ||
+          resolvedParams.organizationId ||
+          resolvedParams.id;
+
+        const candidate = Array.isArray(rawParam) ? rawParam[0] : rawParam;
+        if (candidate && isValidUuid(candidate)) {
+          return candidate;
+        }
+      }
+    } catch {
+      // Fail closed on params resolution error
+    }
+  }
+
+  // 2. Custom header context (e.g. x-org-id)
+  const headerOrgId = req.headers.get("x-org-id") || req.headers.get("x-organization-id");
+  if (headerOrgId && isValidUuid(headerOrgId)) {
+    return headerOrgId;
+  }
+
+  // 3. Search / Query parameters
+  const searchParamOrgId =
+    req.nextUrl?.searchParams?.get("orgId") ||
+    req.nextUrl?.searchParams?.get("org_id") ||
+    req.nextUrl?.searchParams?.get("organizationId");
+  if (searchParamOrgId && isValidUuid(searchParamOrgId)) {
+    return searchParamOrgId;
+  }
+
+  // 4. Request JSON body (for mutation methods)
+  const method = req.method?.toUpperCase();
+  if (method && !["GET", "HEAD", "OPTIONS"].includes(method)) {
+    const contentType = req.headers.get("content-type");
+    if (contentType && contentType.includes("application/json")) {
+      try {
+        const clone = req.clone();
+        const body = await clone.json();
+        if (body && typeof body === "object") {
+          const candidate = body.orgId || body.org_id || body.organizationId;
+          if (typeof candidate === "string" && isValidUuid(candidate)) {
+            return candidate;
+          }
+        }
+      } catch {
+        // Fail closed if json parsing fails
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Higher-Order Function (HOF) wrapping Next.js App Router route handlers with RBAC authorization.
+ *
+ * Execution flow:
+ * 1. Authenticates session via `requireUser(req)` -> returns 401 if unauthenticated.
+ * 2. Extracts and validates `orgId` from route context -> returns 403 if missing / malformed.
+ * 3. Queries live database role via `getUserOrgRole(user.id, orgId)`.
+ * 4. Verifies role meets or exceeds `requiredRole` in hierarchy -> returns 403 if unauthorized.
+ * 5. Passes verified `{ user, session, orgId, userRole, params }` to the inner handler.
+ *
+ * @param requiredRole - Minimum required OrgRole ('owner' | 'maintainer' | 'contributor' | 'viewer')
+ * @param handler - Core API route handler function
+ */
+export function withRole(requiredRole: OrgRole, handler: RoleProtectedHandler) {
+  return async (
+    req: NextRequest,
+    routeProps?: {
+      params?: RouteParams;
+    }
+  ): Promise<Response> => {
+    // 1. Session Authentication Check
+    let sessionData;
+    try {
+      sessionData = await requireUser(req);
+    } catch (error) {
+      const message =
+        error instanceof UnauthorizedError
+          ? error.message
+          : "Unauthorized: Authentication required";
+      return createUnauthorizedResponse(message);
+    }
+
+    const { user, session } = sessionData;
+
+    // 2. Resolve route params & Extract Org Context
+    let resolvedParams: Record<string, string | string[] | undefined> | undefined;
+    try {
+      if (routeProps?.params) {
+        resolvedParams = await Promise.resolve(routeProps.params);
+      }
+    } catch {
+      return createForbiddenResponse("Forbidden: Malformed request parameters");
+    }
+
+    const orgId = await extractOrgId(req, resolvedParams);
+    if (!orgId) {
+      return createForbiddenResponse("Forbidden: Missing or invalid organization context");
+    }
+
+    // 3. RBAC Permission Evaluation (Fail closed on DB error or missing role)
+    try {
+      const userRole = await getUserOrgRole(user.id, orgId);
+      if (!userRole || !hasRequiredRole(userRole, requiredRole)) {
+        return createForbiddenResponse("Forbidden: Insufficient permissions");
+      }
+
+      // 4. Authorized Route Execution
+      return await handler(req, {
+        user,
+        session,
+        orgId,
+        userRole,
+        params: resolvedParams,
+      });
+    } catch {
+      return createForbiddenResponse("Forbidden: Authorization evaluation failed");
+    }
+  };
+}
+
+/**
+ * Convenient alias for withRole.
+ */
+export const withOrgRole = withRole;
