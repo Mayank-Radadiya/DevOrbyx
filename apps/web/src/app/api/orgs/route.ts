@@ -1,32 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { db, orgs, orgMemberships } from "@/db";
 import { withAuth } from "@/lib/auth";
+import { createOrgSchema } from "@/lib/validations/org";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Zod validation schema for organization creation.
- * Enforces URL-safe kebab-case slug formatting.
- */
-export const createOrgSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "Organization name must be at least 2 characters")
-    .max(255, "Organization name must not exceed 255 characters"),
-  slug: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .min(2, "Slug must be at least 2 characters")
-    .max(64, "Slug must not exceed 64 characters")
-    .regex(
-      /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-      "Slug must contain only lowercase alphanumeric characters and single hyphens (e.g. 'my-org')"
-    ),
-});
+export { createOrgSchema };
 
 /**
  * POST /api/orgs
