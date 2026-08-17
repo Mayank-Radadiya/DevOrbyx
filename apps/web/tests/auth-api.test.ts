@@ -4,6 +4,11 @@ import { GET as testAuthGet } from "../src/app/api/test-auth/route";
 import { auth } from "../src/lib/auth";
 import { requireUser, getServerSession, withAuth, UnauthorizedError } from "../src/lib/auth-utils";
 
+type MockAuthApi = {
+  getSession: (ctx?: unknown) => Promise<unknown>;
+};
+const authApi = auth.api as unknown as MockAuthApi;
+
 describe("Server Auth Utilities & Session Extraction", () => {
   it("returns null from getServerSession when no session exists", async () => {
     const session = await getServerSession(new Headers());
@@ -17,7 +22,7 @@ describe("Server Auth Utilities & Session Extraction", () => {
   });
 
   it("fails closed and throws UnauthorizedError when Better Auth session lookup throws", async () => {
-    const getSessionSpy = spyOn(auth.api, "getSession").mockImplementationOnce(() => {
+    const getSessionSpy = spyOn(authApi, "getSession").mockImplementationOnce(() => {
       throw new Error("Database connection dropped");
     });
 
@@ -56,7 +61,7 @@ describe("Server Auth Utilities & Session Extraction", () => {
       userAgent: "TestAgent/1.0",
     };
 
-    const getSessionSpy = spyOn(auth.api, "getSession").mockResolvedValueOnce({
+    const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
       user: mockUser,
       session: mockSession,
     });
@@ -100,7 +105,7 @@ describe("Server Auth Utilities & Session Extraction", () => {
       userAgent: "TestAgent/1.0",
     };
 
-    const getSessionSpy = spyOn(auth.api, "getSession").mockResolvedValueOnce({
+    const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
       user: mockUser,
       session: mockSession,
     });
@@ -204,7 +209,7 @@ describe("Protected API Route: GET /api/test-auth", () => {
       userAgent: "Mozilla/5.0",
     };
 
-    const getSessionSpy = spyOn(auth.api, "getSession").mockResolvedValueOnce({
+    const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
       user: mockUser,
       session: mockSession,
     });
@@ -228,7 +233,7 @@ describe("Protected API Route: GET /api/test-auth", () => {
   });
 
   it("fails closed with 401 if database or session service encounters an error", async () => {
-    const getSessionSpy = spyOn(auth.api, "getSession").mockImplementationOnce(() => {
+    const getSessionSpy = spyOn(authApi, "getSession").mockImplementationOnce(() => {
       throw new Error("PostgreSQL timeout or internal exception");
     });
 
