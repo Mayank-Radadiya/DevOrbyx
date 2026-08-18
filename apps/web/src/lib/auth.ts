@@ -18,6 +18,12 @@ export const auth = betterAuth({
       verification: verifications,
     },
   }),
+  advanced: {
+    generateId: () => crypto.randomUUID(),
+    database: {
+      generateId: () => crypto.randomUUID(),
+    },
+  },
   user: {
     fields: {
       name: "githubUsername",
@@ -28,7 +34,6 @@ export const auth = betterAuth({
       githubId: {
         type: "string",
         required: true,
-        input: false,
       },
     },
   },
@@ -36,7 +41,6 @@ export const auth = betterAuth({
     github: {
       clientId: process.env.GITHUB_CLIENT_ID || "",
       clientSecret: process.env.GITHUB_CLIENT_SECRET || "",
-      scope: ["read:user", "user:email"],
       mapProfileToUser: async (profile) => {
         // GitHub users can hide public emails; fallback to verified/noreply format
         const email =
@@ -44,6 +48,8 @@ export const auth = betterAuth({
 
         return {
           email,
+          name: profile.login || profile.name || `user-${profile.id}`,
+          image: profile.avatar_url || null,
           githubUsername: profile.login || profile.name || `user-${profile.id}`,
           avatarUrl: profile.avatar_url || null,
           githubId: String(profile.id),

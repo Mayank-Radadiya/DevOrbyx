@@ -99,6 +99,7 @@ import { DataTable, type ColumnDef } from "@/components/ui/data-table";
 import { Form } from "@base-ui/react/form";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -167,6 +168,12 @@ export default function Home() {
         <Button size="icon" variant="outline" aria-label="Settings">
           <SettingsIcon />
         </Button>
+      </Section>
+
+      <Section title="Links">
+        <Link href="/sign-in">
+          <Button>Sign In</Button>
+        </Link>
       </Section>
 
       <Section title="Badges">

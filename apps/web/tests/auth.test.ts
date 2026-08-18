@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { NextRequest } from "next/server";
 import { auth } from "../src/lib/auth";
 import { authClient, signIn, signOut, useSession } from "../src/lib/auth-client";
-import { middleware } from "../src/middleware";
+import { proxy, middleware } from "../src/proxy";
 
 describe("Better Auth Core & Client Integration", () => {
   it("initializes Better Auth server instance with handlers and options", () => {
@@ -26,7 +26,7 @@ describe("Better Auth Core & Client Integration", () => {
 describe("Auth Middleware Route Protection", () => {
   it("redirects unauthenticated requests from /dashboard to /sign-in with callbackUrl", async () => {
     const request = new NextRequest("http://localhost:3000/dashboard");
-    const response = await middleware(request);
+    const response = await proxy(request);
 
     expect(response.status).toBe(307);
     const location = response.headers.get("location");

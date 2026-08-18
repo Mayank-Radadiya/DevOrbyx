@@ -2,12 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
 /**
- * Route Protection Middleware
+ * Route Protection Proxy
  *
  * Guarantees that unauthenticated requests to /dashboard/* are redirected to /sign-in,
  * and authenticated users visiting /sign-in are redirected to /dashboard.
  */
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const sessionCookie = getSessionCookie(request);
 
@@ -29,6 +29,11 @@ export async function middleware(request: NextRequest) {
 
   return NextResponse.next();
 }
+
+// Backwards compatibility alias
+export const middleware = proxy;
+
+export default proxy;
 
 export const config = {
   matcher: ["/dashboard/:path*", "/sign-in"],
