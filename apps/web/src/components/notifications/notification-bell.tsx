@@ -49,7 +49,7 @@ export function NotificationBell({ pollingIntervalMs = 30000, className }: Notif
               className
             )}
           >
-            <Bell className="size-4.5" />
+            <Bell className="size-4" />
             {unreadCount > 0 && (
               <span
                 data-testid="unread-badge"

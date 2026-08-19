@@ -1,13 +1,14 @@
 "use client";
 
-import { Suspense, useState, useEffect, useRef, useCallback } from "react";
+import { Suspense, useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import Image from "next/image";
 import { signIn } from "@/lib/auth-client";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { AlertCircle, ArrowRight, Check, ChevronDown, Loader2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
 import { InfiniteGrid } from "@/components/ui/infinite-grid-integration";
-import { FloatingInput } from "./floating-input";
-import Image from "next/image";
+import { ThemeToggle } from "@/components/motion/theme-toggle";
 
 /** Standard high-craft cubic-bezier ease curve */
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -42,12 +43,6 @@ function SignInContent() {
 
   const [authStatus, setAuthStatus] = useState<AuthStatus>("idle");
   const [authError, setAuthError] = useState<string | null>(urlError);
-  const [showEmailForm, setShowEmailForm] = useState(false);
-  const [email, setEmail] = useState("");
-  const [emailSent, setEmailSent] = useState(false);
-  const [emailLoading, setEmailLoading] = useState(false);
-
-  const containerRef = useRef<HTMLDivElement>(null);
 
   // GitHub Social Authentication Flow
   const handleGitHubSignIn = useCallback(async () => {
@@ -65,41 +60,12 @@ function SignInContent() {
       }, 400);
     } catch (err) {
       console.error("Sign-in error:", err);
-      setAuthError("Failed to initialize GitHub authentication. Check network connection.");
+      setAuthError("Failed to initialize GitHub authentication. Check your network connection.");
       setAuthStatus("idle");
     }
   }, [callbackUrl, authStatus]);
 
-  // Magic Link / Email Flow
-  const handleEmailSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email || emailLoading) return;
-    setAuthError(null);
-    setEmailLoading(true);
-
-    try {
-      const authClientAny = signIn as unknown as Record<
-        string,
-        (args: { email: string; callbackURL: string }) => Promise<unknown>
-      >;
-      if (typeof authClientAny.magicLink === "function") {
-        await authClientAny.magicLink({
-          email,
-          callbackURL: callbackUrl,
-        });
-      } else {
-        await new Promise((res) => setTimeout(res, 600));
-      }
-      setEmailSent(true);
-      setEmailLoading(false);
-    } catch (err) {
-      console.error("Magic link error:", err);
-      setAuthError("Could not dispatch authentication link. Please verify your email.");
-      setEmailLoading(false);
-    }
-  };
-
-  // Keyboard shortcut 'G' for GitHub OAuth
+  // Global Keyboard Shortcut: 'G' for instant GitHub sign-in
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
@@ -123,40 +89,56 @@ function SignInContent() {
 
   return (
     <motion.div
-      ref={containerRef}
-      initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+      initial={reducedMotion ? false : { opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
+      transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
       className="relative w-full max-w-[420px] select-none"
     >
-      {/* Elevated Card Chassis (#0A0A0C elevated surface on #050506 viewport) */}
-      <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0a0a0c]/92 p-8 sm:p-12 shadow-[0_24px_70px_-15px_rgba(0,0,0,0.9),0_0_1px_1px_rgba(255,255,255,0.05)] backdrop-blur-2xl transition-[border-color] duration-300 hover:border-white/[0.14]">
-        {/* Subtle Top Specular Hairline */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/20 to-transparent" />
+      {/* Elevated Theme-Adaptive Card Chassis */}
+      <div className="relative overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/90 p-8 sm:p-10 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.06),0_0_1px_1px_rgba(0,0,0,0.03)] backdrop-blur-2xl transition-[border-color,background-color,box-shadow] duration-300 hover:border-zinc-300 dark:border-white/[0.09] dark:bg-[#0a0b10]/95 dark:shadow-[0_24px_80px_-15px_rgba(0,0,0,0.95),0_0_1px_1px_rgba(255,255,255,0.06)] dark:hover:border-white/[0.15]">
+        {/* Specular Hairline Top Highlight */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-blue-500/25 to-transparent dark:via-blue-400/30" />
 
-        {/* Card Header: Brand Icon & Wordmark */}
-        <div className="flex items-center gap-2.5">
-          <div className="flex size-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-blue-400">
-            <Image src="/icons/logo.svg" alt="Logo" width={20} height={20} />
-          </div>
-          <span className="font-sans text-sm font-semibold tracking-tight text-zinc-200">
-            DevOrbit
-          </span>
+        {/* Ambient Top Glow */}
+        <div className="pointer-events-none absolute -top-12 left-1/2 size-36 -translate-x-1/2 rounded-full bg-blue-500/[0.07] blur-2xl dark:bg-blue-500/10" />
+
+        {/* Centered DevOrbyx Logo Badge */}
+        <div className="flex justify-center">
+          <motion.div
+            initial={reducedMotion ? false : { scale: 0.9, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
+            className="flex size-14 items-center justify-center rounded-2xl border border-zinc-200/80 bg-linear-to-b from-white to-zinc-100 shadow-[0_4px_12px_-2px_rgba(0,0,0,0.06),inset_0_1px_1px_0_rgba(255,255,255,1)] ring-1 ring-black/5 dark:border-white/12 dark:from-[#161926] dark:to-[#0e1019] dark:shadow-[0_8px_20px_-4px_rgba(0,0,0,0.6),inset_0_1px_1px_0_rgba(255,255,255,0.12)] dark:ring-white/5"
+          >
+            <Image
+              src="/icons/logo.svg"
+              alt="DevOrbyx Logo"
+              width={28}
+              height={28}
+              priority
+              className="drop-shadow-[0_2px_8px_rgba(77,133,255,0.45)]"
+            />
+          </motion.div>
         </div>
 
-        {/* Focused Headline & Single-Line Subtext */}
-        <div className="mt-7">
+        {/* Title & Context Header */}
+        <div className="mt-6 text-center">
           <motion.h1
-            initial={reducedMotion ? false : { opacity: 0, y: 8, filter: "blur(4px)" }}
-            animate={reducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, filter: "blur(0px)" }}
-            transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
-            className="font-sans text-2xl font-medium tracking-tight text-zinc-100"
+            initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: 0.05, ease: EASE_OUT_EXPO }}
+            className="font-sans text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100"
           >
-            Sign in to DevOrbit
+            Welcome back
           </motion.h1>
-          <p className="mt-1.5 text-sm text-zinc-400">
-            Autonomous multi-agent engineering platform.
-          </p>
+          <motion.p
+            initial={reducedMotion ? false : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, delay: 0.1, ease: EASE_OUT_EXPO }}
+            className="mt-2 font-sans text-sm text-zinc-500 dark:text-zinc-400"
+          >
+            Sign in to your DevOrbyx workspace
+          </motion.p>
         </div>
 
         {/* Error Notification Alert */}
@@ -164,15 +146,17 @@ function SignInContent() {
           {authError && (
             <motion.div
               initial={{ opacity: 0, height: 0, marginTop: 0 }}
-              animate={{ opacity: 1, height: "auto", marginTop: 16 }}
+              animate={{ opacity: 1, height: "auto", marginTop: 20 }}
               exit={{ opacity: 0, height: 0, marginTop: 0 }}
               transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
               className="overflow-hidden"
             >
-              <div className="flex items-start gap-2.5 rounded-xl border border-red-500/20 bg-red-950/40 p-3 text-xs text-red-300">
-                <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-400" />
+              <div className="flex items-start gap-2.5 rounded-xl border border-red-500/25 bg-red-50 p-3.5 text-xs text-red-700 dark:border-red-500/20 dark:bg-red-950/40 dark:text-red-300">
+                <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-500 dark:text-red-400" />
                 <div className="flex-1">
-                  <div className="font-medium text-red-200">Authentication Error</div>
+                  <div className="font-medium text-red-900 dark:text-red-200">
+                    Authentication Alert
+                  </div>
                   <p className="mt-0.5 leading-relaxed opacity-90">
                     {authError === "OAuthCallback" || authError === "Callback"
                       ? "GitHub authorization encountered an issue. Please try signing in again."
@@ -184,138 +168,93 @@ function SignInContent() {
           )}
         </AnimatePresence>
 
-        {/* Main Interactive Form & Primary GitHub CTA */}
-        <div className="mt-7 space-y-4">
+        {/* Primary GitHub CTA Button */}
+        <div className="mt-8">
           <motion.button
             type="button"
             onClick={handleGitHubSignIn}
             disabled={isBusy}
             whileHover={reducedMotion || isBusy ? undefined : { scale: 1.01 }}
-            whileTap={reducedMotion || isBusy ? undefined : { scale: 0.98 }}
-            className="group relative flex h-11 w-full items-center justify-between overflow-hidden rounded-xl bg-zinc-100 px-4 text-sm font-medium text-zinc-950 shadow-xs transition-all duration-150 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 disabled:cursor-not-allowed disabled:opacity-75"
+            whileTap={reducedMotion || isBusy ? undefined : { scale: 0.985 }}
+            className="group relative flex h-12 w-full items-center justify-between overflow-hidden rounded-xl bg-zinc-900 px-4 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-zinc-800 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-75 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white dark:hover:shadow-md"
           >
-            {/* Left Action Icon + Label */}
-            <div className="flex items-center gap-2.5">
-              <GitHubIcon className="size-4.5 text-zinc-950 shrink-0" />
-              <span className="font-sans font-medium text-zinc-950">
+            {/* Left Slot: GitHub Glyph & Label */}
+            <div className="flex items-center gap-3">
+              <GitHubIcon className="size-4 shrink-0 text-white dark:text-zinc-950" />
+              <span className="font-sans font-medium text-white dark:text-zinc-950">
                 {authStatus === "loading"
-                  ? "Connecting…"
+                  ? "Connecting to GitHub…"
                   : authStatus === "success"
                     ? "Authorized"
                     : "Continue with GitHub"}
               </span>
             </div>
 
-            {/* Right Action Slot: Inline Spinner or Arrow (No layout shift) */}
-            <div className="flex size-5 items-center justify-center">
+            {/* Right Slot: Monospace kbd badge or status spinner */}
+            <div className="flex size-6 items-center justify-center">
               {authStatus === "loading" ? (
-                <Loader2 className="size-4 animate-spin text-zinc-700" />
+                <Loader2 className="size-4 animate-spin text-zinc-300 dark:text-zinc-700" />
               ) : authStatus === "success" ? (
-                <Check className="size-4 text-emerald-600" />
+                <Check className="size-4 text-emerald-400 dark:text-emerald-600" />
               ) : (
-                <ArrowRight className="size-4 text-zinc-500 transition-transform duration-150 group-hover:translate-x-1 group-hover:text-zinc-950" />
+                <div className="flex items-center gap-1.5">
+                  <kbd className="hidden sm:inline-flex items-center justify-center rounded-md border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-300 shadow-xs dark:border-zinc-300 dark:bg-zinc-200/80 dark:text-zinc-700">
+                    G
+                  </kbd>
+                  <ArrowRight className="size-4 text-zinc-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-white dark:text-zinc-500 dark:group-hover:text-zinc-950" />
+                </div>
               )}
             </div>
           </motion.button>
-
-          {/* Secondary Email Option Accordion Trigger */}
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={() => setShowEmailForm((prev) => !prev)}
-              aria-expanded={showEmailForm}
-              className="group mx-auto flex items-center gap-1.5 text-xs text-zinc-400 hover:text-zinc-200 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-blue-400 rounded-sm py-1"
-            >
-              <span>or continue with email</span>
-              <ChevronDown
-                className={`size-3.5 text-zinc-500 transition-transform duration-200 group-hover:text-zinc-300 ${
-                  showEmailForm ? "rotate-180" : ""
-                }`}
-              />
-            </button>
-
-            {/* Collapsible Email Input Form */}
-            <AnimatePresence>
-              {showEmailForm && (
-                <motion.div
-                  initial={reducedMotion ? false : { opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-                  transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
-                  className="overflow-hidden pt-3"
-                >
-                  <form onSubmit={handleEmailSubmit} className="space-y-2.5">
-                    <div className="flex gap-2">
-                      <FloatingInput
-                        label="Work email address"
-                        type="email"
-                        name="email"
-                        autoComplete="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        disabled={isBusy || emailSent}
-                        required
-                      />
-                      <motion.button
-                        type="submit"
-                        disabled={isBusy || emailLoading || !email || emailSent}
-                        whileHover={reducedMotion ? undefined : { scale: 1.01 }}
-                        whileTap={reducedMotion ? undefined : { scale: 0.98 }}
-                        className="flex h-12 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.05] px-4 font-sans text-xs font-medium text-zinc-200 transition-colors duration-150 hover:border-white/20 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        {emailLoading ? (
-                          <Loader2 className="size-4 animate-spin text-blue-400" />
-                        ) : emailSent ? (
-                          <Check className="size-4 text-emerald-400" />
-                        ) : (
-                          "Send link"
-                        )}
-                      </motion.button>
-                    </div>
-
-                    <AnimatePresence>
-                      {emailSent && (
-                        <motion.div
-                          initial={{ opacity: 0, y: -4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-950/30 px-3 py-2 text-[11px] text-emerald-300"
-                        >
-                          <Check className="size-3.5 shrink-0 text-emerald-400" />
-                          <span>
-                            Login link sent to <strong>{email}</strong>.
-                          </span>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </form>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
         </div>
 
-        {/* Quiet Low-Contrast Security Footnote */}
-        <p className="mt-8 text-center font-sans text-[11px] text-zinc-400/80">
-          Zero data retention · Isolated sandbox execution
-        </p>
+        {/* Multi-Agent Swarm Intelligence Status Strip */}
+        <div className="mt-8 flex items-center justify-center gap-2 rounded-xl border border-zinc-200/60 bg-zinc-100/60 px-3 py-2 text-center dark:border-white/[0.05] dark:bg-white/[0.02]">
+          <span className="relative flex size-2">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+            <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
+          </span>
+          <span className="font-mono text-[11px] text-zinc-600 tracking-tight dark:text-zinc-400">
+            Autonomous Multi-Agent Mesh · Systems Online
+          </span>
+        </div>
       </div>
+
+      {/* Quiet Legal Footnote */}
+      <p className="mt-6 text-center font-sans text-xs text-zinc-500 dark:text-zinc-400">
+        By signing in, you agree to our{" "}
+        <a
+          href="#"
+          className="text-zinc-700 underline underline-offset-4 decoration-zinc-300 transition-colors hover:text-zinc-950 hover:decoration-zinc-500 dark:text-zinc-300 dark:decoration-zinc-600 dark:hover:text-white dark:hover:decoration-zinc-300"
+        >
+          Terms of Service
+        </a>{" "}
+        and{" "}
+        <a
+          href="#"
+          className="text-zinc-700 underline underline-offset-4 decoration-zinc-300 transition-colors hover:text-zinc-950 hover:decoration-zinc-500 dark:text-zinc-300 dark:decoration-zinc-600 dark:hover:text-white dark:hover:decoration-zinc-300"
+        >
+          Privacy Policy
+        </a>
+        .
+      </p>
 
       {/* Screen Transition Overlay on Authorized State */}
       <AnimatePresence>
         {authStatus === "success" && (
           <motion.div
             key="auth-success-screen"
-            className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#050506]"
+            className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-zinc-50 dark:bg-[#050506]"
             initial={reducedMotion ? { opacity: 0 } : { opacity: 0, filter: "blur(6px)" }}
             animate={{ opacity: 1, filter: "blur(0px)" }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
           >
             <div className="flex flex-col items-center gap-3">
-              <div className="flex size-11 items-center justify-center rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-400">
-                <Image src="/icons/logo.svg" alt="Logo" width={22} height={22} />
+              <div className="flex size-12 items-center justify-center rounded-2xl border border-blue-500/20 bg-blue-500/10 text-blue-600 shadow-[0_0_20px_rgba(77,133,255,0.2)] dark:border-blue-500/30 dark:text-blue-400 dark:shadow-[0_0_20px_rgba(77,133,255,0.25)]">
+                <Image src="/icons/logo.svg" alt="DevOrbyx Logo" width={26} height={26} />
               </div>
-              <div className="font-sans text-xs tracking-wide text-zinc-300">
+              <div className="font-sans text-xs tracking-wide text-zinc-700 dark:text-zinc-300">
                 Launching workspace…
               </div>
             </div>
@@ -328,30 +267,52 @@ function SignInContent() {
 
 export default function SignInPage() {
   return (
-    <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#050506] p-4 text-foreground selection:bg-blue-500/20 selection:text-blue-200">
+    <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden bg-zinc-50 text-foreground selection:bg-blue-500/20 selection:text-blue-900 transition-colors duration-300 dark:bg-[#050506] dark:selection:text-blue-200">
       {/* Full-Bleed Interactive Infinite Grid Background Canvas */}
       <InfiniteGrid className="fixed inset-0 z-0" />
 
-      {/* Subtle Vignette Overlay for Depth */}
+      {/* Subtle Dynamic Vignette Overlay for Depth */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-[1]"
-        style={{
-          background:
-            "radial-gradient(ellipse 75% 70% at 50% 50%, rgba(5, 5, 6, 0.25) 0%, rgba(5, 5, 6, 0.88) 100%)",
-        }}
+        className="pointer-events-none fixed inset-0 z-[1] bg-[radial-gradient(ellipse_80%_70%_at_50%_50%,rgba(248,249,250,0.4)_0%,rgba(228,231,236,0.92)_100%)] dark:bg-[radial-gradient(ellipse_80%_70%_at_50%_50%,rgba(5,5,6,0.25)_0%,rgba(5,5,6,0.92)_100%)]"
       />
 
       {/* Fine Film Grain Noise Layer */}
-      <div aria-hidden="true" className="signin-noise pointer-events-none fixed inset-0 z-[2]" />
+      <div
+        aria-hidden="true"
+        className="signin-noise pointer-events-none fixed inset-0 z-[2] opacity-30 dark:opacity-70"
+      />
+
+      {/* Top Navigation Bar: Back to Site (Left) & Square Theme Toggle (Right) */}
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between p-6">
+        <Link
+          href="/"
+          className="pointer-events-auto group inline-flex items-center gap-2 rounded-full border border-zinc-200/80 bg-white/80 px-3.5 py-1.5 text-xs font-medium text-zinc-600 shadow-xs backdrop-blur-xl transition-all duration-200 hover:border-zinc-300 hover:bg-white hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/[0.08] dark:bg-[#0a0b10]/80 dark:text-zinc-400 dark:hover:border-white/20 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200"
+        >
+          <ArrowLeft className="size-3.5 transition-transform duration-200 group-hover:-translate-x-0.5" />
+          <span>Back to site</span>
+        </Link>
+
+        {/* Square Theme Toggle Button */}
+        <div className="pointer-events-auto">
+          <ThemeToggle
+            className="flex size-9 items-center justify-center rounded-xl border border-zinc-200/80 bg-white/80 text-zinc-600 shadow-xs backdrop-blur-xl transition-all duration-200 hover:border-zinc-300 hover:bg-white hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/[0.08] dark:bg-[#0a0b10]/80 dark:text-zinc-400 dark:hover:border-white/20 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200"
+            iconClassName="size-4"
+            start="top-right"
+            variant="circle-blur"
+          />
+        </div>
+      </header>
 
       {/* Centered Auth Card Container */}
       <main className="relative z-10 flex w-full items-center justify-center py-8">
         <Suspense
           fallback={
-            <div className="mx-auto flex w-full max-w-[420px] items-center justify-center rounded-2xl border border-white/10 bg-[#0a0a0c]/90 p-8 text-sm text-zinc-500 shadow-2xl backdrop-blur-2xl">
-              <Loader2 className="mr-2.5 size-4 animate-spin text-blue-400" />
-              <span className="font-sans text-xs text-zinc-400">Loading sign in…</span>
+            <div className="mx-auto flex w-full max-w-[420px] items-center justify-center rounded-3xl border border-zinc-200/80 bg-white/90 p-10 text-sm text-zinc-500 shadow-2xl backdrop-blur-2xl dark:border-white/10 dark:bg-[#0a0b10]/90 dark:text-zinc-400">
+              <Loader2 className="mr-2.5 size-4 animate-spin text-blue-500" />
+              <span className="font-sans text-xs text-zinc-600 dark:text-zinc-400">
+                Loading sign in…
+              </span>
             </div>
           }
         >

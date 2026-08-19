@@ -4,7 +4,7 @@ import { renderToString } from "react-dom/server";
 import * as navigation from "next/navigation";
 import SignInPage from "../src/app/sign-in/page";
 
-describe("Sign-In Page Redesign (Technical-AI Minimalism)", () => {
+describe("Sign-In Page Redesign (Theme-Adaptive Specular)", () => {
   let activeSpies: Array<{ mockRestore: () => void }> = [];
 
   afterEach(() => {
@@ -21,23 +21,18 @@ describe("Sign-In Page Redesign (Technical-AI Minimalism)", () => {
     const html = renderToString(React.createElement(SignInPage));
 
     // Brand and headline
-    expect(html).toContain("DevOrbit");
-    expect(html).toContain("Sign in to DevOrbit");
-    expect(html).toContain("Autonomous multi-agent engineering platform.");
+    expect(html).toContain("DevOrbyx");
+    expect(html).toContain("Welcome back");
+    expect(html).toContain("Sign in to your DevOrbyx workspace");
 
-    // Primary CTA and email disclosure
+    // Top Navigation and Primary CTA
+    expect(html).toContain("Back to site");
     expect(html).toContain("Continue with GitHub");
-    expect(html).toContain("or continue with email");
 
-    // Quiet low-contrast trust footnote
-    expect(html).toContain("Zero data retention · Isolated sandbox execution");
-
-    // Verify removed dashboard clutter is absent
-    expect(html).not.toContain("ENGINE OPERATIONAL");
-    expect(html).not.toContain("AGENT ROUTER // ONLINE");
-    expect(html).not.toContain("NEURAL_ATTENTION_MATRIX");
-    expect(html).not.toContain("BYOK &amp; LOCAL LLM");
-    expect(html).not.toContain("LATENT_SPACE");
+    // Developer footprint & status
+    expect(html).toContain("Autonomous Multi-Agent Mesh · Systems Online");
+    expect(html).toContain("Terms of Service");
+    expect(html).toContain("Privacy Policy");
   });
 
   it("displays error banner when error parameter is present in searchParams", () => {
@@ -48,7 +43,7 @@ describe("Sign-In Page Redesign (Technical-AI Minimalism)", () => {
 
     const html = renderToString(React.createElement(SignInPage));
 
-    expect(html).toContain("Authentication Error");
+    expect(html).toContain("Authentication Alert");
     expect(html).toContain("GitHub authorization encountered an issue");
   });
 });

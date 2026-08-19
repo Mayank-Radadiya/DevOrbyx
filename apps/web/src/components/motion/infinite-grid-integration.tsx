@@ -120,12 +120,12 @@ export const InfiniteGrid: FC<InfiniteGridProps> = ({
       )}
     >
       {/* Ambient background grid with subtle baseline visibility */}
-      <div className="pointer-events-none absolute inset-0 z-0 opacity-15">
+      <div className="pointer-events-none absolute inset-0 z-0 opacity-20 dark:opacity-15">
         <GridPattern
           offsetX={gridOffsetX}
           offsetY={gridOffsetY}
           size={gridSize}
-          strokeClassName="text-white/50"
+          strokeClassName="text-zinc-900/30 dark:text-white/50"
         />
       </div>
 
@@ -141,7 +141,7 @@ export const InfiniteGrid: FC<InfiniteGridProps> = ({
           offsetX={gridOffsetX}
           offsetY={gridOffsetY}
           size={gridSize}
-          strokeClassName="text-blue-400/40"
+          strokeClassName="text-blue-600/50 dark:text-blue-400/40"
         />
       </motion.div>
 
