@@ -1,0 +1,511 @@
+import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
+import { NextRequest } from "next/server";
+import { GET as getAvailableRepos } from "../src/app/api/orgs/[orgId]/repos/available/route";
+import {
+  POST as activateRepoPost,
+  GET as listActiveReposGet,
+} from "../src/app/api/orgs/[orgId]/repos/route";
+import { DELETE as deactivateRepoDelete } from "../src/app/api/orgs/[orgId]/repos/[repoId]/route";
+import { auth } from "../src/lib/auth";
+import { db } from "../src/db";
+import * as githubLib from "../src/lib/github";
+
+type MockAuthApi = {
+  getSession: (ctx?: unknown) => Promise<unknown>;
+};
+const authApi = auth.api as unknown as MockAuthApi;
+
+const testUserId = "a1111111-1111-1111-1111-111111111111";
+const testOrgId = "b1111111-1111-1111-1111-111111111111";
+const testOtherOrgId = "b2222222-2222-2222-2222-222222222222";
+const testRepoId = "c1111111-1111-1111-1111-111111111111";
+
+const mockAuthUser = {
+  id: testUserId,
+  email: "developer@devorbit.com",
+  name: "octodev",
+  avatarUrl: "https://github.com/octodev.png",
+  githubId: "98765432",
+  emailVerified: true,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+
+const mockAuthSession = {
+  id: "sess_repos_test_123",
+  userId: testUserId,
+  token: "valid_repos_test_token",
+  expiresAt: new Date(Date.now() + 3600000),
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  ipAddress: "127.0.0.1",
+  userAgent: "Repos-Tester/1.0",
+};
+
+describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", () => {
+  let getSessionSpy: ReturnType<typeof spyOn>;
+
+  beforeEach(() => {
+    getSessionSpy = spyOn(authApi, "getSession").mockResolvedValue({
+      user: mockAuthUser,
+      session: mockAuthSession,
+    });
+  });
+
+  afterEach(() => {
+    getSessionSpy.mockRestore();
+  });
+
+  describe("GET /api/orgs/[orgId]/repos/available", () => {
+    it("returns 401 Unauthorized if caller is unauthenticated", async () => {
+      getSessionSpy.mockResolvedValueOnce(null);
+
+      const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos/available`);
+      const res = await getAvailableRepos(req, {
+        params: Promise.resolve({ orgId: testOrgId }),
+      });
+
+      expect(res.status).toBe(401);
+      const data = await res.json();
+      expect(data.error).toContain("Unauthorized");
+    });
+
+    it("returns 403 Forbidden if user is only a contributor (maintainer required)", async () => {
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([{ role: "contributor" }]),
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos/available`);
+        const res = await getAvailableRepos(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+
+        expect(res.status).toBe(403);
+        const data = await res.json();
+        expect(data.error).toContain("Forbidden");
+      } finally {
+        selectSpy.mockRestore();
+      }
+    });
+
+    it("returns 400 Bad Request if GitHub App is not connected to this organization", async () => {
+      let callCount = 0;
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => {
+              callCount++;
+              if (callCount === 1) {
+                // RBAC check
+                return Promise.resolve([{ role: "maintainer" }]);
+              }
+              // Org check: githubInstallationId is null
+              return Promise.resolve([{ id: testOrgId, githubInstallationId: null }]);
+            },
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos/available`);
+        const res = await getAvailableRepos(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+
+        expect(res.status).toBe(400);
+        const data = await res.json();
+        expect(data.error).toContain("GitHub App not connected");
+      } finally {
+        selectSpy.mockRestore();
+      }
+    });
+
+    it("successfully fetches and paginates accessible repositories from GitHub", async () => {
+      let callCount = 0;
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => {
+              callCount++;
+              if (callCount === 1) {
+                return Promise.resolve([{ role: "owner" }]);
+              }
+              return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
+            },
+          }),
+        }),
+      })) as any);
+
+      const mockOctokit = {
+        paginate: spyOn(githubLib, "getInstallationOctokit").mockReturnValue({
+          paginate: async (_method: any, _options: any) => [
+            {
+              id: 101,
+              full_name: "acme/web-app",
+              default_branch: "main",
+            },
+            {
+              id: 102,
+              full_name: "acme/api-service",
+              default_branch: "develop",
+            },
+          ],
+          rest: {
+            apps: {
+              listReposAccessibleToInstallation: () => {},
+            },
+          },
+        } as any),
+      };
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos/available`);
+        const res = await getAvailableRepos(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(Array.isArray(data)).toBe(true);
+        expect(data.length).toBe(2);
+        expect(data[0]).toEqual({
+          github_repo_id: 101,
+          full_name: "acme/web-app",
+          default_branch: "main",
+        });
+        expect(data[1]).toEqual({
+          github_repo_id: 102,
+          full_name: "acme/api-service",
+          default_branch: "develop",
+        });
+      } finally {
+        selectSpy.mockRestore();
+        mockOctokit.paginate.mockRestore();
+      }
+    });
+  });
+
+  describe("POST /api/orgs/[orgId]/repos (Activate Repo Route)", () => {
+    it("returns 400 Bad Request on invalid request body", async () => {
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([{ role: "maintainer" }]),
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({}), // Missing required fields
+        });
+
+        const res = await activateRepoPost(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+
+        expect(res.status).toBe(400);
+        const data = await res.json();
+        expect(data.error).toBe("Validation failed");
+      } finally {
+        selectSpy.mockRestore();
+      }
+    });
+
+    it("successfully activates a new repository with ingestion_status 'pending'", async () => {
+      let selectCount = 0;
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => {
+              selectCount++;
+              if (selectCount === 1) {
+                return Promise.resolve([{ role: "maintainer" }]);
+              }
+              return Promise.resolve([{ id: testOrgId }]);
+            },
+          }),
+        }),
+      })) as any);
+
+      const mockNewRepo = {
+        id: testRepoId,
+        orgId: testOrgId,
+        githubRepoId: "987654",
+        fullName: "acme/awesome-service",
+        defaultBranch: "main",
+        isActive: true,
+        ingestionStatus: "pending",
+        testCommand: "npm test",
+        lintCommand: "npm run lint",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      const insertSpy = spyOn(db, "insert").mockImplementation((() => ({
+        values: () => ({
+          onConflictDoUpdate: () => ({
+            returning: () => Promise.resolve([mockNewRepo]),
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            github_repo_id: 987654,
+            full_name: "acme/awesome-service",
+            default_branch: "main",
+            test_command: "npm test",
+            lint_command: "npm run lint",
+          }),
+        });
+
+        const res = await activateRepoPost(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+
+        expect(res.status).toBe(201);
+        const data = await res.json();
+        expect(data.id).toBe(testRepoId);
+        expect(data.githubRepoId).toBe("987654");
+        expect(data.isActive).toBe(true);
+        expect(data.ingestionStatus).toBe("pending");
+      } finally {
+        selectSpy.mockRestore();
+        insertSpy.mockRestore();
+      }
+    });
+
+    it("The Repo Upsert Test: re-activates an existing deactivated repository", async () => {
+      let selectCount = 0;
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => {
+              selectCount++;
+              if (selectCount === 1) {
+                return Promise.resolve([{ role: "owner" }]);
+              }
+              return Promise.resolve([{ id: testOrgId }]);
+            },
+          }),
+        }),
+      })) as any);
+
+      const reActivatedRepo = {
+        id: testRepoId,
+        orgId: testOrgId,
+        githubRepoId: "987654",
+        fullName: "acme/awesome-service",
+        defaultBranch: "main",
+        isActive: true,
+        ingestionStatus: "pending",
+        createdAt: new Date(Date.now() - 10000),
+        updatedAt: new Date(),
+      };
+
+      const insertSpy = spyOn(db, "insert").mockImplementation((() => ({
+        values: () => ({
+          onConflictDoUpdate: () => ({
+            returning: () => Promise.resolve([reActivatedRepo]),
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            githubRepoId: "987654",
+            fullName: "acme/awesome-service",
+            defaultBranch: "main",
+          }),
+        });
+
+        const res = await activateRepoPost(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+
+        expect(res.status).toBe(201);
+        const data = await res.json();
+        expect(data.isActive).toBe(true);
+        expect(data.ingestionStatus).toBe("pending");
+      } finally {
+        selectSpy.mockRestore();
+        insertSpy.mockRestore();
+      }
+    });
+  });
+
+  describe("GET /api/orgs/[orgId]/repos (List Active Repos)", () => {
+    it("allows viewers to list only active repositories", async () => {
+      const activeRepoList = [
+        {
+          id: testRepoId,
+          orgId: testOrgId,
+          githubRepoId: "987654",
+          fullName: "acme/awesome-service",
+          defaultBranch: "main",
+          isActive: true,
+          ingestionStatus: "ready",
+          createdAt: new Date(),
+        },
+      ];
+
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([{ role: "viewer" }]),
+            orderBy: () => Promise.resolve(activeRepoList),
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos`);
+        const res = await listActiveReposGet(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(Array.isArray(data)).toBe(true);
+        expect(data.length).toBe(1);
+        expect(data[0].isActive).toBe(true);
+      } finally {
+        selectSpy.mockRestore();
+      }
+    });
+  });
+
+  describe("DELETE /api/orgs/[orgId]/repos/[repoId] (Deactivate Repo)", () => {
+    it("returns 400 Bad Request if repoId is invalid UUID", async () => {
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([{ role: "maintainer" }]),
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/repos/invalid-uuid`,
+          { method: "DELETE" }
+        );
+        const res = await deactivateRepoDelete(req, {
+          params: Promise.resolve({ orgId: testOrgId, repoId: "invalid-uuid" }),
+        });
+
+        expect(res.status).toBe(400);
+        const data = await res.json();
+        expect(data.error).toContain("Invalid repository ID");
+      } finally {
+        selectSpy.mockRestore();
+      }
+    });
+
+    it("returns 404 Not Found if repository does not belong to target organization (Cross-Tenant Isolation)", async () => {
+      let selectCount = 0;
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => {
+              selectCount++;
+              if (selectCount === 1) {
+                return Promise.resolve([{ role: "maintainer" }]);
+              }
+              // Repo not found in this orgId
+              return Promise.resolve([]);
+            },
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOtherOrgId}/repos/${testRepoId}`,
+          { method: "DELETE" }
+        );
+        const res = await deactivateRepoDelete(req, {
+          params: Promise.resolve({ orgId: testOtherOrgId, repoId: testRepoId }),
+        });
+
+        expect(res.status).toBe(404);
+        const data = await res.json();
+        expect(data.error).toContain("Repository not found in this organization");
+      } finally {
+        selectSpy.mockRestore();
+      }
+    });
+
+    it("successfully soft-deletes repository by setting is_active = false", async () => {
+      let selectCount = 0;
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => {
+              selectCount++;
+              if (selectCount === 1) {
+                return Promise.resolve([{ role: "maintainer" }]);
+              }
+              return Promise.resolve([
+                {
+                  id: testRepoId,
+                  orgId: testOrgId,
+                  fullName: "acme/awesome-service",
+                  isActive: true,
+                },
+              ]);
+            },
+          }),
+        }),
+      })) as any);
+
+      const deactivatedRepo = {
+        id: testRepoId,
+        orgId: testOrgId,
+        fullName: "acme/awesome-service",
+        isActive: false,
+        updatedAt: new Date(),
+      };
+
+      const updateSpy = spyOn(db, "update").mockImplementation((() => ({
+        set: () => ({
+          where: () => ({
+            returning: () => Promise.resolve([deactivatedRepo]),
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}`,
+          { method: "DELETE" }
+        );
+        const res = await deactivateRepoDelete(req, {
+          params: Promise.resolve({ orgId: testOrgId, repoId: testRepoId }),
+        });
+
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(data.success).toBe(true);
+        expect(data.repo.isActive).toBe(false);
+      } finally {
+        selectSpy.mockRestore();
+        updateSpy.mockRestore();
+      }
+    });
+  });
+});

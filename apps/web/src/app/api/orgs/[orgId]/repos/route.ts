@@ -1,0 +1,136 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { and, desc, eq } from "drizzle-orm";
+import { db, repos, orgs } from "@/db";
+import { withRole } from "@/lib/api-middlewares";
+import { activateRepoSchema } from "@/lib/validations/repo";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * POST /api/orgs/[orgId]/repos
+ *
+ * Protected with `withRole('maintainer')` (maintainers and owners).
+ * Activates a GitHub repository into the DevOrbit database for ingestion.
+ *
+ * Handles upsert conflicts:
+ * If a repository was previously deactivated, re-activating it updates its
+ * `is_active` to true and resets `ingestion_status` to 'pending' instead of throwing
+ * a unique constraint violation on `github_repo_id`.
+ */
+export const POST = withRole("maintainer", async (req: NextRequest, { orgId }) => {
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON request body" }, { status: 400 });
+  }
+
+  const parseResult = activateRepoSchema.safeParse(body);
+  if (!parseResult.success) {
+    return NextResponse.json(
+      {
+        error: "Validation failed",
+        details: parseResult.error.flatten().fieldErrors,
+      },
+      { status: 400 }
+    );
+  }
+
+  const {
+    github_repo_id,
+    githubRepoId,
+    full_name,
+    fullName,
+    default_branch,
+    defaultBranch,
+    test_command,
+    testCommand,
+    lint_command,
+    lintCommand,
+  } = parseResult.data;
+
+  const targetGithubRepoId = String(github_repo_id ?? githubRepoId).trim();
+  const targetFullName = (full_name ?? fullName)!.trim();
+  const targetDefaultBranch = (default_branch ?? defaultBranch ?? "main").trim();
+  const targetTestCommand = test_command ?? testCommand ?? null;
+  const targetLintCommand = lint_command ?? lintCommand ?? null;
+
+  try {
+    // 1. Verify target organization exists
+    const [targetOrg] = await db
+      .select({ id: orgs.id })
+      .from(orgs)
+      .where(eq(orgs.id, orgId))
+      .limit(1);
+
+    if (!targetOrg) {
+      return NextResponse.json({ error: "Organization not found" }, { status: 404 });
+    }
+
+    // 2. Upsert repository record into database
+    const [activatedRepo] = await db
+      .insert(repos)
+      .values({
+        orgId,
+        githubRepoId: targetGithubRepoId,
+        fullName: targetFullName,
+        defaultBranch: targetDefaultBranch,
+        isActive: true,
+        ingestionStatus: "pending",
+        testCommand: targetTestCommand,
+        lintCommand: targetLintCommand,
+      })
+      .onConflictDoUpdate({
+        target: repos.githubRepoId,
+        set: {
+          orgId,
+          fullName: targetFullName,
+          defaultBranch: targetDefaultBranch,
+          isActive: true,
+          ingestionStatus: "pending",
+          ...(targetTestCommand !== undefined ? { testCommand: targetTestCommand } : {}),
+          ...(targetLintCommand !== undefined ? { lintCommand: targetLintCommand } : {}),
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+
+    return NextResponse.json(activatedRepo, { status: 201 });
+  } catch (error: unknown) {
+    const err = error as { message?: string };
+    return NextResponse.json(
+      {
+        error: "Failed to activate repository",
+        details: err?.message || "Internal database error",
+      },
+      { status: 500 }
+    );
+  }
+});
+
+/**
+ * GET /api/orgs/[orgId]/repos
+ *
+ * Protected with `withRole('viewer')` (accessible to any member: viewer, contributor, maintainer, owner).
+ * Lists all currently active repositories for the given organization.
+ */
+export const GET = withRole("viewer", async (_req: NextRequest, { orgId }) => {
+  try {
+    const activeRepos = await db
+      .select()
+      .from(repos)
+      .where(and(eq(repos.orgId, orgId), eq(repos.isActive, true)))
+      .orderBy(desc(repos.createdAt));
+
+    return NextResponse.json(activeRepos, { status: 200 });
+  } catch (error: unknown) {
+    const err = error as { message?: string };
+    return NextResponse.json(
+      {
+        error: "Failed to retrieve organization repositories",
+        details: err?.message || "Internal database error",
+      },
+      { status: 500 }
+    );
+  }
+});
