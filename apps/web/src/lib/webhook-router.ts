@@ -1,4 +1,5 @@
 import { handlePushEvent, type GitHubPushPayload } from "./webhooks/push";
+import { handleIssuesEvent, type GitHubIssuesPayload } from "./webhooks/issues";
 
 /**
  * Centralized Asynchronous Webhook Processor
@@ -25,9 +26,12 @@ export async function processWebhookAsync(
       // Task 50: Code ingestion and branch indexing pipeline
       await handlePushEvent(payload as unknown as GitHubPushPayload);
       break;
-    case "pull_request":
     case "issues":
-      // Task 51: Autonomous issue triage and PR feedback dispatch
+      // Task 51: Issue state synchronization and autonomous AI triage dispatch
+      await handleIssuesEvent(payload as unknown as GitHubIssuesPayload);
+      break;
+    case "pull_request":
+      // Task 63: PR feedback dispatch
       break;
     case "installation":
     case "installation_repositories":
