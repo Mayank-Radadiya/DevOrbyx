@@ -107,7 +107,7 @@ export function NotificationBell({ pollingIntervalMs = 30000, className }: Notif
         </div>
 
         {/* Notifications List */}
-        <div className="max-h-[380px]">
+        <div className="max-h-95">
           {isLoading && notifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center p-8 text-center text-muted-foreground space-y-2">
               <RefreshCw className="size-5 animate-spin text-muted-foreground/60" />
@@ -126,7 +126,7 @@ export function NotificationBell({ pollingIntervalMs = 30000, className }: Notif
               </div>
             </div>
           ) : (
-            <ScrollArea className="max-h-[380px]">
+            <ScrollArea className="max-h-95">
               <div className="divide-y divide-border/40 p-1">
                 {notifications.map((item) => (
                   <NotificationItem

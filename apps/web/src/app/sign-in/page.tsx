@@ -92,10 +92,10 @@ function SignInContent() {
       initial={reducedMotion ? false : { opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
-      className="relative w-full max-w-[420px] select-none"
+      className="relative w-full max-w-105 select-none"
     >
       {/* Elevated Theme-Adaptive Card Chassis */}
-      <div className="relative overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/90 p-8 sm:p-10 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.06),0_0_1px_1px_rgba(0,0,0,0.03)] backdrop-blur-2xl transition-[border-color,background-color,box-shadow] duration-300 hover:border-zinc-300 dark:border-white/[0.09] dark:bg-[#0a0b10]/95 dark:shadow-[0_24px_80px_-15px_rgba(0,0,0,0.95),0_0_1px_1px_rgba(255,255,255,0.06)] dark:hover:border-white/[0.15]">
+      <div className="relative overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/90 p-8 sm:p-10 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.06),0_0_1px_1px_rgba(0,0,0,0.03)] backdrop-blur-2xl transition-[border-color,background-color,box-shadow] duration-300 hover:border-zinc-300 dark:border-white/9 dark:bg-[#0a0b10]/95 dark:shadow-[0_24px_80px_-15px_rgba(0,0,0,0.95),0_0_1px_1px_rgba(255,255,255,0.06)] dark:hover:border-white/15">
         {/* Specular Hairline Top Highlight */}
         <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-blue-500/25 to-transparent dark:via-blue-400/30" />
 
@@ -209,7 +209,7 @@ function SignInContent() {
         </div>
 
         {/* Multi-Agent Swarm Intelligence Status Strip */}
-        <div className="mt-8 flex items-center justify-center gap-2 rounded-xl border border-zinc-200/60 bg-zinc-100/60 px-3 py-2 text-center dark:border-white/[0.05] dark:bg-white/[0.02]">
+        <div className="mt-8 flex items-center justify-center gap-2 rounded-xl border border-zinc-200/60 bg-zinc-100/60 px-3 py-2 text-center dark:border-white/5 dark:bg-white/2">
           <span className="relative flex size-2">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
             <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
@@ -274,20 +274,20 @@ export default function SignInPage() {
       {/* Subtle Dynamic Vignette Overlay for Depth */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-[1] bg-[radial-gradient(ellipse_80%_70%_at_50%_50%,rgba(248,249,250,0.4)_0%,rgba(228,231,236,0.92)_100%)] dark:bg-[radial-gradient(ellipse_80%_70%_at_50%_50%,rgba(5,5,6,0.25)_0%,rgba(5,5,6,0.92)_100%)]"
+        className="pointer-events-none fixed inset-0 z-1 bg-[radial-gradient(ellipse_80%_70%_at_50%_50%,rgba(248,249,250,0.4)_0%,rgba(228,231,236,0.92)_100%)] dark:bg-[radial-gradient(ellipse_80%_70%_at_50%_50%,rgba(5,5,6,0.25)_0%,rgba(5,5,6,0.92)_100%)]"
       />
 
       {/* Fine Film Grain Noise Layer */}
       <div
         aria-hidden="true"
-        className="signin-noise pointer-events-none fixed inset-0 z-[2] opacity-30 dark:opacity-70"
+        className="signin-noise pointer-events-none fixed inset-0 z-2 opacity-30 dark:opacity-70"
       />
 
       {/* Top Navigation Bar: Back to Site (Left) & Square Theme Toggle (Right) */}
       <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between p-6">
         <Link
           href="/"
-          className="pointer-events-auto group inline-flex items-center gap-2 rounded-full border border-zinc-200/80 bg-white/80 px-3.5 py-1.5 text-xs font-medium text-zinc-600 shadow-xs backdrop-blur-xl transition-all duration-200 hover:border-zinc-300 hover:bg-white hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/[0.08] dark:bg-[#0a0b10]/80 dark:text-zinc-400 dark:hover:border-white/20 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200"
+          className="pointer-events-auto group inline-flex items-center gap-2 rounded-full border border-zinc-200/80 bg-white/80 px-3.5 py-1.5 text-xs font-medium text-zinc-600 shadow-xs backdrop-blur-xl transition-all duration-200 hover:border-zinc-300 hover:bg-white hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/5 dark:bg-[#0a0b10]/80 dark:text-zinc-400 dark:hover:border-white/20 dark:hover:bg-white/6 dark:hover:text-zinc-200"
         >
           <ArrowLeft className="size-3.5 transition-transform duration-200 group-hover:-translate-x-0.5" />
           <span>Back to site</span>
@@ -296,7 +296,7 @@ export default function SignInPage() {
         {/* Square Theme Toggle Button */}
         <div className="pointer-events-auto">
           <ThemeToggle
-            className="flex size-9 items-center justify-center rounded-xl border border-zinc-200/80 bg-white/80 text-zinc-600 shadow-xs backdrop-blur-xl transition-all duration-200 hover:border-zinc-300 hover:bg-white hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/[0.08] dark:bg-[#0a0b10]/80 dark:text-zinc-400 dark:hover:border-white/20 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200"
+            className="flex size-9 items-center justify-center rounded-xl border border-zinc-200/80 bg-white/80 text-zinc-600 shadow-xs backdrop-blur-xl transition-all duration-200 hover:border-zinc-300 hover:bg-white hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-white/8 dark:bg-[#0a0b10]/80 dark:text-zinc-400 dark:hover:border-white/20 dark:hover:bg-white/6 dark:hover:text-zinc-200"
             iconClassName="size-4"
             start="top-right"
             variant="circle-blur"
@@ -308,7 +308,7 @@ export default function SignInPage() {
       <main className="relative z-10 flex w-full items-center justify-center py-8">
         <Suspense
           fallback={
-            <div className="mx-auto flex w-full max-w-[420px] items-center justify-center rounded-3xl border border-zinc-200/80 bg-white/90 p-10 text-sm text-zinc-500 shadow-2xl backdrop-blur-2xl dark:border-white/10 dark:bg-[#0a0b10]/90 dark:text-zinc-400">
+            <div className="mx-auto flex w-full max-w-105 items-center justify-center rounded-3xl border border-zinc-200/80 bg-white/90 p-10 text-sm text-zinc-500 shadow-2xl backdrop-blur-2xl dark:border-white/10 dark:bg-[#0a0b10]/90 dark:text-zinc-400">
               <Loader2 className="mr-2.5 size-4 animate-spin text-blue-500" />
               <span className="font-sans text-xs text-zinc-600 dark:text-zinc-400">
                 Loading sign in…
