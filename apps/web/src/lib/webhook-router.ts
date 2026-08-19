@@ -1,5 +1,6 @@
 import { handlePushEvent, type GitHubPushPayload } from "./webhooks/push";
 import { handleIssuesEvent, type GitHubIssuesPayload } from "./webhooks/issues";
+import { handleInstallationEvent, type GitHubInstallationPayload } from "./webhooks/installation";
 
 /**
  * Centralized Asynchronous Webhook Processor
@@ -36,6 +37,7 @@ export async function processWebhookAsync(
     case "installation":
     case "installation_repositories":
       // Task 52: GitHub App installation lifecycle and repository sync
+      await handleInstallationEvent(payload as unknown as GitHubInstallationPayload, event);
       break;
     default:
       // Other events are acknowledged and ignored safely
