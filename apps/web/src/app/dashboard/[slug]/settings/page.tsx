@@ -8,6 +8,7 @@ import type { MemberWithUser } from "@/lib/validations/org";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { MembersTable } from "@/components/orgs/members-table";
+import { GitHubIntegrationCard } from "@/components/orgs/github-integration-card";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +40,7 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
       id: orgs.id,
       name: orgs.name,
       slug: orgs.slug,
+      githubInstallationId: orgs.githubInstallationId,
       createdAt: orgs.createdAt,
     })
     .from(orgs)
@@ -130,6 +132,15 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
             </div>
           </div>
         </div>
+
+        {/* GitHub Integration Card */}
+        <GitHubIntegrationCard
+          orgId={org.id}
+          orgSlug={org.slug}
+          githubInstallationId={org.githubInstallationId}
+          currentUserRole={currentUserRole}
+          githubAppSlug={process.env.NEXT_PUBLIC_GITHUB_APP_SLUG}
+        />
 
         {/* Team Members Card */}
         <Card className="border-border/80 shadow-sm">

@@ -45,6 +45,9 @@ export const serverEnvSchema = z.object({
   GITHUB_CLIENT_ID: z.string().optional(),
   GITHUB_CLIENT_SECRET: z.string().optional(),
 
+  // GitHub App Public Config
+  NEXT_PUBLIC_GITHUB_APP_SLUG: z.string().optional().default("devorbit-local"),
+
   // LLM Providers & Proxies
   ANTHROPIC_API_KEY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
@@ -60,6 +63,7 @@ export const clientEnvSchema = z.object({
   NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
   NEXT_PUBLIC_API_URL: z.string().url().default("http://localhost:4000"),
   NEXT_PUBLIC_ENVIRONMENT: z.enum(["development", "staging", "production"]).default("development"),
+  NEXT_PUBLIC_GITHUB_APP_SLUG: z.string().optional().default("devorbit-local"),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;

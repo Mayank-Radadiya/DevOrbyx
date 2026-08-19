@@ -12,6 +12,7 @@ import { db } from "../src/db";
 import OrgSettingsPage, { generateMetadata } from "../src/app/dashboard/[slug]/settings/page";
 import { MembersTable } from "../src/components/orgs/members-table";
 import { InviteMemberDialog } from "../src/components/orgs/invite-member-dialog";
+import { GitHubIntegrationCard } from "../src/components/orgs/github-integration-card";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -324,6 +325,109 @@ describe("Task 40: Org Settings & Members Management UI", () => {
       );
 
       expect(html).toBe("");
+    });
+  });
+
+  describe("Task 45: GitHubIntegrationCard & Org-Scoped Install Linking", () => {
+    const mockOrgUuid = "b1111111-1111-1111-1111-111111111111";
+
+    it("The State Render Test: renders Connect GitHub button with exact state=<orgId> for owners", () => {
+      const html = renderToString(
+        React.createElement(GitHubIntegrationCard, {
+          orgId: mockOrgUuid,
+          orgSlug: "acme-corp",
+          githubInstallationId: null,
+          currentUserRole: "owner",
+          githubAppSlug: "devorbit-local",
+        })
+      );
+
+      expect(html).toContain("Connect GitHub");
+      expect(html).toContain("Not Connected");
+      expect(html).toContain(
+        "https://github.com/apps/devorbit-local/installations/new?state=b1111111-1111-1111-1111-111111111111"
+      );
+    });
+
+    it("renders Connect GitHub button with state=<orgId> for maintainers", () => {
+      const html = renderToString(
+        React.createElement(GitHubIntegrationCard, {
+          orgId: mockOrgUuid,
+          orgSlug: "acme-corp",
+          githubInstallationId: null,
+          currentUserRole: "maintainer",
+          githubAppSlug: "devorbit-staging",
+        })
+      );
+
+      expect(html).toContain("Connect GitHub");
+      expect(html).toContain(
+        "https://github.com/apps/devorbit-staging/installations/new?state=b1111111-1111-1111-1111-111111111111"
+      );
+    });
+
+    it("restricts viewers and contributors: renders read-only message and hides install link", () => {
+      const viewerHtml = renderToString(
+        React.createElement(GitHubIntegrationCard, {
+          orgId: mockOrgUuid,
+          orgSlug: "acme-corp",
+          githubInstallationId: null,
+          currentUserRole: "viewer",
+          githubAppSlug: "devorbit-local",
+        })
+      );
+
+      expect(viewerHtml).toContain("GitHub is not connected. Contact an org owner.");
+      expect(viewerHtml).not.toContain("Connect GitHub");
+      expect(viewerHtml).not.toContain("installations/new");
+
+      const contributorHtml = renderToString(
+        React.createElement(GitHubIntegrationCard, {
+          orgId: mockOrgUuid,
+          orgSlug: "acme-corp",
+          githubInstallationId: null,
+          currentUserRole: "contributor",
+          githubAppSlug: "devorbit-local",
+        })
+      );
+
+      expect(contributorHtml).toContain("GitHub is not connected. Contact an org owner.");
+      expect(contributorHtml).not.toContain("Connect GitHub");
+    });
+
+    it("connected state: renders Connected badge, installation ID, and Manage Repositories link", () => {
+      const html = renderToString(
+        React.createElement(GitHubIntegrationCard, {
+          orgId: mockOrgUuid,
+          orgSlug: "acme-corp",
+          githubInstallationId: "installation-987654",
+          currentUserRole: "owner",
+          githubAppSlug: "devorbit-local",
+        })
+      );
+
+      expect(html).toContain("Connected");
+      expect(html).toContain("Installation ID: installation-987654");
+      expect(html).toContain("Manage Repositories");
+      expect(html).toContain("/dashboard/acme-corp/repos/connect");
+      expect(html).not.toContain("Connect GitHub");
+    });
+
+    it("handles missing NEXT_PUBLIC_GITHUB_APP_SLUG gracefully with warning and disabled button", () => {
+      const html = renderToString(
+        React.createElement(GitHubIntegrationCard, {
+          orgId: mockOrgUuid,
+          orgSlug: "acme-corp",
+          githubInstallationId: null,
+          currentUserRole: "owner",
+          githubAppSlug: "",
+        })
+      );
+
+      expect(html).toContain("GitHub App Slug is missing in environment configuration");
+      expect(html).toContain("Connect GitHub");
+      expect(html).toContain("disabled");
+      expect(html).not.toContain("installations/new");
     });
   });
 });
