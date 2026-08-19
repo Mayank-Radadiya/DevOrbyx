@@ -21,7 +21,7 @@ export class VaultSecretsClient {
   private vaultToken: string;
   private defaultPath: string;
   private cacheTtlMs: number;
-  private cache: Map<string, SecretCacheEntry<any>> = new Map();
+  private cache: Map<string, SecretCacheEntry<Record<string, unknown>>> = new Map();
 
   constructor(config?: SecretsClientConfig) {
     this.vaultAddr = config?.vaultAddr || process.env.VAULT_ADDR || "http://127.0.0.1:8200";
@@ -40,6 +40,17 @@ export class VaultSecretsClient {
     const prefix = secret.slice(0, 6);
     const suffix = secret.slice(-4);
     return `${prefix}***${suffix}`;
+  }
+
+  /**
+   * Decodes and normalizes a GitHub App RSA private key.
+   * Handles:
+   * 1. Base64-encoded PEM strings (recommended for .env / Doppler / Vault).
+   * 2. Raw PEM strings with literal '\n' escape characters.
+   * 3. Already formatted multiline PEM strings.
+   */
+  public static formatPrivateKey(rawOrBase64?: string | null): string | undefined {
+    return formatPrivateKey(rawOrBase64);
   }
 
   /**
@@ -69,12 +80,13 @@ export class VaultSecretsClient {
         provider: "hashicorp-vault",
         error: isHealthy ? undefined : `HTTP ${res.status}: ${res.statusText}`,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const errorMessage = err instanceof Error ? err.message : "Vault unreachable";
       return {
         ok: false,
         latencyMs: Date.now() - start,
         provider: "hashicorp-vault",
-        error: err?.message ?? "Vault unreachable",
+        error: errorMessage,
       };
     }
   }
@@ -83,7 +95,7 @@ export class VaultSecretsClient {
    * Fetch all key-value secrets from a KV-v2 path in Vault.
    * Automatically caches results for cacheTtlMs.
    */
-  public async getSecretPath<T extends Record<string, any> = Record<string, string>>(
+  public async getSecretPath<T extends Record<string, unknown> = Record<string, string>>(
     path: string,
     options?: { bypassCache?: boolean }
   ): Promise<T> {
@@ -124,9 +136,10 @@ export class VaultSecretsClient {
       });
 
       return secrets;
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
       console.warn(
-        `[Vault] Failed to fetch secrets from path '${cleanPath}': ${err.message}. Falling back to process.env.`
+        `[Vault] Failed to fetch secrets from path '${cleanPath}': ${message}. Falling back to process.env.`
       );
       return {} as T;
     }
@@ -153,19 +166,19 @@ export class VaultSecretsClient {
   public async getEnvironmentSecrets(
     env?: "dev" | "staging" | "prod"
   ): Promise<Record<string, string>> {
-    const targetEnv = env || (process.env.ENVIRONMENT as any) || "dev";
-    return this.getSecretPath(`devorbyx/${targetEnv}`);
+    const targetEnv = env || (process.env.ENVIRONMENT as "dev" | "staging" | "prod") || "dev";
+    return this.getSecretPath<Record<string, string>>(`devorbyx/${targetEnv}`);
   }
 
   /**
    * Fetch multi-tenant BYOK (Bring Your Own Key) secret (Task 30).
    */
   public async getByokSecret(orgId: string, provider: string): Promise<Record<string, string>> {
-    return this.getSecretPath(`devorbyx/byok/${orgId}/${provider}`);
+    return this.getSecretPath<Record<string, string>>(`devorbyx/byok/${orgId}/${provider}`);
   }
 
   /**
-   * Fetch GitHub App secrets (Task 41).
+   * Fetch GitHub App secrets (Task 41 / GitHub App Registration).
    */
   public async getGitHubAppSecrets(): Promise<{
     app_id?: string;
@@ -174,7 +187,28 @@ export class VaultSecretsClient {
     webhook_secret?: string;
     private_key?: string;
   }> {
-    return this.getSecretPath("devorbyx/github-app");
+    const vaultData = await this.getSecretPath<{
+      app_id?: string;
+      client_id?: string;
+      client_secret?: string;
+      webhook_secret?: string;
+      private_key?: string;
+    }>("devorbyx/github-app");
+
+    if (vaultData && Object.keys(vaultData).length > 0) {
+      return {
+        ...vaultData,
+        private_key: formatPrivateKey(vaultData.private_key),
+      };
+    }
+
+    return {
+      app_id: process.env.GITHUB_APP_ID,
+      client_id: process.env.GITHUB_CLIENT_ID,
+      client_secret: process.env.GITHUB_CLIENT_SECRET,
+      webhook_secret: process.env.GITHUB_APP_WEBHOOK_SECRET || process.env.GITHUB_WEBHOOK_SECRET,
+      private_key: formatPrivateKey(process.env.GITHUB_APP_PRIVATE_KEY),
+    };
   }
 
   /**
@@ -183,6 +217,38 @@ export class VaultSecretsClient {
   public clearCache(): void {
     this.cache.clear();
   }
+}
+
+/**
+ * Decodes and normalizes a GitHub App RSA private key.
+ * Handles:
+ * 1. Base64-encoded PEM strings (recommended for .env / Doppler / Vault).
+ * 2. Raw PEM strings with literal '\n' escape characters.
+ * 3. Already formatted multiline PEM strings.
+ */
+export function formatPrivateKey(rawOrBase64?: string | null): string | undefined {
+  if (!rawOrBase64 || rawOrBase64.trim().length === 0) {
+    return undefined;
+  }
+
+  const trimmed = rawOrBase64.trim();
+
+  // If already a PEM string with BEGIN header
+  if (trimmed.includes("-----BEGIN")) {
+    return trimmed.replace(/\\n/g, "\n");
+  }
+
+  // Try base64 decoding
+  try {
+    const decoded = Buffer.from(trimmed, "base64").toString("utf-8");
+    if (decoded.includes("-----BEGIN")) {
+      return decoded.replace(/\\n/g, "\n");
+    }
+  } catch {
+    // If decoding fails, return trimmed string
+  }
+
+  return trimmed;
 }
 
 // Global default singleton instance

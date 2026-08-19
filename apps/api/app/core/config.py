@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     # GitHub App Integration
     GITHUB_APP_ID: str | None = None
     GITHUB_APP_PRIVATE_KEY: str | None = None
+    GITHUB_APP_WEBHOOK_SECRET: str | None = None
     GITHUB_WEBHOOK_SECRET: str | None = None
     GITHUB_CLIENT_ID: str | None = None
     GITHUB_CLIENT_SECRET: str | None = None

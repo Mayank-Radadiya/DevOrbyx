@@ -120,21 +120,45 @@ class SecretsManager:
 
         return os.getenv(key)
 
+    @staticmethod
+    def format_private_key(raw_or_base64: str | None) -> str | None:
+        """Decode and normalize GitHub App RSA private key (handles Base64 & raw PEM)."""
+        if not raw_or_base64 or not raw_or_base64.strip():
+            return None
+
+        cleaned = raw_or_base64.strip()
+        if "-----BEGIN" in cleaned:
+            return cleaned.replace("\\n", "\n")
+
+        import base64
+
+        try:
+            decoded = base64.b64decode(cleaned).decode("utf-8")
+            if "-----BEGIN" in decoded:
+                return decoded.replace("\\n", "\n")
+        except Exception:
+            pass
+
+        return cleaned
+
     async def get_byok_key(self, org_id: str, provider: str) -> dict[str, Any]:
         """Resolve tenant BYOK (Bring Your Own Key) secret for LLM execution (Task 30)."""
         return await self.get_secret_dict(f"devorbyx/byok/{org_id}/{provider}")
 
     async def get_github_app_credentials(self) -> dict[str, Any]:
-        """Resolve GitHub App private key and webhook secret (Task 41)."""
+        """Resolve GitHub App private key and webhook secret (Task 41 / GitHub App Registration)."""
         vault_data = await self.get_secret_dict("devorbyx/github-app")
         if vault_data:
-            return vault_data
+            return {
+                **vault_data,
+                "private_key": self.format_private_key(vault_data.get("private_key")),
+            }
 
         # Fallback to environment variables
         return {
             "app_id": settings.GITHUB_APP_ID,
-            "private_key": settings.GITHUB_APP_PRIVATE_KEY,
-            "webhook_secret": settings.GITHUB_WEBHOOK_SECRET,
+            "private_key": self.format_private_key(settings.GITHUB_APP_PRIVATE_KEY),
+            "webhook_secret": settings.GITHUB_APP_WEBHOOK_SECRET or settings.GITHUB_WEBHOOK_SECRET,
             "client_id": settings.GITHUB_CLIENT_ID,
             "client_secret": settings.GITHUB_CLIENT_SECRET,
         }

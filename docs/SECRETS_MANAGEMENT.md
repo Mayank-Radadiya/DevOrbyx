@@ -32,8 +32,9 @@ To prevent configuration drift and security leaks, every configuration variable 
 | `AUTH_SECRET`                              | Primary cryptographic secret for session signing & CSRF          | All (per-env)  |
 | `JWT_SECRET`                               | Secret key for signing internal microservice JWT tokens          | All (per-env)  |
 | `ENCRYPTION_KEY`                           | AES-256 GCM key for encrypting data at rest                      | All (per-env)  |
-| `GITHUB_APP_PRIVATE_KEY`                   | GitHub App RSA private key for authenticated API calls (Task 41) | All (per-env)  |
-| `GITHUB_WEBHOOK_SECRET`                    | Secret for HMAC SHA-256 verification of GitHub webhooks          | All (per-env)  |
+| `GITHUB_APP_PRIVATE_KEY`                   | GitHub App RSA private key (Base64-encoded PEM)                  | All (per-env)  |
+| `GITHUB_APP_WEBHOOK_SECRET`                | Secret for HMAC SHA-256 verification of GitHub webhooks          | All (per-env)  |
+| `GITHUB_WEBHOOK_SECRET`                    | Secret for HMAC SHA-256 verification of GitHub webhooks (alias)  | All (per-env)  |
 | `GITHUB_CLIENT_SECRET`                     | GitHub OAuth app client secret                                   | All (per-env)  |
 | `ANTHROPIC_API_KEY`                        | Master platform API key for Claude models                        | All (per-env)  |
 | `OPENAI_API_KEY`                           | Master platform API key for GPT models                           | All (per-env)  |
