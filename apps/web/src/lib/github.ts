@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { Octokit } from "@octokit/rest";
 import { createAppAuth } from "@octokit/auth-app";
 
@@ -93,4 +94,63 @@ export function getInstallationOctokit(installationId: string | number): Octokit
       installationId: numericInstallationId,
     },
   });
+}
+
+/**
+ * Safely loads the GitHub App Webhook Secret from environment variables.
+ * Throws a clear, fail-fast error if missing.
+ */
+export function getGitHubWebhookSecret(): string {
+  const secret = process.env.GITHUB_APP_WEBHOOK_SECRET?.trim();
+  if (!secret) {
+    throw new Error(
+      "Missing required environment variable: GITHUB_APP_WEBHOOK_SECRET. Ensure the webhook secret is configured."
+    );
+  }
+  return secret;
+}
+
+/**
+ * Validates an incoming GitHub webhook cryptographic signature (HMAC-SHA256).
+ *
+ * Security:
+ * - Uses constant-time comparison via crypto.timingSafeEqual to eliminate timing attack vectors.
+ * - Requires exact raw request body text (avoiding JSON serialization differences).
+ * - Handles malformed or absent signatures safely by returning false without throwing unhandled exceptions.
+ *
+ * @param rawBody - Raw UTF-8 payload received from GitHub
+ * @param signatureHeader - The `x-hub-signature-256` header (format: `sha256=<hex_digest>`)
+ * @param secret - Webhook secret key configured in the GitHub App
+ * @returns boolean indicating whether the signature is cryptographically valid
+ */
+export function verifyGitHubWebhookSignature(
+  rawBody: string,
+  signatureHeader: string | null | undefined,
+  secret: string
+): boolean {
+  if (!signatureHeader || !secret) {
+    return false;
+  }
+
+  const [algorithm, signatureHex] = signatureHeader.split("=");
+  if (algorithm !== "sha256" || !signatureHex) {
+    return false;
+  }
+
+  try {
+    const hmac = crypto.createHmac("sha256", secret);
+    hmac.update(rawBody, "utf-8");
+    const expectedHex = hmac.digest("hex");
+
+    const signatureBuffer = Buffer.from(signatureHex, "utf-8");
+    const expectedBuffer = Buffer.from(expectedHex, "utf-8");
+
+    if (signatureBuffer.length !== expectedBuffer.length) {
+      return false;
+    }
+
+    return crypto.timingSafeEqual(signatureBuffer, expectedBuffer);
+  } catch {
+    return false;
+  }
 }
