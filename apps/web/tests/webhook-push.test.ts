@@ -1,0 +1,435 @@
+import { describe, expect, it, beforeEach, afterEach, spyOn } from "bun:test";
+import { db } from "../src/db";
+import {
+  extractFileChanges,
+  enqueueReindexJob,
+  handlePushEvent,
+  type GitHubPushPayload,
+} from "../src/lib/webhooks/push";
+import * as pushModule from "../src/lib/webhooks/push";
+import { processWebhookAsync } from "../src/lib/webhook-router";
+
+describe("Task 50: GitHub Push Webhook Handler & File Extraction Pipeline", () => {
+  const mockRepoId = "c1111111-1111-1111-1111-111111111111";
+  const mockGithubRepoId = "987654321";
+
+  const mockActiveRepo = {
+    id: mockRepoId,
+    orgId: "b1111111-1111-1111-1111-111111111111",
+    githubRepoId: mockGithubRepoId,
+    fullName: "acme-corp/project-brain",
+    defaultBranch: "main",
+    isActive: true,
+    ingestionStatus: "pending" as const,
+    testCommand: null,
+    lintCommand: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+
+  describe("Pure File Extraction & Deduplication (extractFileChanges)", () => {
+    it("The Deduplication and Branch Test: correctly handles add -> modify -> remove + add across 3 commits", () => {
+      // Commit 1 adds file_A.ts
+      // Commit 2 modifies file_A.ts
+      // Commit 3 removes file_A.ts and adds file_B.ts
+      const commits = [
+        {
+          added: ["file_A.ts"],
+          modified: [],
+          removed: [],
+        },
+        {
+          added: [],
+          modified: ["file_A.ts"],
+          removed: [],
+        },
+        {
+          added: ["file_B.ts"],
+          modified: [],
+          removed: ["file_A.ts"],
+        },
+      ];
+
+      const result = extractFileChanges(commits);
+
+      expect(result.changedFiles).toEqual(["file_B.ts"]);
+      expect(result.removedFiles).toEqual(["file_A.ts"]);
+    });
+
+    it("safely handles null, undefined, or empty commits array", () => {
+      expect(extractFileChanges(null)).toEqual({ changedFiles: [], removedFiles: [] });
+      expect(extractFileChanges(undefined)).toEqual({ changedFiles: [], removedFiles: [] });
+      expect(extractFileChanges([])).toEqual({ changedFiles: [], removedFiles: [] });
+    });
+
+    it("handles a file removed in commit 1 and re-added in commit 2", () => {
+      const commits = [
+        {
+          added: [],
+          modified: [],
+          removed: ["src/config.ts"],
+        },
+        {
+          added: ["src/config.ts"],
+          modified: [],
+          removed: [],
+        },
+      ];
+
+      const result = extractFileChanges(commits);
+
+      expect(result.changedFiles).toEqual(["src/config.ts"]);
+      expect(result.removedFiles).toEqual([]);
+    });
+
+    it("deduplicates multiple modifications to the same file across multiple commits", () => {
+      const commits = [
+        {
+          added: ["src/index.ts"],
+          modified: [],
+          removed: [],
+        },
+        {
+          added: [],
+          modified: ["src/index.ts", "src/utils.ts"],
+          removed: [],
+        },
+        {
+          added: [],
+          modified: ["src/index.ts", "src/utils.ts"],
+          removed: [],
+        },
+      ];
+
+      const result = extractFileChanges(commits);
+
+      expect(result.changedFiles).toEqual(["src/index.ts", "src/utils.ts"]);
+      expect(result.removedFiles).toEqual([]);
+    });
+
+    it("filters out empty or whitespace-only file strings", () => {
+      const commits = [
+        {
+          added: ["", "   ", "valid.ts"],
+          modified: ["  "],
+          removed: ["", "deleted.ts"],
+        },
+      ];
+
+      const result = extractFileChanges(commits);
+
+      expect(result.changedFiles).toEqual(["valid.ts"]);
+      expect(result.removedFiles).toEqual(["deleted.ts"]);
+    });
+
+    it("enqueueReindexJob executes cleanly as a stub logger for Task 50", async () => {
+      const consoleSpy = spyOn(console, "log").mockImplementation(() => {});
+      await enqueueReindexJob(mockRepoId, "sha_test_123", ["a.ts"], ["b.ts"]);
+      expect(consoleSpy).toHaveBeenCalled();
+      consoleSpy.mockRestore();
+    });
+  });
+
+  describe("Push Event Handler (handlePushEvent)", () => {
+    let selectSpy: ReturnType<typeof spyOn>;
+    let updateSpy: ReturnType<typeof spyOn>;
+    let enqueueSpy: ReturnType<typeof spyOn>;
+
+    beforeEach(() => {
+      selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([mockActiveRepo]),
+          }),
+        }),
+      })) as any);
+
+      updateSpy = spyOn(db, "update").mockImplementation((() => ({
+        set: () => ({
+          where: () => Promise.resolve([{ ...mockActiveRepo }]),
+        }),
+      })) as any);
+
+      enqueueSpy = spyOn(pushModule, "enqueueReindexJob").mockResolvedValue();
+    });
+
+    afterEach(() => {
+      selectSpy.mockRestore();
+      updateSpy.mockRestore();
+      enqueueSpy.mockRestore();
+    });
+
+    it("successfully processes valid push to default branch and enqueues re-indexing job", async () => {
+      const validPayload: GitHubPushPayload = {
+        ref: "refs/heads/main",
+        before: "0000000000000000000000000000000000000001",
+        after: "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+        repository: {
+          id: 987654321,
+          name: "project-brain",
+          full_name: "acme-corp/project-brain",
+          default_branch: "main",
+        },
+        commits: [
+          {
+            id: "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+            added: ["apps/web/src/index.ts"],
+            modified: ["packages/db/schema.ts"],
+            removed: ["legacy/old-file.js"],
+          },
+        ],
+      };
+
+      const result = await handlePushEvent(validPayload);
+
+      expect(result.status).toBe("processed");
+      expect(result.repoId).toBe(mockRepoId);
+      expect(result.commitSha).toBe("6dcb09b5b57875f334f61aebed695e2e4193db5e");
+      expect(result.changedFiles).toEqual(["apps/web/src/index.ts", "packages/db/schema.ts"]);
+      expect(result.removedFiles).toEqual(["legacy/old-file.js"]);
+
+      expect(enqueueSpy).toHaveBeenCalledWith(
+        mockRepoId,
+        "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+        ["apps/web/src/index.ts", "packages/db/schema.ts"],
+        ["legacy/old-file.js"]
+      );
+    });
+
+    it("gracefully aborts when repository does not exist in our database", async () => {
+      selectSpy.mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([]),
+          }),
+        }),
+      })) as any);
+
+      const payload: GitHubPushPayload = {
+        ref: "refs/heads/main",
+        after: "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+        repository: {
+          id: 999999999,
+          name: "unknown-repo",
+          full_name: "acme-corp/unknown-repo",
+          default_branch: "main",
+        },
+        commits: [{ id: "c1", added: ["file.ts"] }],
+      };
+
+      const result = await handlePushEvent(payload);
+
+      expect(result.status).toBe("ignored");
+      expect(result.reason).toContain("is not connected to DevOrbit");
+      expect(enqueueSpy).not.toHaveBeenCalled();
+    });
+
+    it("gracefully aborts when repository is inactive (isActive is false)", async () => {
+      selectSpy.mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([{ ...mockActiveRepo, isActive: false }]),
+          }),
+        }),
+      })) as any);
+
+      const payload: GitHubPushPayload = {
+        ref: "refs/heads/main",
+        after: "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+        repository: {
+          id: 987654321,
+          name: "project-brain",
+          full_name: "acme-corp/project-brain",
+          default_branch: "main",
+        },
+        commits: [{ id: "c1", added: ["file.ts"] }],
+      };
+
+      const result = await handlePushEvent(payload);
+
+      expect(result.status).toBe("ignored");
+      expect(result.reason).toContain("is inactive");
+      expect(enqueueSpy).not.toHaveBeenCalled();
+    });
+
+    it("synchronizes repos.default_branch when GitHub payload default_branch differs from DB", async () => {
+      const updateSetSpy = spyOn(db, "update").mockImplementation((() => ({
+        set: (_updateObj: unknown) => ({
+          where: () => Promise.resolve([{ ...mockActiveRepo, defaultBranch: "master" }]),
+        }),
+      })) as any);
+
+      const payloadWithRenamedBranch: GitHubPushPayload = {
+        ref: "refs/heads/master",
+        after: "commit_new_default",
+        repository: {
+          id: 987654321,
+          name: "project-brain",
+          full_name: "acme-corp/project-brain",
+          default_branch: "master", // Renamed on GitHub from "main" to "master"
+        },
+        commits: [{ id: "c1", added: ["index.ts"] }],
+      };
+
+      const result = await handlePushEvent(payloadWithRenamedBranch);
+
+      expect(updateSetSpy).toHaveBeenCalled();
+      expect(result.status).toBe("processed");
+      expect(enqueueSpy).toHaveBeenCalledWith(mockRepoId, "commit_new_default", ["index.ts"], []);
+
+      updateSetSpy.mockRestore();
+    });
+
+    it("Cost Prevention & Branch Filter: safely aborts push to a feature branch without enqueuing", async () => {
+      const featureBranchPayload: GitHubPushPayload = {
+        ref: "refs/heads/feat/add-user-auth",
+        after: "commit_feature_branch",
+        repository: {
+          id: 987654321,
+          name: "project-brain",
+          full_name: "acme-corp/project-brain",
+          default_branch: "main",
+        },
+        commits: [{ id: "c1", added: ["auth.ts"] }],
+      };
+
+      const result = await handlePushEvent(featureBranchPayload);
+
+      expect(result.status).toBe("ignored");
+      expect(result.reason).toContain("Push to non-default branch");
+      expect(enqueueSpy).not.toHaveBeenCalled();
+    });
+
+    it("Cost Prevention & Tag Filter: safely aborts tag push without enqueuing", async () => {
+      const tagPayload: GitHubPushPayload = {
+        ref: "refs/tags/v1.0.0",
+        after: "commit_tag_push",
+        repository: {
+          id: 987654321,
+          name: "project-brain",
+          full_name: "acme-corp/project-brain",
+          default_branch: "main",
+        },
+        commits: [{ id: "c1", added: ["release.ts"] }],
+      };
+
+      const result = await handlePushEvent(tagPayload);
+
+      expect(result.status).toBe("ignored");
+      expect(result.reason).toContain("Push to non-default branch");
+      expect(enqueueSpy).not.toHaveBeenCalled();
+    });
+
+    it("Edge Case: safely aborts when commits array is empty (e.g. branch creation / force push pointer move)", async () => {
+      const emptyCommitsPayload: GitHubPushPayload = {
+        ref: "refs/heads/main",
+        after: "commit_empty",
+        repository: {
+          id: 987654321,
+          name: "project-brain",
+          full_name: "acme-corp/project-brain",
+          default_branch: "main",
+        },
+        commits: [],
+      };
+
+      const result = await handlePushEvent(emptyCommitsPayload);
+
+      expect(result.status).toBe("ignored");
+      expect(result.reason).toContain("No commits in push payload");
+      expect(enqueueSpy).not.toHaveBeenCalled();
+    });
+
+    it("Edge Case: safely aborts when commits contain zero file modifications", async () => {
+      const noDiffsPayload: GitHubPushPayload = {
+        ref: "refs/heads/main",
+        after: "commit_no_diffs",
+        repository: {
+          id: 987654321,
+          name: "project-brain",
+          full_name: "acme-corp/project-brain",
+          default_branch: "main",
+        },
+        commits: [
+          {
+            id: "c1",
+            added: [],
+            modified: [],
+            removed: [],
+          },
+        ],
+      };
+
+      const result = await handlePushEvent(noDiffsPayload);
+
+      expect(result.status).toBe("ignored");
+      expect(result.reason).toContain("No file additions, modifications, or deletions in commits");
+      expect(enqueueSpy).not.toHaveBeenCalled();
+    });
+
+    it("Edge Case: safely handles invalid payload missing repository object or ID", async () => {
+      const invalidPayload = {
+        ref: "refs/heads/main",
+      } as unknown as GitHubPushPayload;
+
+      const result = await handlePushEvent(invalidPayload);
+
+      expect(result.status).toBe("ignored");
+      expect(result.reason).toContain("Missing repository information");
+      expect(enqueueSpy).not.toHaveBeenCalled();
+    });
+
+    it("Fail-Closed Security: gracefully handles database lookup errors without throwing", async () => {
+      selectSpy.mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.reject(new Error("Database connection timeout")),
+          }),
+        }),
+      })) as any);
+
+      const payload: GitHubPushPayload = {
+        ref: "refs/heads/main",
+        after: "commit_db_fail",
+        repository: {
+          id: 987654321,
+          name: "project-brain",
+          full_name: "acme-corp/project-brain",
+          default_branch: "main",
+        },
+        commits: [{ id: "c1", added: ["file.ts"] }],
+      };
+
+      const result = await handlePushEvent(payload);
+
+      expect(result.status).toBe("error");
+      expect(result.reason).toContain("Database error");
+      expect(enqueueSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("Integration with processWebhookAsync Router", () => {
+    it("dispatches push events to handlePushEvent", async () => {
+      const handlePushSpy = spyOn(pushModule, "handlePushEvent").mockResolvedValue({
+        status: "processed",
+        repoId: mockRepoId,
+      });
+
+      const pushPayload = {
+        ref: "refs/heads/main",
+        repository: { id: 987654321, default_branch: "main" },
+        commits: [{ id: "c1", added: ["file.ts"] }],
+      };
+
+      await processWebhookAsync("push", pushPayload, "deliv-push-123");
+
+      expect(handlePushSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ref: "refs/heads/main",
+        })
+      );
+
+      handlePushSpy.mockRestore();
+    });
+  });
+});

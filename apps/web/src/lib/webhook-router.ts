@@ -1,3 +1,5 @@
+import { handlePushEvent, type GitHubPushPayload } from "./webhooks/push";
+
 /**
  * Centralized Asynchronous Webhook Processor
  *
@@ -5,7 +7,7 @@
  * them for asynchronous processing without blocking the incoming webhook response.
  *
  * Specific event handlers for push, pull_request, issues, and installation lifecycle events
- * are routed through here (stubbed for Tasks 50, 51, and 52).
+ * are routed through here.
  */
 export async function processWebhookAsync(
   event: string,
@@ -18,10 +20,10 @@ export async function processWebhookAsync(
 
   console.log(`Received GitHub webhook: ${eventIdentifier}${deliveryInfo}`);
 
-  // Future event routing stub:
   switch (event) {
     case "push":
       // Task 50: Code ingestion and branch indexing pipeline
+      await handlePushEvent(payload as unknown as GitHubPushPayload);
       break;
     case "pull_request":
     case "issues":
