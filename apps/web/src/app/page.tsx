@@ -100,6 +100,7 @@ import { Form } from "@base-ui/react/form";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
+import { ThemeToggle } from "@/components/motion/theme-toggle";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -216,6 +217,11 @@ export default function Home() {
           <Checkbox checked={checked} onCheckedChange={(c) => setChecked(c === true)} />
           <span className="text-sm">I agree to the terms</span>
         </label>
+
+        <ThemeToggle
+          className="size-10 rounded-xl border border-border bg-background p-2.5"
+          iconClassName="size-5"
+        />
       </Section>
 
       <Section title="Avatar & Progress">
