@@ -28,8 +28,20 @@ backups/
 tmp/
 run_artifacts/
 
-#task file
+# task file
 task/
 
-#local cofig for agents
-.agents
+# local config for agents
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/graphify/
+!.agents/rules/
+.agents/rules/*
+!.agents/rules/graphify.md
+!.agents/workflows/
+.agents/workflows/*
+!.agents/workflows/graphify.md
+
+# graphify
+graphify-out/
