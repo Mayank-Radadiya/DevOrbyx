@@ -3,7 +3,7 @@ import { ExternalLink, CheckCircle2, AlertTriangle, GitFork } from "lucide-react
 import type { OrgRole } from "@/db";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 
 function GitHubIcon({ className }: { className?: string }) {
   return (
@@ -84,13 +84,10 @@ export function GitHubIntegrationCard({
                 {`Installation ID: ${githubInstallationId}`}
               </p>
             </div>
-            <Link
-              href={`/dashboard/${orgSlug}/repos/connect`}
-              className={buttonVariants({ variant: "default" })}
-            >
+            <Button render={<Link href={`/dashboard/${orgSlug}/repos/connect`} />}>
               <GitFork className="size-4 mr-1.5" />
               Manage Repositories
-            </Link>
+            </Button>
           </div>
         ) : canManage ? (
           <div className="flex flex-col gap-4 rounded-lg border border-border/60 bg-muted/20 p-4">
@@ -116,16 +113,19 @@ export function GitHubIntegrationCard({
                     You will be redirected to GitHub to select repositories for this organization.
                   </p>
                 </div>
-                <a
-                  href={`https://github.com/apps/${githubAppSlug}/installations/new?state=${orgId}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={buttonVariants({ variant: "default" })}
+                <Button
+                  render={
+                    <a
+                      href={`https://github.com/apps/${githubAppSlug}/installations/new?state=${orgId}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    />
+                  }
                 >
                   <GitHubIcon className="size-4 mr-2" />
                   Connect GitHub
                   <ExternalLink className="size-3.5 ml-1.5 opacity-70" />
-                </a>
+                </Button>
               </div>
             )}
           </div>

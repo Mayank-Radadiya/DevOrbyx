@@ -90,7 +90,9 @@ KeyHeaderAndFooterIntegrityCheckOnlyNotARealPrivateKey==
 
   describe(".gitignore Security Rule Verification", () => {
     test("root .gitignore explicitly blocks *.pem files", () => {
-      const gitignorePath = resolve(process.cwd(), ".gitignore");
+      const gitignorePath = existsSync(resolve(process.cwd(), ".gitignore"))
+        ? resolve(process.cwd(), ".gitignore")
+        : resolve(__dirname, "../../../.gitignore");
       expect(existsSync(gitignorePath)).toBe(true);
 
       const content = readFileSync(gitignorePath, "utf-8");
@@ -100,7 +102,9 @@ KeyHeaderAndFooterIntegrityCheckOnlyNotARealPrivateKey==
   });
 
   describe("Documentation Integrity (docs/github-app-setup.md)", () => {
-    const docPath = resolve(process.cwd(), "docs/github-app-setup.md");
+    const docPath = existsSync(resolve(process.cwd(), "docs/github-app-setup.md"))
+      ? resolve(process.cwd(), "docs/github-app-setup.md")
+      : resolve(__dirname, "../../../docs/github-app-setup.md");
 
     test("docs/github-app-setup.md file exists", () => {
       expect(existsSync(docPath)).toBe(true);

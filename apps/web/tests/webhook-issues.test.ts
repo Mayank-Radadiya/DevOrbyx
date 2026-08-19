@@ -68,10 +68,16 @@ describe("Task 51: GitHub Issues Webhook Handler & State Synchronization Suite",
     beforeEach(() => {
       storedIssue = null;
 
-      selectSpy = spyOn(db, "select").mockImplementation((() => ({
-        from: () => ({
+      selectSpy = spyOn(db, "select").mockImplementation(((fieldsObj: any) => ({
+        from: (tableObj: any) => ({
           where: () => ({
-            limit: () => Promise.resolve([mockActiveRepo]),
+            limit: () => {
+              const tableName = tableObj?.name || tableObj?._?.name;
+              if (tableName === "issues" || fieldsObj?.id) {
+                return Promise.resolve(storedIssue ? [storedIssue] : []);
+              }
+              return Promise.resolve([mockActiveRepo]);
+            },
           }),
         }),
       })) as any);
@@ -205,6 +211,39 @@ describe("Task 51: GitHub Issues Webhook Handler & State Synchronization Suite",
 
       expect(storedIssue?.state).toBe("closed");
       expect(storedIssue?.title).toBe("Edited Bug Report Title");
+    });
+
+    it("Idempotency Verification: redelivering identical 'opened' payload does NOT enqueue a duplicate AI triage job", async () => {
+      const openedPayload: GitHubIssuesPayload = {
+        action: "opened",
+        repository: {
+          id: 987654321,
+          name: "project-brain",
+          full_name: "acme-corp/project-brain",
+          default_branch: "main",
+        },
+        issue: {
+          id: 555099,
+          number: 77,
+          title: "Double Delivery Issue",
+          body: "GitHub delivered this twice",
+          state: "open",
+          user: { login: "octocat" },
+          labels: [{ name: "bug" }],
+        },
+      };
+
+      // 1. Initial delivery -> enqueues triage
+      const firstResult = await handleIssuesEvent(openedPayload);
+      expect(firstResult.status).toBe("processed");
+      expect(firstResult.triageEnqueued).toBe(true);
+      expect(triageSpy).toHaveBeenCalledTimes(1);
+
+      // 2. Redelivery of the exact same payload (At-least-once simulation) -> must NOT enqueue duplicate triage
+      const secondResult = await handleIssuesEvent(openedPayload);
+      expect(secondResult.status).toBe("processed");
+      expect(secondResult.triageEnqueued).toBe(false);
+      expect(triageSpy).toHaveBeenCalledTimes(1); // Still exactly 1, proving idempotency!
     });
 
     it("Edge Case: handles null or undefined issue body by falling back to empty string", async () => {

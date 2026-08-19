@@ -53,6 +53,30 @@ export function getGitHubAppPrivateKey(): string {
   return privateKey;
 }
 
+interface CachedOctokitEntry {
+  client: Octokit;
+  authFn: ReturnType<typeof createAppAuth>;
+  appId: string;
+  cachedAt: number;
+}
+
+interface CachedTokenEntry {
+  token: string;
+  expiresAt: number; // Unix timestamp in ms
+}
+
+const octokitClientCache = new Map<number, CachedOctokitEntry>();
+const installationTokenCache = new Map<number, CachedTokenEntry>();
+
+/**
+ * Clears the in-memory Octokit and token caches.
+ * Useful for testing, key rotations, or environment changes.
+ */
+export function clearInstallationOctokitCache(): void {
+  octokitClientCache.clear();
+  installationTokenCache.clear();
+}
+
 /**
  * Dynamically generates an authenticated Octokit client instance scoped strictly
  * to a specific GitHub App installation ID.
@@ -60,6 +84,7 @@ export function getGitHubAppPrivateKey(): string {
  * Ephemeral Scope & Least Privilege:
  * - Scoped strictly to the provided installationId.
  * - Uses native @octokit/auth-app createAppAuth strategy with automatic in-memory token caching and TTL management.
+ * - Reuses client instances from in-memory cache to prevent redundant auth closure creation.
  * - Zero disk I/O; private key is passed directly in memory.
  *
  * @param installationId - The target GitHub App installation ID (numeric or string)
@@ -86,7 +111,18 @@ export function getInstallationOctokit(installationId: string | number): Octokit
     );
   }
 
-  return new Octokit({
+  const cached = octokitClientCache.get(numericInstallationId);
+  if (cached && cached.appId === appId) {
+    return cached.client;
+  }
+
+  const authFn = createAppAuth({
+    appId,
+    privateKey,
+    installationId: numericInstallationId,
+  });
+
+  const client = new Octokit({
     authStrategy: createAppAuth,
     auth: {
       appId,
@@ -94,6 +130,76 @@ export function getInstallationOctokit(installationId: string | number): Octokit
       installationId: numericInstallationId,
     },
   });
+
+  octokitClientCache.set(numericInstallationId, {
+    client,
+    authFn,
+    appId,
+    cachedAt: Date.now(),
+  });
+
+  return client;
+}
+
+/**
+ * Retrieves a short-lived installation access token for a given installation ID.
+ * Caches tokens in memory and automatically refreshes them when near expiration (TTL < 60s).
+ *
+ * @param installationId Target installation ID
+ * @param options Optional parameters (forceRefresh, customAuthFn)
+ * @returns Object with the raw token string and its expiration Date
+ */
+export async function getInstallationAccessToken(
+  installationId: string | number,
+  options?: {
+    forceRefresh?: boolean;
+    customAuthFn?: (args: { type: string }) => Promise<{ token: string; expiresAt: string }>;
+  }
+): Promise<{ token: string; expiresAt: Date }> {
+  const numericInstallationId =
+    typeof installationId === "string" ? parseInt(installationId, 10) : installationId;
+
+  if (Number.isNaN(numericInstallationId) || numericInstallationId <= 0) {
+    throw new Error(`Invalid installationId: "${installationId}"`);
+  }
+
+  const now = Date.now();
+  const cached = installationTokenCache.get(numericInstallationId);
+
+  // Return cached token if still valid for more than 60 seconds
+  if (!options?.forceRefresh && cached && cached.expiresAt - now > 60_000) {
+    return {
+      token: cached.token,
+      expiresAt: new Date(cached.expiresAt),
+    };
+  }
+
+  let authFn = options?.customAuthFn;
+  if (!authFn) {
+    const appId = getGitHubAppId();
+    const privateKey = getGitHubAppPrivateKey();
+    authFn = createAppAuth({
+      appId,
+      privateKey,
+      installationId: numericInstallationId,
+    }) as unknown as typeof authFn;
+  }
+
+  const authResult = (await authFn({ type: "installation" })) as {
+    token: string;
+    expiresAt: string;
+  };
+
+  const expiresAtMs = new Date(authResult.expiresAt).getTime();
+  installationTokenCache.set(numericInstallationId, {
+    token: authResult.token,
+    expiresAt: Number.isNaN(expiresAtMs) ? now + 3600_000 : expiresAtMs,
+  });
+
+  return {
+    token: authResult.token,
+    expiresAt: new Date(expiresAtMs),
+  };
 }
 
 /**

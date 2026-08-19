@@ -9,6 +9,7 @@ import { DELETE as deactivateRepoDelete } from "../src/app/api/orgs/[orgId]/repo
 import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
 import * as githubLib from "../src/lib/github";
+import * as installationModule from "../src/lib/webhooks/installation";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -219,7 +220,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       }
     });
 
-    it("successfully activates a new repository with ingestion_status 'pending'", async () => {
+    it("returns 400 Bad Request if GitHub App is not connected to target organization", async () => {
       let selectCount = 0;
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
@@ -229,11 +230,108 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
               if (selectCount === 1) {
                 return Promise.resolve([{ role: "maintainer" }]);
               }
-              return Promise.resolve([{ id: testOrgId }]);
+              return Promise.resolve([{ id: testOrgId, githubInstallationId: null }]);
             },
           }),
         }),
       })) as any);
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            github_repo_id: 987654,
+            full_name: "acme/awesome-service",
+            default_branch: "main",
+          }),
+        });
+
+        const res = await activateRepoPost(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+
+        expect(res.status).toBe(400);
+        const data = await res.json();
+        expect(data.error).toContain("GitHub App not connected");
+      } finally {
+        selectSpy.mockRestore();
+      }
+    });
+
+    it("Security Check: returns 403 Forbidden if client attempts to activate a repository not accessible to installation", async () => {
+      let selectCount = 0;
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => {
+              selectCount++;
+              if (selectCount === 1) {
+                return Promise.resolve([{ role: "maintainer" }]);
+              }
+              return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
+            },
+          }),
+        }),
+      })) as any);
+
+      const octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockReturnValue({
+        paginate: async () => [{ id: 111, full_name: "acme/other-repo" }],
+        rest: {
+          apps: {
+            listReposAccessibleToInstallation: () => {},
+          },
+        },
+      } as any);
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            github_repo_id: 999999, // Unauthorized repo ID
+            full_name: "victim/private-vault",
+            default_branch: "main",
+          }),
+        });
+
+        const res = await activateRepoPost(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+
+        expect(res.status).toBe(403);
+        const data = await res.json();
+        expect(data.error).toContain("Repository is not accessible");
+      } finally {
+        selectSpy.mockRestore();
+        octokitSpy.mockRestore();
+      }
+    });
+
+    it("successfully activates a verified repository with ingestion_status 'pending'", async () => {
+      let selectCount = 0;
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => {
+              selectCount++;
+              if (selectCount === 1) {
+                return Promise.resolve([{ role: "maintainer" }]);
+              }
+              return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
+            },
+          }),
+        }),
+      })) as any);
+
+      const octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockReturnValue({
+        paginate: async () => [{ id: 987654, full_name: "acme/awesome-service" }],
+        rest: {
+          apps: {
+            listReposAccessibleToInstallation: () => {},
+          },
+        },
+      } as any);
 
       const mockNewRepo = {
         id: testRepoId,
@@ -282,6 +380,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
         expect(data.ingestionStatus).toBe("pending");
       } finally {
         selectSpy.mockRestore();
+        octokitSpy.mockRestore();
         insertSpy.mockRestore();
       }
     });
@@ -296,11 +395,20 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
               if (selectCount === 1) {
                 return Promise.resolve([{ role: "owner" }]);
               }
-              return Promise.resolve([{ id: testOrgId }]);
+              return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
             },
           }),
         }),
       })) as any);
+
+      const octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockReturnValue({
+        paginate: async () => [{ id: 987654, full_name: "acme/awesome-service" }],
+        rest: {
+          apps: {
+            listReposAccessibleToInstallation: () => {},
+          },
+        },
+      } as any);
 
       const reActivatedRepo = {
         id: testRepoId,
@@ -343,6 +451,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
         expect(data.ingestionStatus).toBe("pending");
       } finally {
         selectSpy.mockRestore();
+        octokitSpy.mockRestore();
         insertSpy.mockRestore();
       }
     });
@@ -450,7 +559,33 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       }
     });
 
-    it("successfully soft-deletes repository by setting is_active = false", async () => {
+    it("rejects contributors with 403 Forbidden on deactivate repository endpoint", async () => {
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([{ role: "contributor" }]),
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}`,
+          { method: "DELETE" }
+        );
+        const res = await deactivateRepoDelete(req, {
+          params: Promise.resolve({ orgId: testOrgId, repoId: testRepoId }),
+        });
+
+        expect(res.status).toBe(403);
+        const data = await res.json();
+        expect(data.error).toContain("Forbidden");
+      } finally {
+        selectSpy.mockRestore();
+      }
+    });
+
+    it("successfully soft-deletes repository by setting is_active = false and enqueues Task 146 cleanup job", async () => {
       let selectCount = 0;
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
@@ -489,6 +624,8 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
         }),
       })) as any);
 
+      const cleanupSpy = spyOn(installationModule, "enqueueRepoCleanupJob").mockResolvedValue();
+
       try {
         const req = new NextRequest(
           `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}`,
@@ -502,9 +639,11 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
         const data = await res.json();
         expect(data.success).toBe(true);
         expect(data.repo.isActive).toBe(false);
+        expect(cleanupSpy).toHaveBeenCalledWith(testRepoId);
       } finally {
         selectSpy.mockRestore();
         updateSpy.mockRestore();
+        cleanupSpy.mockRestore();
       }
     });
   });

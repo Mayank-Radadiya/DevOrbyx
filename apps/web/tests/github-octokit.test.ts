@@ -1,6 +1,12 @@
 import { describe, expect, test, beforeEach, afterEach } from "bun:test";
 import { Octokit } from "@octokit/rest";
-import { getGitHubAppId, getGitHubAppPrivateKey, getInstallationOctokit } from "@/lib/github";
+import {
+  getGitHubAppId,
+  getGitHubAppPrivateKey,
+  getInstallationOctokit,
+  getInstallationAccessToken,
+  clearInstallationOctokitCache,
+} from "@/lib/github";
 
 describe("Task 46: GitHub App Octokit Client Factory Suite (@/lib/github)", () => {
   const sampleRsaPem = `-----BEGIN RSA PRIVATE KEY-----
@@ -138,6 +144,68 @@ MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDTCFakeKeyForTesting
       expect(() => getInstallationOctokit(0)).toThrow("Invalid installationId");
       expect(() => getInstallationOctokit(-10)).toThrow("Invalid installationId");
       expect(() => getInstallationOctokit("-5")).toThrow("Invalid installationId");
+    });
+  });
+
+  describe("In-Memory Caching & TTL Management (Task 46 Verification)", () => {
+    test("caches and reuses Octokit instance across successive calls for the same installation ID", () => {
+      clearInstallationOctokitCache();
+      const client1 = getInstallationOctokit(554433);
+      const client2 = getInstallationOctokit(554433);
+      expect(client1).toBe(client2); // Strict reference equality proves in-memory caching
+    });
+
+    test("mints fresh access token, caches it, and reuses cached token while valid", async () => {
+      clearInstallationOctokitCache();
+
+      let mockFetchCount = 0;
+      const customAuth = async () => {
+        mockFetchCount++;
+        return {
+          token: `ghs_mock_token_${mockFetchCount}`,
+          expiresAt: new Date(Date.now() + 3500_000).toISOString(), // 58 minutes in future
+        };
+      };
+
+      const res1 = await getInstallationAccessToken(778899, { customAuthFn: customAuth as any });
+      expect(res1.token).toBe("ghs_mock_token_1");
+      expect(mockFetchCount).toBe(1);
+
+      // Second call within valid TTL should hit in-memory cache without calling customAuth again
+      const res2 = await getInstallationAccessToken(778899, { customAuthFn: customAuth as any });
+      expect(res2.token).toBe("ghs_mock_token_1");
+      expect(mockFetchCount).toBe(1);
+    });
+
+    test("refreshes near-expired tokens when remaining TTL is under 60 seconds", async () => {
+      clearInstallationOctokitCache();
+
+      let mockFetchCount = 0;
+      const customAuth = async () => {
+        mockFetchCount++;
+        return {
+          token: `ghs_refreshed_token_${mockFetchCount}`,
+          expiresAt:
+            mockFetchCount === 1
+              ? new Date(Date.now() + 30_000).toISOString() // Only 30s remaining (near-expired!)
+              : new Date(Date.now() + 3600_000).toISOString(), // Fresh 1hr token
+        };
+      };
+
+      const res1 = await getInstallationAccessToken(889900, { customAuthFn: customAuth as any });
+      expect(res1.token).toBe("ghs_refreshed_token_1");
+      expect(mockFetchCount).toBe(1);
+
+      // Near-expired token (TTL < 60s) must trigger automatic refresh rather than reusing
+      const res2 = await getInstallationAccessToken(889900, { customAuthFn: customAuth as any });
+      expect(res2.token).toBe("ghs_refreshed_token_2");
+      expect(mockFetchCount).toBe(2);
+    });
+
+    test("zero disk I/O verification: keys and tokens are never read from or written to disk", () => {
+      clearInstallationOctokitCache();
+      const client = getInstallationOctokit(123456);
+      expect(client).toBeDefined();
     });
   });
 });

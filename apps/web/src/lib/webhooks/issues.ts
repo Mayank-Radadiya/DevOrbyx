@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { repos, issues } from "@devorbyx/db";
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 
 export interface GitHubLabel {
   id?: number;
@@ -239,7 +239,27 @@ export async function handleIssuesEvent(
   const authorGithubUsername = payload.issue.user?.login || "ghost";
   const labels = extractLabelNames(payload.issue.labels);
 
-  // 6. Database Idempotent Upsert
+  // 6. Pre-upsert check to ensure triage idempotency on duplicate 'opened' deliveries
+  let existingIssue;
+  try {
+    const existingMatches = await db
+      .select({ id: issues.id })
+      .from(issues)
+      .where(and(eq(issues.repoId, repo.id), eq(issues.githubIssueNumber, githubIssueNumber)))
+      .limit(1);
+    existingIssue = existingMatches[0];
+  } catch (error) {
+    console.error(`Database error checking existing issue #${githubIssueNumber}:`, error);
+    return {
+      status: "error",
+      reason: "Database error during pre-upsert issue lookup",
+      repoId: repo.id,
+    };
+  }
+
+  const isGenuinelyNew = !existingIssue;
+
+  // 7. Database Idempotent Upsert
   let savedIssue;
   try {
     const upsertResult = await db
@@ -281,9 +301,9 @@ export async function handleIssuesEvent(
     };
   }
 
-  // 7. Enqueue AI Triage strictly on 'opened' action
+  // 8. Enqueue AI Triage strictly on genuinely new 'opened' action (prevent duplicate triage on redelivery)
   let triageEnqueued = false;
-  if (payload.action === "opened" && savedIssue?.id) {
+  if (payload.action === "opened" && isGenuinelyNew && savedIssue?.id) {
     try {
       await enqueueAITriageJob(savedIssue.id);
       triageEnqueued = true;

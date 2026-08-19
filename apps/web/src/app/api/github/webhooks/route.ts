@@ -19,10 +19,15 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const signature = req.headers.get("x-hub-signature-256");
   const event = req.headers.get("x-github-event") || "unknown";
-  const deliveryId = req.headers.get("x-github-delivery");
+  const deliveryId = req.headers.get("x-github-delivery") || "none";
+
+  console.log(`[GitHub Webhook Inbound] event=${event} delivery=${deliveryId}`);
 
   // 1. Signature header check
   if (!signature) {
+    console.warn(
+      `[GitHub Webhook Rejected] event=${event} reason=missing_signature delivery=${deliveryId}`
+    );
     return NextResponse.json(
       { error: "Unauthorized: Missing x-hub-signature-256 header" },
       { status: 401 }
@@ -34,6 +39,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     rawBody = await req.text();
   } catch {
+    console.warn(
+      `[GitHub Webhook Rejected] event=${event} reason=body_read_failure delivery=${deliveryId}`
+    );
     return NextResponse.json(
       { error: "Bad Request: Failed to read request body" },
       { status: 400 }
@@ -45,6 +53,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     webhookSecret = getGitHubWebhookSecret();
   } catch {
+    console.warn(
+      `[GitHub Webhook Rejected] event=${event} reason=missing_webhook_secret delivery=${deliveryId}`
+    );
     return NextResponse.json(
       { error: "Unauthorized: Webhook secret not configured" },
       { status: 401 }
@@ -53,11 +64,16 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   const isValidSignature = verifyGitHubWebhookSignature(rawBody, signature, webhookSecret);
   if (!isValidSignature) {
+    console.warn(
+      `[GitHub Webhook Rejected] event=${event} reason=invalid_signature delivery=${deliveryId}`
+    );
     return NextResponse.json(
       { error: "Unauthorized: Invalid webhook cryptographic signature" },
       { status: 401 }
     );
   }
+
+  console.log(`[GitHub Webhook Accepted] event=${event} delivery=${deliveryId}`);
 
   // 4. Safely parse JSON payload post-verification
   let payload: Record<string, unknown> = {};

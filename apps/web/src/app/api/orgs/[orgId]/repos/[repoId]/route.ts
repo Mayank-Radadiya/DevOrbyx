@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db, repos } from "@/db";
 import { withRole, type RouteParams } from "@/lib/api-middlewares";
 import { isValidUuid } from "@/lib/rbac";
+import { enqueueRepoCleanupJob } from "@/lib/webhooks/installation";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ async function resolveTargetRepoId(params?: RouteParams): Promise<string | null>
  *
  * Protected with `withRole('maintainer')` (maintainers and owners).
  * Deactivates (soft-deletes) a repository for the specified organization by setting `is_active = false`.
+ * Queues the Task 146 disconnect cleanup job.
  *
  * Strict Cross-Tenant Isolation:
  * Explicitly matches `id == repoId AND org_id == orgId`, preventing any cross-tenant deletion attempts.
@@ -61,6 +63,9 @@ export const DELETE = withRole("maintainer", async (_req: NextRequest, { orgId, 
       })
       .where(and(eq(repos.id, targetRepoId), eq(repos.orgId, orgId)))
       .returning();
+
+    // 3. Queue the Task 146 disconnect cleanup job
+    await enqueueRepoCleanupJob(targetRepoId);
 
     return NextResponse.json(
       {

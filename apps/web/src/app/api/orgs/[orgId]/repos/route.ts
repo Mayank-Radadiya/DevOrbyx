@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { db, repos, orgs } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
+import { getInstallationOctokit } from "@/lib/github";
 import { activateRepoSchema } from "@/lib/validations/repo";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +12,10 @@ export const dynamic = "force-dynamic";
  *
  * Protected with `withRole('maintainer')` (maintainers and owners).
  * Activates a GitHub repository into the DevOrbit database for ingestion.
+ *
+ * Security & Access Verification:
+ * Validates server-side against the organization's GitHub App installation to ensure
+ * client-supplied repository IDs cannot activate arbitrary/unauthorized repositories.
  *
  * Handles upsert conflicts:
  * If a repository was previously deactivated, re-activating it updates its
@@ -56,9 +61,9 @@ export const POST = withRole("maintainer", async (req: NextRequest, { orgId }) =
   const targetLintCommand = lint_command ?? lintCommand ?? null;
 
   try {
-    // 1. Verify target organization exists
+    // 1. Verify target organization exists and has a linked GitHub App installation
     const [targetOrg] = await db
-      .select({ id: orgs.id })
+      .select({ id: orgs.id, githubInstallationId: orgs.githubInstallationId })
       .from(orgs)
       .where(eq(orgs.id, orgId))
       .limit(1);
@@ -67,7 +72,39 @@ export const POST = withRole("maintainer", async (req: NextRequest, { orgId }) =
       return NextResponse.json({ error: "Organization not found" }, { status: 404 });
     }
 
-    // 2. Upsert repository record into database
+    if (!targetOrg.githubInstallationId || targetOrg.githubInstallationId.trim() === "") {
+      return NextResponse.json(
+        { error: "GitHub App not connected to this organization" },
+        { status: 400 }
+      );
+    }
+
+    // 2. Server-side access verification: Confirm the installation actually has access to this repo
+    const octokit = getInstallationOctokit(targetOrg.githubInstallationId);
+    const accessibleRepos = await octokit.paginate(
+      octokit.rest.apps.listReposAccessibleToInstallation,
+      { per_page: 100 }
+    );
+
+    const isAccessible = (
+      accessibleRepos as Array<{ id: number | string; full_name?: string }>
+    ).some(
+      (r) =>
+        String(r.id) === targetGithubRepoId ||
+        (r.full_name && r.full_name.toLowerCase() === targetFullName.toLowerCase())
+    );
+
+    if (!isAccessible) {
+      return NextResponse.json(
+        {
+          error:
+            "Forbidden: Repository is not accessible to this organization's GitHub App installation",
+        },
+        { status: 403 }
+      );
+    }
+
+    // 3. Upsert repository record into database
     const [activatedRepo] = await db
       .insert(repos)
       .values({
