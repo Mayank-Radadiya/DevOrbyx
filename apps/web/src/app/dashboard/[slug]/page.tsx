@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 type DashboardSlugPageProps = {
   params: Promise<{
@@ -26,8 +27,13 @@ export default async function OrgDashboardPage({ params }: DashboardSlugPageProp
           <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-sm font-semibold">
             {slug}
           </code>
-          .
         </p>
+        <Link
+          href={`/dashboard/${slug}/repos/connect`}
+          className="inline-block rounded-lg bg-primary px-4 py-2 text-primary-foreground hover:bg-primary/90"
+        >
+          Connect new Repo
+        </Link>
       </div>
     </div>
   );

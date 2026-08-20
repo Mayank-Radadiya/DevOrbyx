@@ -45,7 +45,7 @@ flowchart LR
 | :--------------------------------------------------------- | :-------------------------------------------------- | :---------------------------------------- |
 | **GitHub App name**                                        | `DevOrbit` (or `DevOrbit-Dev` / `DevOrbit-Staging`) | Must be globally unique across GitHub     |
 | **Homepage URL**                                           | `https://devorbit.io` (or `http://localhost:3000`)  | Main application URL                      |
-| **Callback URL**                                           | `http://localhost:3000/api/auth/callback/github`    | User OAuth / Installation callback URL    |
+| **Callback URL**                                           | `http://localhost:3000/api/github/callback`         | GitHub App installation callback URL      |
 | **Expire user authorization tokens**                       | Checked (Enabled)                                   | Enhances security with short-lived tokens |
 | **Request user authorization (OAuth) during installation** | Checked                                             | Associates installation with the user     |
 
