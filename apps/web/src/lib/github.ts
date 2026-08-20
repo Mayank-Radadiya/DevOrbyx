@@ -174,21 +174,15 @@ export async function getInstallationAccessToken(
     };
   }
 
-  let authFn = options?.customAuthFn;
-  if (!authFn) {
-    const appId = getGitHubAppId();
-    const privateKey = getGitHubAppPrivateKey();
-    authFn = createAppAuth({
-      appId,
-      privateKey,
+  const authFn =
+    options?.customAuthFn ??
+    (createAppAuth({
+      appId: getGitHubAppId(),
+      privateKey: getGitHubAppPrivateKey(),
       installationId: numericInstallationId,
-    }) as unknown as typeof authFn;
-  }
+    }) as unknown as (args: { type: string }) => Promise<{ token: string; expiresAt: string }>);
 
-  const authResult = (await authFn({ type: "installation" })) as {
-    token: string;
-    expiresAt: string;
-  };
+  const authResult = await authFn({ type: "installation" });
 
   const expiresAtMs = new Date(authResult.expiresAt).getTime();
   installationTokenCache.set(numericInstallationId, {
