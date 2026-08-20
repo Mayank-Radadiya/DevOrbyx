@@ -1,0 +1,39 @@
+#!/usr/bin/env sh
+
+echo "🔍 [pre-push] Running type checking, tests, and build..."
+
+# 1. Safety check
+if [ ! -d "node_modules" ]; then
+  echo "⚠️  [pre-push] node_modules not found. Please run 'bun install' first."
+  exit 1
+fi
+
+# 2. Type Checking
+echo "📦 [pre-push] Running type check across monorepo..."
+bun run typecheck || {
+  echo "❌ [pre-push] Type check failed! Push aborted."
+  exit 1
+}
+
+# 3. Unit Tests (Web & API)
+echo "🧪 [pre-push] Running unit tests..."
+bun run --filter=@devorbyx/web test || {
+  echo "❌ [pre-push] Web tests failed! Push aborted."
+  exit 1
+}
+
+if command -v uv >/dev/null 2>&1; then
+  uv run --directory apps/api pytest || {
+    echo "❌ [pre-push] API tests failed! Push aborted."
+    exit 1
+  }
+fi
+
+# 4. Production Build
+echo "🏗️  [pre-push] Verifying production build..."
+bun run build || {
+  echo "❌ [pre-push] Production build failed! Push aborted."
+  exit 1
+}
+
+echo "✅ [pre-push] All checks passed successfully. Pushing to remote..."

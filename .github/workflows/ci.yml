@@ -98,6 +98,9 @@ jobs:
       - name: Run unit tests (Bun test & Pytest)
         run: bun run turbo test
 
+      - name: Build applications and packages
+        run: bun run turbo build
+
   schema-integrity:
     name: Database Schema Integrity
     runs-on: ubuntu-latest
