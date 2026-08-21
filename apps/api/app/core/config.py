@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     AUTH_SECRET: str = "devorbyx_dev_auth_secret_32chars_long_key!!"
     JWT_SECRET: str = "devorbyx_dev_jwt_secret_32chars_long_key!!"
     ENCRYPTION_KEY: str = "devorbyx_dev_aes_key_32chars_secure!!"
+    INTERNAL_API_SECRET: str = "devorbyx_dev_internal_api_secret_32chars_long!!"
+
+    # Repository Ingestion & Storage
+    CLONE_BASE_DIR: str = "/tmp/devorbit/clones"
+    REPO_CLONE_TIMEOUT_SECONDS: int = 60
 
     # GitHub App Integration
     GITHUB_APP_ID: str | None = None

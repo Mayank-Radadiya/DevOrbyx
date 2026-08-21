@@ -3,8 +3,10 @@ from fastapi import FastAPI, HTTPException
 
 from app.core.config import settings
 from app.core.secrets import SecretsManager, secrets_manager
+from app.routers.repos import router as repos_router
 
 app = FastAPI(title="DevOrbyx API", version="0.1.0")
+app.include_router(repos_router)
 
 
 @app.get("/health")
