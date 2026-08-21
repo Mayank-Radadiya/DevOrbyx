@@ -15,6 +15,7 @@ with workflow.unsafe.imports_passed_through():
         cleanup_clone_activity,
         clone_repo_activity,
         embed_and_store_activity,
+        extract_and_embed_docs,
         update_repo_status,
     )
     from app.core.config import settings
@@ -41,8 +42,9 @@ class RepoIngestionWorkflow:
     2. Shallow clones repo into an isolated directory.
     3. Traverses and extracts semantic AST code chunks via Tree-sitter.
     4. Generates dense vector embeddings via LiteLLM and stores in pgvector.
-    5. Updates repository status to 'ready' (or 'error' on any failure).
-    6. Guarantees temporary clone directory is wiped via a try/finally block.
+    5. Extracts documentation & convention sections and persists doc embeddings.
+    6. Updates repository status to 'ready' (or 'error' on any failure).
+    7. Guarantees temporary clone directory is wiped via a try/finally block.
     """
 
     @workflow.run
@@ -92,7 +94,7 @@ class RepoIngestionWorkflow:
             )
             workflow.logger.info(f"Extracted {len(chunks)} code chunks")
 
-            # Step 4: Generate embeddings and persist to pgvector
+            # Step 4: Generate embeddings and persist code chunks to pgvector
             workflow.logger.info(f"Executing embed_and_store_activity for {len(chunks)} chunks")
             embed_res = await workflow.execute_activity(
                 embed_and_store_activity,
@@ -107,7 +109,27 @@ class RepoIngestionWorkflow:
                 ),
             )
 
-            # Step 5: On success, transition status to 'ready'
+            # Step 5: Extract documentation & conventions and persist doc embeddings
+            workflow.logger.info(f"Executing extract_and_embed_docs on {clone_path}")
+            doc_res = await workflow.execute_activity(
+                extract_and_embed_docs,
+                args=[input.repo_id, commit_sha, clone_path],
+                start_to_close_timeout=timedelta(minutes=10),
+                heartbeat_timeout=timedelta(seconds=60),
+                retry_policy=RetryPolicy(
+                    initial_interval=timedelta(seconds=2),
+                    backoff_coefficient=2.0,
+                    maximum_interval=timedelta(seconds=60),
+                    maximum_attempts=5,
+                ),
+            )
+            workflow.logger.info(
+                "Persisted %d doc embeddings across %d files",
+                doc_res.get("embeddings_stored", 0),
+                doc_res.get("doc_files_indexed", 0),
+            )
+
+            # Step 6: On success, transition status to 'ready'
             workflow.logger.info(f"Marking repo {input.repo_id} ready")
             await workflow.execute_activity(
                 update_repo_status,
@@ -122,6 +144,7 @@ class RepoIngestionWorkflow:
                 "commit_sha": commit_sha,
                 "chunks_count": len(chunks),
                 "embed_result": embed_res,
+                "doc_result": doc_res,
             }
 
         except Exception as exc:

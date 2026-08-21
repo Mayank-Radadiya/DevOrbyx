@@ -5,10 +5,13 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import asyncpg
+import httpx
 from temporalio import activity
 
 from app.core.config import settings
 from app.core.database import get_db_pool
+from app.ingestion.doc_parser import extract_doc_chunks
 from app.ingestion.embedder import normalize_uuid
 from app.services.chunker import chunker_instance
 from app.services.embedder import generate_and_store_embeddings
@@ -215,6 +218,90 @@ async def embed_and_store_activity(
     except Exception:
         pass
 
+    return result
+
+
+@activity.defn(name="extract_and_embed_docs")
+async def extract_and_embed_docs(
+    repo_id: str,
+    commit_sha: str,
+    clone_path: Path | str,
+    batch_size: int | None = None,
+    model: str | None = None,
+    pool: asyncpg.Pool | None = None,
+    client: httpx.AsyncClient | None = None,
+) -> dict[str, Any]:
+    """Extract documentation chunks from a cloned repo and persist doc embeddings.
+
+    Scans README/CONTRIBUTING/ARCHITECTURE/CHANGELOG/SECURITY, guideline rules
+    (.cursorrules, .devorbit/rules.md, .github/copilot-instructions.md), and all
+    markdown under docs/ or documentation/, then generates embeddings via the
+    LiteLLM proxy and stores them with chunk_type='doc'.
+    """
+    try:
+        activity.heartbeat(f"Extracting documentation chunks from {clone_path}")
+    except Exception:
+        pass
+
+    chunks = await asyncio.to_thread(extract_doc_chunks, clone_path)
+
+    if not chunks:
+        logger.info(
+            "No documentation chunks found to embed for repo %s in %s",
+            repo_id,
+            clone_path,
+        )
+        return {
+            "status": "success",
+            "repo_id": str(repo_id),
+            "repo_commit_sha": commit_sha,
+            "docs_extracted": 0,
+            "doc_files_indexed": 0,
+            "chunks_received": 0,
+            "chunks_embedded": 0,
+            "embeddings_stored": 0,
+            "batches_processed": 0,
+        }
+
+    try:
+        activity.heartbeat(f"Embedding {len(chunks)} documentation chunk(s)")
+    except Exception:
+        pass
+
+    def on_doc_embed_progress(current_batch: int, total_batches: int, total_chunks: int) -> None:
+        try:
+            msg = (
+                f"Doc embedding progress: batch {current_batch}/{total_batches} "
+                f"({total_chunks} valid chunks)"
+            )
+            activity.heartbeat(msg)
+        except Exception:
+            pass
+
+    kwargs: dict[str, Any] = {}
+    if batch_size is not None:
+        kwargs["batch_size"] = batch_size
+    if model is not None:
+        kwargs["model"] = model
+
+    result = await generate_and_store_embeddings(
+        repo_id=repo_id,
+        commit_sha=commit_sha,
+        chunks=chunks,
+        pool=pool,
+        client=client,
+        progress_callback=on_doc_embed_progress,
+        **kwargs,
+    )
+    result["docs_extracted"] = len(chunks)
+    result["doc_files_indexed"] = len({c["file_path"] for c in chunks})
+
+    logger.info(
+        "Doc ingestion complete for repo %s: %d chunks from %d files",
+        repo_id,
+        len(chunks),
+        result["doc_files_indexed"],
+    )
     return result
 
 

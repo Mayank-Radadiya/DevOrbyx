@@ -9,6 +9,16 @@ from app.services.chunker import (
     should_skip_dir,
     should_skip_file,
 )
+from app.services.doc_parser import (
+    CHANGELOG_MAX_RELEASE_SECTIONS,
+    DOC_CHUNK_TYPE,
+    classify_doc_category,
+    extract_doc_chunks,
+    find_doc_files,
+    is_sensitive_doc_path,
+    parse_markdown_sections,
+    split_body_chunks,
+)
 from app.services.embedder import (
     DEFAULT_BATCH_SIZE,
     DEFAULT_EMBEDDING_MODEL,
@@ -47,9 +57,11 @@ from app.services.repo_cloner import (
 )
 
 __all__ = [
+    "CHANGELOG_MAX_RELEASE_SECTIONS",
     "CodeChunk",
     "DEFAULT_BATCH_SIZE",
     "DEFAULT_EMBEDDING_MODEL",
+    "DOC_CHUNK_TYPE",
     "EXPECTED_EMBEDDING_DIMENSION",
     "EmbeddingDimensionMismatchError",
     "EmbeddingError",
@@ -69,19 +81,25 @@ __all__ = [
     "chunk_directory",
     "chunk_file",
     "chunker_instance",
+    "classify_doc_category",
     "cleanup_clone",
     "clone_repository",
     "create_batches",
+    "extract_doc_chunks",
     "fallback_chunk_text",
+    "find_doc_files",
     "generate_and_store_embeddings",
     "generate_github_app_jwt",
     "get_installation_access_token",
     "is_binary_or_minified",
+    "is_sensitive_doc_path",
     "mask_git_credentials",
+    "parse_markdown_sections",
     "redact_sensitive_data",
     "sanitize_chunks",
     "scan_sensitive_data",
     "should_skip_dir",
     "should_skip_file",
+    "split_body_chunks",
     "store_embeddings_in_db",
 ]

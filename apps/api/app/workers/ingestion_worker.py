@@ -5,14 +5,20 @@ from typing import Any
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+from app.activities.incremental import (
+    delete_file_embeddings_activity,
+    fetch_specific_files_activity,
+)
 from app.activities.ingestion import (
     chunk_repo_activity,
     cleanup_clone_activity,
     clone_repo_activity,
     embed_and_store_activity,
+    extract_and_embed_docs,
     update_repo_status,
 )
 from app.core.config import settings
+from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
 
 logger = logging.getLogger("devorbyx.workers.ingestion")
@@ -24,11 +30,15 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     clone_repo_activity,
     chunk_repo_activity,
     embed_and_store_activity,
+    extract_and_embed_docs,
     cleanup_clone_activity,
+    delete_file_embeddings_activity,
+    fetch_specific_files_activity,
 ]
 
 ALL_INGESTION_WORKFLOWS: list[Any] = [
     RepoIngestionWorkflow,
+    IncrementalIngestWorkflow,
 ]
 
 

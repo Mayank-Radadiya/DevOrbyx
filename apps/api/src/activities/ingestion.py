@@ -4,6 +4,7 @@ from app.activities.ingestion import (
     cleanup_clone_activity,
     clone_repo_activity,
     embed_and_store_activity,
+    extract_and_embed_docs,
     update_repo_status,
 )
 
@@ -13,5 +14,6 @@ __all__ = [
     "cleanup_clone_activity",
     "clone_repo_activity",
     "embed_and_store_activity",
+    "extract_and_embed_docs",
     "update_repo_status",
 ]
