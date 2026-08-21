@@ -1,3 +1,14 @@
+from app.services.chunker import (
+    CodeChunk,
+    TreeSitterChunker,
+    chunk_directory,
+    chunk_file,
+    chunker_instance,
+    fallback_chunk_text,
+    is_binary_or_minified,
+    should_skip_dir,
+    should_skip_file,
+)
 from app.services.redactor import (
     REDACTED_PII,
     REDACTED_SECRET,
@@ -17,6 +28,7 @@ from app.services.repo_cloner import (
 )
 
 __all__ = [
+    "CodeChunk",
     "InvalidClonePathError",
     "REDACTED_PII",
     "REDACTED_SECRET",
@@ -24,10 +36,18 @@ __all__ = [
     "RepoCloneServiceError",
     "RepoCloneTimeoutError",
     "ScanMatch",
+    "TreeSitterChunker",
     "calculate_shannon_entropy",
+    "chunk_directory",
+    "chunk_file",
+    "chunker_instance",
     "cleanup_clone",
     "clone_repository",
+    "fallback_chunk_text",
+    "is_binary_or_minified",
     "mask_git_credentials",
     "redact_sensitive_data",
     "scan_sensitive_data",
+    "should_skip_dir",
+    "should_skip_file",
 ]
