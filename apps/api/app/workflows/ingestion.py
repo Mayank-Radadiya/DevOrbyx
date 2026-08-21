@@ -1,0 +1,217 @@
+import logging
+from dataclasses import dataclass
+from datetime import timedelta
+from typing import Any
+
+from temporalio import workflow
+from temporalio.client import Client, WorkflowHandle
+from temporalio.common import RetryPolicy, WorkflowIDReusePolicy
+from temporalio.exceptions import WorkflowAlreadyStartedError
+
+# Safely import activity definitions for workflow type hinting and execution
+with workflow.unsafe.imports_passed_through():
+    from app.activities.ingestion import (
+        chunk_repo_activity,
+        cleanup_clone_activity,
+        clone_repo_activity,
+        embed_and_store_activity,
+        update_repo_status,
+    )
+    from app.core.config import settings
+
+logger = logging.getLogger("devorbyx.workflows.ingestion")
+
+
+@dataclass
+class RepoIngestionInput:
+    """Strongly typed input payload for the repository ingestion workflow."""
+
+    repo_id: str
+    org_id: str
+    repo_full_name: str
+    default_branch: str = "main"
+    installation_id: int | None = None
+
+
+@workflow.defn(name="RepoIngestionWorkflow")
+class RepoIngestionWorkflow:
+    """Durable Temporal workflow orchestrating complete repository ingestion:
+
+    1. Updates repository status to 'indexing'.
+    2. Shallow clones repo into an isolated directory.
+    3. Traverses and extracts semantic AST code chunks via Tree-sitter.
+    4. Generates dense vector embeddings via LiteLLM and stores in pgvector.
+    5. Updates repository status to 'ready' (or 'error' on any failure).
+    6. Guarantees temporary clone directory is wiped via a try/finally block.
+    """
+
+    @workflow.run
+    async def run(self, input: RepoIngestionInput) -> dict[str, Any]:
+        workflow.logger.info(
+            f"Starting RepoIngestionWorkflow for {input.repo_full_name} (repo_id={input.repo_id})"
+        )
+
+        # Step 1: Mark repository state as 'indexing'
+        await workflow.execute_activity(
+            update_repo_status,
+            args=[input.repo_id, "indexing"],
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=RetryPolicy(maximum_attempts=3),
+        )
+
+        clone_path: str | None = None
+        commit_sha: str = ""
+
+        try:
+            # Step 2: Shallow clone repository
+            workflow.logger.info(
+                f"Executing clone_repo_activity for {input.repo_full_name} ({input.default_branch})"
+            )
+            clone_res = await workflow.execute_activity(
+                clone_repo_activity,
+                args=[
+                    input.repo_id,
+                    input.repo_full_name,
+                    input.default_branch,
+                    input.installation_id,
+                ],
+                start_to_close_timeout=timedelta(minutes=5),
+                retry_policy=RetryPolicy(maximum_attempts=2),
+            )
+            clone_path = clone_res["clone_path"]
+            commit_sha = clone_res.get("commit_sha", "")
+
+            # Step 3: Run Tree-sitter code chunking
+            workflow.logger.info(f"Executing chunk_repo_activity on {clone_path}")
+            chunks = await workflow.execute_activity(
+                chunk_repo_activity,
+                args=[clone_path],
+                start_to_close_timeout=timedelta(minutes=10),
+                heartbeat_timeout=timedelta(seconds=60),
+                retry_policy=RetryPolicy(maximum_attempts=2),
+            )
+            workflow.logger.info(f"Extracted {len(chunks)} code chunks")
+
+            # Step 4: Generate embeddings and persist to pgvector
+            workflow.logger.info(f"Executing embed_and_store_activity for {len(chunks)} chunks")
+            embed_res = await workflow.execute_activity(
+                embed_and_store_activity,
+                args=[input.repo_id, commit_sha, chunks],
+                start_to_close_timeout=timedelta(minutes=15),
+                heartbeat_timeout=timedelta(seconds=60),
+                retry_policy=RetryPolicy(
+                    initial_interval=timedelta(seconds=2),
+                    backoff_coefficient=2.0,
+                    maximum_interval=timedelta(seconds=60),
+                    maximum_attempts=5,
+                ),
+            )
+
+            # Step 5: On success, transition status to 'ready'
+            workflow.logger.info(f"Marking repo {input.repo_id} ready")
+            await workflow.execute_activity(
+                update_repo_status,
+                args=[input.repo_id, "ready"],
+                start_to_close_timeout=timedelta(seconds=30),
+                retry_policy=RetryPolicy(maximum_attempts=3),
+            )
+
+            return {
+                "status": "ready",
+                "repo_id": input.repo_id,
+                "commit_sha": commit_sha,
+                "chunks_count": len(chunks),
+                "embed_result": embed_res,
+            }
+
+        except Exception as exc:
+            error_detail = str(getattr(exc, "cause", None) or getattr(exc, "__cause", None) or exc)
+            workflow.logger.error(
+                f"RepoIngestionWorkflow failed for repo {input.repo_id}: {error_detail}"
+            )
+            # Catch error, transition status to 'error', and rethrow
+            try:
+                await workflow.execute_activity(
+                    update_repo_status,
+                    args=[input.repo_id, "error", error_detail],
+                    start_to_close_timeout=timedelta(seconds=30),
+                    retry_policy=RetryPolicy(maximum_attempts=3),
+                )
+            except Exception as update_err:
+                workflow.logger.error(
+                    f"Failed to record error status for repo {input.repo_id}: {update_err}"
+                )
+            raise
+
+        finally:
+            # Guaranteed cleanup: Wipe cloned files from worker disk
+            if clone_path:
+                try:
+                    workflow.logger.info(f"Cleaning up clone directory {clone_path}")
+                    await workflow.execute_activity(
+                        cleanup_clone_activity,
+                        args=[clone_path, input.repo_id],
+                        start_to_close_timeout=timedelta(minutes=2),
+                        retry_policy=RetryPolicy(maximum_attempts=3),
+                    )
+                except Exception as clean_err:
+                    workflow.logger.error(
+                        f"Failed to cleanup clone directory {clone_path}: {clean_err}"
+                    )
+
+
+async def start_repo_ingestion(
+    client: Client,
+    repo_id: str,
+    org_id: str,
+    repo_full_name: str,
+    default_branch: str = "main",
+    installation_id: int | None = None,
+    workflow_id: str | None = None,
+    task_queue: str | None = None,
+    execution_timeout: timedelta | None = timedelta(hours=1),
+    id_reuse_policy: WorkflowIDReusePolicy = WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
+) -> WorkflowHandle:
+    """Dispatches the repository ingestion workflow asynchronously with deduplication.
+
+    Args:
+        client: Connected Temporal client instance.
+        repo_id: Internal UUID string of the repository.
+        org_id: Internal UUID string of the owning organization.
+        repo_full_name: Full GitHub repository name ('owner/repo').
+        default_branch: Primary git branch to clone and index.
+        installation_id: Optional GitHub App installation ID.
+        workflow_id: Optional deterministic workflow identifier.
+        task_queue: Target Temporal task queue name.
+        execution_timeout: Maximum total workflow run duration.
+        id_reuse_policy: Policy governing workflow ID reuse.
+
+    Returns:
+        WorkflowHandle for monitoring or querying the running ingestion workflow.
+    """
+    wid = workflow_id or f"repo-ingest-{repo_id}"
+    tq = task_queue or getattr(settings, "TEMPORAL_TASK_QUEUE", "devorbyx-ingestion-queue")
+
+    input_payload = RepoIngestionInput(
+        repo_id=repo_id,
+        org_id=org_id,
+        repo_full_name=repo_full_name,
+        default_branch=default_branch,
+        installation_id=installation_id,
+    )
+
+    try:
+        handle = await client.start_workflow(
+            RepoIngestionWorkflow.run,
+            input_payload,
+            id=wid,
+            task_queue=tq,
+            execution_timeout=execution_timeout,
+            id_reuse_policy=id_reuse_policy,
+        )
+        return handle
+    except WorkflowAlreadyStartedError:
+        logger.info(
+            "Ingestion workflow '%s' is already active; returning existing workflow handle.", wid
+        )
+        return client.get_workflow_handle(wid)

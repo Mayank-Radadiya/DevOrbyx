@@ -3,6 +3,7 @@ import json
 import logging
 import random
 import uuid as uuid_pkg
+from collections.abc import Callable
 from typing import Any
 
 import asyncpg
@@ -438,6 +439,7 @@ async def generate_and_store_embeddings(
     proxy_url: str | None = None,
     pool: asyncpg.Pool | None = None,
     client: httpx.AsyncClient | None = None,
+    progress_callback: Callable[[int, int, int], None] | None = None,
 ) -> dict[str, Any]:
     """Generate vector embeddings for code chunks and persist them into PostgreSQL.
 
@@ -497,6 +499,12 @@ async def generate_and_store_embeddings(
 
         for chunk, emb in zip(batch, embeddings, strict=True):
             chunk_embeddings.append((chunk, emb))
+
+        if progress_callback is not None:
+            try:
+                progress_callback(batch_idx + 1, len(batches), len(valid_chunks))
+            except Exception:
+                pass
 
     # Persist all generated embeddings in a single atomic database transaction
     inserted_count = await store_embeddings_in_db(

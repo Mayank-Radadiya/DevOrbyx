@@ -1,5 +1,6 @@
 import logging
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 import tree_sitter_javascript
@@ -431,6 +432,7 @@ class TreeSitterChunker:
     def chunk_directory(
         self,
         directory_path: Path | str,
+        progress_callback: Callable[[int, int, int], None] | None = None,
     ) -> tuple[list[CodeChunk], dict[str, int]]:
         """Recursively traverse a directory, filter non-code files, and extract all chunks.
 
@@ -465,6 +467,18 @@ class TreeSitterChunker:
                 else:
                     files_skipped += 1
 
+                if progress_callback is not None and files_scanned % 10 == 0:
+                    try:
+                        progress_callback(files_scanned, files_chunked, len(all_chunks))
+                    except Exception:
+                        pass
+
+        if progress_callback is not None:
+            try:
+                progress_callback(files_scanned, files_chunked, len(all_chunks))
+            except Exception:
+                pass
+
         metrics = {
             "total_chunks": len(all_chunks),
             "files_scanned": files_scanned,
@@ -479,9 +493,14 @@ class TreeSitterChunker:
 chunker_instance = TreeSitterChunker()
 
 
-def chunk_directory(directory_path: Path | str) -> list[CodeChunk]:
+def chunk_directory(
+    directory_path: Path | str,
+    progress_callback: Callable[[int, int, int], None] | None = None,
+) -> list[CodeChunk]:
     """Convenience module function to chunk an entire directory."""
-    chunks, _ = chunker_instance.chunk_directory(directory_path)
+    chunks, _ = chunker_instance.chunk_directory(
+        directory_path, progress_callback=progress_callback
+    )
     return chunks
 
 

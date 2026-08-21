@@ -24,6 +24,10 @@ from app.services.embedder import (
     sanitize_chunks,
     store_embeddings_in_db,
 )
+from app.services.github_auth import (
+    generate_github_app_jwt,
+    get_installation_access_token,
+)
 from app.services.redactor import (
     REDACTED_PII,
     REDACTED_SECRET,
@@ -70,6 +74,8 @@ __all__ = [
     "create_batches",
     "fallback_chunk_text",
     "generate_and_store_embeddings",
+    "generate_github_app_jwt",
+    "get_installation_access_token",
     "is_binary_or_minified",
     "mask_git_credentials",
     "redact_sensitive_data",

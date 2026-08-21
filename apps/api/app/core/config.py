@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql://devorbyx:devorbyx@localhost:5432/devorbyx"
     REDIS_URL: str = "redis://localhost:6379"
     TEMPORAL_ADDRESS: str = "localhost:7233"
+    TEMPORAL_NAMESPACE: str = "default"
+    TEMPORAL_TASK_QUEUE: str = "devorbyx-ingestion-queue"
 
     # Secrets Management (Vault & Doppler)
     VAULT_ADDR: str = "http://127.0.0.1:8200"

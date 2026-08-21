@@ -1,0 +1,71 @@
+import asyncio
+import logging
+from typing import Any
+
+from temporalio.client import Client
+from temporalio.worker import Worker
+
+from app.activities.ingestion import (
+    chunk_repo_activity,
+    cleanup_clone_activity,
+    clone_repo_activity,
+    embed_and_store_activity,
+    update_repo_status,
+)
+from app.core.config import settings
+from app.workflows.ingestion import RepoIngestionWorkflow
+
+logger = logging.getLogger("devorbyx.workers.ingestion")
+
+INGESTION_TASK_QUEUE = "devorbyx-ingestion-queue"
+
+ALL_INGESTION_ACTIVITIES: list[Any] = [
+    update_repo_status,
+    clone_repo_activity,
+    chunk_repo_activity,
+    embed_and_store_activity,
+    cleanup_clone_activity,
+]
+
+ALL_INGESTION_WORKFLOWS: list[Any] = [
+    RepoIngestionWorkflow,
+]
+
+
+def create_ingestion_worker(
+    client: Client,
+    task_queue: str | None = None,
+) -> Worker:
+    """Creates a configured Temporal Worker for the repository ingestion queue.
+
+    Registers RepoIngestionWorkflow alongside all five core pipeline activities.
+    """
+    tq = task_queue or getattr(settings, "TEMPORAL_TASK_QUEUE", INGESTION_TASK_QUEUE)
+    return Worker(
+        client,
+        task_queue=tq,
+        workflows=ALL_INGESTION_WORKFLOWS,
+        activities=ALL_INGESTION_ACTIVITIES,
+    )
+
+
+async def run_ingestion_worker(
+    temporal_address: str | None = None,
+    task_queue: str | None = None,
+) -> None:
+    """Connects to Temporal server and begins polling for ingestion tasks."""
+    address = temporal_address or getattr(settings, "TEMPORAL_ADDRESS", "localhost:7233")
+    tq = task_queue or getattr(settings, "TEMPORAL_TASK_QUEUE", INGESTION_TASK_QUEUE)
+
+    logger.info("Connecting Temporal worker client to %s...", address)
+    client = await Client.connect(address)
+
+    worker = create_ingestion_worker(client, task_queue=tq)
+    logger.info("Ingestion worker active and listening on task queue: '%s'", tq)
+
+    await worker.run()
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    asyncio.run(run_ingestion_worker())
