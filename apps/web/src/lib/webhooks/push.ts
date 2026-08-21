@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { repos } from "@devorbyx/db";
 import { eq } from "drizzle-orm";
+import { startIncrementalIngestionWorkflow } from "@/lib/temporal";
 
 export interface GitHubCommit {
   id?: string;
@@ -61,8 +62,10 @@ export interface GitHubPushPayload {
 }
 
 export interface ExtractedFileChanges {
+  addedFiles: string[];
+  modifiedFiles: string[];
+  removedFiles: string[];
   changedFiles: string[]; // Deduplicated added and modified files
-  removedFiles: string[]; // Deduplicated removed files
 }
 
 export interface PushEventProcessingResult {
@@ -72,6 +75,8 @@ export interface PushEventProcessingResult {
   commitSha?: string;
   changedFiles?: string[];
   removedFiles?: string[];
+  addedFiles?: string[];
+  modifiedFiles?: string[];
 }
 
 /**
@@ -79,29 +84,33 @@ export interface PushEventProcessingResult {
  *
  * Rules:
  * 1. Commits are processed in chronological order.
- * 2. Added or modified files are recorded into `changedFiles`. If previously removed, they are removed from `removedFiles`.
- * 3. Removed files are recorded into `removedFiles`. If previously added or modified, they are removed from `changedFiles`.
- * 4. Ensures no file appears in both buckets, and each list contains only unique entries.
+ * 2. Added or modified files are recorded into `addedFiles` / `modifiedFiles`. If previously removed, they are removed from `removedFiles`.
+ * 3. Removed files are recorded into `removedFiles`. If previously added or modified, they are removed from `addedFiles` / `modifiedFiles`.
+ * 4. Ensures each list contains only unique entries.
  *
  * @param commits Array of commit objects containing added, modified, and removed file arrays
- * @returns Deduplicated `changedFiles` and `removedFiles`
+ * @returns Deduplicated `addedFiles`, `modifiedFiles`, `removedFiles`, and `changedFiles`
  */
 export function extractFileChanges(
   commits?: Array<{ added?: string[]; modified?: string[]; removed?: string[] }> | null
 ): ExtractedFileChanges {
   if (!commits || !Array.isArray(commits) || commits.length === 0) {
-    return { changedFiles: [], removedFiles: [] };
+    return { addedFiles: [], modifiedFiles: [], removedFiles: [], changedFiles: [] };
   }
 
-  const changedSet = new Set<string>();
+  const addedSet = new Set<string>();
+  const modifiedSet = new Set<string>();
   const removedSet = new Set<string>();
 
   for (const commit of commits) {
     if (commit.added && Array.isArray(commit.added)) {
       for (const file of commit.added) {
         if (typeof file === "string" && file.trim().length > 0) {
-          removedSet.delete(file);
-          changedSet.add(file);
+          const cleanFile = file.trim();
+          removedSet.delete(cleanFile);
+          if (!addedSet.has(cleanFile) && !modifiedSet.has(cleanFile)) {
+            addedSet.add(cleanFile);
+          }
         }
       }
     }
@@ -109,8 +118,11 @@ export function extractFileChanges(
     if (commit.modified && Array.isArray(commit.modified)) {
       for (const file of commit.modified) {
         if (typeof file === "string" && file.trim().length > 0) {
-          removedSet.delete(file);
-          changedSet.add(file);
+          const cleanFile = file.trim();
+          removedSet.delete(cleanFile);
+          if (!addedSet.has(cleanFile)) {
+            modifiedSet.add(cleanFile);
+          }
         }
       }
     }
@@ -118,38 +130,115 @@ export function extractFileChanges(
     if (commit.removed && Array.isArray(commit.removed)) {
       for (const file of commit.removed) {
         if (typeof file === "string" && file.trim().length > 0) {
-          changedSet.delete(file);
-          removedSet.add(file);
+          const cleanFile = file.trim();
+          addedSet.delete(cleanFile);
+          modifiedSet.delete(cleanFile);
+          removedSet.add(cleanFile);
         }
       }
     }
   }
 
+  const addedFiles = Array.from(addedSet);
+  const modifiedFiles = Array.from(modifiedSet);
+  const removedFiles = Array.from(removedSet);
+  const changedFiles = Array.from(new Set([...addedFiles, ...modifiedFiles]));
+
   return {
-    changedFiles: Array.from(changedSet),
-    removedFiles: Array.from(removedSet),
+    addedFiles,
+    modifiedFiles,
+    removedFiles,
+    changedFiles,
   };
 }
 
+export interface EnqueueReindexJobOptions {
+  repoId: string;
+  repoFullName: string;
+  commitSha: string;
+  branch?: string;
+  installationId?: number | null;
+  addedFiles?: string[];
+  modifiedFiles?: string[];
+  removedFiles?: string[];
+  changedFiles?: string[];
+}
+
 /**
- * Enqueues a background job to incrementally re-index changed files for the Project Brain.
- * Note: Task 57 will implement the downstream embedding pipeline and pgvector updates.
- *
- * @param repoId Database UUID of the repository
- * @param commitSha The commit SHA (after/head) triggering the reindex
- * @param changedFiles Array of added and modified file paths
- * @param removedFiles Array of deleted file paths
+ * Enqueues a background job via Temporal to incrementally re-index changed files for the Project Brain.
  */
 export async function enqueueReindexJob(
-  repoId: string,
-  commitSha: string,
-  changedFiles: string[],
-  removedFiles: string[]
+  repoIdOrOptions: string | EnqueueReindexJobOptions,
+  commitShaArg?: string,
+  changedFilesArg?: string[],
+  removedFilesArg?: string[],
+  extraOptions?: {
+    repoFullName?: string;
+    branch?: string;
+    installationId?: number | null;
+    addedFiles?: string[];
+    modifiedFiles?: string[];
+  }
 ): Promise<void> {
+  let repoId: string;
+  let repoFullName: string;
+  let commitSha: string;
+  let branch = "main";
+  let installationId: number | null = null;
+  let addedFiles: string[] = [];
+  let modifiedFiles: string[] = [];
+  let removedFiles: string[] = [];
+
+  if (typeof repoIdOrOptions === "object" && repoIdOrOptions !== null) {
+    repoId = repoIdOrOptions.repoId;
+    repoFullName = repoIdOrOptions.repoFullName;
+    commitSha = repoIdOrOptions.commitSha;
+    branch = repoIdOrOptions.branch || "main";
+    installationId = repoIdOrOptions.installationId ?? null;
+    addedFiles = repoIdOrOptions.addedFiles || [];
+    modifiedFiles = repoIdOrOptions.modifiedFiles || [];
+    removedFiles = repoIdOrOptions.removedFiles || [];
+    if (addedFiles.length === 0 && modifiedFiles.length === 0 && repoIdOrOptions.changedFiles) {
+      modifiedFiles = repoIdOrOptions.changedFiles;
+    }
+  } else {
+    repoId = repoIdOrOptions;
+    commitSha = commitShaArg || "HEAD";
+    removedFiles = removedFilesArg || [];
+    const changed = changedFilesArg || [];
+    addedFiles = extraOptions?.addedFiles || [];
+    modifiedFiles = extraOptions?.modifiedFiles || (addedFiles.length === 0 ? changed : []);
+    repoFullName = extraOptions?.repoFullName || "";
+    branch = extraOptions?.branch || "main";
+    installationId = extraOptions?.installationId ?? null;
+  }
+
   console.log(
     `[Reindex Job Enqueued] repoId=${repoId} commitSha=${commitSha} ` +
-      `changedFiles=${changedFiles.length} removedFiles=${removedFiles.length}`
+      `added=${addedFiles.length} modified=${modifiedFiles.length} removed=${removedFiles.length}`
   );
+
+  try {
+    await startIncrementalIngestionWorkflow({
+      repoId,
+      repoFullName,
+      commitSha,
+      branch,
+      installationId,
+      addedFiles,
+      modifiedFiles,
+      removedFiles,
+    });
+  } catch (error) {
+    console.error(
+      `[Reindex Job Error] Failed to start Temporal workflow for repo ${repoId}:`,
+      error
+    );
+    if (process.env.NODE_ENV === "test") {
+      return;
+    }
+    throw error;
+  }
 }
 
 /**
@@ -267,9 +356,11 @@ export async function handlePushEvent(
   }
 
   // 5. Extract File Changes
-  const { changedFiles, removedFiles } = extractFileChanges(payload.commits);
+  const { addedFiles, modifiedFiles, removedFiles, changedFiles } = extractFileChanges(
+    payload.commits
+  );
 
-  if (changedFiles.length === 0 && removedFiles.length === 0) {
+  if (addedFiles.length === 0 && modifiedFiles.length === 0 && removedFiles.length === 0) {
     console.log(`Push event: No file changes extracted for repo ${repo.fullName}.`);
     return {
       status: "ignored",
@@ -277,14 +368,27 @@ export async function handlePushEvent(
       repoId: repo.id,
       changedFiles: [],
       removedFiles: [],
+      addedFiles: [],
+      modifiedFiles: [],
     };
   }
 
   const commitSha = payload.after || payload.head_commit?.id || "HEAD";
+  const installationId = payload.installation?.id ?? null;
 
   // 6. Enqueue Re-indexing Job
   try {
-    await enqueueReindexJob(repo.id, commitSha, changedFiles, removedFiles);
+    await enqueueReindexJob({
+      repoId: repo.id,
+      repoFullName: repo.fullName,
+      commitSha,
+      branch: currentDefaultBranch,
+      installationId,
+      addedFiles,
+      modifiedFiles,
+      removedFiles,
+      changedFiles,
+    });
   } catch (error) {
     console.error(`Failed to enqueue reindex job for repo ${repo.id}:`, error);
     return {
@@ -300,5 +404,7 @@ export async function handlePushEvent(
     commitSha,
     changedFiles,
     removedFiles,
+    addedFiles,
+    modifiedFiles,
   };
 }

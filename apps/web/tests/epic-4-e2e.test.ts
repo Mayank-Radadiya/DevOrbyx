@@ -404,10 +404,13 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
     await new Promise((r) => setTimeout(r, 20));
 
     expect(reindexSpy).toHaveBeenCalledWith(
-      testRepoId,
-      "77aa88bb99cc00dd",
-      ["src/auth/gate.ts", "src/index.ts"],
-      []
+      expect.objectContaining({
+        repoId: testRepoId,
+        commitSha: "77aa88bb99cc00dd",
+        addedFiles: ["src/auth/gate.ts"],
+        modifiedFiles: ["src/index.ts"],
+        removedFiles: [],
+      })
     );
 
     // =========================================================================

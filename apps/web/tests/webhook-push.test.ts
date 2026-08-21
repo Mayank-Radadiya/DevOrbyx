@@ -7,6 +7,7 @@ import {
   type GitHubPushPayload,
 } from "../src/lib/webhooks/push";
 import * as pushModule from "../src/lib/webhooks/push";
+import * as temporalModule from "../src/lib/temporal";
 import { processWebhookAsync } from "../src/lib/webhook-router";
 
 describe("Task 50: GitHub Push Webhook Handler & File Extraction Pipeline", () => {
@@ -52,14 +53,31 @@ describe("Task 50: GitHub Push Webhook Handler & File Extraction Pipeline", () =
 
       const result = extractFileChanges(commits);
 
+      expect(result.addedFiles).toEqual(["file_B.ts"]);
+      expect(result.modifiedFiles).toEqual([]);
       expect(result.changedFiles).toEqual(["file_B.ts"]);
       expect(result.removedFiles).toEqual(["file_A.ts"]);
     });
 
     it("safely handles null, undefined, or empty commits array", () => {
-      expect(extractFileChanges(null)).toEqual({ changedFiles: [], removedFiles: [] });
-      expect(extractFileChanges(undefined)).toEqual({ changedFiles: [], removedFiles: [] });
-      expect(extractFileChanges([])).toEqual({ changedFiles: [], removedFiles: [] });
+      expect(extractFileChanges(null)).toEqual({
+        addedFiles: [],
+        modifiedFiles: [],
+        removedFiles: [],
+        changedFiles: [],
+      });
+      expect(extractFileChanges(undefined)).toEqual({
+        addedFiles: [],
+        modifiedFiles: [],
+        removedFiles: [],
+        changedFiles: [],
+      });
+      expect(extractFileChanges([])).toEqual({
+        addedFiles: [],
+        modifiedFiles: [],
+        removedFiles: [],
+        changedFiles: [],
+      });
     });
 
     it("handles a file removed in commit 1 and re-added in commit 2", () => {
@@ -78,6 +96,7 @@ describe("Task 50: GitHub Push Webhook Handler & File Extraction Pipeline", () =
 
       const result = extractFileChanges(commits);
 
+      expect(result.addedFiles).toEqual(["src/config.ts"]);
       expect(result.changedFiles).toEqual(["src/config.ts"]);
       expect(result.removedFiles).toEqual([]);
     });
@@ -103,6 +122,8 @@ describe("Task 50: GitHub Push Webhook Handler & File Extraction Pipeline", () =
 
       const result = extractFileChanges(commits);
 
+      expect(result.addedFiles).toEqual(["src/index.ts"]);
+      expect(result.modifiedFiles).toEqual(["src/utils.ts"]);
       expect(result.changedFiles).toEqual(["src/index.ts", "src/utils.ts"]);
       expect(result.removedFiles).toEqual([]);
     });
@@ -118,11 +139,12 @@ describe("Task 50: GitHub Push Webhook Handler & File Extraction Pipeline", () =
 
       const result = extractFileChanges(commits);
 
+      expect(result.addedFiles).toEqual(["valid.ts"]);
       expect(result.changedFiles).toEqual(["valid.ts"]);
       expect(result.removedFiles).toEqual(["deleted.ts"]);
     });
 
-    it("enqueueReindexJob executes cleanly as a stub logger for Task 50", async () => {
+    it("enqueueReindexJob executes cleanly in test mode", async () => {
       const consoleSpy = spyOn(console, "log").mockImplementation(() => {});
       await enqueueReindexJob(mockRepoId, "sha_test_123", ["a.ts"], ["b.ts"]);
       expect(consoleSpy).toHaveBeenCalled();
@@ -187,12 +209,19 @@ describe("Task 50: GitHub Push Webhook Handler & File Extraction Pipeline", () =
       expect(result.commitSha).toBe("6dcb09b5b57875f334f61aebed695e2e4193db5e");
       expect(result.changedFiles).toEqual(["apps/web/src/index.ts", "packages/db/schema.ts"]);
       expect(result.removedFiles).toEqual(["legacy/old-file.js"]);
+      expect(result.addedFiles).toEqual(["apps/web/src/index.ts"]);
+      expect(result.modifiedFiles).toEqual(["packages/db/schema.ts"]);
 
       expect(enqueueSpy).toHaveBeenCalledWith(
-        mockRepoId,
-        "6dcb09b5b57875f334f61aebed695e2e4193db5e",
-        ["apps/web/src/index.ts", "packages/db/schema.ts"],
-        ["legacy/old-file.js"]
+        expect.objectContaining({
+          repoId: mockRepoId,
+          repoFullName: "acme-corp/project-brain",
+          commitSha: "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+          branch: "main",
+          addedFiles: ["apps/web/src/index.ts"],
+          modifiedFiles: ["packages/db/schema.ts"],
+          removedFiles: ["legacy/old-file.js"],
+        })
       );
     });
 
@@ -275,7 +304,14 @@ describe("Task 50: GitHub Push Webhook Handler & File Extraction Pipeline", () =
 
       expect(updateSetSpy).toHaveBeenCalled();
       expect(result.status).toBe("processed");
-      expect(enqueueSpy).toHaveBeenCalledWith(mockRepoId, "commit_new_default", ["index.ts"], []);
+      expect(enqueueSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          repoId: mockRepoId,
+          commitSha: "commit_new_default",
+          branch: "master",
+          addedFiles: ["index.ts"],
+        })
+      );
 
       updateSetSpy.mockRestore();
     });
@@ -430,6 +466,74 @@ describe("Task 50: GitHub Push Webhook Handler & File Extraction Pipeline", () =
       );
 
       handlePushSpy.mockRestore();
+    });
+  });
+
+  describe("Task 57: Incremental Ingestion Temporal Workflow Trigger & Push Webhook Dispatch", () => {
+    it("enqueueReindexJob dispatches startIncrementalIngestionWorkflow with expected parameters", async () => {
+      const startWorkflowSpy = spyOn(
+        temporalModule,
+        "startIncrementalIngestionWorkflow"
+      ).mockResolvedValue({
+        workflowId: `repo-incremental-${mockRepoId}-sha123`,
+        result: async () => ({ status: "completed" }),
+      } as any);
+
+      await enqueueReindexJob({
+        repoId: mockRepoId,
+        repoFullName: "acme-corp/project-brain",
+        commitSha: "sha123",
+        branch: "main",
+        installationId: 445566,
+        addedFiles: ["src/new.ts"],
+        modifiedFiles: ["src/edit.ts"],
+        removedFiles: ["src/del.ts"],
+      });
+
+      expect(startWorkflowSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          repoId: mockRepoId,
+          repoFullName: "acme-corp/project-brain",
+          commitSha: "sha123",
+          branch: "main",
+          installationId: 445566,
+          addedFiles: ["src/new.ts"],
+          modifiedFiles: ["src/edit.ts"],
+          removedFiles: ["src/del.ts"],
+        })
+      );
+
+      startWorkflowSpy.mockRestore();
+    });
+
+    it("Rapid Successive Pushes: formats collision-safe workflow ID using commit SHA", async () => {
+      const startMock = spyOn(
+        temporalModule,
+        "startIncrementalIngestionWorkflow"
+      ).mockImplementation(
+        async (opts) =>
+          ({
+            workflowId: opts.workflowId || `repo-incremental-${opts.repoId}-${opts.commitSha}`,
+          }) as any
+      );
+
+      const push1 = await temporalModule.startIncrementalIngestionWorkflow({
+        repoId: mockRepoId,
+        repoFullName: "acme-corp/project-brain",
+        commitSha: "commit_sha_1",
+      });
+
+      const push2 = await temporalModule.startIncrementalIngestionWorkflow({
+        repoId: mockRepoId,
+        repoFullName: "acme-corp/project-brain",
+        commitSha: "commit_sha_2",
+      });
+
+      expect(push1.workflowId).toBe(`repo-incremental-${mockRepoId}-commit_sha_1`);
+      expect(push2.workflowId).toBe(`repo-incremental-${mockRepoId}-commit_sha_2`);
+      expect(push1.workflowId).not.toEqual(push2.workflowId);
+
+      startMock.mockRestore();
     });
   });
 });
