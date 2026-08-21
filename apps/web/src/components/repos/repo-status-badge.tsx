@@ -23,7 +23,7 @@ export function RepoStatusBadge({ status, className }: RepoStatusBadgeProps) {
         <Badge
           variant="outline"
           className={cn(
-            "gap-1.5 font-medium border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+            "gap-1.5 font-mono text-[11px] font-medium border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 rounded-md px-2 py-0.5",
             className
           )}
           data-testid="status-badge-ready"
@@ -38,7 +38,7 @@ export function RepoStatusBadge({ status, className }: RepoStatusBadgeProps) {
         <Badge
           variant="outline"
           className={cn(
-            "gap-1.5 font-medium border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 animate-pulse",
+            "gap-1.5 font-mono text-[11px] font-medium border-sky-500/30 bg-sky-500/10 text-sky-600 dark:text-sky-400 animate-pulse rounded-md px-2 py-0.5",
             className
           )}
           data-testid="status-badge-indexing"
@@ -53,7 +53,7 @@ export function RepoStatusBadge({ status, className }: RepoStatusBadgeProps) {
         <Badge
           variant="outline"
           className={cn(
-            "gap-1.5 font-medium border-destructive/30 bg-destructive/10 text-destructive dark:text-destructive",
+            "gap-1.5 font-mono text-[11px] font-medium border-destructive/30 bg-destructive/10 text-destructive dark:text-destructive rounded-md px-2 py-0.5",
             className
           )}
           data-testid="status-badge-error"
@@ -69,12 +69,12 @@ export function RepoStatusBadge({ status, className }: RepoStatusBadgeProps) {
         <Badge
           variant="outline"
           className={cn(
-            "gap-1.5 font-medium border-muted-foreground/30 bg-muted/40 text-muted-foreground",
+            "gap-1.5 font-mono text-[11px] font-medium border-zinc-200 bg-zinc-100/80 text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400 rounded-md px-2 py-0.5",
             className
           )}
           data-testid="status-badge-pending"
         >
-          <Clock className="size-3 text-muted-foreground" />
+          <Clock className="size-3 text-zinc-400 dark:text-zinc-500" />
           <span>Pending</span>
         </Badge>
       );

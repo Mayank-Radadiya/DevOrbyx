@@ -59,25 +59,33 @@ describe("Task 48: Repository Connection & Activation UI Suite", () => {
         })
       );
 
-      expect(html).toContain("GitHub App Not Connected");
-      expect(html).toContain("/dashboard/acme-corp/settings");
-      expect(html).toContain("Configure in Organization Settings");
+      expect(html).toContain("Connect GitHub Organization");
+      expect(html).toContain('data-testid="unconnected-state-card"');
+      expect(html).toContain("View required scopes");
+      expect(html).toContain("Grant GitHub access");
+      expect(html).toContain("Live");
+      expect(html).toContain("Connect GitHub to get started");
     });
 
     it("renders active repos section and telemetry headers when connected", () => {
       const html = renderToString(React.createElement(RepoConnectView, defaultProps));
 
-      expect(html).toContain("Repository Hub");
+      expect(html).toContain("GitHub Connected");
       expect(html).toContain("acme-corp");
-      expect(html).toContain("Live Telemetry");
-      expect(html).toContain("Active Repositories");
-      expect(html).toContain("Available Repositories");
+      expect(html).toContain("Live");
+      expect(html).toContain("Active");
+      expect(html).toContain("Available");
+    });
+
+    it("renders theme toggle button in navbar", () => {
+      const html = renderToString(React.createElement(RepoConnectView, defaultProps));
+      expect(html).toContain('data-testid="theme-toggle-button"');
     });
 
     it("renders search input in available repositories section for maintainers", () => {
       const html = renderToString(React.createElement(RepoConnectView, defaultProps));
 
-      expect(html).toContain("Search available repos...");
+      expect(html).toContain("repo-search-input");
       expect(html).toContain('data-testid="repo-search-input"');
     });
 
@@ -107,6 +115,30 @@ describe("Task 48: Repository Connection & Activation UI Suite", () => {
       expect(html).toContain(
         "Only organization Maintainers and Owners can activate new repositories"
       );
+    });
+
+    it("renders custom GitHub App installation URL with state parameter when githubAppSlug is supplied", () => {
+      const html = renderToString(
+        React.createElement(RepoConnectView, {
+          ...defaultProps,
+          githubInstallationId: null,
+          githubAppSlug: "devorbit-app",
+        })
+      );
+
+      expect(html).toContain(
+        "https://github.com/apps/devorbit-app/installations/new?state=org-1234-uuid"
+      );
+      expect(html).toContain("Connect GitHub");
+    });
+
+    it("renders onboarding 3-step checklist and telemetry panel in right column", () => {
+      const html = renderToString(React.createElement(RepoConnectView, defaultProps));
+
+      expect(html).toContain("Grant GitHub access");
+      expect(html).toContain("Activate repositories");
+      expect(html).toContain("Auto-index");
+      expect(html).toContain("Live");
     });
   });
 });
