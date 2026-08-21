@@ -635,8 +635,8 @@ export function RepoConnectView({
             className={cn(
               "pointer-events-none absolute -top-12 left-1/2 size-44 -translate-x-1/2 rounded-full blur-2xl",
               isConnected
-                ? "bg-emerald-500/[0.08] dark:bg-emerald-500/12"
-                : "bg-blue-500/[0.08] dark:bg-blue-500/12"
+                ? "bg-emerald-500/8 dark:bg-emerald-500/12"
+                : "bg-blue-500/8 dark:bg-blue-500/12"
             )}
           />
 

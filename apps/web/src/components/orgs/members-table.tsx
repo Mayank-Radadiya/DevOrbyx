@@ -351,7 +351,7 @@ export function MembersTable({
                             )}
                           </div>
                           {member.user?.email && (
-                            <span className="text-muted-foreground text-xs truncate max-w-[200px] sm:max-w-[280px]">
+                            <span className="text-muted-foreground text-xs truncate max-w-50 sm:max-w-70">
                               {member.user.email}
                             </span>
                           )}
