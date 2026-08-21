@@ -32,17 +32,10 @@ run_artifacts/
 # task file
 task/
 
-# local config for agents
-.agents/*
-!.agents/skills/
-.agents/skills/*
-!.agents/skills/graphify/
-!.agents/rules/
-.agents/rules/*
-!.agents/rules/graphify.md
-!.agents/workflows/
-.agents/workflows/*
-!.agents/workflows/graphify.md
+# local config for agents / AI tools (not project code)
+.agents/
+.claude/
+CLAUDE.md
 
 # graphify
 graphify-out/
