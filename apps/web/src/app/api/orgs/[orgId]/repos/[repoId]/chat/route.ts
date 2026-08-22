@@ -1,8 +1,9 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { createHash } from "node:crypto";
+import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { StreamData, streamText, type CoreMessage } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
-import { db, repos } from "@/db";
+import { db, agentEventLogs, repos, runs } from "@/db";
 import { withRole, type RouteParams } from "@/lib/api-middlewares";
 import { isValidUuid } from "@/lib/rbac";
 import { chatRequestSchema } from "@/lib/validations/chat";
@@ -36,9 +37,10 @@ async function resolveTargetRepoId(params?: RouteParams): Promise<string | null>
  * 5. Extracts the last user message content as the semantic RAG query.
  * 6. Fetches top codebase chunks from internal FastAPI vector search with timeout and X-Internal-Secret.
  * 7. Formats retrieved chunks into <CodebaseContext> and builds strict anti-hallucination system prompt.
- * 8. Streams LLM completion via LiteLLM proxy using Vercel AI SDK (toDataStreamResponse).
+ * 8. Writes an audit trail (runs + agent_event_logs) with a SHA-256 query fingerprint — never raw text.
+ * 9. Streams LLM completion via LiteLLM proxy using Vercel AI SDK (toDataStreamResponse).
  */
-export const POST = withRole("contributor", async (req: NextRequest, { orgId, params }) => {
+export const POST = withRole("contributor", async (req, { user, orgId, params }) => {
   const targetRepoId = await resolveTargetRepoId(params);
   if (!targetRepoId) {
     return NextResponse.json({ error: "Invalid repository ID format" }, { status: 400 });
@@ -113,6 +115,32 @@ export const POST = withRole("contributor", async (req: NextRequest, { orgId, pa
     role: m.role as "user" | "assistant" | "system",
     content: m.content,
   }));
+
+  // 7. Write audit trail (runs + agent_event_logs). Never logs raw query text —
+  // only a SHA-256 fingerprint and length. Audit failure is non-fatal.
+  try {
+    const queryFingerprint = createHash("sha256").update(searchQuery).digest("hex").slice(0, 12);
+    const [chatRun] = await db
+      .insert(runs)
+      .values({
+        repoId: targetRepoId,
+        triggeredByUserId: user.id,
+        status: "completed",
+        modelName: selectedModel.slice(0, 64),
+      })
+      .returning({ id: runs.id });
+    await db.insert(agentEventLogs).values({
+      runId: chatRun.id,
+      eventType: "chat_request",
+      actorId: user.id,
+      summaryText: `chat query len=${searchQuery.length} sha256:${queryFingerprint} chunks=${
+        ragChunks.length
+      } model=${selectedModel.slice(0, 64)}`,
+    });
+  } catch (auditError: unknown) {
+    const auditErr = auditError as Error;
+    console.error(`[Project Brain Chat] Audit log write failed: ${auditErr.message}`);
+  }
 
   try {
     const stream = streamText({

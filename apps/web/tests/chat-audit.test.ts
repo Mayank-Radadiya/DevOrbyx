@@ -1,0 +1,191 @@
+import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
+import { NextRequest } from "next/server";
+import { POST as chatPost } from "../src/app/api/orgs/[orgId]/repos/[repoId]/chat/route";
+import { auth } from "../src/lib/auth";
+import { db, runs as runsTable } from "../src/db";
+
+type MockAuthApi = {
+  getSession: (ctx?: unknown) => Promise<unknown>;
+};
+const authApi = auth.api as unknown as MockAuthApi;
+
+const testUserId = "a4444444-4444-4444-4444-444444444444";
+const testOrgId = "b1111111-1111-1111-1111-111111111111";
+const testRepoId = "c1111111-1111-1111-1111-111111111111";
+
+const mockAuthUser = {
+  id: testUserId,
+  email: "developer@devorbit.com",
+  name: "octodev",
+  avatarUrl: "https://github.com/octodev.png",
+  githubId: "98765432",
+  emailVerified: true,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+};
+
+const mockAuthSession = {
+  id: "sess_chat_audit_test",
+  userId: testUserId,
+  token: "valid_chat_audit_token",
+  expiresAt: new Date(Date.now() + 3600000),
+  createdAt: new Date(),
+  updatedAt: new Date(),
+  ipAddress: "127.0.0.1",
+  userAgent: "Chat-Audit-Tester/1.0",
+};
+
+const SECRET_QUERY = "where do we hardcode the prod database password?";
+
+describe("Task 61/Phase 7: Chat Audit Trail (agent_event_logs)", () => {
+  let getSessionSpy: ReturnType<typeof spyOn>;
+
+  beforeEach(() => {
+    getSessionSpy = spyOn(authApi, "getSession").mockResolvedValue({
+      user: mockAuthUser,
+      session: mockAuthSession,
+    });
+  });
+
+  afterEach(() => {
+    getSessionSpy.mockRestore();
+  });
+
+  it("writes runs + agent_event_logs audit row without leaking raw query text", async () => {
+    const secretQuery = SECRET_QUERY;
+
+    let selectCount = 0;
+    const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+      from: () => ({
+        where: () => ({
+          limit: () => {
+            selectCount++;
+            if (selectCount === 1) {
+              return Promise.resolve([{ role: "maintainer" }]);
+            }
+            return Promise.resolve([
+              { id: testRepoId, orgId: testOrgId, fullName: "acme/web", isActive: true },
+            ]);
+          },
+        }),
+      }),
+    })) as any);
+
+    let insertedRun: Record<string, unknown> | null = null;
+    let insertedEvent: Record<string, unknown> | null = null;
+    const insertSpy = spyOn(db, "insert").mockImplementation(((table: unknown) => {
+      const isRunsTable = table === runsTable;
+      return {
+        values: (vals: Record<string, unknown>) => {
+          if (isRunsTable) {
+            insertedRun = vals;
+            return {
+              returning: () => Promise.resolve([{ id: "e1111111-1111-1111-1111-111111111111" }]),
+            };
+          }
+          insertedEvent = vals;
+          return Promise.resolve();
+        },
+      };
+    }) as any);
+
+    // Stub global fetch for RAG + LiteLLM proxy calls
+    const realFetch = global.fetch;
+    global.fetch = (async (input: unknown) => {
+      const url = typeof input === "string" ? input : (input as Request).url;
+      if (url.includes("/api/internal/repos/")) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      // LiteLLM chat/completions — minimal SSE-less JSON is enough for route init
+      return new Response(JSON.stringify({ choices: [{ message: { content: "" } }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    try {
+      const req = new NextRequest(
+        `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}/chat`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            messages: [{ role: "user", content: secretQuery }],
+          }),
+        }
+      );
+      const res = await chatPost(req, {
+        params: Promise.resolve({ orgId: testOrgId, repoId: testRepoId }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(insertedRun).toMatchObject({
+        repoId: testRepoId,
+        triggeredByUserId: testUserId,
+        status: "completed",
+      });
+      expect(insertedEvent).not.toBeNull();
+      expect((insertedEvent! as Record<string, unknown>).eventType).toBe("chat_request");
+      const summaryText = (insertedEvent! as Record<string, unknown>).summaryText as string;
+      expect(summaryText).toContain("sha256:");
+      expect(summaryText).toContain("len=");
+      // Raw query text must never reach the audit trail
+      expect(summaryText.includes("prod database password")).toBe(false);
+      expect(summaryText.toLowerCase().includes(secretQuery.toLowerCase())).toBe(false);
+    } finally {
+      selectSpy.mockRestore();
+      insertSpy.mockRestore();
+      global.fetch = realFetch;
+    }
+  });
+
+  it("chat still succeeds when the audit write fails (non-fatal)", async () => {
+    let selectCount = 0;
+    const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+      from: () => ({
+        where: () => ({
+          limit: () => {
+            selectCount++;
+            if (selectCount === 1) {
+              return Promise.resolve([{ role: "maintainer" }]);
+            }
+            return Promise.resolve([
+              { id: testRepoId, orgId: testOrgId, fullName: "acme/web", isActive: true },
+            ]);
+          },
+        }),
+      }),
+    })) as any);
+
+    const insertSpy = spyOn(db, "insert").mockImplementation((() => ({
+      values: () => {
+        throw new Error("audit db down");
+      },
+    })) as any);
+
+    const realFetch = global.fetch;
+    global.fetch = (async () =>
+      new Response(JSON.stringify([]), { status: 200 })) as unknown as typeof fetch;
+
+    try {
+      const req = new NextRequest(
+        `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}/chat`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            messages: [{ role: "user", content: "hello" }],
+          }),
+        }
+      );
+      const res = await chatPost(req, {
+        params: Promise.resolve({ orgId: testOrgId, repoId: testRepoId }),
+      });
+      expect(res.status).toBe(200);
+    } finally {
+      selectSpy.mockRestore();
+      insertSpy.mockRestore();
+      global.fetch = realFetch;
+    }
+  });
+});

@@ -262,9 +262,7 @@ export const runs = pgTable(
     repoId: uuid("repo_id")
       .notNull()
       .references(() => repos.id, { onDelete: "cascade" }),
-    issueId: uuid("issue_id")
-      .notNull()
-      .references(() => issues.id, { onDelete: "cascade" }),
+    issueId: uuid("issue_id").references(() => issues.id, { onDelete: "cascade" }),
     triggeredByUserId: uuid("triggered_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),
