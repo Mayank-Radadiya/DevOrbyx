@@ -10,7 +10,7 @@ import {
 import { DELETE as deactivateRepoDelete } from "../src/app/api/orgs/[orgId]/repos/[repoId]/route";
 import { POST as webhookPostHandler } from "../src/app/api/github/webhooks/route";
 import { auth } from "../src/lib/auth";
-import { db, orgs, repos, issues, orgMemberships } from "@/db";
+import { db, orgs, repos, issues, orgMemberships, orgUsage } from "@/db";
 import * as githubLib from "../src/lib/github";
 import * as pushModule from "../src/lib/webhooks/push";
 import * as issuesModule from "../src/lib/webhooks/issues";
@@ -129,11 +129,11 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
 
     selectSpy = spyOn(db, "select").mockImplementation(((fieldsObj: any) => ({
       from: (tableObj: any) => ({
-        where: (_condition: any) => ({
-          limit: () => {
+        where: (_condition: any) => {
+          const getRows = () => {
             // 1. Role query in RBAC check (getUserOrgRole / withRole)
             if ((fieldsObj && "role" in fieldsObj) || tableObj === orgMemberships) {
-              return Promise.resolve([{ role: "owner" }]);
+              return [{ role: "owner" }];
             }
             // 2. Issue lookup query
             if (
@@ -141,23 +141,30 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
                 ("githubIssueId" in fieldsObj || "authorGithubUsername" in fieldsObj)) ||
               tableObj === issues
             ) {
-              return Promise.resolve(issuesState);
+              return issuesState;
             }
             // 3. Repo lookup query
             if (
               (fieldsObj &&
                 ("githubRepoId" in fieldsObj ||
                   "defaultBranch" in fieldsObj ||
-                  "fullName" in fieldsObj)) ||
+                  "fullName" in fieldsObj ||
+                  "isActive" in fieldsObj)) ||
               tableObj === repos
             ) {
-              return Promise.resolve(repoState.filter((r) => r.isActive));
+              return repoState.filter((r) => r.isActive);
             }
             // 4. Default: Org lookup
-            return Promise.resolve([orgState]);
-          },
-          orderBy: () => Promise.resolve(repoState.filter((r) => r.isActive)),
-        }),
+            return [orgState];
+          };
+
+          return {
+            limit: () => Promise.resolve(getRows()),
+            orderBy: () => Promise.resolve(repoState.filter((r) => r.isActive)),
+            then: (onfulfilled: any, onrejected: any) =>
+              Promise.resolve(getRows()).then(onfulfilled, onrejected),
+          };
+        },
       }),
     })) as any);
 
@@ -228,6 +235,11 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
               };
               issuesState.push(newIssue);
               return Promise.resolve([newIssue]);
+            }
+
+            // orgUsage insert
+            if (tableObj === orgUsage || val.activeRepos !== undefined) {
+              return Promise.resolve([{ activeRepos: 1 }]);
             }
 
             // Repos insert

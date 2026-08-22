@@ -458,7 +458,7 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
         insert: (_table?: unknown) =>
           ({
             values: (vals: unknown) => {
-              if (!insertedOrg) {
+              if ((vals as { slug?: string }).slug) {
                 insertedOrg = vals;
                 return {
                   returning: async () => [
@@ -472,7 +472,12 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
                   ],
                 };
               }
-              insertedMembership = vals;
+              if ((vals as { role?: string }).role) {
+                insertedMembership = vals;
+                return {
+                  returning: async () => [vals],
+                };
+              }
               return {
                 returning: async () => [vals],
               };

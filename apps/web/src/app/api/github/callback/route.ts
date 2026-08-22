@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
-import { db, orgs, orgMemberships } from "@/db";
+import { db, orgs, orgMemberships, orgUsage } from "@/db";
 import { getServerSession } from "@/lib/auth-utils";
 import { createForbiddenResponse } from "@/lib/api-middlewares";
 import { getUserOrgRole, hasRequiredRole, isValidUuid } from "@/lib/rbac";
@@ -157,6 +157,15 @@ export async function GET(req: NextRequest): Promise<Response> {
         orgId: createdOrg.id,
         userId: user.id,
         role: "owner",
+      });
+
+      // Initialize org_usage metering row
+      await tx.insert(orgUsage).values({
+        orgId: createdOrg.id,
+        activeRepos: 0,
+        monthlyPrReviews: 0,
+        monthlyChatQueries: 0,
+        billingCycleStart: new Date(),
       });
 
       return createdOrg;

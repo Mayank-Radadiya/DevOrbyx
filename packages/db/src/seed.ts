@@ -12,6 +12,7 @@ import {
   notifications,
   orgMemberships,
   orgs,
+  orgUsage,
   repos,
   runs,
   runSnapshots,
@@ -37,6 +38,18 @@ export async function seedDatabase() {
   } else {
     console.log(`  = Existing Org: ${org.name} (${org.id})`);
   }
+
+  // Seed Org Usage
+  await db
+    .insert(orgUsage)
+    .values({
+      orgId: org.id,
+      activeRepos: 1,
+      monthlyPrReviews: 0,
+      monthlyChatQueries: 0,
+      billingCycleStart: new Date(),
+    })
+    .onConflictDoNothing();
 
   // 2. Seed Demo Admin User
   const githubId = "devorbyx_admin";

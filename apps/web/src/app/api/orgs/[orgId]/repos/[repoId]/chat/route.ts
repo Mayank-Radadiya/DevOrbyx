@@ -9,6 +9,7 @@ import { isValidUuid } from "@/lib/rbac";
 import { chatRequestSchema } from "@/lib/validations/chat";
 import { buildChatSystemPrompt } from "@/lib/chat/prompt";
 import { fetchRagContext } from "@/lib/chat/rag";
+import { checkAndIncrementUsage, UsageLimitExceededError } from "@/lib/billing/usage";
 
 export const dynamic = "force-dynamic";
 
@@ -83,7 +84,27 @@ export const POST = withRole("contributor", async (req, { user, orgId, params })
 
   const { messages, model: requestedModel } = parseResult.data;
 
-  // 3. Extract last user message query for RAG
+  // 3. Enforce monthly chat queries quota
+  try {
+    await checkAndIncrementUsage(orgId, "chat_queries");
+  } catch (usageError: unknown) {
+    if (usageError instanceof UsageLimitExceededError) {
+      return NextResponse.json(
+        {
+          error: "You have reached your monthly chat limit. Please upgrade.",
+          code: "USAGE_LIMIT_EXCEEDED",
+          metric: usageError.metric,
+          limit: usageError.limit,
+          currentUsage: usageError.currentUsage,
+          plan: usageError.plan,
+        },
+        { status: 402 }
+      );
+    }
+    throw usageError;
+  }
+
+  // 4. Extract last user message query for RAG
   const userMessages = messages.filter((m) => m.role === "user");
   const lastUserMessage = userMessages[userMessages.length - 1];
   const searchQuery = lastUserMessage?.content || "";

@@ -33,6 +33,7 @@ describe("Task 63: GitHub Pull Request Webhook Handler & Temporal Dispatch Suite
   let selectSpy: ReturnType<typeof spyOn>;
   let enqueueSpy: ReturnType<typeof spyOn>;
   let startWorkflowSpy: ReturnType<typeof spyOn>;
+  let txSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
     selectSpy = spyOn(db, "select").mockImplementation((() => ({
@@ -42,6 +43,55 @@ describe("Task 63: GitHub Pull Request Webhook Handler & Temporal Dispatch Suite
         }),
       }),
     })) as any);
+
+    txSpy = spyOn(db, "transaction").mockImplementation(async (cb: any) => {
+      const fakeTx = {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              limit: () => Promise.resolve([{ id: mockOrgId, plan: "pro" }]),
+              for: () =>
+                Promise.resolve([
+                  {
+                    id: "usage_1",
+                    orgId: mockOrgId,
+                    activeRepos: 1,
+                    monthlyPrReviews: 0,
+                    monthlyChatQueries: 0,
+                    billingCycleStart: new Date(),
+                  },
+                ]),
+            }),
+          }),
+        }),
+        insert: () => ({
+          values: () => ({
+            onConflictDoNothing: () => ({
+              returning: () => Promise.resolve([]),
+            }),
+            returning: () => Promise.resolve([{ id: "usage_1" }]),
+          }),
+        }),
+        update: () => ({
+          set: () => ({
+            where: () => ({
+              returning: () =>
+                Promise.resolve([
+                  {
+                    id: "usage_1",
+                    orgId: mockOrgId,
+                    activeRepos: 1,
+                    monthlyPrReviews: 1,
+                    monthlyChatQueries: 0,
+                    billingCycleStart: new Date(),
+                  },
+                ]),
+            }),
+          }),
+        }),
+      };
+      return cb(fakeTx);
+    });
 
     enqueueSpy = spyOn(pullRequestModule, "enqueuePRReviewJob").mockResolvedValue();
     startWorkflowSpy = spyOn(temporalModule, "startPRReviewWorkflow").mockResolvedValue({
@@ -54,6 +104,7 @@ describe("Task 63: GitHub Pull Request Webhook Handler & Temporal Dispatch Suite
     selectSpy?.mockRestore();
     enqueueSpy?.mockRestore();
     startWorkflowSpy?.mockRestore();
+    txSpy?.mockRestore();
   });
 
   describe("Pull Request Event Filtering & Validation", () => {

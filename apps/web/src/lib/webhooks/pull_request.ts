@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { repos } from "@devorbyx/db";
 import { eq } from "drizzle-orm";
 import { startPRReviewWorkflow } from "@/lib/temporal";
+import { checkAndIncrementUsage, UsageLimitExceededError } from "@/lib/billing/usage";
 
 export interface GitHubUser {
   login: string;
@@ -259,7 +260,28 @@ export async function handlePullRequestEvent(
   const headRef = payload.pull_request.head?.ref || "unknown";
   const installationId = payload.installation?.id ?? null;
 
-  // 5. Enqueue PR Review Job in Temporal
+  // 5. Enforce monthly PR reviews quota
+  try {
+    await checkAndIncrementUsage(repo.orgId, "pr_reviews");
+  } catch (usageError: unknown) {
+    if (usageError instanceof UsageLimitExceededError) {
+      console.warn(
+        `[PR Review Webhook] Monthly AI PR review limit reached for org ${repo.orgId} (${usageError.plan} plan). Skipping review.`
+      );
+      return {
+        status: "ignored",
+        reason: "Monthly AI PR review limit reached for organization plan",
+        repoId: repo.id,
+        orgId: repo.orgId,
+        prNumber,
+        headSha,
+      };
+    }
+    // Transient DB errors fail open
+    console.error("[PR Review Webhook] Usage check failed, proceeding with review:", usageError);
+  }
+
+  // 6. Enqueue PR Review Job in Temporal
   try {
     await enqueuePRReviewJob({
       repoId: repo.id,

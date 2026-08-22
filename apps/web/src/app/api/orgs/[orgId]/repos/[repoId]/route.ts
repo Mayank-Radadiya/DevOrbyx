@@ -5,6 +5,7 @@ import { db, repos } from "@/db";
 import { withRole, type RouteParams } from "@/lib/api-middlewares";
 import { isValidUuid } from "@/lib/rbac";
 import { enqueueRepoCleanupJob } from "@/lib/webhooks/installation";
+import { decrementRepoUsage } from "@/lib/billing/usage";
 
 export const dynamic = "force-dynamic";
 
@@ -79,6 +80,9 @@ export const DELETE = withRole("maintainer", async (_req: NextRequest, { orgId, 
 
     // 3. Queue the Task 146 disconnect cleanup job
     await enqueueRepoCleanupJob(targetRepoId);
+
+    // 4. Decrement active_repos count in org_usage
+    await decrementRepoUsage(orgId);
 
     return NextResponse.json(
       {

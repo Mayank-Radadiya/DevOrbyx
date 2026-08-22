@@ -34,6 +34,7 @@ import {
   insertOrgInviteSchema,
   insertOrgMembershipSchema,
   insertOrgSchema,
+  insertOrgUsageSchema,
   insertRepoSchema,
   insertRunSchema,
   insertRunSnapshotSchema,
@@ -58,6 +59,8 @@ import {
   orgMembershipsRelations,
   orgRoleEnum,
   orgRoleZodSchema,
+  orgUsage,
+  orgUsageRelations,
   orgs,
   orgsRelations,
   repoIngestionStatusEnum,
@@ -83,6 +86,7 @@ import {
   selectOrgInviteSchema,
   selectOrgMembershipSchema,
   selectOrgSchema,
+  selectOrgUsageSchema,
   selectRepoSchema,
   selectRunSchema,
   selectRunSnapshotSchema,
@@ -769,6 +773,33 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.token.isUnique).toBe(true);
     expect(columns.expiresAt.notNull).toBe(true);
     expect(columns.createdAt.notNull).toBe(true);
+  });
+
+  it("defines org_usage table with expected columns, types, defaults, and relations", () => {
+    const columns = getTableColumns(orgUsage);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.activeRepos).toBeDefined();
+    expect(columns.monthlyPrReviews).toBeDefined();
+    expect(columns.monthlyChatQueries).toBeDefined();
+    expect(columns.billingCycleStart).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.orgId.isUnique).toBe(true);
+    expect(columns.activeRepos.notNull).toBe(true);
+    expect(columns.activeRepos.default).toBe(0);
+    expect(columns.monthlyPrReviews.notNull).toBe(true);
+    expect(columns.monthlyPrReviews.default).toBe(0);
+    expect(columns.monthlyChatQueries.notNull).toBe(true);
+    expect(columns.monthlyChatQueries.default).toBe(0);
+    expect(columns.billingCycleStart.notNull).toBe(true);
+
+    expect(orgUsageRelations).toBeDefined();
+    expect(orgsRelations).toBeDefined();
+    expect(insertOrgUsageSchema).toBeDefined();
+    expect(selectOrgUsageSchema).toBeDefined();
   });
 
   it("enforces unique constraint on users.github_id in postgres", async () => {

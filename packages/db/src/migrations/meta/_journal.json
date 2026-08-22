@@ -183,6 +183,13 @@
       "when": 1787388175355,
       "tag": "0025_new_crystal",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1787390611062,
+      "tag": "0026_burly_zodiak",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
-import { db, orgs, orgMemberships } from "@/db";
+import { db, orgs, orgMemberships, orgUsage } from "@/db";
 import { withAuth } from "@/lib/auth";
 import { createOrgSchema } from "@/lib/validations/org";
 
@@ -33,7 +33,7 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
   const { name, slug } = parseResult.data;
 
   try {
-    // Atomic transaction: create org + assign creator as owner
+    // Atomic transaction: create org + assign creator as owner + initialize org_usage
     const result = await db.transaction(async (tx) => {
       const [newOrg] = await tx
         .insert(orgs)
@@ -47,6 +47,14 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
         orgId: newOrg.id,
         userId: user.id,
         role: "owner",
+      });
+
+      await tx.insert(orgUsage).values({
+        orgId: newOrg.id,
+        activeRepos: 0,
+        monthlyPrReviews: 0,
+        monthlyChatQueries: 0,
+        billingCycleStart: new Date(),
       });
 
       return {

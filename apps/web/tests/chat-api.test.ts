@@ -77,6 +77,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
   let getSessionSpy: ReturnType<typeof spyOn>;
   let globalFetchSpy: ReturnType<typeof spyOn>;
   let insertSpy: ReturnType<typeof spyOn>;
+  let txSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
     getSessionSpy = spyOn(authApi, "getSession").mockResolvedValue({
@@ -91,11 +92,60 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
           }),
         }) as any
     );
+    txSpy = spyOn(db, "transaction").mockImplementation(async (cb: any) => {
+      const fakeTx = {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              limit: () => Promise.resolve([{ id: testOrgId, plan: "pro" }]),
+              for: () =>
+                Promise.resolve([
+                  {
+                    id: "usage_1",
+                    orgId: testOrgId,
+                    activeRepos: 1,
+                    monthlyPrReviews: 0,
+                    monthlyChatQueries: 0,
+                    billingCycleStart: new Date(),
+                  },
+                ]),
+            }),
+          }),
+        }),
+        insert: () => ({
+          values: () => ({
+            onConflictDoNothing: () => ({
+              returning: () => Promise.resolve([]),
+            }),
+            returning: () => Promise.resolve([{ id: "usage_1" }]),
+          }),
+        }),
+        update: () => ({
+          set: () => ({
+            where: () => ({
+              returning: () =>
+                Promise.resolve([
+                  {
+                    id: "usage_1",
+                    orgId: testOrgId,
+                    activeRepos: 1,
+                    monthlyPrReviews: 0,
+                    monthlyChatQueries: 1,
+                    billingCycleStart: new Date(),
+                  },
+                ]),
+            }),
+          }),
+        }),
+      };
+      return cb(fakeTx);
+    });
   });
 
   afterEach(() => {
     getSessionSpy.mockRestore();
     insertSpy.mockRestore();
+    txSpy?.mockRestore();
     if (globalFetchSpy) {
       globalFetchSpy.mockRestore();
     }

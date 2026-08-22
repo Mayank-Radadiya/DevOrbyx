@@ -39,16 +39,66 @@ const SECRET_QUERY = "where do we hardcode the prod database password?";
 
 describe("Task 61/Phase 7: Chat Audit Trail (agent_event_logs)", () => {
   let getSessionSpy: ReturnType<typeof spyOn>;
+  let txSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
     getSessionSpy = spyOn(authApi, "getSession").mockResolvedValue({
       user: mockAuthUser,
       session: mockAuthSession,
     });
+    txSpy = spyOn(db, "transaction").mockImplementation(async (cb: any) => {
+      const fakeTx = {
+        select: () => ({
+          from: () => ({
+            where: () => ({
+              limit: () => Promise.resolve([{ id: testOrgId, plan: "pro" }]),
+              for: () =>
+                Promise.resolve([
+                  {
+                    id: "usage_1",
+                    orgId: testOrgId,
+                    activeRepos: 1,
+                    monthlyPrReviews: 0,
+                    monthlyChatQueries: 0,
+                    billingCycleStart: new Date(),
+                  },
+                ]),
+            }),
+          }),
+        }),
+        insert: () => ({
+          values: () => ({
+            onConflictDoNothing: () => ({
+              returning: () => Promise.resolve([]),
+            }),
+            returning: () => Promise.resolve([{ id: "usage_1" }]),
+          }),
+        }),
+        update: () => ({
+          set: () => ({
+            where: () => ({
+              returning: () =>
+                Promise.resolve([
+                  {
+                    id: "usage_1",
+                    orgId: testOrgId,
+                    activeRepos: 1,
+                    monthlyPrReviews: 0,
+                    monthlyChatQueries: 1,
+                    billingCycleStart: new Date(),
+                  },
+                ]),
+            }),
+          }),
+        }),
+      };
+      return cb(fakeTx);
+    });
   });
 
   afterEach(() => {
     getSessionSpy.mockRestore();
+    txSpy?.mockRestore();
   });
 
   it("writes runs + agent_event_logs audit row without leaking raw query text", async () => {

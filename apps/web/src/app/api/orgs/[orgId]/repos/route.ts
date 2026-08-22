@@ -4,6 +4,8 @@ import { db, repos, orgs } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { getInstallationOctokit } from "@/lib/github";
 import { activateRepoSchema } from "@/lib/validations/repo";
+import { getPlanLimits } from "@/lib/billing/plans";
+import { syncActiveReposCount } from "@/lib/billing/usage";
 
 export const dynamic = "force-dynamic";
 
@@ -63,7 +65,11 @@ export const POST = withRole("maintainer", async (req: NextRequest, { orgId }) =
   try {
     // 1. Verify target organization exists and has a linked GitHub App installation
     const [targetOrg] = await db
-      .select({ id: orgs.id, githubInstallationId: orgs.githubInstallationId })
+      .select({
+        id: orgs.id,
+        plan: orgs.plan,
+        githubInstallationId: orgs.githubInstallationId,
+      })
       .from(orgs)
       .where(eq(orgs.id, orgId))
       .limit(1);
@@ -104,7 +110,40 @@ export const POST = withRole("maintainer", async (req: NextRequest, { orgId }) =
       );
     }
 
-    // 3. Upsert repository record into database
+    // 3. Plan Enforcement: Check if organization has reached maxRepos limit
+    const [existingRepo] = await db
+      .select({ id: repos.id, isActive: repos.isActive })
+      .from(repos)
+      .where(and(eq(repos.githubRepoId, targetGithubRepoId), eq(repos.orgId, orgId)))
+      .limit(1);
+
+    const isAlreadyActive = existingRepo?.isActive === true;
+    if (!isAlreadyActive) {
+      const activeReposList = await db
+        .select({ id: repos.id })
+        .from(repos)
+        .where(and(eq(repos.orgId, orgId), eq(repos.isActive, true)));
+
+      const activeCount = activeReposList.length;
+      const planLimits = getPlanLimits(targetOrg.plan);
+
+      if (activeCount >= planLimits.maxRepos) {
+        return NextResponse.json(
+          {
+            error:
+              "Repository limit reached for your plan. Please upgrade to connect more repositories.",
+            code: "USAGE_LIMIT_EXCEEDED",
+            metric: "active_repos",
+            limit: planLimits.maxRepos,
+            currentUsage: activeCount,
+            plan: targetOrg.plan || "free",
+          },
+          { status: 402 }
+        );
+      }
+    }
+
+    // 4. Upsert repository record into database
     const [activatedRepo] = await db
       .insert(repos)
       .values({
@@ -131,6 +170,9 @@ export const POST = withRole("maintainer", async (req: NextRequest, { orgId }) =
         },
       })
       .returning();
+
+    // 5. Update org_usage active_repos count
+    await syncActiveReposCount(orgId);
 
     return NextResponse.json(activatedRepo, { status: 201 });
   } catch (error: unknown) {

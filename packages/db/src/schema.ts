@@ -130,6 +130,35 @@ export type OrgInvite = InferSelectModel<typeof orgInvites>;
 export type NewOrgInvite = InferInsertModel<typeof orgInvites>;
 
 /**
+ * Organization Usage table — Metering and quota tracking for repositories, PR reviews, and chat queries.
+ */
+export const orgUsage = pgTable(
+  "org_usage",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .unique()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    activeRepos: integer("active_repos").default(0).notNull(),
+    monthlyPrReviews: integer("monthly_pr_reviews").default(0).notNull(),
+    monthlyChatQueries: integer("monthly_chat_queries").default(0).notNull(),
+    billingCycleStart: timestamp("billing_cycle_start", {
+      withTimezone: true,
+      mode: "date",
+    })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [index("org_usage_org_id_idx").on(t.orgId)]
+);
+
+export type OrgUsage = InferSelectModel<typeof orgUsage>;
+export type NewOrgUsage = InferInsertModel<typeof orgUsage>;
+
+/**
  * Repository Ingestion Status ENUM — Lifecycle state of repository codebase indexing for Project Brain.
  */
 export const repoIngestionStatusEnum = pgEnum("repo_ingestion_status", [
@@ -741,7 +770,7 @@ export type NewVerification = InferInsertModel<typeof verifications>;
 // Relational Graph Definitions (Relations API)
 // ==============================================================================
 
-export const orgsRelations = relations(orgs, ({ many }) => ({
+export const orgsRelations = relations(orgs, ({ one, many }) => ({
   memberships: many(orgMemberships),
   invites: many(orgInvites),
   repos: many(repos),
@@ -749,6 +778,14 @@ export const orgsRelations = relations(orgs, ({ many }) => ({
   byokKeys: many(byokKeys),
   notifications: many(notifications),
   guardrails: many(guardrails),
+  usage: one(orgUsage),
+}));
+
+export const orgUsageRelations = relations(orgUsage, ({ one }) => ({
+  org: one(orgs, {
+    fields: [orgUsage.orgId],
+    references: [orgs.id],
+  }),
 }));
 
 export const usersRelations = relations(users, ({ many }) => ({
@@ -1088,3 +1125,9 @@ export const insertGuardrailSchema = createInsertSchema(guardrails);
 export const selectGuardrailSchema = createSelectSchema(guardrails);
 export type InsertGuardrail = InferInsertModel<typeof guardrails>;
 export type SelectGuardrail = InferSelectModel<typeof guardrails>;
+
+// Org Usage
+export const insertOrgUsageSchema = createInsertSchema(orgUsage);
+export const selectOrgUsageSchema = createSelectSchema(orgUsage);
+export type InsertOrgUsage = InferInsertModel<typeof orgUsage>;
+export type SelectOrgUsage = InferSelectModel<typeof orgUsage>;
