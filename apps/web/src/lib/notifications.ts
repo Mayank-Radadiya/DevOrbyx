@@ -4,6 +4,21 @@ import { db, notifications, type Notification, type NotificationType } from "@/d
 export const NOTIFICATION_TYPES = ["success", "info", "warning", "error"] as const;
 
 /**
+ * Safe default preferences applied when a user has no user_preferences row
+ * (Task 83): all delivery channels on, 'system' theme.
+ */
+export const DEFAULT_USER_PREFERENCES = {
+  emailNotifications: true,
+  inAppNotifications: true,
+  notifyOnPrReview: true,
+  notifyOnIssueTriage: true,
+  theme: "system",
+} as const;
+
+/** Notification categories that map to per-user opt-out toggles in user_preferences. */
+export const NOTIFICATION_CATEGORIES = ["pr_review", "issue_triage"] as const;
+
+/**
  * Zod validation schema for creating a notification (Task 77 spec shape).
  */
 export const createNotificationSchema = z.object({

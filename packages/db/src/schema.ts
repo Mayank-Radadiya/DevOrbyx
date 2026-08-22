@@ -676,6 +676,30 @@ export type Notification = InferSelectModel<typeof notifications>;
 export type NewNotification = InferInsertModel<typeof notifications>;
 
 /**
+ * User Preferences table — Per-developer notification delivery toggles and UI theme.
+ * One row per user (unique user_id); absent rows fall back to column defaults (Task 83).
+ */
+export const userPreferences = pgTable("user_preferences", {
+  id: uuid("id")
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  userId: uuid("user_id")
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: "cascade" }),
+  emailNotifications: boolean("email_notifications").default(true).notNull(),
+  inAppNotifications: boolean("in_app_notifications").default(true).notNull(),
+  notifyOnPrReview: boolean("notify_on_pr_review").default(true).notNull(),
+  notifyOnIssueTriage: boolean("notify_on_issue_triage").default(true).notNull(),
+  theme: varchar("theme", { length: 16 }).default("system").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+});
+
+export type UserPreference = InferSelectModel<typeof userPreferences>;
+export type NewUserPreference = InferInsertModel<typeof userPreferences>;
+
+/**
  * Sessions table — Active user session tokens managed by Better Auth.
  */
 export const sessions = pgTable(

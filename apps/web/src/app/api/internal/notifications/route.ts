@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { and, eq, gte } from "drizzle-orm";
 import { z } from "zod";
-import { db, notifications } from "@/db";
+import { db, notifications, userPreferences } from "@/db";
 import { verifyInternalApiSecret } from "@/lib/internal-auth";
+import { DEFAULT_USER_PREFERENCES } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,7 @@ const internalNotificationSchema = z.object({
   user_id: z.string().uuid("user_id must be a valid UUID"),
   org_id: z.string().uuid("org_id must be a valid UUID").optional().nullable(),
   type: z.enum(["success", "info", "warning", "error"]),
+  category: z.enum(["pr_review", "issue_triage"]).optional(),
   title: z.string().trim().min(1).max(255),
   message: z.string().trim().optional().nullable(),
   action_url: z.string().trim().max(2048).optional().nullable(),
@@ -59,7 +61,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     );
   }
 
-  const { user_id, org_id, type, title, message, action_url } = parseResult.data;
+  const { user_id, org_id, type, category, title, message, action_url } = parseResult.data;
 
   try {
     // 3. Basic spam throttling: skip if identical alert created in last 5 minutes
@@ -84,7 +86,41 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       );
     }
 
-    // 4. Persist the notification
+    // 4. Respect the recipient's delivery preferences (Task 83).
+    // Missing row -> safe defaults -> deliver. Skips still return 200 so the
+    // Temporal worker treats them as success instead of retrying forever.
+    const [prefs] = await db
+      .select()
+      .from(userPreferences)
+      .where(eq(userPreferences.userId, user_id))
+      .limit(1);
+
+    const preferences = prefs ?? DEFAULT_USER_PREFERENCES;
+
+    if (category === "pr_review" && !preferences.notifyOnPrReview) {
+      return NextResponse.json(
+        { success: true, skipped: true, reason: "user_opted_out_of_pr_review" },
+        { status: 200 }
+      );
+    }
+
+    if (category === "issue_triage" && !preferences.notifyOnIssueTriage) {
+      return NextResponse.json(
+        { success: true, skipped: true, reason: "user_opted_out_of_issue_triage" },
+        { status: 200 }
+      );
+    }
+
+    // Global in-app kill switch drops non-critical inserts; error-severity
+    // alerts count as critical and always deliver.
+    if (!preferences.inAppNotifications && type !== "error") {
+      return NextResponse.json(
+        { success: true, skipped: true, reason: "user_opted_out_of_in_app" },
+        { status: 200 }
+      );
+    }
+
+    // 5. Persist the notification
     const [created] = await db
       .insert(notifications)
       .values({
