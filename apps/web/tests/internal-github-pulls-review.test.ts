@@ -2,11 +2,18 @@ import { describe, expect, test, beforeEach, afterEach, mock, spyOn } from "bun:
 import { POST } from "@/app/api/internal/github/pulls/review/route";
 import * as githubLib from "@/lib/github";
 import { AI_FOOTER, mapToGitHubReviewEvent } from "@/lib/internal-auth";
+import { mapApprovalStatusToActionStatus } from "@/lib/ai-actions";
+import { db } from "@/db";
+
+type MockDbChain = Record<string, any>;
+const dbMock = db as unknown as Record<string, any>;
 
 describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github/pulls/review)", () => {
   const originalEnv = { ...process.env };
   const VALID_SECRET = "devorbyx_dev_internal_api_secret_32chars_long!!";
   let octokitSpy: ReturnType<typeof spyOn> | null = null;
+  const dbSpies: Array<ReturnType<typeof spyOn>> = [];
+  let insertCalls: any[] = [];
 
   beforeEach(() => {
     process.env = { ...originalEnv };
@@ -20,7 +27,37 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
       octokitSpy.mockRestore();
       octokitSpy = null;
     }
+    for (const s of dbSpies) s.mockRestore();
+    dbSpies.length = 0;
   });
+
+  /**
+   * Stubs the AI-action ledger writes (repo lookup + insert) so route tests
+   * never touch the real database. Captures inserted rows in `insertCalls`.
+   */
+  function stubAiActionLedger(opts: { repoFound?: boolean } = {}) {
+    insertCalls = [];
+    dbSpies.push(
+      spyOn(dbMock, "select").mockReturnValue({
+        from: () => ({
+          where: () => ({
+            limit: async () =>
+              opts.repoFound === false ? [] : [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
+          }),
+        }),
+      } as MockDbChain)
+    );
+    dbSpies.push(
+      spyOn(dbMock, "insert").mockImplementation(
+        () =>
+          ({
+            values: async (vals: unknown) => {
+              insertCalls.push(vals);
+            },
+          }) as unknown as MockDbChain
+      )
+    );
+  }
 
   function createRequest(body: unknown, headers: Record<string, string> = {}): Request {
     return new Request("http://localhost:3000/api/internal/github/pulls/review", {
@@ -32,6 +69,16 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
       body: typeof body === "string" ? body : JSON.stringify(body),
     });
   }
+
+  describe("AI Action Status Mapping", () => {
+    test("maps approval statuses to ledger statuses", () => {
+      expect(mapApprovalStatusToActionStatus("APPROVE")).toBe("approved");
+      expect(mapApprovalStatusToActionStatus("approve")).toBe("approved");
+      expect(mapApprovalStatusToActionStatus("REQUEST_CHANGES")).toBe("changes_requested");
+      expect(mapApprovalStatusToActionStatus("COMMENT")).toBe("commented");
+      expect(mapApprovalStatusToActionStatus("UNKNOWN")).toBe("commented");
+    });
+  });
 
   describe("Approval Status Mapping", () => {
     test("maps APPROVE correctly", () => {
@@ -85,6 +132,7 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
   describe("Review Submission & Inline Comments", () => {
     test("successfully publishes review with inline comments and APPROVE verdict", async () => {
       let createReviewPayload: any = null;
+      stubAiActionLedger();
 
       const mockOctokit = {
         rest: {
@@ -148,10 +196,73 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
           body: "Consider using Object.freeze here.",
         },
       ]);
+
+      // Task 81: successful publish must append exactly one ledger row
+      expect(insertCalls).toHaveLength(1);
+      expect(insertCalls[0]).toMatchObject({
+        orgId: "org-uuid-1",
+        repoId: "repo-uuid-1",
+        actionType: "pr_review",
+        githubNumber: 123,
+        githubUrl: "https://github.com/facebook/react/pull/123",
+        summary: "Excellent architectural refactor. All guardrails passed.",
+        status: "approved",
+      });
+    });
+
+    test("Telemetry Isolation: database logging failure still returns 200 to the Temporal worker", async () => {
+      const mockOctokit = {
+        rest: {
+          pulls: {
+            listReviews: mock(async () => ({ data: [] })),
+            createReview: mock(async () => ({ data: { id: 24680 } })),
+          },
+        },
+      };
+
+      octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockImplementation(
+        () => mockOctokit as any
+      );
+
+      // Repo lookup succeeds, but the insert blows up
+      dbSpies.push(
+        spyOn(dbMock, "select").mockReturnValue({
+          from: () => ({
+            where: () => ({
+              limit: async () => [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
+            }),
+          }),
+        } as MockDbChain)
+      );
+      dbSpies.push(
+        spyOn(dbMock, "insert").mockImplementation(() => {
+          throw new Error("ECONNREFUSED: database unreachable");
+        }) as unknown as MockDbChain
+      );
+
+      const req = createRequest(
+        {
+          installation_id: 554433,
+          repo_full_name: "facebook/react",
+          pr_number: 123,
+          commit_sha: "9f8e7d6c",
+          summary: "Summary that publishes fine even when telemetry fails.",
+          approval_status: "APPROVE",
+        },
+        { "X-Internal-Secret": VALID_SECRET }
+      );
+
+      const res = await POST(req as any);
+      expect(res.status).toBe(200);
+
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.review_id).toBe(24680);
     });
 
     test("Idempotency: skips duplicate review on the same commit SHA", async () => {
       let createReviewCalled = false;
+      stubAiActionLedger();
 
       const mockOctokit = {
         rest: {
@@ -197,6 +308,9 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
       expect(data.review_id).toBe(998811);
       expect(data.idempotent_skipped).toBe(true);
       expect(createReviewCalled).toBe(false);
+
+      // Task 81: idempotent skip must NOT append a duplicate ledger row
+      expect(insertCalls).toHaveLength(0);
     });
   });
 
@@ -204,6 +318,7 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
     test("catches 422 'Line Not In Diff' error, embeds inline comments into body, and retries review with comments: []", async () => {
       let attemptCount = 0;
       const reviewCalls: any[] = [];
+      stubAiActionLedger();
 
       const mockOctokit = {
         rest: {
@@ -281,6 +396,14 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
         "- **`src/db/client.ts:15`**: Missing connection timeout config."
       );
       expect(reviewCalls[1].body).toContain(AI_FOOTER);
+
+      // Task 81: fallback path still logs exactly one ledger row with changes_requested
+      expect(insertCalls).toHaveLength(1);
+      expect(insertCalls[0]).toMatchObject({
+        actionType: "pr_review",
+        githubNumber: 88,
+        status: "changes_requested",
+      });
     });
   });
 });

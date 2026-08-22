@@ -2,11 +2,17 @@ import { describe, expect, test, beforeEach, afterEach, mock, spyOn } from "bun:
 import { POST } from "@/app/api/internal/github/issues/triage/route";
 import * as githubLib from "@/lib/github";
 import { AI_FOOTER } from "@/lib/internal-auth";
+import { db } from "@/db";
+
+type MockDbChain = Record<string, any>;
+const dbMock = db as unknown as Record<string, any>;
 
 describe("Task 65: Internal GitHub Issue Triage Publisher API (/api/internal/github/issues/triage)", () => {
   const originalEnv = { ...process.env };
   const VALID_SECRET = "devorbyx_dev_internal_api_secret_32chars_long!!";
   let octokitSpy: ReturnType<typeof spyOn> | null = null;
+  const dbSpies: Array<ReturnType<typeof spyOn>> = [];
+  let insertCalls: any[] = [];
 
   beforeEach(() => {
     process.env = { ...originalEnv };
@@ -20,7 +26,37 @@ describe("Task 65: Internal GitHub Issue Triage Publisher API (/api/internal/git
       octokitSpy.mockRestore();
       octokitSpy = null;
     }
+    for (const s of dbSpies) s.mockRestore();
+    dbSpies.length = 0;
   });
+
+  /**
+   * Stubs the AI-action ledger writes (repo lookup + insert) so route tests
+   * never touch the real database. Captures inserted rows in `insertCalls`.
+   */
+  function stubAiActionLedger(opts: { repoFound?: boolean } = {}) {
+    insertCalls = [];
+    dbSpies.push(
+      spyOn(dbMock, "select").mockReturnValue({
+        from: () => ({
+          where: () => ({
+            limit: async () =>
+              opts.repoFound === false ? [] : [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
+          }),
+        }),
+      } as MockDbChain)
+    );
+    dbSpies.push(
+      spyOn(dbMock, "insert").mockImplementation(
+        () =>
+          ({
+            values: async (vals: unknown) => {
+              insertCalls.push(vals);
+            },
+          }) as unknown as MockDbChain
+      )
+    );
+  }
 
   function createRequest(body: unknown, headers: Record<string, string> = {}): Request {
     return new Request("http://localhost:3000/api/internal/github/issues/triage", {
@@ -111,6 +147,7 @@ describe("Task 65: Internal GitHub Issue Triage Publisher API (/api/internal/git
     test("successfully publishes AI comment with transparency footer and adds suggested labels", async () => {
       let createCommentPayload: any = null;
       let addLabelsPayload: any = null;
+      stubAiActionLedger();
 
       const mockOctokit = {
         rest: {
@@ -168,10 +205,72 @@ describe("Task 65: Internal GitHub Issue Triage Publisher API (/api/internal/git
       expect(addLabelsPayload.repo).toBe("super-app");
       expect(addLabelsPayload.issue_number).toBe(42);
       expect(addLabelsPayload.labels).toEqual(["bug", "auth", "p1"]);
+
+      // Task 81: successful publish must append exactly one ledger row
+      expect(insertCalls).toHaveLength(1);
+      expect(insertCalls[0]).toMatchObject({
+        orgId: "org-uuid-1",
+        repoId: "repo-uuid-1",
+        actionType: "issue_triage",
+        githubNumber: 42,
+        githubUrl: "https://github.com/acme-corp/super-app/issues/42",
+        summary: "Thank you for submitting this bug report. We are investigating.",
+        status: "triaged",
+      });
+    });
+
+    test("Telemetry Isolation: database logging failure still returns 200 to the Temporal worker", async () => {
+      const mockOctokit = {
+        rest: {
+          issues: {
+            listComments: mock(async () => ({ data: [] })),
+            createComment: mock(async () => ({ data: { id: 555666 } })),
+            addLabels: mock(async () => ({ data: [] })),
+          },
+        },
+      };
+
+      octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockImplementation(
+        () => mockOctokit as any
+      );
+
+      // Repo lookup succeeds, but the insert blows up
+      dbSpies.push(
+        spyOn(dbMock, "select").mockReturnValue({
+          from: () => ({
+            where: () => ({
+              limit: async () => [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
+            }),
+          }),
+        } as MockDbChain)
+      );
+      dbSpies.push(
+        spyOn(dbMock, "insert").mockImplementation(() => {
+          throw new Error("ECONNREFUSED: database unreachable");
+        }) as unknown as MockDbChain
+      );
+
+      const req = createRequest(
+        {
+          installation_id: 998877,
+          repo_full_name: "acme-corp/super-app",
+          issue_number: 42,
+          initial_response: "Triage response that publishes even when telemetry fails.",
+        },
+        { "X-Internal-Secret": VALID_SECRET }
+      );
+
+      const res = await POST(req as any);
+      expect(res.status).toBe(200);
+
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.comment_id).toBe(555666);
     });
 
     test("Idempotency: skips creating duplicate comment if AI comment already exists", async () => {
       let createCommentCalled = false;
+      stubAiActionLedger();
 
       const mockOctokit = {
         rest: {
@@ -217,6 +316,9 @@ describe("Task 65: Internal GitHub Issue Triage Publisher API (/api/internal/git
       expect(data.comment_created).toBe(false);
       expect(data.idempotent_skipped).toBe(true);
       expect(createCommentCalled).toBe(false);
+
+      // Task 81: idempotent skip must NOT append a duplicate ledger row
+      expect(insertCalls).toHaveLength(0);
     });
   });
 });

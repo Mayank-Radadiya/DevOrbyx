@@ -7,6 +7,7 @@ import {
   mapToGitHubReviewEvent,
   AI_FOOTER,
 } from "@/lib/internal-auth";
+import { logAiAction, mapApprovalStatusToActionStatus } from "@/lib/ai-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -227,6 +228,16 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         `[PR Review API] Created general review on ${repo_full_name}#${pr_number} (reviewId: ${reviewResult.data.id})`
       );
     }
+
+    // 8. Append to the AI action history ledger (telemetry only, never blocks the response)
+    await logAiAction({
+      repoFullName: repo_full_name,
+      actionType: "pr_review",
+      githubNumber: pr_number,
+      githubUrl: `https://github.com/${repo_full_name}/pull/${pr_number}`,
+      summary,
+      status: mapApprovalStatusToActionStatus(approval_status),
+    });
 
     return NextResponse.json(
       {

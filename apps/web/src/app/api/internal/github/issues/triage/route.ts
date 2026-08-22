@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getInstallationOctokit } from "@/lib/github";
 import { appendAiFooter, verifyInternalApiSecret, AI_FOOTER } from "@/lib/internal-auth";
+import { logAiAction } from "@/lib/ai-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -155,6 +156,18 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           labelErr
         );
       }
+    }
+
+    // 7. Append to the AI action history ledger (telemetry only, never blocks the response)
+    if (commentCreated) {
+      await logAiAction({
+        repoFullName: repo_full_name,
+        actionType: "issue_triage",
+        githubNumber: issue_number,
+        githubUrl: `https://github.com/${repo_full_name}/issues/${issue_number}`,
+        summary: initial_response,
+        status: "triaged",
+      });
     }
 
     return NextResponse.json(
