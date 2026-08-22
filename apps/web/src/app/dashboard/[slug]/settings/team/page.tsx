@@ -2,13 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { Users, Settings, Building2, ChevronLeft } from "lucide-react";
-import { db, orgs, orgMemberships, users, type OrgRole } from "@/db";
+import { Users, Settings, Building2, ChevronLeft, MailX } from "lucide-react";
+import { db, orgs, orgMemberships, users, orgInvites, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
+import { hasRequiredRole } from "@/lib/rbac";
 import type { MemberWithUser } from "@/lib/validations/org";
+import type { PendingInvite } from "@/lib/validations/invite";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { MembersTable } from "@/components/orgs/members-table";
+import { PendingInvitesList } from "@/components/team/pending-invites-list";
 
 export const dynamic = "force-dynamic";
 
@@ -100,6 +103,32 @@ export default async function TeamSettingsPage({ params }: TeamSettingsPageProps
     },
   }));
 
+  // 4. Pending invitations — maintainer+ only. Tokens are never selected so
+  // they cannot leak into the client payload.
+  let pendingInvites: PendingInvite[] = [];
+  const canManageInvites = hasRequiredRole(currentUserRole, "maintainer");
+  if (canManageInvites) {
+    const rawInvites = await db
+      .select({
+        id: orgInvites.id,
+        email: orgInvites.email,
+        role: orgInvites.role,
+        expiresAt: orgInvites.expiresAt,
+        createdAt: orgInvites.createdAt,
+      })
+      .from(orgInvites)
+      .where(eq(orgInvites.orgId, org.id));
+
+    pendingInvites = rawInvites.map((i) => ({
+      id: i.id,
+      email: i.email,
+      role: i.role as OrgRole,
+      expiresAt: i.expiresAt,
+      createdAt: i.createdAt,
+      isExpired: new Date(i.expiresAt).getTime() <= Date.now(),
+    }));
+  }
+
   return (
     <div className="min-h-screen bg-background p-4 sm:p-8">
       <div className="mx-auto max-w-5xl space-y-6">
@@ -170,6 +199,26 @@ export default async function TeamSettingsPage({ params }: TeamSettingsPageProps
             />
           </CardContent>
         </Card>
+
+        {/* Pending Invitations Card */}
+        {canManageInvites && (
+          <Card className="border-border/80 shadow-sm">
+            <CardHeader className="pb-4">
+              <div className="flex items-center gap-2">
+                <MailX className="size-5 text-primary" />
+                <CardTitle className="text-lg font-semibold">Pending Invitations</CardTitle>
+              </div>
+              <CardDescription>Email invitations that have not been accepted yet.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <PendingInvitesList
+                orgId={org.id}
+                currentUserRole={currentUserRole}
+                initialInvites={pendingInvites}
+              />
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );

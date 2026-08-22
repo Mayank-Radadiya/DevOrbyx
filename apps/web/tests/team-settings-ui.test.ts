@@ -1,0 +1,451 @@
+import { describe, expect, it, spyOn, afterEach } from "bun:test";
+import * as navigation from "next/navigation";
+import * as React from "react";
+import { renderToString } from "react-dom/server";
+import {
+  createInviteSchema,
+  getAssignableRoles,
+  type PendingInvite,
+} from "../src/lib/validations/invite";
+import { formatExpiry } from "../src/lib/date-utils";
+import { auth } from "../src/lib/auth";
+import { db } from "../src/db";
+import OrgTeamPage, { generateMetadata } from "../src/app/dashboard/[slug]/settings/team/page";
+import { InviteMemberDialog, InviteRoleSelect } from "../src/components/team/invite-member-dialog";
+import { PendingInvitesList } from "../src/components/team/pending-invites-list";
+
+type MockAuthApi = {
+  getSession: (ctx?: unknown) => Promise<unknown>;
+};
+const authApi = auth.api as unknown as MockAuthApi;
+
+// Chainable AND thenable so both `.limit(1)` awaits and direct
+// `await db.select().from().where()` queries resolve.
+function makeChain(rows: unknown[]): Record<string, unknown> {
+  const chain: Record<string, unknown> = {
+    from: () => chain,
+    innerJoin: () => chain,
+    leftJoin: () => chain,
+    where: () => chain,
+    orderBy: () => chain,
+    limit: async () => rows,
+    then: (resolve: (value: unknown[]) => void, reject: (reason?: unknown) => void) =>
+      Promise.resolve(rows).then(resolve, reject),
+  };
+  return chain;
+}
+
+type MockDbClient = {
+  select: (fields?: unknown) => Record<string, unknown>;
+};
+const dbMock = db as unknown as MockDbClient;
+
+const testUserId = "u1111111-1111-1111-1111-111111111111";
+const testOrgId = "o1111111-1111-1111-1111-111111111111";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function makeInvite(overrides: Partial<PendingInvite> = {}): PendingInvite {
+  const expiresAt = new Date(Date.now() + 7 * DAY_MS);
+  return {
+    id: "i1111111-1111-1111-1111-111111111111",
+    email: "newbie@example.com",
+    role: "contributor",
+    expiresAt,
+    createdAt: new Date(),
+    isExpired: false,
+    ...overrides,
+  };
+}
+
+describe("Task 69: Team Members & Invitations UI", () => {
+  let activeSpies: Array<{ mockRestore: () => void }> = [];
+
+  afterEach(() => {
+    activeSpies.forEach((s) => s.mockRestore());
+    activeSpies = [];
+  });
+
+  describe("createInviteSchema", () => {
+    it("accepts a valid email and lowercases it", () => {
+      const result = createInviteSchema.safeParse({
+        email: "  NewUser@Example.COM ",
+        role: "contributor",
+      });
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.email).toBe("newuser@example.com");
+        expect(result.data.role).toBe("contributor");
+      }
+    });
+
+    it("rejects invalid emails", () => {
+      expect(createInviteSchema.safeParse({ email: "not-an-email", role: "viewer" }).success).toBe(
+        false
+      );
+      expect(createInviteSchema.safeParse({ email: "", role: "viewer" }).success).toBe(false);
+    });
+
+    it("rejects unknown roles", () => {
+      const result = createInviteSchema.safeParse({ email: "a@b.com", role: "admin" });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.flatten().fieldErrors.role?.[0]).toContain("Role must be one of");
+      }
+    });
+  });
+
+  describe("getAssignableRoles (privilege escalation guard)", () => {
+    it("owners may assign every role including owner", () => {
+      const roles = getAssignableRoles("owner");
+      expect(roles).toEqual(["owner", "maintainer", "contributor", "viewer"]);
+    });
+
+    it("maintainers cannot assign owner", () => {
+      const roles = getAssignableRoles("maintainer");
+      expect(roles).not.toContain("owner");
+      expect(roles).toEqual(["maintainer", "contributor", "viewer"]);
+    });
+
+    it("contributors and viewers cannot assign owner", () => {
+      expect(getAssignableRoles("contributor")).not.toContain("owner");
+      expect(getAssignableRoles("viewer")).not.toContain("owner");
+    });
+  });
+
+  describe("formatExpiry", () => {
+    it("returns null for past dates (expired)", () => {
+      expect(formatExpiry(new Date(Date.now() - DAY_MS))).toBeNull();
+    });
+
+    it("returns null for missing or invalid input", () => {
+      expect(formatExpiry(null)).toBeNull();
+      expect(formatExpiry(undefined)).toBeNull();
+      expect(formatExpiry(new Date("not-a-date"))).toBeNull();
+    });
+
+    it("formats days remaining", () => {
+      expect(formatExpiry(new Date(Date.now() + 10 * DAY_MS))).toBe("Expires in 10d");
+    });
+
+    it("formats hours remaining", () => {
+      expect(formatExpiry(new Date(Date.now() + 6 * 60 * 60 * 1000))).toBe("Expires in 6h");
+    });
+  });
+
+  describe("InviteRoleSelect (The Privilege Escalation UI Test)", () => {
+    it("omits the Owner option entirely for maintainers", () => {
+      const html = renderToString(
+        React.createElement(InviteRoleSelect, {
+          value: "maintainer",
+          currentUserRole: "maintainer",
+          onValueChange: () => {},
+        })
+      );
+      expect(html).toContain('role="option"');
+      expect(html).not.toContain("Owner");
+      expect(html).toContain("Maintainer");
+      expect(html).toContain("Contributor");
+      expect(html).toContain("Viewer");
+    });
+
+    it("includes the Owner option for owners", () => {
+      const html = renderToString(
+        React.createElement(InviteRoleSelect, {
+          value: "viewer",
+          currentUserRole: "owner",
+          onValueChange: () => {},
+        })
+      );
+      expect(html).toContain("Owner");
+    });
+  });
+
+  describe("InviteMemberDialog gating", () => {
+    it("renders nothing for viewers", () => {
+      const html = renderToString(
+        React.createElement(InviteMemberDialog, {
+          orgId: testOrgId,
+          currentUserRole: "viewer",
+        })
+      );
+      expect(html).not.toContain("Invite Member");
+    });
+
+    it("renders nothing for contributors", () => {
+      const html = renderToString(
+        React.createElement(InviteMemberDialog, {
+          orgId: testOrgId,
+          currentUserRole: "contributor",
+        })
+      );
+      expect(html).not.toContain("Invite Member");
+    });
+
+    it("renders the trigger button for owners and maintainers", () => {
+      for (const role of ["owner", "maintainer"] as const) {
+        const html = renderToString(
+          React.createElement(InviteMemberDialog, {
+            orgId: testOrgId,
+            currentUserRole: role,
+          })
+        );
+        expect(html).toContain("Invite Member");
+      }
+    });
+  });
+
+  describe("PendingInvitesList", () => {
+    it("renders pending invites with expiry labels and revoke actions", () => {
+      const html = renderToString(
+        React.createElement(PendingInvitesList, {
+          orgId: testOrgId,
+          currentUserRole: "maintainer",
+          initialInvites: [makeInvite()],
+        })
+      );
+      expect(html).toContain("newbie@example.com");
+      expect(html).toMatch(/Expires in \d+/);
+      expect(html).not.toContain("Expired</");
+      expect(html).toContain("Revoke");
+      expect(html).toContain("Invite Member");
+    });
+
+    it("dims expired rows and shows Expired badge with Resend action", () => {
+      const html = renderToString(
+        React.createElement(PendingInvitesList, {
+          orgId: testOrgId,
+          currentUserRole: "owner",
+          initialInvites: [
+            makeInvite({
+              id: "i2222222-2222-2222-2222-222222222222",
+              email: "stale@example.com",
+              expiresAt: new Date(Date.now() - DAY_MS),
+              isExpired: true,
+            }),
+          ],
+        })
+      );
+      expect(html).toContain("stale@example.com");
+      expect(html).toContain("Expired");
+      expect(html).toContain("opacity-60");
+      expect(html).toContain("Resend");
+    });
+
+    it("hides all actions from contributors", () => {
+      const html = renderToString(
+        React.createElement(PendingInvitesList, {
+          orgId: testOrgId,
+          currentUserRole: "contributor",
+          initialInvites: [makeInvite()],
+        })
+      );
+      expect(html).not.toContain("Revoke");
+      expect(html).not.toContain("Invite Member");
+    });
+
+    it("shows an empty state when there are no invitations", () => {
+      const html = renderToString(
+        React.createElement(PendingInvitesList, {
+          orgId: testOrgId,
+          currentUserRole: "maintainer",
+          initialInvites: [],
+        })
+      );
+      expect(html).toContain("No pending invitations.");
+    });
+  });
+
+  describe("Server-Side Team Page (/dashboard/[slug]/settings/team/page.tsx)", () => {
+    it("generates correct dynamic metadata for team page", async () => {
+      const metadata = await generateMetadata({
+        params: Promise.resolve({ slug: "acme-corp" }),
+      });
+      expect(metadata.title).toBe("Team & Members | acme-corp | DevOrbit");
+    });
+
+    it("redirects unauthenticated callers to /sign-in with callbackUrl", async () => {
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue(null);
+      activeSpies.push(authSpy);
+
+      let redirectedUrl = "";
+      const navSpy = spyOn(navigation, "redirect").mockImplementation(((url: string) => {
+        redirectedUrl = url;
+        throw new Error(`NEXT_REDIRECT: ${url}`);
+      }) as unknown as typeof navigation.redirect);
+      activeSpies.push(navSpy);
+
+      try {
+        await OrgTeamPage({ params: Promise.resolve({ slug: "acme-corp" }) });
+      } catch (err: unknown) {
+        const error = err as Error;
+        expect(error.message).toContain("NEXT_REDIRECT");
+      }
+
+      expect(redirectedUrl).toBe("/sign-in?callbackUrl=/dashboard/acme-corp/settings/team");
+    });
+
+    it("redirects users without org membership back to /dashboard", async () => {
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: { id: testUserId, email: "user@example.com" },
+        session: { id: "sess_1", userId: testUserId },
+      });
+      activeSpies.push(authSpy);
+
+      let selectCallCount = 0;
+      const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
+        selectCallCount++;
+        if (selectCallCount === 1) {
+          // org query -> found
+          return makeChain([{ id: testOrgId, name: "Acme Corp", slug: "acme-corp" }]);
+        }
+        // membership query -> not a member
+        return makeChain([]);
+      });
+      activeSpies.push(dbSpy);
+
+      let redirectedUrl = "";
+      const navSpy = spyOn(navigation, "redirect").mockImplementation(((url: string) => {
+        redirectedUrl = url;
+        throw new Error(`NEXT_REDIRECT: ${url}`);
+      }) as unknown as typeof navigation.redirect);
+      activeSpies.push(navSpy);
+
+      try {
+        await OrgTeamPage({ params: Promise.resolve({ slug: "acme-corp" }) });
+      } catch (err: unknown) {
+        const error = err as Error;
+        expect(error.message).toContain("NEXT_REDIRECT");
+      }
+
+      expect(redirectedUrl).toBe("/dashboard");
+    });
+
+    it("renders roster and pending invites for maintainers", async () => {
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: { id: testUserId, email: "user@example.com" },
+        session: { id: "sess_1", userId: testUserId },
+      });
+      activeSpies.push(authSpy);
+
+      const routerSpy = spyOn(navigation, "useRouter").mockReturnValue({
+        push: () => {},
+        refresh: () => {},
+        back: () => {},
+        forward: () => {},
+        replace: () => {},
+        prefetch: () => {},
+      } as unknown as ReturnType<typeof navigation.useRouter>);
+      activeSpies.push(routerSpy);
+
+      let selectCallCount = 0;
+      const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
+        selectCallCount++;
+        if (selectCallCount === 1) {
+          // org query
+          return makeChain([{ id: testOrgId, name: "Acme Corp", slug: "acme-corp" }]);
+        }
+        if (selectCallCount === 2) {
+          // membership query
+          return makeChain([{ role: "maintainer" }]);
+        }
+        if (selectCallCount === 3) {
+          // members query
+          return makeChain([
+            {
+              id: "m_1",
+              userId: testUserId,
+              role: "maintainer",
+              createdAt: new Date("2026-01-01"),
+              user: {
+                id: testUserId,
+                githubUsername: "octo-maintainer",
+                email: "maintainer@example.com",
+                avatarUrl: null,
+              },
+            },
+          ]);
+        }
+        // invites query
+        return makeChain([
+          {
+            id: "i1111111-1111-1111-1111-111111111111",
+            email: "pending@example.com",
+            role: "viewer",
+            expiresAt: new Date(Date.now() + 7 * DAY_MS),
+            createdAt: new Date(),
+          },
+        ]);
+      });
+      activeSpies.push(dbSpy);
+
+      const element = await OrgTeamPage({
+        params: Promise.resolve({ slug: "acme-corp" }),
+      });
+      const html = renderToString(element as React.ReactElement);
+
+      expect(selectCallCount).toBe(4);
+      expect(html).toContain("octo-maintainer");
+      expect(html).toContain("maintainer@example.com");
+      expect(html).toContain("pending@example.com");
+      expect(html).toContain("Revoke");
+      expect(html).toContain("Invite Member");
+    });
+
+    it("renders read-only roster for viewers without invite controls", async () => {
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: { id: testUserId, email: "user@example.com" },
+        session: { id: "sess_1", userId: testUserId },
+      });
+      activeSpies.push(authSpy);
+
+      const routerSpy = spyOn(navigation, "useRouter").mockReturnValue({
+        push: () => {},
+        refresh: () => {},
+        back: () => {},
+        forward: () => {},
+        replace: () => {},
+        prefetch: () => {},
+      } as unknown as ReturnType<typeof navigation.useRouter>);
+      activeSpies.push(routerSpy);
+
+      let selectCallCount = 0;
+      const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
+        selectCallCount++;
+        if (selectCallCount === 1) {
+          return makeChain([{ id: testOrgId, name: "Acme Corp", slug: "acme-corp" }]);
+        }
+        if (selectCallCount === 2) {
+          return makeChain([{ role: "viewer" }]);
+        }
+        // members query (invites query skipped for viewers)
+        return makeChain([
+          {
+            id: "m_1",
+            userId: testUserId,
+            role: "viewer",
+            createdAt: new Date("2026-01-01"),
+            user: {
+              id: testUserId,
+              githubUsername: "octo-viewer",
+              email: "viewer@example.com",
+              avatarUrl: null,
+            },
+          },
+        ]);
+      });
+      activeSpies.push(dbSpy);
+
+      const element = await OrgTeamPage({
+        params: Promise.resolve({ slug: "acme-corp" }),
+      });
+      const html = renderToString(element as React.ReactElement);
+
+      expect(selectCallCount).toBe(3);
+      expect(html).toContain("octo-viewer");
+      expect(html).toContain("Active Members");
+      expect(html).not.toContain("Pending Invitations");
+      expect(html).not.toContain("Revoke");
+    });
+  });
+});
