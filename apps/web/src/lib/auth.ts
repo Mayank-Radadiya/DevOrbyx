@@ -19,7 +19,6 @@ export const auth = betterAuth({
     },
   }),
   advanced: {
-    generateId: () => crypto.randomUUID(),
     database: {
       generateId: () => crypto.randomUUID(),
     },
@@ -49,9 +48,9 @@ export const auth = betterAuth({
         return {
           email,
           name: profile.login || profile.name || `user-${profile.id}`,
-          image: profile.avatar_url || null,
+          image: profile.avatar_url || undefined,
           githubUsername: profile.login || profile.name || `user-${profile.id}`,
-          avatarUrl: profile.avatar_url || null,
+          avatarUrl: profile.avatar_url || undefined,
           githubId: String(profile.id),
           emailVerified: true,
         };

@@ -74,7 +74,7 @@ export function RepoAskView({
       isViewer);
 
   return (
-    <div className="flex h-[calc(100vh-16rem)] min-h-[480px] flex-col rounded-lg border border-border/60 bg-background shadow-xs">
+    <div className="flex h-[calc(100vh-16rem)] min-h-120 flex-col rounded-lg border border-border/60 bg-background shadow-xs">
       <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
         <div className="flex items-center gap-2">
           <BrainCircuit className="size-4 text-primary" />
