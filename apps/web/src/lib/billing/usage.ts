@@ -53,6 +53,26 @@ export function isBillingCycleExpired(
   return now.getTime() - startDate.getTime() >= BILLING_CYCLE_DURATION_MS;
 }
 
+/**
+ * Next reset instant: billing_cycle_start advanced in 30-day steps until it lies
+ * in the future (mirrors isBillingCycleExpired rollover semantics). Used by the
+ * billing settings page to display when monthly counters will reset.
+ */
+export function getNextBillingCycleReset(
+  billingCycleStart: Date | string | number,
+  now: Date = new Date()
+): Date {
+  let reset =
+    billingCycleStart instanceof Date ? new Date(billingCycleStart) : new Date(billingCycleStart);
+  if (Number.isNaN(reset.getTime())) {
+    return now;
+  }
+  while (reset.getTime() <= now.getTime()) {
+    reset = new Date(reset.getTime() + BILLING_CYCLE_DURATION_MS);
+  }
+  return reset;
+}
+
 export interface CheckUsageResult {
   usage: OrgUsage | null;
   plan: string;

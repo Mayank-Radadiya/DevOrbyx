@@ -10,6 +10,7 @@ import {
   UsageLimitExceededError,
   BILLING_CYCLE_DURATION_MS,
   MS_PER_DAY,
+  getNextBillingCycleReset,
 } from "../src/lib/billing/usage";
 
 const testOrgId = "b1111111-1111-1111-1111-111111111111";
@@ -506,5 +507,26 @@ describe("Task 75: Usage Metering & Plan Configuration Logic", () => {
         updateSpy.mockRestore();
       }
     });
+  });
+});
+
+describe("getNextBillingCycleReset", () => {
+  it("returns start + 30d when still inside first cycle", () => {
+    const start = new Date("2026-10-01T00:00:00Z");
+    const now = new Date("2026-10-15T00:00:00Z");
+    expect(getNextBillingCycleReset(start, now).toISOString()).toBe("2026-10-31T00:00:00.000Z");
+  });
+
+  it("rolls forward across multiple expired cycles to a future instant", () => {
+    const start = new Date("2026-01-01T00:00:00Z");
+    const now = new Date("2026-07-15T00:00:00Z");
+    const result = getNextBillingCycleReset(start, now);
+    expect(result.getTime()).toBeGreaterThan(now.getTime());
+    expect((result.getTime() - start.getTime()) % BILLING_CYCLE_DURATION_MS).toBe(0);
+  });
+
+  it("returns now for an invalid date input", () => {
+    const now = new Date("2026-08-22T00:00:00Z");
+    expect(getNextBillingCycleReset("not-a-date", now).toISOString()).toBe(now.toISOString());
   });
 });
