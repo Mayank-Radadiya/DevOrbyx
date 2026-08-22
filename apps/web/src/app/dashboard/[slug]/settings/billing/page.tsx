@@ -6,10 +6,12 @@ import { CreditCard, Settings, Building2, ChevronRight } from "lucide-react";
 import { db, orgs, orgMemberships, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { PLANS, type PlanTier } from "@/lib/billing/plans";
+import { getOrgUsage, getNextBillingCycleReset } from "@/lib/billing/usage";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ManageSubscriptionButton, PricingCards } from "@/components/billing/pricing-card";
+import { UsageCard } from "@/components/billing/usage-card";
 
 export const dynamic = "force-dynamic";
 
@@ -75,6 +77,11 @@ export default async function BillingSettingsPage({
 
   const currentUserRole = userMembership.role as OrgRole;
   const isOwner = currentUserRole === "owner";
+
+  // 3. Load metered usage + plan limits for the usage dashboard.
+  // Missing org_usage rows (fresh orgs) degrade to zeroed counters via getOrgUsage.
+  const { usage, limits } = await getOrgUsage(org.id);
+  const resetDate = getNextBillingCycleReset(usage?.billingCycleStart ?? new Date());
 
   // Unknown/missing plan values fall back to free
   const currentPlan: PlanTier =
@@ -171,6 +178,18 @@ export default async function BillingSettingsPage({
             )}
           </CardContent>
         </Card>
+
+        {/* Usage This Cycle */}
+        <UsageCard
+          orgId={org.id}
+          isOwner={isOwner}
+          currentPlan={currentPlan}
+          activeRepos={usage?.activeRepos ?? 0}
+          monthlyPrReviews={usage?.monthlyPrReviews ?? 0}
+          monthlyChatQueries={usage?.monthlyChatQueries ?? 0}
+          limits={limits}
+          resetDate={resetDate}
+        />
 
         {!isOwner && (
           <Alert variant="info">

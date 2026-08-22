@@ -29,6 +29,15 @@ const dbMock = db as unknown as MockDbClient;
 const testUserId = "c1111111-1111-1111-1111-111111111111";
 const testOrgId = "d1111111-1111-1111-1111-111111111111";
 
+const mockUsageRow = {
+  id: "e1111111-1111-1111-1111-111111111111",
+  orgId: testOrgId,
+  activeRepos: 1,
+  monthlyPrReviews: 8,
+  monthlyChatQueries: 40,
+  billingCycleStart: new Date("2026-08-01"),
+};
+
 const mockAuthSession = {
   user: { id: testUserId, email: "user@example.com" },
   session: { id: "sess_1", userId: testUserId },
@@ -44,18 +53,28 @@ const mockOrgRow = {
 };
 
 /**
- * Mocks the two sequential selects performed by the billing page:
+ * Mocks the four sequential selects performed by the billing page:
  * 1. organization lookup by slug
  * 2. membership role lookup
+ * 3. getOrgUsage organization lookup by id
+ * 4. getOrgUsage metered usage row (missing → zeros default)
  */
-function mockBillingPageDb(org: unknown, membership: Array<{ role: string }>) {
+function mockBillingPageDb(
+  org: unknown,
+  membership: Array<{ role: string }>,
+  usageRow: unknown = null
+) {
   let selectCallCount = 0;
   return spyOn(dbMock, "select").mockImplementation(() => {
     selectCallCount++;
-    const result =
-      selectCallCount === 1 // org query
-        ? [org]
-        : membership;
+    let result: unknown[];
+    if (selectCallCount === 1 || selectCallCount === 3) {
+      result = [org]; // org lookup (page by slug, getOrgUsage by id)
+    } else if (selectCallCount === 2) {
+      result = membership;
+    } else {
+      result = usageRow ? [usageRow] : []; // org_usage row (missing → zeros default)
+    }
     const chain: MockDbChain = {
       from: () => chain,
       innerJoin: () => chain,
@@ -198,5 +217,40 @@ describe("Task 74: Billing & Subscription Management UI", () => {
       React.createElement(ManageSubscriptionButton, { orgId: testOrgId })
     );
     expect(html).toContain("Manage Subscription");
+  });
+
+  it("renders the usage card with metered counters for owners", async () => {
+    const dbSpy = mockBillingPageDb(mockOrgRow, [{ role: "owner" }], mockUsageRow);
+    activeSpies.push(dbSpy);
+
+    const html = await renderPage();
+
+    expect(html).toContain("Usage");
+    expect(html).toContain("Active Repositories");
+    expect(html).toContain("1 / 1");
+    expect(html).toContain("8 / 10");
+    expect(html).toContain("40 / 50");
+    expect(html).toContain("Limits will reset on");
+  });
+
+  it("viewers see usage metrics but no Upgrade Plan button", async () => {
+    const dbSpy = mockBillingPageDb(mockOrgRow, [{ role: "viewer" }], mockUsageRow);
+    activeSpies.push(dbSpy);
+
+    const html = await renderPage();
+
+    expect(html).toContain("Active Repositories");
+    expect(html).not.toContain(">Upgrade Plan<");
+  });
+
+  it("missing org_usage row still renders zeros instead of crashing", async () => {
+    const dbSpy = mockBillingPageDb(mockOrgRow, [{ role: "owner" }]);
+    activeSpies.push(dbSpy);
+
+    const html = await renderPage();
+
+    expect(html).toContain("0 / 1");
+    expect(html).toContain("0 / 10");
+    expect(html).toContain("0 / 50");
   });
 });
