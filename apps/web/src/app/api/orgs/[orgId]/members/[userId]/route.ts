@@ -33,93 +33,118 @@ async function resolveTargetUserId(
 
 /**
  * PATCH /api/orgs/[orgId]/members/[userId]
- * Protected with `withRole('owner')` (only owners can modify member roles).
- * Updates the assigned role of a member, preventing demotion of the last owner.
+ * Protected with `withRole('maintainer')` (maintainers and owners).
+ * Updates the assigned role of a member, preventing:
+ * 1. Maintainers from assigning the owner role (escalation defense)
+ * 2. Maintainers from modifying an existing owner
+ * 3. Demoting the last owner of the organization
  */
-export const PATCH = withRole("owner", async (req: NextRequest, { orgId, params }) => {
-  const targetUserId = await resolveTargetUserId(params);
-  if (!targetUserId) {
-    return NextResponse.json({ error: "Invalid target user ID format" }, { status: 400 });
-  }
-
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON request body" }, { status: 400 });
-  }
-
-  const parseResult = updateMemberRoleSchema.safeParse(body);
-  if (!parseResult.success) {
-    return NextResponse.json(
-      {
-        error: "Validation failed",
-        details: parseResult.error.flatten().fieldErrors,
-      },
-      { status: 400 }
-    );
-  }
-
-  const { role: newRole } = parseResult.data;
-
-  try {
-    // 1. Fetch current target membership
-    const [targetMembership] = await db
-      .select({
-        id: orgMemberships.id,
-        role: orgMemberships.role,
-        userId: orgMemberships.userId,
-      })
-      .from(orgMemberships)
-      .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, targetUserId)))
-      .limit(1);
-
-    if (!targetMembership) {
-      return NextResponse.json({ error: "Member not found in this organization" }, { status: 404 });
+export const PATCH = withRole(
+  "maintainer",
+  async (req: NextRequest, { orgId, userRole, params }) => {
+    const targetUserId = await resolveTargetUserId(params);
+    if (!targetUserId) {
+      return NextResponse.json({ error: "Invalid target user ID format" }, { status: 400 });
     }
 
-    // 2. Constraint Check: Prevent demoting the last owner
-    if (targetMembership.role === "owner" && newRole !== "owner") {
-      const owners = await db
-        .select({ id: orgMemberships.id })
-        .from(orgMemberships)
-        .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.role, "owner")));
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON request body" }, { status: 400 });
+    }
 
-      if (owners.length <= 1) {
+    const parseResult = updateMemberRoleSchema.safeParse(body);
+    if (!parseResult.success) {
+      return NextResponse.json(
+        {
+          error: "Validation failed",
+          details: parseResult.error.flatten().fieldErrors,
+        },
+        { status: 400 }
+      );
+    }
+
+    const { role: newRole } = parseResult.data;
+
+    try {
+      // 1. Fetch current target membership with tenant isolation
+      const [targetMembership] = await db
+        .select({
+          id: orgMemberships.id,
+          role: orgMemberships.role,
+          userId: orgMemberships.userId,
+        })
+        .from(orgMemberships)
+        .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, targetUserId)))
+        .limit(1);
+
+      if (!targetMembership) {
         return NextResponse.json(
-          { error: "Cannot demote the last owner of the organization" },
-          { status: 400 }
+          { error: "Member not found in this organization" },
+          { status: 404 }
         );
       }
+
+      // 2. Hierarchy defense: Maintainers cannot assign the owner role
+      if (userRole === "maintainer" && newRole === "owner") {
+        return NextResponse.json(
+          { error: "Forbidden: Maintainers cannot assign the owner role" },
+          { status: 403 }
+        );
+      }
+
+      // 3. Hierarchy defense: Maintainers cannot modify organization owners
+      if (userRole === "maintainer" && targetMembership.role === "owner") {
+        return NextResponse.json(
+          { error: "Forbidden: Maintainers cannot modify organization owners" },
+          { status: 403 }
+        );
+      }
+
+      // 4. Constraint Check: Prevent demoting the last owner
+      if (targetMembership.role === "owner" && newRole !== "owner") {
+        const owners = await db
+          .select({ id: orgMemberships.id })
+          .from(orgMemberships)
+          .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.role, "owner")));
+
+        if (owners.length <= 1) {
+          return NextResponse.json(
+            { error: "Cannot demote the last owner of the organization" },
+            { status: 400 }
+          );
+        }
+      }
+
+      // 5. Update the member's role
+      const [updatedMembership] = await db
+        .update(orgMemberships)
+        .set({
+          role: newRole as OrgRole,
+          updatedAt: new Date(),
+        })
+        .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, targetUserId)))
+        .returning();
+
+      return NextResponse.json(
+        {
+          id: updatedMembership.id,
+          orgId: updatedMembership.orgId,
+          userId: updatedMembership.userId,
+          role: updatedMembership.role,
+          updatedAt: updatedMembership.updatedAt,
+        },
+        { status: 200 }
+      );
+    } catch {
+      return NextResponse.json(
+        { error: "Failed to update member role due to an internal error" },
+        { status: 500 }
+      );
     }
-
-    // 3. Update the member's role
-    const [updatedMembership] = await db
-      .update(orgMemberships)
-      .set({
-        role: newRole as OrgRole,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, targetUserId)))
-      .returning();
-
-    return NextResponse.json(
-      {
-        id: updatedMembership.id,
-        orgId: updatedMembership.orgId,
-        userId: updatedMembership.userId,
-        role: updatedMembership.role,
-        updatedAt: updatedMembership.updatedAt,
-      },
-      { status: 200 }
-    );
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to update member role due to an internal error" },
-      { status: 500 }
-    );
   }
-});
+);
 
 /**
  * DELETE /api/orgs/[orgId]/members/[userId]

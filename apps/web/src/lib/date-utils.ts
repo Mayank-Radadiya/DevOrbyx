@@ -35,3 +35,34 @@ export function formatRelativeTime(date: Date | string | number | null | undefin
 
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
+
+/**
+ * Formats a future expiry date as "Expires in N days/hours/minutes".
+ * Returns null when the date is missing, invalid, or already past.
+ */
+export function formatExpiry(date: Date | string | number | null | undefined): string | null {
+  if (!date) return null;
+
+  const d = typeof date === "string" || typeof date === "number" ? new Date(date) : date;
+  if (isNaN(d.getTime())) return null;
+
+  const diffInSeconds = Math.floor((d.getTime() - Date.now()) / 1000);
+  if (diffInSeconds <= 0) return null;
+
+  if (diffInSeconds < 60) {
+    return `Expires in ${Math.max(1, diffInSeconds)}s`;
+  }
+
+  const diffInMinutes = Math.floor(diffInSeconds / 60);
+  if (diffInMinutes < 60) {
+    return `Expires in ${diffInMinutes}m`;
+  }
+
+  const diffInHours = Math.floor(diffInMinutes / 60);
+  if (diffInHours < 24) {
+    return `Expires in ${diffInHours}h`;
+  }
+
+  const diffInDays = Math.floor(diffInHours / 24);
+  return `Expires in ${diffInDays}d`;
+}

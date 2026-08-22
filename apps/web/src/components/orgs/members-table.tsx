@@ -123,9 +123,32 @@ export function MembersTable({
       return;
     }
 
-    try {
-      setUpdatingUserId(targetMember.userId);
+    // Maintainer escalation/owner defense in UI
+    if (isMaintainer && newRole === "owner") {
+      toastManager.add({
+        title: "Action Blocked",
+        description: "Maintainers cannot assign the owner role.",
+        type: "error",
+      });
+      return;
+    }
+    if (isMaintainer && targetMember.role === "owner") {
+      toastManager.add({
+        title: "Action Blocked",
+        description: "Maintainers cannot modify organization owners.",
+        type: "error",
+      });
+      return;
+    }
 
+    // Optimistic UI updates with rollback state
+    const previousMembers = members;
+    setMembers((prev) =>
+      prev.map((m) => (m.userId === targetMember.userId ? { ...m, role: newRole } : m))
+    );
+    setUpdatingUserId(targetMember.userId);
+
+    try {
       const response = await fetch(`/api/orgs/${orgId}/members/${targetMember.userId}`, {
         method: "PATCH",
         headers: {
@@ -137,6 +160,8 @@ export function MembersTable({
       const data = await response.json();
 
       if (!response.ok) {
+        // Revert optimistic update on failure
+        setMembers(previousMembers);
         toastManager.add({
           title: "Role update failed",
           description: data.error || "Could not update member role.",
@@ -144,11 +169,6 @@ export function MembersTable({
         });
         return;
       }
-
-      // Update state locally
-      setMembers((prev) =>
-        prev.map((m) => (m.userId === targetMember.userId ? { ...m, role: newRole } : m))
-      );
 
       toastManager.add({
         title: "Role updated",
@@ -169,6 +189,8 @@ export function MembersTable({
         }
       }
     } catch {
+      // Revert optimistic update on network error
+      setMembers(previousMembers);
       toastManager.add({
         title: "Network error",
         description: "Failed to update member role due to a network issue.",
@@ -261,8 +283,9 @@ export function MembersTable({
   };
 
   const isRoleSelectDisabled = (target: MemberWithUser): boolean => {
-    if (!isOwner) return true;
+    if (!canManageMembers) return true;
     if (updatingUserId === target.userId) return true;
+    if (isMaintainer && target.role === "owner") return true;
     // Sole owner cannot be demoted
     if (target.role === "owner" && ownerCount <= 1) return true;
     return false;
@@ -361,7 +384,7 @@ export function MembersTable({
 
                     {/* Role Column */}
                     <TableCell>
-                      {isOwner ? (
+                      {canManageMembers ? (
                         <div className="flex items-center gap-2">
                           <select
                             data-testid={`role-select-${member.userId}`}
@@ -375,18 +398,29 @@ export function MembersTable({
                                 : "cursor-pointer hover:border-border"
                             }`}
                           >
-                            <option value="owner">Owner</option>
+                            {isOwner && <option value="owner">Owner</option>}
+                            {isMaintainer && member.role === "owner" && (
+                              <option value="owner">Owner</option>
+                            )}
                             <option value="maintainer">Maintainer</option>
                             <option value="contributor">Contributor</option>
                             <option value="viewer">Viewer</option>
                           </select>
 
-                          {isSoleOwner && (
+                          {isSoleOwner && isOwner && (
                             <span
                               className="text-[11px] text-muted-foreground/80 italic hidden lg:inline"
                               title="Sole owner cannot be demoted"
                             >
                               (Sole Owner)
+                            </span>
+                          )}
+                          {isMaintainer && member.role === "owner" && (
+                            <span
+                              className="text-[11px] text-muted-foreground/80 italic hidden lg:inline"
+                              title="Maintainers cannot modify organization owners"
+                            >
+                              (Owner)
                             </span>
                           )}
                         </div>
@@ -419,9 +453,11 @@ export function MembersTable({
                           title={
                             isSoleOwner
                               ? "Cannot remove the sole owner"
-                              : !removeAllowed
-                                ? "Insufficient permissions to remove this user"
-                                : "Remove member"
+                              : isMaintainer && member.role === "owner"
+                                ? "Maintainers cannot remove organization owners"
+                                : !removeAllowed
+                                  ? "Insufficient permissions to remove this user"
+                                  : "Remove member"
                           }
                           aria-label={`Remove ${member.user?.githubUsername || "member"}`}
                         >

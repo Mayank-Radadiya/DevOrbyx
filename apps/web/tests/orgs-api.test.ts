@@ -537,19 +537,19 @@ describe("Task 2: Org Members List & Add API (/api/orgs/[orgId]/members)", () =>
 
 describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[userId])", () => {
   describe("PATCH /api/orgs/[orgId]/members/[userId]", () => {
-    it("rejects maintainers with 403 Forbidden (Only owners can change roles)", async () => {
+    it("rejects contributors with 403 Forbidden on update role endpoint", async () => {
       const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
         user: mockAuthUser,
         session: mockAuthSession,
       });
 
-      // RBAC check: maintainer
+      // RBAC check: contributor
       const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(
         () =>
           ({
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "maintainer" }],
+                limit: async () => [{ role: "contributor" }],
               }),
             }),
           }) as unknown as MockDbChain
@@ -572,6 +572,179 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
       } finally {
         getSessionSpy.mockRestore();
         selectSpy.mockRestore();
+      }
+    });
+
+    it("rejects maintainers with 403 Forbidden when attempting to assign owner role (Escalation Defense)", async () => {
+      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
+        user: mockAuthUser,
+        session: mockAuthSession,
+      });
+
+      let selectCount = 0;
+      const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
+        selectCount++;
+        if (selectCount === 1) {
+          // RBAC check: maintainer
+          return {
+            from: () => ({
+              where: () => ({
+                limit: async () => [{ role: "maintainer" }],
+              }),
+            }),
+          } as unknown as MockDbChain;
+        }
+        // Target lookup: target is contributor
+        return {
+          from: () => ({
+            where: () => ({
+              limit: async () => [{ id: "mem_contrib", role: "contributor", userId: testUser2Id }],
+            }),
+          }),
+        } as unknown as MockDbChain;
+      });
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/members/${testUser2Id}`,
+          {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ role: "owner" }),
+          }
+        );
+
+        const res = await updateMemberPatch(req, {
+          params: Promise.resolve({ orgId: testOrgId, userId: testUser2Id }),
+        });
+        expect(res.status).toBe(403);
+        const data = await res.json();
+        expect(data.error).toContain("Maintainers cannot assign the owner role");
+      } finally {
+        getSessionSpy.mockRestore();
+        selectSpy.mockRestore();
+      }
+    });
+
+    it("rejects maintainers with 403 Forbidden when attempting to modify an owner", async () => {
+      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
+        user: mockAuthUser,
+        session: mockAuthSession,
+      });
+
+      let selectCount = 0;
+      const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
+        selectCount++;
+        if (selectCount === 1) {
+          // RBAC check: maintainer
+          return {
+            from: () => ({
+              where: () => ({
+                limit: async () => [{ role: "maintainer" }],
+              }),
+            }),
+          } as unknown as MockDbChain;
+        }
+        // Target lookup: target is owner
+        return {
+          from: () => ({
+            where: () => ({
+              limit: async () => [{ id: "mem_owner", role: "owner", userId: testUser2Id }],
+            }),
+          }),
+        } as unknown as MockDbChain;
+      });
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/members/${testUser2Id}`,
+          {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ role: "contributor" }),
+          }
+        );
+
+        const res = await updateMemberPatch(req, {
+          params: Promise.resolve({ orgId: testOrgId, userId: testUser2Id }),
+        });
+        expect(res.status).toBe(403);
+        const data = await res.json();
+        expect(data.error).toContain("Maintainers cannot modify organization owners");
+      } finally {
+        getSessionSpy.mockRestore();
+        selectSpy.mockRestore();
+      }
+    });
+
+    it("allows maintainers to update role of contributor to viewer", async () => {
+      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
+        user: mockAuthUser,
+        session: mockAuthSession,
+      });
+
+      let selectCount = 0;
+      const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
+        selectCount++;
+        if (selectCount === 1) {
+          // RBAC check: maintainer
+          return {
+            from: () => ({
+              where: () => ({
+                limit: async () => [{ role: "maintainer" }],
+              }),
+            }),
+          } as unknown as MockDbChain;
+        }
+        // Target lookup: target is contributor
+        return {
+          from: () => ({
+            where: () => ({
+              limit: async () => [{ id: "mem_contrib", role: "contributor", userId: testUser2Id }],
+            }),
+          }),
+        } as unknown as MockDbChain;
+      });
+
+      const updateSpy = spyOn(dbMock, "update").mockImplementationOnce(
+        () =>
+          ({
+            set: () => ({
+              where: () => ({
+                returning: async () => [
+                  {
+                    id: "mem_contrib",
+                    orgId: testOrgId,
+                    userId: testUser2Id,
+                    role: "viewer",
+                    updatedAt: new Date(),
+                  },
+                ],
+              }),
+            }),
+          }) as unknown as MockDbChain
+      );
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/members/${testUser2Id}`,
+          {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ role: "viewer" }),
+          }
+        );
+
+        const res = await updateMemberPatch(req, {
+          params: Promise.resolve({ orgId: testOrgId, userId: testUser2Id }),
+        });
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(data.role).toBe("viewer");
+      } finally {
+        getSessionSpy.mockRestore();
+        selectSpy.mockRestore();
+        updateSpy.mockRestore();
       }
     });
 

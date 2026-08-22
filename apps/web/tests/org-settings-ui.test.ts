@@ -275,7 +275,7 @@ describe("Task 40: Org Settings & Members Management UI", () => {
       expect(html).toContain("disabled");
     });
 
-    it("renders read-only badges for non-owner viewing the table", () => {
+    it("renders read-only badges for viewer/contributor viewing the table", () => {
       const routerSpy = spyOn(navigation, "useRouter").mockReturnValue({
         push: () => {},
         refresh: () => {},
@@ -301,6 +301,34 @@ describe("Task 40: Org Settings & Members Management UI", () => {
       expect(html).toContain("Owner");
       expect(html).toContain("Maintainer");
       expect(html).toContain("Contributor");
+    });
+
+    it("maintainer viewing table: disables editing/removal for owners, enables for contributors", () => {
+      const routerSpy = spyOn(navigation, "useRouter").mockReturnValue({
+        push: () => {},
+        refresh: () => {},
+        back: () => {},
+        forward: () => {},
+        replace: () => {},
+        prefetch: () => {},
+      } as unknown as ReturnType<typeof navigation.useRouter>);
+      activeSpies.push(routerSpy);
+
+      const html = renderToString(
+        React.createElement(MembersTable, {
+          orgId: testOrgId,
+          orgSlug: "acme-corp",
+          currentUserId: testUser2Id, // current user is maintainer
+          currentUserRole: "maintainer",
+          initialMembers: mockMembersList,
+        })
+      );
+
+      // Select dropdowns are present for maintainer
+      expect(html).toContain(`role-select-${testUserId}`); // owner row select
+      expect(html).toContain(`role-select-${testUser3Id}`); // contributor row select
+      // Owner row indicator for maintainer
+      expect(html).toContain("Maintainers cannot modify organization owners");
     });
   });
 
