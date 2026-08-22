@@ -143,12 +143,7 @@ export async function extractOrgId(req: NextRequest, params?: RouteParams): Prom
  * @param handler - Core API route handler function
  */
 export function withRole(requiredRole: OrgRole, handler: RoleProtectedHandler) {
-  return async (
-    req: NextRequest,
-    routeProps?: {
-      params?: RouteParams;
-    }
-  ): Promise<Response> => {
+  return async (req: NextRequest, routeProps?: any): Promise<Response> => {
     // 1. Session Authentication Check
     let sessionData;
     try {

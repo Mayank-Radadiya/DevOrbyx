@@ -7,12 +7,12 @@ import { isValidUuid } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 
-export const ORG_ROLES = ["owner", "maintainer", "contributor", "viewer"] as const;
+const ORG_ROLES = ["owner", "maintainer", "contributor", "viewer"] as const;
 
 /**
  * Zod validation schema for updating a member's role.
  */
-export const updateMemberRoleSchema = z.object({
+const updateMemberRoleSchema = z.object({
   role: z.enum(ORG_ROLES),
 });
 

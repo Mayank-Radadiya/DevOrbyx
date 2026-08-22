@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
+import path from "path";
 
 const nextConfig: NextConfig = {
-  // TODO: proxy /api and /agent traffic to the Bun + FastAPI services in dev
+  outputFileTracingRoot: path.join(__dirname, "../../"),
 };
 
 export default nextConfig;

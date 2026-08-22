@@ -129,12 +129,7 @@ export type AuthenticatedRouteHandler = (
  * Automatically catches authentication errors and returns a fail-closed 401 response.
  */
 export function withAuth(handler: AuthenticatedRouteHandler) {
-  return async (
-    req: NextRequest,
-    routeProps?: {
-      params?: Promise<Record<string, string | string[]>> | Record<string, string | string[]>;
-    }
-  ): Promise<Response> => {
+  return async (req: NextRequest, routeProps?: any): Promise<Response> => {
     try {
       const { user, session } = await requireUser(req);
       return await handler(req, {
