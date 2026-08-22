@@ -1103,6 +1103,17 @@ export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
   }),
 }));
 
+export const aiActionsRelations = relations(aiActions, ({ one }) => ({
+  org: one(orgs, {
+    fields: [aiActions.orgId],
+    references: [orgs.id],
+  }),
+  repo: one(repos, {
+    fields: [aiActions.repoId],
+    references: [repos.id],
+  }),
+}));
+
 // ==============================================================================
 // Enums & Drizzle-Zod Schemas & Inferred Types
 // ==============================================================================
@@ -1248,3 +1259,11 @@ export const insertAuditLogSchema = createInsertSchema(auditLogs);
 export const selectAuditLogSchema = createSelectSchema(auditLogs);
 export type InsertAuditLog = InferInsertModel<typeof auditLogs>;
 export type SelectAuditLog = InferSelectModel<typeof auditLogs>;
+
+// AI Actions
+export const aiActionTypeZodSchema = z.enum(aiActionTypeEnum.enumValues);
+export const aiActionStatusZodSchema = z.enum(aiActionStatusEnum.enumValues);
+export const insertAiActionSchema = createInsertSchema(aiActions);
+export const selectAiActionSchema = createSelectSchema(aiActions);
+export type InsertAiAction = InferInsertModel<typeof aiActions>;
+export type SelectAiAction = InferSelectModel<typeof aiActions>;
