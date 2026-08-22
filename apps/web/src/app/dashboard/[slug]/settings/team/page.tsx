@@ -1,3 +1,5 @@
+import type React from "react";
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
@@ -12,6 +14,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { MembersTable } from "@/components/orgs/members-table";
 import { PendingInvitesList } from "@/components/team/pending-invites-list";
+import { TableSkeleton } from "@/components/settings/table-skeleton";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +30,106 @@ export async function generateMetadata({ params }: TeamSettingsPageProps): Promi
     title: `Team & Members | ${slug} | DevOrbit`,
     description: `Manage team members, roles, and access permissions for ${slug} on DevOrbit.`,
   };
+}
+
+/**
+ * Task 86 — slow member roster fetch isolated behind its own Suspense
+ * boundary so the page shell and card headers render instantly.
+ */
+export async function TeamMembersSection({
+  orgId,
+  orgSlug,
+  currentUserId,
+  currentUserRole,
+}: {
+  orgId: string;
+  orgSlug: string;
+  currentUserId: string;
+  currentUserRole: OrgRole;
+}): Promise<React.ReactElement> {
+  const rawMembers = await db
+    .select({
+      id: orgMemberships.id,
+      orgId: orgMemberships.orgId,
+      userId: orgMemberships.userId,
+      role: orgMemberships.role,
+      createdAt: orgMemberships.createdAt,
+      updatedAt: orgMemberships.updatedAt,
+      user: {
+        id: users.id,
+        githubUsername: users.githubUsername,
+        email: users.email,
+        avatarUrl: users.avatarUrl,
+      },
+    })
+    .from(orgMemberships)
+    .innerJoin(users, eq(orgMemberships.userId, users.id))
+    .where(eq(orgMemberships.orgId, orgId));
+
+  const members: MemberWithUser[] = rawMembers.map((m) => ({
+    id: m.id,
+    orgId: m.orgId,
+    userId: m.userId,
+    role: m.role as OrgRole,
+    createdAt: m.createdAt,
+    updatedAt: m.updatedAt ?? undefined,
+    user: {
+      id: m.user.id,
+      githubUsername: m.user.githubUsername,
+      email: m.user.email,
+      avatarUrl: m.user.avatarUrl,
+    },
+  }));
+
+  return (
+    <MembersTable
+      orgId={orgId}
+      orgSlug={orgSlug}
+      currentUserId={currentUserId}
+      currentUserRole={currentUserRole}
+      initialMembers={members}
+    />
+  );
+}
+
+/**
+ * Task 86 — pending invites fetch behind its own Suspense boundary.
+ * Tokens are never selected so they cannot leak into the client payload.
+ */
+export async function PendingInvitesSection({
+  orgId,
+  currentUserRole,
+}: {
+  orgId: string;
+  currentUserRole: OrgRole;
+}): Promise<React.ReactElement> {
+  const rawInvites = await db
+    .select({
+      id: orgInvites.id,
+      email: orgInvites.email,
+      role: orgInvites.role,
+      expiresAt: orgInvites.expiresAt,
+      createdAt: orgInvites.createdAt,
+    })
+    .from(orgInvites)
+    .where(eq(orgInvites.orgId, orgId));
+
+  const pendingInvites: PendingInvite[] = rawInvites.map((i) => ({
+    id: i.id,
+    email: i.email,
+    role: i.role as OrgRole,
+    expiresAt: i.expiresAt,
+    createdAt: i.createdAt,
+    isExpired: new Date(i.expiresAt).getTime() <= Date.now(),
+  }));
+
+  return (
+    <PendingInvitesList
+      orgId={orgId}
+      currentUserRole={currentUserRole}
+      initialInvites={pendingInvites}
+    />
+  );
 }
 
 export default async function TeamSettingsPage({ params }: TeamSettingsPageProps) {
@@ -67,67 +170,7 @@ export default async function TeamSettingsPage({ params }: TeamSettingsPageProps
   }
 
   const currentUserRole = userMembership.role as OrgRole;
-
-  // 3. Fetch all organization members with user profile details
-  const rawMembers = await db
-    .select({
-      id: orgMemberships.id,
-      orgId: orgMemberships.orgId,
-      userId: orgMemberships.userId,
-      role: orgMemberships.role,
-      createdAt: orgMemberships.createdAt,
-      updatedAt: orgMemberships.updatedAt,
-      user: {
-        id: users.id,
-        githubUsername: users.githubUsername,
-        email: users.email,
-        avatarUrl: users.avatarUrl,
-      },
-    })
-    .from(orgMemberships)
-    .innerJoin(users, eq(orgMemberships.userId, users.id))
-    .where(eq(orgMemberships.orgId, org.id));
-
-  const members: MemberWithUser[] = rawMembers.map((m) => ({
-    id: m.id,
-    orgId: m.orgId,
-    userId: m.userId,
-    role: m.role as OrgRole,
-    createdAt: m.createdAt,
-    updatedAt: m.updatedAt ?? undefined,
-    user: {
-      id: m.user.id,
-      githubUsername: m.user.githubUsername,
-      email: m.user.email,
-      avatarUrl: m.user.avatarUrl,
-    },
-  }));
-
-  // 4. Pending invitations — maintainer+ only. Tokens are never selected so
-  // they cannot leak into the client payload.
-  let pendingInvites: PendingInvite[] = [];
   const canManageInvites = hasRequiredRole(currentUserRole, "maintainer");
-  if (canManageInvites) {
-    const rawInvites = await db
-      .select({
-        id: orgInvites.id,
-        email: orgInvites.email,
-        role: orgInvites.role,
-        expiresAt: orgInvites.expiresAt,
-        createdAt: orgInvites.createdAt,
-      })
-      .from(orgInvites)
-      .where(eq(orgInvites.orgId, org.id));
-
-    pendingInvites = rawInvites.map((i) => ({
-      id: i.id,
-      email: i.email,
-      role: i.role as OrgRole,
-      expiresAt: i.expiresAt,
-      createdAt: i.createdAt,
-      isExpired: new Date(i.expiresAt).getTime() <= Date.now(),
-    }));
-  }
 
   return (
     <div className="min-h-screen bg-background p-4 sm:p-8">
@@ -190,13 +233,14 @@ export default async function TeamSettingsPage({ params }: TeamSettingsPageProps
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <MembersTable
-              orgId={org.id}
-              orgSlug={org.slug}
-              currentUserId={session.user.id}
-              currentUserRole={currentUserRole}
-              initialMembers={members}
-            />
+            <Suspense fallback={<TableSkeleton columns={4} />}>
+              <TeamMembersSection
+                orgId={org.id}
+                orgSlug={org.slug}
+                currentUserId={session.user.id}
+                currentUserRole={currentUserRole}
+              />
+            </Suspense>
           </CardContent>
         </Card>
 
@@ -211,11 +255,9 @@ export default async function TeamSettingsPage({ params }: TeamSettingsPageProps
               <CardDescription>Email invitations that have not been accepted yet.</CardDescription>
             </CardHeader>
             <CardContent>
-              <PendingInvitesList
-                orgId={org.id}
-                currentUserRole={currentUserRole}
-                initialInvites={pendingInvites}
-              />
+              <Suspense fallback={<TableSkeleton columns={4} />}>
+                <PendingInvitesSection orgId={org.id} currentUserRole={currentUserRole} />
+              </Suspense>
             </CardContent>
           </Card>
         )}

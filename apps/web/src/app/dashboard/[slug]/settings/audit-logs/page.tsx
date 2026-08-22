@@ -1,3 +1,5 @@
+import type React from "react";
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
@@ -10,6 +12,7 @@ import { AUDIT_LOG_PAGE_SIZE, type AuditLogEntry } from "@/lib/audit-logs";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AuditLogsTable } from "@/components/audit-logs/audit-table";
+import { TableSkeleton } from "@/components/settings/table-skeleton";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +28,65 @@ export async function generateMetadata({ params }: AuditLogsPageProps): Promise<
     title: `Audit Logs | ${slug} | DevOrbit`,
     description: `Review the immutable audit trail of actions taken in ${slug} on DevOrbit.`,
   };
+}
+
+/**
+ * Task 86 — audit trail fetch isolated behind its own Suspense boundary.
+ * Server-renders the first page (fetch limit+1 rows to derive hasMore
+ * without a separate count query). Mirrors the API route's row shape.
+ */
+export async function AuditTrailSection({
+  orgId,
+  orgSlug,
+}: {
+  orgId: string;
+  orgSlug: string;
+}): Promise<React.ReactElement> {
+  const rawRows = await db
+    .select({
+      id: auditLogs.id,
+      orgId: auditLogs.orgId,
+      actorId: auditLogs.actorId,
+      action: auditLogs.action,
+      targetType: auditLogs.targetType,
+      targetId: auditLogs.targetId,
+      metadata: auditLogs.metadata,
+      createdAt: auditLogs.createdAt,
+      actor: {
+        id: users.id,
+        email: users.email,
+        githubUsername: users.githubUsername,
+        avatarUrl: users.avatarUrl,
+      },
+    })
+    .from(auditLogs)
+    .leftJoin(users, eq(auditLogs.actorId, users.id))
+    .where(eq(auditLogs.orgId, orgId))
+    .orderBy(desc(auditLogs.createdAt))
+    .limit(AUDIT_LOG_PAGE_SIZE + 1);
+
+  const initialLogs: AuditLogEntry[] = rawRows.slice(0, AUDIT_LOG_PAGE_SIZE).map((r) => ({
+    id: r.id,
+    orgId: r.orgId,
+    actorId: r.actorId,
+    action: r.action,
+    targetType: r.targetType,
+    targetId: r.targetId,
+    metadata: (r.metadata as Record<string, unknown> | null) ?? {},
+    createdAt: new Date(r.createdAt).toISOString(),
+    actor:
+      r.actorId && r.actor?.id
+        ? {
+            id: r.actor.id,
+            email: r.actor.email,
+            name: r.actor.githubUsername,
+            githubUsername: r.actor.githubUsername,
+            avatarUrl: r.actor.avatarUrl,
+          }
+        : null,
+  }));
+
+  return <AuditLogsTable orgId={orgId} orgSlug={orgSlug} initialLogs={initialLogs} />;
 }
 
 export default async function AuditLogsSettingsPage({ params }: AuditLogsPageProps) {
@@ -69,52 +131,6 @@ export default async function AuditLogsSettingsPage({ params }: AuditLogsPagePro
   if (!hasRequiredRole(currentUserRole, "maintainer")) {
     redirect(`/dashboard/${org.slug}/settings`);
   }
-
-  // 4. Server-render the first page (fetch limit+1 rows to derive hasMore
-  // without a separate count query). Mirrors the API route's row shape.
-  const rawRows = await db
-    .select({
-      id: auditLogs.id,
-      orgId: auditLogs.orgId,
-      actorId: auditLogs.actorId,
-      action: auditLogs.action,
-      targetType: auditLogs.targetType,
-      targetId: auditLogs.targetId,
-      metadata: auditLogs.metadata,
-      createdAt: auditLogs.createdAt,
-      actor: {
-        id: users.id,
-        email: users.email,
-        githubUsername: users.githubUsername,
-        avatarUrl: users.avatarUrl,
-      },
-    })
-    .from(auditLogs)
-    .leftJoin(users, eq(auditLogs.actorId, users.id))
-    .where(eq(auditLogs.orgId, org.id))
-    .orderBy(desc(auditLogs.createdAt))
-    .limit(AUDIT_LOG_PAGE_SIZE + 1);
-
-  const initialLogs: AuditLogEntry[] = rawRows.slice(0, AUDIT_LOG_PAGE_SIZE).map((r) => ({
-    id: r.id,
-    orgId: r.orgId,
-    actorId: r.actorId,
-    action: r.action,
-    targetType: r.targetType,
-    targetId: r.targetId,
-    metadata: (r.metadata as Record<string, unknown> | null) ?? {},
-    createdAt: new Date(r.createdAt).toISOString(),
-    actor:
-      r.actorId && r.actor?.id
-        ? {
-            id: r.actor.id,
-            email: r.actor.email,
-            name: r.actor.githubUsername,
-            githubUsername: r.actor.githubUsername,
-            avatarUrl: r.actor.avatarUrl,
-          }
-        : null,
-  }));
 
   return (
     <div className="min-h-screen bg-background p-4 sm:p-8">
@@ -177,7 +193,9 @@ export default async function AuditLogsSettingsPage({ params }: AuditLogsPagePro
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <AuditLogsTable orgId={org.id} orgSlug={org.slug} initialLogs={initialLogs} />
+            <Suspense fallback={<TableSkeleton columns={5} />}>
+              <AuditTrailSection orgId={org.id} orgSlug={org.slug} />
+            </Suspense>
           </CardContent>
         </Card>
       </div>

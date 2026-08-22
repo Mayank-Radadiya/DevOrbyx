@@ -1,7 +1,7 @@
 import { describe, expect, it, spyOn, afterEach } from "bun:test";
 import * as navigation from "next/navigation";
 import * as React from "react";
-import { renderToString } from "react-dom/server";
+import { renderToString, renderToReadableStream } from "react-dom/server";
 import {
   AUDIT_CATEGORIES,
   buildAuditLogsRequestUrl,
@@ -44,6 +44,22 @@ type MockDbClient = {
   select: (fields?: unknown) => Record<string, unknown>;
 };
 const dbMock = db as unknown as MockDbClient;
+
+// Task 86 — the activity trail now streams behind a Suspense boundary, so
+// flush the full stream instead of renderToString's shell-only output.
+async function renderToHtml(element: React.ReactElement): Promise<string> {
+  const stream = await renderToReadableStream(element);
+  await stream.allReady;
+  let html = "";
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    html += decoder.decode(value);
+  }
+  return html;
+}
 
 const testUserId = "u1111111-1111-1111-1111-111111111111";
 const testOrgId = "o1111111-1111-1111-1111-111111111111";
@@ -384,7 +400,7 @@ describe("Task 80: Organization Audit Logs UI", () => {
       const element = await AuditLogsPage({
         params: Promise.resolve({ slug: "acme-corp" }),
       });
-      const html = renderToString(element as React.ReactElement);
+      const html = await renderToHtml(element as React.ReactElement);
 
       expect(selectCallCount).toBe(3);
       expect(html).toContain("Organization Audit Logs");

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { ChatMarkdown } from "@/components/repos/chat-markdown";
@@ -116,29 +117,47 @@ export function RepoChatView({
         className="flex-1 space-y-5 overflow-y-auto p-4"
         aria-live="polite"
       >
-        {messages.length === 0 && !error && (
-          <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-            <BrainCircuit className="text-primary size-10 opacity-50" />
-            <p className="font-semibold text-foreground">Welcome to the Project Brain</p>
-            <p className="text-muted-foreground max-w-sm text-sm">
-              Ask anything about {repoFullName}. Answers are grounded in the indexed codebase —
-              complete with sources and copyable code.
-            </p>
-            <div className="mt-2 grid w-full max-w-lg grid-cols-1 gap-2 sm:grid-cols-2">
-              {SUGGESTED_QUERIES.map((query) => (
-                <button
-                  key={query}
-                  type="button"
-                  disabled={isViewer || isLoading}
-                  onClick={() => handleSuggestionClick(query)}
-                  className="hover:border-primary/50 hover:bg-accent/50 flex items-center gap-2 rounded-md border border-border/60 bg-background px-3 py-2.5 text-left text-xs transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <Sparkles className="text-primary size-3.5 shrink-0" />
-                  <span className="truncate">{query}</span>
-                </button>
-              ))}
+        {isLoading && messages.length === 0 && !error ? (
+          <div className="space-y-5" aria-busy="true" aria-label="Booting Project Brain">
+            <div className="space-y-1">
+              <Skeleton className="ml-auto h-3 w-16" />
+              <Skeleton className="ml-auto h-12 w-2/3 rounded-xl" />
+            </div>
+            <div className="space-y-1">
+              <span className="flex items-center gap-1.5">
+                <BrainCircuit className="text-primary size-3.5" />
+                <Skeleton className="h-3 w-24" />
+              </span>
+              <Skeleton className="h-20 w-full rounded-xl" />
+              <Skeleton className="h-3 w-1/2" />
             </div>
           </div>
+        ) : (
+          messages.length === 0 &&
+          !error && (
+            <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
+              <BrainCircuit className="text-primary size-10 opacity-50" />
+              <p className="font-semibold text-foreground">Welcome to the Project Brain</p>
+              <p className="text-muted-foreground max-w-sm text-sm">
+                Ask anything about {repoFullName}. Answers are grounded in the indexed codebase —
+                complete with sources and copyable code.
+              </p>
+              <div className="mt-2 grid w-full max-w-lg grid-cols-1 gap-2 sm:grid-cols-2">
+                {SUGGESTED_QUERIES.map((query) => (
+                  <button
+                    key={query}
+                    type="button"
+                    disabled={isViewer || isLoading}
+                    onClick={() => handleSuggestionClick(query)}
+                    className="hover:border-primary/50 hover:bg-accent/50 flex items-center gap-2 rounded-md border border-border/60 bg-background px-3 py-2.5 text-left text-xs transition-colors hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <Sparkles className="text-primary size-3.5 shrink-0" />
+                    <span className="truncate">{query}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )
         )}
 
         {messages.map((message) => (
