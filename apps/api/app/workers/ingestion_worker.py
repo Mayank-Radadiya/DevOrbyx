@@ -5,6 +5,7 @@ from typing import Any
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+from app.activities.commit_summary import generate_commit_summary_activity
 from app.activities.incremental import (
     delete_file_embeddings_activity,
     fetch_specific_files_activity,
@@ -50,6 +51,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     fetch_pr_diff_activity,
     generate_ai_review_activity,
     publish_pr_review_activity,
+    generate_commit_summary_activity,
 ]
 
 
