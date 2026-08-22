@@ -133,24 +133,41 @@ describe("@devorbyx/shared-types validation suite", () => {
   it("validates IssueTriageResultSchema and rejects invalid values", () => {
     const validTriage = {
       classification: "bug" as const,
+      type: "bug" as const,
+      difficulty: "easy" as const,
+      confidence: 0.92,
       suggested_labels: ["bug", "backend"],
       priority: "high" as const,
       missing_information: [],
       initial_response: "Thanks for reporting this bug.",
       potential_culprit_files: ["apps/api/app/main.py"],
+      likely_files: ["apps/api/app/main.py"],
     };
 
     const parsed = validateIssueTriageResult(validTriage);
     expect(parsed.classification).toBe("bug");
+    expect(parsed.type).toBe("bug");
+    expect(parsed.difficulty).toBe("easy");
+    expect(parsed.confidence).toBe(0.92);
     expect(parsed.priority).toBe("high");
     expect(parsed.suggested_labels.length).toBe(2);
     expect(parsed.potential_culprit_files[0]).toBe("apps/api/app/main.py");
+    expect(parsed.likely_files?.[0]).toBe("apps/api/app/main.py");
 
     expect(() => {
       validateIssueTriageResult({
         classification: "invalid_type",
         priority: "super_high",
         suggested_labels: "not-an-array",
+      });
+    }).toThrow();
+
+    expect(() => {
+      validateIssueTriageResult({
+        classification: "bug",
+        priority: "high",
+        initial_response: "Valid response",
+        confidence: 1.5, // > 1.0 invalid
       });
     }).toThrow();
   });

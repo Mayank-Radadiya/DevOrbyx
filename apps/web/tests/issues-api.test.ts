@@ -90,11 +90,15 @@ describe("Task 66: Repository Issues Listing API Suite", () => {
         labels: ["bug"],
         aiTriage: {
           classification: "bug",
+          type: "bug",
+          difficulty: "easy",
+          confidence: 0.95,
           suggested_labels: ["bug", "p1"],
           priority: "high",
           missing_information: [],
           initial_response: "Thanks for the report.",
           potential_culprit_files: ["src/index.ts"],
+          likely_files: ["src/index.ts"],
         },
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -147,7 +151,11 @@ describe("Task 66: Repository Issues Listing API Suite", () => {
       expect(data.success).toBe(true);
       expect(data.issues.length).toBe(2);
       expect(data.issues[0].aiTriage.classification).toBe("bug");
+      expect(data.issues[0].aiTriage.type).toBe("bug");
+      expect(data.issues[0].aiTriage.difficulty).toBe("easy");
+      expect(data.issues[0].aiTriage.confidence).toBe(0.95);
       expect(data.issues[0].aiTriage.priority).toBe("high");
+      expect(data.issues[0].aiTriage.likely_files).toEqual(["src/index.ts"]);
       expect(data.issues[1].aiTriage).toBeNull();
     } finally {
       selectSpy.mockRestore();

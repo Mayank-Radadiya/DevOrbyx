@@ -149,18 +149,49 @@ export const POST = withRole("contributor", async (req, { user, orgId, params })
       messages: coreMessages,
     });
 
-    // Surface RAG source file paths to the client for citation display.
-    // Only file paths are sent — chunk text stays server-side.
-    const citedFiles = Array.from(
-      new Set(
-        ragChunks
-          .map((c) => c.file_path || (c.metadata?.filePath as string | undefined))
-          .filter((p): p is string => Boolean(p))
-      )
-    );
+    // Surface RAG source file paths and structured citations with line numbers.
+    const sources = ragChunks
+      .map((c) => {
+        const filePath =
+          c.file_path ||
+          (c.metadata?.filePath as string | undefined) ||
+          (c.metadata?.file_path as string | undefined);
+        if (!filePath) return null;
+        const startLine =
+          typeof c.metadata?.start_line === "number"
+            ? c.metadata.start_line
+            : typeof c.metadata?.startLine === "number"
+              ? c.metadata.startLine
+              : null;
+        const endLine =
+          typeof c.metadata?.end_line === "number"
+            ? c.metadata.end_line
+            : typeof c.metadata?.endLine === "number"
+              ? c.metadata.endLine
+              : null;
+        const snippet = c.chunk_text ? c.chunk_text.slice(0, 300) : undefined;
+        const citationLabel = startLine
+          ? `${filePath}:${startLine}${endLine && endLine !== startLine ? `-${endLine}` : ""}`
+          : filePath;
+
+        return {
+          filePath,
+          startLine,
+          endLine,
+          chunkType: c.chunk_type,
+          similarity:
+            typeof c.similarity === "number" ? Math.round(c.similarity * 100) / 100 : null,
+          citationLabel,
+          snippet,
+        };
+      })
+      .filter((s): s is NonNullable<typeof s> => Boolean(s));
+
+    const citedFiles = Array.from(new Set(sources.map((s) => s.citationLabel)));
+
     const streamData = new StreamData();
-    if (citedFiles.length > 0) {
-      streamData.append({ citations: citedFiles });
+    if (sources.length > 0) {
+      streamData.append({ citations: citedFiles, sources });
     }
     streamData.close();
 

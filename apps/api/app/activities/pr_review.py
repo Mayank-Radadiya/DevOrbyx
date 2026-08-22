@@ -168,6 +168,11 @@ async def generate_ai_review_activity(
         ],
         "response_format": {"type": "json_object"},
         "temperature": 0.2,
+        "metadata": {
+            "org_id": org_id,
+            "repo_id": repo_id,
+            "pr_number": str(pr_number),
+        },
     }
 
     async with httpx.AsyncClient(timeout=120.0) as client:

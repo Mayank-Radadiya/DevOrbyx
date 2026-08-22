@@ -2,7 +2,25 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+
+class IssueDifficulty(StrEnum):
+    """Assessed difficulty levels for issue resolution."""
+
+    EASY = "easy"
+    MEDIUM = "medium"
+    HARD = "hard"
+
+
+class IssueType(StrEnum):
+    """Broad category type for GitHub issues matching Task 64 spec."""
+
+    BUG = "bug"
+    FEATURE = "feature"
+    DOCS = "docs"
+    CHORE = "chore"
+    OTHER = "other"
 
 
 class IssueClassification(StrEnum):
@@ -28,8 +46,22 @@ class IssueTriageResult(BaseModel):
     """Structured LLM output schema for AI issue triage."""
 
     classification: IssueClassification = Field(
-        ...,
+        default=IssueClassification.OTHER,
         description="Classification category (bug, feature_request, question, spam, other)",
+    )
+    type: IssueType = Field(
+        default=IssueType.BUG,
+        description="High-level category type (bug, feature, docs, chore, other)",
+    )
+    difficulty: IssueDifficulty = Field(
+        default=IssueDifficulty.MEDIUM,
+        description="Assessed difficulty level (easy, medium, hard)",
+    )
+    confidence: float = Field(
+        default=0.85,
+        ge=0.0,
+        le=1.0,
+        description="Confidence score of triage assessment between 0.0 and 1.0",
     )
     suggested_labels: list[str] = Field(
         default_factory=list,
@@ -51,6 +83,45 @@ class IssueTriageResult(BaseModel):
         default_factory=list,
         description="List of codebase file paths from RAG context relevant to the issue",
     )
+    likely_files: list[str] = Field(
+        default_factory=list,
+        description="Likely files relevant to the issue (Task.md spec)",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def sync_triage_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            # Sync potential_culprit_files <-> likely_files
+            if "potential_culprit_files" in data and not data.get("likely_files"):
+                data["likely_files"] = data["potential_culprit_files"]
+            elif "likely_files" in data and not data.get("potential_culprit_files"):
+                data["potential_culprit_files"] = data["likely_files"]
+
+            # Sync classification <-> type
+            if "classification" in data and "type" not in data:
+                cls_val = str(data["classification"]).lower()
+                if cls_val in ("bug",):
+                    data["type"] = "bug"
+                elif cls_val in ("feature_request", "feature"):
+                    data["type"] = "feature"
+                elif cls_val in ("question",):
+                    data["type"] = "other"
+                elif cls_val in ("spam",):
+                    data["type"] = "other"
+                elif cls_val in ("docs", "chore"):
+                    data["type"] = cls_val
+                else:
+                    data["type"] = "other"
+            elif "type" in data and "classification" not in data:
+                t_val = str(data["type"]).lower()
+                if t_val == "feature":
+                    data["classification"] = "feature_request"
+                elif t_val in ("bug", "other"):
+                    data["classification"] = t_val
+                elif t_val in ("docs", "chore"):
+                    data["classification"] = "other"
+        return data
 
 
 @dataclass

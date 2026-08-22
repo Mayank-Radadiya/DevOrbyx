@@ -49,14 +49,21 @@ export type GuardrailSeverity = z.infer<typeof GuardrailSeveritySchema>;
 export const IssueDifficultySchema = z.enum(["easy", "medium", "hard"]);
 export type IssueDifficulty = z.infer<typeof IssueDifficultySchema>;
 
+export const IssueTypeSchema = z.enum(["bug", "feature", "docs", "chore", "other"]);
+export type IssueType = z.infer<typeof IssueTypeSchema>;
+
 export const IssueTriageResultSchema = z
   .object({
     classification: z.enum(["bug", "feature_request", "question", "spam", "other"]),
+    type: IssueTypeSchema.optional(),
+    difficulty: IssueDifficultySchema.optional(),
+    confidence: z.number().min(0).max(1).optional(),
     suggested_labels: z.array(z.string()).default([]),
     priority: z.enum(["low", "medium", "high", "critical"]),
     missing_information: z.array(z.string()).default([]),
     initial_response: z.string(),
     potential_culprit_files: z.array(z.string()).default([]),
+    likely_files: z.array(z.string()).optional().default([]),
   })
   .passthrough();
 

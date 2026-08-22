@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { ChevronDown, FileCode2, ListFilter, Sparkles } from "lucide-react";
+import { ChevronDown, FileCode2, Gauge, ListFilter, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Select,
@@ -23,15 +23,18 @@ import { cn } from "@/lib/utils";
 /**
  * Shape of the ai_triage jsonb column as persisted by Task 64
  * (apps/api/app/schemas/issue_triage.py IssueTriageResult.model_dump()).
- * Note: differs from the stale IssueTriageSummary type in shared-types.
  */
-interface IssueTriageData {
+export interface IssueTriageData {
   classification?: "bug" | "feature_request" | "question" | "spam" | "other";
+  type?: "bug" | "feature" | "docs" | "chore" | "other";
+  difficulty?: "easy" | "medium" | "hard";
+  confidence?: number;
   suggested_labels?: string[];
   priority?: "low" | "medium" | "high" | "critical";
   missing_information?: string[];
   initial_response?: string;
   potential_culprit_files?: string[];
+  likely_files?: string[];
 }
 
 export interface RepoIssueRow {
@@ -62,11 +65,24 @@ const PRIORITY_BADGE: Record<string, "destructive" | "warning" | "info" | "secon
   low: "secondary",
 };
 
+const DIFFICULTY_BADGE: Record<string, "success" | "warning" | "destructive" | "secondary"> = {
+  easy: "success",
+  medium: "warning",
+  hard: "destructive",
+};
+
 const CLASSIFICATIONS = ["bug", "feature_request", "question", "spam", "other"] as const;
 const PRIORITIES = ["low", "medium", "high", "critical"] as const;
+const DIFFICULTIES = ["easy", "medium", "hard"] as const;
+const CONFIDENCE_THRESHOLDS = [
+  { label: "All confidence", value: "all" },
+  { label: "≥ 90% (High)", value: "0.9" },
+  { label: "≥ 70% (Moderate)", value: "0.7" },
+  { label: "≥ 50% (Any)", value: "0.5" },
+] as const;
 
 function TriageBadges({ triage }: { triage: IssueTriageData | null }) {
-  if (!triage?.classification && !triage?.priority) {
+  if (!triage?.classification && !triage?.priority && !triage?.difficulty) {
     return <Badge variant="outline">untriaged</Badge>;
   }
   return (
@@ -76,22 +92,34 @@ function TriageBadges({ triage }: { triage: IssueTriageData | null }) {
           {triage.classification}
         </Badge>
       )}
+      {triage.difficulty && (
+        <Badge variant={DIFFICULTY_BADGE[triage.difficulty] ?? "secondary"}>
+          {triage.difficulty}
+        </Badge>
+      )}
       {triage.priority && (
         <Badge variant={PRIORITY_BADGE[triage.priority] ?? "secondary"}>{triage.priority}</Badge>
+      )}
+      {typeof triage.confidence === "number" && (
+        <Badge variant="outline" className="font-mono text-[10px] px-1 py-0 text-muted-foreground">
+          {Math.round(triage.confidence * 100)}% conf
+        </Badge>
       )}
     </>
   );
 }
 
 /**
- * Task 66 — Issues list view with AI triage badges, filters, and an expandable
- * detail panel showing the full triage result per issue. Read-only; any org
- * member can view (data fetched server-side by the page).
+ * Task 66 — Issues list view with AI triage badges, confidence threshold filter,
+ * difficulty filter, and an expandable detail panel showing the full triage result per issue.
+ * Read-only; any org member can view (data fetched server-side by the page).
  */
 export function RepoIssuesView({ issues }: { issues: RepoIssueRow[] }) {
   const [stateFilter, setStateFilter] = useState("all");
   const [classificationFilter, setClassificationFilter] = useState("all");
+  const [difficultyFilter, setDifficultyFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
+  const [confidenceThreshold, setConfidenceThreshold] = useState("all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
@@ -104,19 +132,35 @@ export function RepoIssuesView({ issues }: { issues: RepoIssueRow[] }) {
       ) {
         return false;
       }
+      if (difficultyFilter !== "all" && (!triage || triage.difficulty !== difficultyFilter)) {
+        return false;
+      }
       if (priorityFilter !== "all" && (!triage || triage.priority !== priorityFilter)) {
         return false;
       }
+      if (confidenceThreshold !== "all") {
+        const threshold = parseFloat(confidenceThreshold);
+        if (!triage || typeof triage.confidence !== "number" || triage.confidence < threshold) {
+          return false;
+        }
+      }
       return true;
     });
-  }, [issues, stateFilter, classificationFilter, priorityFilter]);
+  }, [
+    issues,
+    stateFilter,
+    classificationFilter,
+    difficultyFilter,
+    priorityFilter,
+    confidenceThreshold,
+  ]);
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-2.5">
         <ListFilter className="size-4 text-muted-foreground" />
         <Select value={stateFilter} onValueChange={setStateFilter}>
-          <SelectTrigger className="w-[140px]">
+          <SelectTrigger className="w-[125px]">
             <SelectValue placeholder="State" />
           </SelectTrigger>
           <SelectContent>
@@ -126,7 +170,7 @@ export function RepoIssuesView({ issues }: { issues: RepoIssueRow[] }) {
           </SelectContent>
         </Select>
         <Select value={classificationFilter} onValueChange={setClassificationFilter}>
-          <SelectTrigger className="w-[180px]">
+          <SelectTrigger className="w-[165px]">
             <SelectValue placeholder="Classification" />
           </SelectTrigger>
           <SelectContent>
@@ -138,8 +182,21 @@ export function RepoIssuesView({ issues }: { issues: RepoIssueRow[] }) {
             ))}
           </SelectContent>
         </Select>
+        <Select value={difficultyFilter} onValueChange={setDifficultyFilter}>
+          <SelectTrigger className="w-[135px]">
+            <SelectValue placeholder="Difficulty" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All difficulties</SelectItem>
+            {DIFFICULTIES.map((d) => (
+              <SelectItem key={d} value={d}>
+                {d}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-          <SelectTrigger className="w-[150px]">
+          <SelectTrigger className="w-[135px]">
             <SelectValue placeholder="Priority" />
           </SelectTrigger>
           <SelectContent>
@@ -147,6 +204,18 @@ export function RepoIssuesView({ issues }: { issues: RepoIssueRow[] }) {
             {PRIORITIES.map((p) => (
               <SelectItem key={p} value={p}>
                 {p}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={confidenceThreshold} onValueChange={setConfidenceThreshold}>
+          <SelectTrigger className="w-[160px]">
+            <SelectValue placeholder="Confidence" />
+          </SelectTrigger>
+          <SelectContent>
+            {CONFIDENCE_THRESHOLDS.map((ct) => (
+              <SelectItem key={ct.value} value={ct.value}>
+                {ct.label}
               </SelectItem>
             ))}
           </SelectContent>
@@ -227,6 +296,11 @@ export function RepoIssuesView({ issues }: { issues: RepoIssueRow[] }) {
 
 function IssueDetail({ issue, triage }: { issue: RepoIssueRow; triage: IssueTriageData | null }) {
   const stop = (e: React.MouseEvent) => e.stopPropagation();
+  const culpritFiles =
+    triage?.likely_files && triage.likely_files.length > 0
+      ? triage.likely_files
+      : triage?.potential_culprit_files || [];
+
   return (
     <div
       className="space-y-3 py-2"
@@ -240,6 +314,21 @@ function IssueDetail({ issue, triage }: { issue: RepoIssueRow; triage: IssueTria
         </p>
       ) : (
         <>
+          <div className="flex flex-wrap gap-4 pb-1 text-xs">
+            {triage.difficulty && (
+              <span className="flex items-center gap-1 text-muted-foreground">
+                <Gauge className="size-3.5" />
+                <strong>Difficulty:</strong> {triage.difficulty}
+              </span>
+            )}
+            {typeof triage.confidence === "number" && (
+              <span className="flex items-center gap-1 text-muted-foreground">
+                <Sparkles className="size-3.5" />
+                <strong>Confidence:</strong> {Math.round(triage.confidence * 100)}%
+              </span>
+            )}
+          </div>
+
           {(triage.suggested_labels?.length ?? 0) > 0 && (
             <DetailRow label="Suggested labels">
               <div className="flex flex-wrap gap-1">
@@ -253,17 +342,17 @@ function IssueDetail({ issue, triage }: { issue: RepoIssueRow; triage: IssueTria
           )}
           {(triage.missing_information?.length ?? 0) > 0 && (
             <DetailRow label="Missing information">
-              <ul className="list-disc space-y-0.5 pl-4">
+              <ul className="list-disc space-y-0.5 pl-4 text-xs">
                 {triage.missing_information!.map((item) => (
                   <li key={item}>{item}</li>
                 ))}
               </ul>
             </DetailRow>
           )}
-          {(triage.potential_culprit_files?.length ?? 0) > 0 && (
-            <DetailRow label="Potential culprit files">
+          {culpritFiles.length > 0 && (
+            <DetailRow label="Likely files (RAG Context)">
               <div className="flex flex-col gap-0.5">
-                {triage.potential_culprit_files!.map((file) => (
+                {culpritFiles.map((file) => (
                   <span key={file} className="flex items-center gap-1.5 font-mono text-xs">
                     <FileCode2 className="size-3.5 shrink-0 text-muted-foreground" />
                     {file}

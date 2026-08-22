@@ -18,8 +18,10 @@ import httpx
 from app.core.config import settings
 from app.schemas.issue_triage import (
     IssueClassification,
+    IssueDifficulty,
     IssuePriority,
     IssueTriageResult,
+    IssueType,
 )
 from app.services.context_assembler import build_system_prompt
 
@@ -44,6 +46,7 @@ def create_safe_fallback_triage(
 
     if error_reason:
         classification = IssueClassification.OTHER
+        issue_type = IssueType.OTHER
         initial_response = (
             "Thank you for opening this issue! We have received your report and our maintainers "
             "will review it shortly."
@@ -58,25 +61,32 @@ def create_safe_fallback_triage(
             "Environment or version details",
         ]
         classification = IssueClassification.QUESTION if not clean_body else IssueClassification.BUG
+        issue_type = IssueType.OTHER if not clean_body else IssueType.BUG
         initial_response = (
             "Thank you for reporting this issue! To help us investigate and resolve this quickly, "
             "could you please provide more details, such as reproduction instructions and logs?"
         )
     else:
         classification = IssueClassification.OTHER
+        issue_type = IssueType.OTHER
         initial_response = (
             "Thank you for opening this issue! We have received your report and our maintainers "
             "will review it shortly."
         )
         missing_info = []
 
+    files = potential_culprit_files or []
     return IssueTriageResult(
         classification=classification,
+        type=issue_type,
+        difficulty=IssueDifficulty.MEDIUM,
+        confidence=0.5 if error_reason else (0.6 if is_empty_or_trivial else 0.75),
         suggested_labels=["needs-triage"] if not is_empty_or_trivial else ["needs-info"],
         priority=IssuePriority.MEDIUM,
         missing_information=missing_info,
         initial_response=initial_response,
-        potential_culprit_files=potential_culprit_files or [],
+        potential_culprit_files=files,
+        likely_files=files,
     )
 
 

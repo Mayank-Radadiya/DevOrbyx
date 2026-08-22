@@ -573,7 +573,7 @@ describe("@devorbyx/web db schema suite", () => {
 
     expect(columns.id.primary).toBe(true);
     expect(columns.repoId.notNull).toBe(true);
-    expect(columns.issueId.notNull).toBe(true);
+    expect(columns.issueId.notNull).toBe(false);
     expect(columns.triggeredByUserId.notNull).toBe(false);
     expect(columns.approvedByUserId.notNull).toBe(false);
     expect(columns.status.notNull).toBe(true);

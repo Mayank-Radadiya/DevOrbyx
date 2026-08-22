@@ -102,7 +102,12 @@ export default async function RepoAskPage({ params }: RepoAskPageProps) {
           </div>
         </div>
 
-        <RepoAskView orgId={org.id} repoId={repo.id} repoFullName={repo.fullName} />
+        <RepoAskView
+          orgId={org.id}
+          repoId={repo.id}
+          repoFullName={repo.fullName}
+          userRole={userMembership.role}
+        />
       </div>
     </div>
   );

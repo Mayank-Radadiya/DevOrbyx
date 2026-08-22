@@ -241,19 +241,24 @@ identify missing information, draft a polite initial response, and identify pote
    - If the issue asks for help or documentation clarification, classify as 'question'.
    - If the issue reports broken behavior or error, classify as 'bug'.
    - If proposing a new capability, classify as 'feature_request'.
-2. **suggested_labels**: Array of relevant label strings (e.g. ['bug', 'p1'], ['feature', 'ui']).
-3. **priority**: One of ['low', 'medium', 'high', 'critical'].
+2. **type**: One of ['bug', 'feature', 'docs', 'chore', 'other'].
+3. **difficulty**: One of ['easy', 'medium', 'hard'].
+4. **confidence**: Number between 0.0 and 1.0 indicating confidence in this triage
+   assessment (e.g. 0.95 for clear issues, 0.4 for vague issues).
+5. **suggested_labels**: Array of relevant label strings (e.g. ['bug', 'p1'], ['feature', 'ui']).
+6. **priority**: One of ['low', 'medium', 'high', 'critical'].
    - Assess severity based on user impact, crashes, data loss, or security.
-4. **missing_information**: Array of specific details needed if the issue is incomplete.
+7. **missing_information**: Array of specific details needed if the issue is incomplete.
    - If the issue body is empty or very vague (e.g. 'it broke'), flag missing reproduction steps,
      logs, expected vs actual behavior, environment details.
    - If the issue is complete, return an empty array [].
-5. **initial_response**: A helpful, courteous response draft addressing the user.
+8. **initial_response**: A helpful, courteous response draft addressing the user.
    - For complete bugs/questions: acknowledge problem, mention relevant files or solutions based
      on codebase context, and outline next steps.
    - For vague/empty issues: politely ask for specific missing information without hallucinating.
    - For spam: provide a concise neutral notice.
-6. **potential_culprit_files**: List of codebase file paths from RAG context relevant to this issue.
+9. **potential_culprit_files**: List of codebase file paths from RAG context relevant to this issue.
+10. **likely_files**: List of codebase file paths from RAG context relevant to this issue.
 
 Output your analysis strictly in JSON format.
 """

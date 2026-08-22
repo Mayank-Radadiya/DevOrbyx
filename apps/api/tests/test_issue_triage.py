@@ -15,10 +15,12 @@ from app.activities.issue_triage import (
 )
 from app.schemas.issue_triage import (
     IssueClassification,
+    IssueDifficulty,
     IssuePriority,
     IssueTriageActivityOutput,
     IssueTriageInput,
     IssueTriageResult,
+    IssueType,
 )
 from app.services.context_assembler import (
     build_system_prompt,
@@ -44,19 +46,47 @@ def test_issue_triage_result_schema_valid():
     """Verifies that IssueTriageResult instantiates and validates all schema fields."""
     data = {
         "classification": "bug",
+        "type": "bug",
+        "difficulty": "easy",
+        "confidence": 0.95,
         "suggested_labels": ["bug", "auth", "p1"],
         "priority": "high",
         "missing_information": ["reproduction steps"],
         "initial_response": "Thank you for the report. We are investigating auth.ts.",
         "potential_culprit_files": ["apps/api/app/services/github_auth.py"],
+        "likely_files": ["apps/api/app/services/github_auth.py"],
     }
     result = IssueTriageResult.model_validate(data)
     assert result.classification == IssueClassification.BUG
+    assert result.type == IssueType.BUG
+    assert result.difficulty == IssueDifficulty.EASY
+    assert result.confidence == 0.95
     assert result.priority == IssuePriority.HIGH
     assert result.suggested_labels == ["bug", "auth", "p1"]
     assert result.missing_information == ["reproduction steps"]
     assert "auth.ts" in result.initial_response
     assert result.potential_culprit_files == ["apps/api/app/services/github_auth.py"]
+    assert result.likely_files == ["apps/api/app/services/github_auth.py"]
+
+
+def test_issue_triage_result_confidence_range_validation():
+    """Verifies that confidence outside [0.0, 1.0] raises ValidationError."""
+    with pytest.raises(pydantic.ValidationError):
+        IssueTriageResult.model_validate(
+            {
+                "classification": "bug",
+                "initial_response": "Test response",
+                "confidence": 1.5,
+            }
+        )
+    with pytest.raises(pydantic.ValidationError):
+        IssueTriageResult.model_validate(
+            {
+                "classification": "bug",
+                "initial_response": "Test response",
+                "confidence": -0.1,
+            }
+        )
 
 
 def test_issue_triage_result_schema_invalid_classification():
@@ -74,6 +104,9 @@ def test_issue_triage_activity_output_serialization():
     """Verifies IssueTriageActivityOutput serializes correctly with nested result."""
     triage = IssueTriageResult(
         classification=IssueClassification.FEATURE_REQUEST,
+        type=IssueType.FEATURE,
+        difficulty=IssueDifficulty.LOW if hasattr(IssueDifficulty, "LOW") else IssueDifficulty.EASY,
+        confidence=0.88,
         suggested_labels=["enhancement"],
         priority=IssuePriority.LOW,
         missing_information=[],
@@ -91,6 +124,8 @@ def test_issue_triage_activity_output_serialization():
     dumped = output.model_dump()
     assert dumped["status"] == "success"
     assert dumped["triage"]["classification"] == "feature_request"
+    assert dumped["triage"]["type"] == "feature"
+    assert dumped["triage"]["confidence"] == 0.88
     assert dumped["issue_number"] == 42
 
 

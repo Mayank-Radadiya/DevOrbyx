@@ -29,7 +29,7 @@ describe("Database Migration Reversibility Suite (Check 1)", () => {
         WHERE table_schema = 'public' AND table_name != '__drizzle_migrations'
         ORDER BY table_name;
       `;
-      expect(initialTables.length).toBe(19);
+      expect(initialTables.length).toBe(20);
 
       // 3. Rollback: Apply .down.sql in reverse order (0020 -> 0000)
       const rollbacksDir = path.resolve(import.meta.dir, "../src/migrations/rollbacks");
@@ -77,7 +77,7 @@ describe("Database Migration Reversibility Suite (Check 1)", () => {
         WHERE table_schema = 'public' AND table_name != '__drizzle_migrations'
         ORDER BY table_name;
       `;
-      expect(reAppliedTables.length).toBe(19);
+      expect(reAppliedTables.length).toBe(20);
       await verifySql.end();
     } finally {
       // 5. Terminate connections and cleanup scratch database

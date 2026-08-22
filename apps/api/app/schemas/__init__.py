@@ -9,10 +9,12 @@ from app.schemas.embed import (
 )
 from app.schemas.issue_triage import (
     IssueClassification,
+    IssueDifficulty,
     IssuePriority,
     IssueTriageActivityOutput,
     IssueTriageInput,
     IssueTriageResult,
+    IssueType,
 )
 from app.schemas.pr_review import (
     ApprovalStatus,
@@ -38,10 +40,12 @@ __all__ = [
     "GuardrailViolation",
     "InlineComment",
     "IssueClassification",
+    "IssueDifficulty",
     "IssuePriority",
     "IssueTriageActivityOutput",
     "IssueTriageInput",
     "IssueTriageResult",
+    "IssueType",
     "PRDiffResult",
     "PRReviewResult",
     "RepoCleanupRequest",
