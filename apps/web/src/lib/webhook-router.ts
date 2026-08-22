@@ -1,6 +1,7 @@
 import { handlePushEvent, type GitHubPushPayload } from "./webhooks/push";
 import { handleIssuesEvent, type GitHubIssuesPayload } from "./webhooks/issues";
 import { handleInstallationEvent, type GitHubInstallationPayload } from "./webhooks/installation";
+import { handlePullRequestEvent, type GitHubPullRequestPayload } from "./webhooks/pull_request";
 
 /**
  * Centralized Asynchronous Webhook Processor
@@ -32,7 +33,8 @@ export async function processWebhookAsync(
       await handleIssuesEvent(payload as unknown as GitHubIssuesPayload);
       break;
     case "pull_request":
-      // Task 63: PR feedback dispatch
+      // Task 63: PR review workflow dispatch
+      await handlePullRequestEvent(payload as unknown as GitHubPullRequestPayload);
       break;
     case "installation":
     case "installation_repositories":

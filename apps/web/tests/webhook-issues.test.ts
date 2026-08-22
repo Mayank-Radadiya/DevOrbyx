@@ -49,11 +49,63 @@ describe("Task 51: GitHub Issues Webhook Handler & State Synchronization Suite",
       expect(extractLabelNames([])).toEqual([]);
     });
 
-    it("enqueueAITriageJob executes cleanly as a stub logger for Task 51", async () => {
+    it("enqueueAITriageJob supports both legacy string ID and full dispatch options", async () => {
       const consoleSpy = spyOn(console, "log").mockImplementation(() => {});
       await enqueueAITriageJob(mockIssueId);
       expect(consoleSpy).toHaveBeenCalled();
       consoleSpy.mockRestore();
+
+      const options = {
+        repoId: mockRepoId,
+        orgId: mockActiveRepo.orgId,
+        issueNumber: 42,
+        title: "Test Issue",
+        body: "Test body",
+        issueId: mockIssueId,
+      };
+      await expect(enqueueAITriageJob(options)).resolves.toBeUndefined();
+    });
+  });
+
+  describe("Temporal Issue Triage Workflow Dispatch (startIssueTriageWorkflow)", () => {
+    it("starts IssueTriageWorkflow in test environment and returns handle", async () => {
+      const { startIssueTriageWorkflow, setTemporalClient } = await import("../src/lib/temporal");
+      const mockClient = {
+        workflow: {
+          start: async () => ({
+            workflowId: `issue-triage-${mockRepoId}-42`,
+            result: async () => ({
+              status: "completed",
+              repo_id: mockRepoId,
+              org_id: mockActiveRepo.orgId,
+              issue_number: 42,
+            }),
+          }),
+        },
+      } as any;
+      setTemporalClient(mockClient);
+
+      const handle = await startIssueTriageWorkflow({
+        repoId: mockRepoId,
+        orgId: mockActiveRepo.orgId,
+        issueNumber: 42,
+        title: "Bug in Auth",
+        body: "Token is invalid",
+        issueId: mockIssueId,
+      });
+
+      expect(handle).toBeDefined();
+      expect(handle.workflowId).toBe(`issue-triage-${mockRepoId}-42`);
+      const res = await handle.result();
+      expect(res).toEqual(
+        expect.objectContaining({
+          status: "completed",
+          repo_id: mockRepoId,
+          org_id: mockActiveRepo.orgId,
+          issue_number: 42,
+        })
+      );
+      setTemporalClient(null);
     });
   });
 
@@ -142,7 +194,16 @@ describe("Task 51: GitHub Issues Webhook Handler & State Synchronization Suite",
       expect(openedResult.triageEnqueued).toBe(true);
       expect(openedResult.issueId).toBe(mockIssueId);
       expect(triageSpy).toHaveBeenCalledTimes(1);
-      expect(triageSpy).toHaveBeenCalledWith(mockIssueId);
+      expect(triageSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          repoId: mockRepoId,
+          orgId: mockActiveRepo.orgId,
+          issueNumber: 42,
+          title: "Initial Bug Report",
+          body: "Something is broken in auth",
+          issueId: mockIssueId,
+        })
+      );
 
       expect(storedIssue).toBeDefined();
       expect(storedIssue?.title).toBe("Initial Bug Report");

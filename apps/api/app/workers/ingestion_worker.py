@@ -17,9 +17,18 @@ from app.activities.ingestion import (
     extract_and_embed_docs,
     update_repo_status,
 )
+from app.activities.issue_triage import (
+    generate_issue_triage_activity,
+)
+from app.activities.pr_review import (
+    fetch_pr_diff_activity,
+    generate_ai_review_activity,
+)
 from app.core.config import settings
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
+from app.workflows.issue_triage import IssueTriageWorkflow
+from app.workflows.pr_review import PRReviewWorkflow
 
 logger = logging.getLogger("devorbyx.workers.ingestion")
 
@@ -34,11 +43,17 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     cleanup_clone_activity,
     delete_file_embeddings_activity,
     fetch_specific_files_activity,
+    generate_issue_triage_activity,
+    fetch_pr_diff_activity,
+    generate_ai_review_activity,
 ]
+
 
 ALL_INGESTION_WORKFLOWS: list[Any] = [
     RepoIngestionWorkflow,
     IncrementalIngestWorkflow,
+    IssueTriageWorkflow,
+    PRReviewWorkflow,
 ]
 
 
@@ -48,7 +63,7 @@ def create_ingestion_worker(
 ) -> Worker:
     """Creates a configured Temporal Worker for the repository ingestion queue.
 
-    Registers RepoIngestionWorkflow alongside all five core pipeline activities.
+    Registers RepoIngestionWorkflow, IncrementalIngestWorkflow, and IssueTriageWorkflow.
     """
     tq = task_queue or getattr(settings, "TEMPORAL_TASK_QUEUE", INGESTION_TASK_QUEUE)
     return Worker(
