@@ -169,6 +169,7 @@ export function NotificationBell({
             size="icon-sm"
             aria-label={`Notifications (${unreadCount} unread)`}
             data-testid="notification-bell-button"
+            data-slot="notification-bell"
             className={cn(
               "relative text-muted-foreground hover:text-foreground transition-colors",
               className

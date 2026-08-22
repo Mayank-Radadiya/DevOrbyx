@@ -588,6 +588,8 @@ describe("Guardrails CRUD API Routes (/api/orgs/[orgId]/guardrails)", () => {
 
   describe("PostgreSQL Integration: Isolation, Inheritance & Tenant Security", () => {
     it("The Isolation & Inheritance Test: queries correctly across orgs and repo filters", async () => {
+      insertSpy.mockRestore();
+
       if (!(await isDbAvailable())) {
         console.warn("Postgres database is not reachable. Skipping live database test.");
         return;

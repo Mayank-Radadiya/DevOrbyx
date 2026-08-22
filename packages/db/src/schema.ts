@@ -41,6 +41,7 @@ export const orgs = pgTable("orgs", {
   plan: varchar("plan", { length: 64 }).default("free"),
   stripeCustomerId: varchar("stripe_customer_id", { length: 255 }),
   stripeSubscriptionId: varchar("stripe_subscription_id", { length: 255 }),
+  onboardingCompleted: boolean("onboarding_completed").default(false).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
 });
@@ -861,6 +862,19 @@ export type AiActionType = (typeof aiActionTypeEnum.enumValues)[number];
 export type AiActionStatus = (typeof aiActionStatusEnum.enumValues)[number];
 export type AiAction = InferSelectModel<typeof aiActions>;
 export type NewAiAction = InferInsertModel<typeof aiActions>;
+
+/**
+ * App Settings table — Simple key/value store for global runtime flags
+ * (e.g. maintenance_mode) so operators can toggle behavior without a redeploy.
+ */
+export const appSettings = pgTable("app_settings", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  value: boolean("value").default(false).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+});
+
+export type AppSetting = InferSelectModel<typeof appSettings>;
+export type NewAppSetting = InferInsertModel<typeof appSettings>;
 
 // ==============================================================================
 // Relational Graph Definitions (Relations API)

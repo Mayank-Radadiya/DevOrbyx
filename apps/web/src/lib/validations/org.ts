@@ -28,6 +28,22 @@ export const createOrgSchema = z.object({
 export type CreateOrgInput = z.infer<typeof createOrgSchema>;
 
 /**
+ * Zod validation schema for updating organization details or onboarding state.
+ */
+export const updateOrgSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Organization name must be at least 2 characters")
+    .max(255, "Organization name must not exceed 255 characters")
+    .optional(),
+  onboardingCompleted: z.boolean().optional(),
+  onboarding_completed: z.boolean().optional(),
+});
+
+export type UpdateOrgInput = z.infer<typeof updateOrgSchema>;
+
+/**
  * Zod validation schema for inviting/adding an organization member via UI form.
  */
 export const inviteMemberSchema = z.object({

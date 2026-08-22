@@ -1,18 +1,101 @@
 import type { ReactNode } from "react";
+import { notFound, redirect } from "next/navigation";
+import { and, eq } from "drizzle-orm";
+import { db, orgs, orgMemberships, type OrgRole } from "@/db";
+import { getServerSession } from "@/lib/auth";
 import { Header } from "@/components/layout/header";
+import { Sidebar } from "@/components/layout/sidebar";
+import { MobileNav } from "@/components/layout/mobile-nav";
+import { OnboardingView } from "@/components/onboarding/onboarding-view";
+
+export const dynamic = "force-dynamic";
+
+interface WorkspaceLayoutProps {
+  children: ReactNode;
+  params: Promise<{
+    slug: string;
+  }>;
+}
 
 /**
  * Workspace Layout (Server Component)
  *
  * Wraps active organization workspace routes (/dashboard/[slug]/*) with:
- * - A persistent top navigation bar housing the workspace brand logo, CommandMenu trigger, and NotificationBell.
+ * - Onboarding enforcement: If org.onboardingCompleted is false, automatically renders the
+ *   Onboarding Stepper UI preventing un-onboarded access to the full dashboard.
+ * - Responsive navigation shell once onboarding is completed: MobileNav header (hamburger +
+ *   Sheet drawer) below the `md` breakpoint, desktop Header above it, and a desktop-only
+ *   Sidebar with workspace navigation on `md` screens and up.
  */
-export default function WorkspaceLayout({ children }: { children: ReactNode }) {
+export default async function WorkspaceLayout({ children, params }: WorkspaceLayoutProps) {
+  const { slug } = await params;
+  const session = await getServerSession();
+
+  if (!session?.user?.id) {
+    redirect(`/sign-in?callbackUrl=/dashboard/${slug}`);
+  }
+
+  // 1. Fetch organization details
+  const [org] = await db
+    .select({
+      id: orgs.id,
+      name: orgs.name,
+      slug: orgs.slug,
+      githubInstallationId: orgs.githubInstallationId,
+      onboardingCompleted: orgs.onboardingCompleted,
+      createdAt: orgs.createdAt,
+    })
+    .from(orgs)
+    .where(eq(orgs.slug, slug))
+    .limit(1);
+
+  if (!org) {
+    notFound();
+  }
+
+  // 2. Fetch user's membership & role
+  const [userMembership] = await db
+    .select({
+      role: orgMemberships.role,
+    })
+    .from(orgMemberships)
+    .where(and(eq(orgMemberships.orgId, org.id), eq(orgMemberships.userId, session.user.id)))
+    .limit(1);
+
+  if (!userMembership) {
+    redirect("/dashboard");
+  }
+
+  const currentUserRole = userMembership.role as OrgRole;
+
+  // 3. If onboarding is not completed, enforce Onboarding UI
+  if (!org.onboardingCompleted) {
+    return (
+      <div className="flex min-h-screen flex-col bg-background">
+        <OnboardingView
+          org={{
+            id: org.id,
+            name: org.name,
+            slug: org.slug,
+            githubInstallationId: org.githubInstallationId,
+            onboardingCompleted: org.onboardingCompleted,
+          }}
+          userRole={currentUserRole}
+        />
+      </div>
+    );
+  }
+
+  // 4. Onboarded workspace layout (responsive navigation shell)
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <Header />
+      <MobileNav orgSlug={slug} />
+      <Header className="max-md:hidden" />
       {/* Workspace Page Content */}
-      <div className="flex-1">{children}</div>
+      <div className="flex flex-1">
+        <Sidebar orgSlug={slug} />
+        <main className="min-w-0 flex-1">{children}</main>
+      </div>
     </div>
   );
 }
