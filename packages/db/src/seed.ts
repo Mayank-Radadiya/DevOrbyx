@@ -62,6 +62,7 @@ export async function seedDatabase() {
         githubUsername: "devorbyx-admin",
         email: "admin@devorbyx.local",
         avatarUrl: "https://avatars.githubusercontent.com/u/9919?v=4",
+        isSuperAdmin: true,
       })
       .returning();
     console.log(`  + Created User: ${user.githubUsername} (${user.id})`);

@@ -1,5 +1,7 @@
 import { headers } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
+import { eq } from "drizzle-orm";
+import { db, users } from "@/db";
 import { auth } from "./auth";
 import { verifyPersonalAccessToken } from "./pat";
 
@@ -26,12 +28,34 @@ export class UnauthorizedError extends Error {
 }
 
 /**
+ * Custom error thrown when user lacks super-admin authorization.
+ * Defaults to HTTP 403 Forbidden status.
+ */
+export class ForbiddenError extends Error {
+  readonly status = 403;
+
+  constructor(message = "Forbidden: Super-admin privileges required") {
+    super(message);
+    this.name = "ForbiddenError";
+  }
+}
+
+/**
  * Helper to construct a standardized 401 Unauthorized JSON response.
  */
 export function createUnauthorizedResponse(
   message = "Unauthorized: Authentication required"
 ): NextResponse<{ error: string }> {
   return NextResponse.json({ error: message }, { status: 401 });
+}
+
+/**
+ * Helper to construct a standardized 403 Forbidden JSON response.
+ */
+export function createForbiddenResponse(
+  message = "Forbidden: Super-admin privileges required"
+): NextResponse<{ error: string }> {
+  return NextResponse.json({ error: message }, { status: 403 });
 }
 
 /**
@@ -185,7 +209,12 @@ export type AuthenticatedRouteHandler = (
  * Automatically catches authentication errors and returns a fail-closed 401 response.
  */
 export function withAuth(handler: AuthenticatedRouteHandler) {
-  return async (req: NextRequest, routeProps?: any): Promise<Response> => {
+  return async (
+    req: NextRequest,
+    routeProps?: {
+      params?: Promise<Record<string, string | string[]>> | Record<string, string | string[]>;
+    }
+  ): Promise<Response> => {
     try {
       const { user, session } = await requireUser(req);
       return await handler(req, {
@@ -194,6 +223,72 @@ export function withAuth(handler: AuthenticatedRouteHandler) {
         params: routeProps?.params,
       });
     } catch (error) {
+      const message = error instanceof UnauthorizedError ? error.message : "Unauthorized";
+      return createUnauthorizedResponse(message);
+    }
+  };
+}
+
+/**
+ * Checks whether a given user ID is a super admin directly in the database.
+ * Fails closed on any error.
+ */
+export async function checkIsSuperAdmin(userId: string): Promise<boolean> {
+  if (!userId) return false;
+  try {
+    const [row] = await db
+      .select({ isSuperAdmin: users.isSuperAdmin })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    return row?.isSuperAdmin === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Strict super-admin authorization guard for Next.js App Router Server Components,
+ * Server Actions, and API routes.
+ *
+ * Verifies that the requesting user is authenticated AND has isSuperAdmin === true
+ * in the authoritative database record (Zero-Trust).
+ *
+ * Throws UnauthorizedError (401) if unauthenticated, or ForbiddenError (403) if not super admin.
+ */
+export async function requireSuperAdmin(context?: RequestHeadersContext): Promise<AuthSessionData> {
+  const session = await requireUser(context);
+
+  const isSuper = await checkIsSuperAdmin(session.user.id);
+  if (!isSuper) {
+    throw new ForbiddenError("Forbidden: Super-admin privileges required");
+  }
+
+  return session;
+}
+
+/**
+ * Higher-order function wrapping Next.js App Router route handlers with automatic super-admin authorization.
+ * Automatically catches authentication/authorization errors and returns 401/403 fail-closed responses.
+ */
+export function withSuperAdmin(handler: AuthenticatedRouteHandler) {
+  return async (
+    req: NextRequest,
+    routeProps?: {
+      params?: Promise<Record<string, string | string[]>> | Record<string, string | string[]>;
+    }
+  ): Promise<Response> => {
+    try {
+      const { user, session } = await requireSuperAdmin(req);
+      return await handler(req, {
+        user,
+        session,
+        params: routeProps?.params,
+      });
+    } catch (error) {
+      if (error instanceof ForbiddenError) {
+        return createForbiddenResponse(error.message);
+      }
       const message = error instanceof UnauthorizedError ? error.message : "Unauthorized";
       return createUnauthorizedResponse(message);
     }

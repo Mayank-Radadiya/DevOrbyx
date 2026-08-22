@@ -62,6 +62,7 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 255 }).notNull(),
   avatarUrl: varchar("avatar_url", { length: 1024 }),
   emailVerified: boolean("email_verified").default(false).notNull(),
+  isSuperAdmin: boolean("is_super_admin").default(false).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
 });

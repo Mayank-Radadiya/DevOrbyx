@@ -73,8 +73,13 @@ export async function proxy(request: NextRequest) {
   // 3. Route Protection & Auth Redirection
   const sessionCookie = getSessionCookie(request);
 
-  // Guard /dashboard and /dashboard/* routes
-  if (pathname === "/dashboard" || pathname.startsWith("/dashboard/")) {
+  // Guard /dashboard and /dashboard/* routes, and /admin and /admin/* routes
+  if (
+    pathname === "/dashboard" ||
+    pathname.startsWith("/dashboard/") ||
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/")
+  ) {
     if (!sessionCookie) {
       const signInUrl = new URL("/sign-in", request.url);
       signInUrl.searchParams.set("callbackUrl", pathname + request.nextUrl.search);

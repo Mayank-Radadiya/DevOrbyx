@@ -62,112 +62,110 @@ export default async function AdminFeaturesPage() {
   ]);
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-5xl space-y-6">
-        <div className="border-border/60 flex flex-col gap-2 border-b pb-5">
-          <h1 className="text-foreground flex items-center gap-2 text-2xl font-bold tracking-tight">
-            <FlaskConical className="text-primary size-6" />
-            <span>Feature Previews</span>
-          </h1>
-          <p className="text-muted-foreground text-sm">
-            Internal toggles for unreleased functionality. Unknown flags resolve to disabled;
-            per-org overrides win over the global value.
-          </p>
-        </div>
-
-        <Card className="border-border/80 shadow-sm">
-          <CardHeader className="pb-4">
-            <CardTitle className="text-lg font-semibold">Global Flags</CardTitle>
-            <CardDescription>
-              Default state for every organization unless an override exists below.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {flags.length === 0 ? (
-              <p className="text-muted-foreground text-sm">No feature flags registered yet.</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Key</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Enabled</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {flags.map((flag) => (
-                    <TableRow key={flag.key}>
-                      <TableCell className="font-mono text-sm">{flag.key}</TableCell>
-                      <TableCell className="text-muted-foreground text-sm">
-                        {flag.description ?? "—"}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={flag.isEnabled ? "default" : "secondary"}>
-                          {flag.isEnabled ? "on" : "off"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <FeatureToggleSwitch
-                          checked={flag.isEnabled}
-                          onToggle={(next) => toggleFeatureFlag(flag.key, next)}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card className="border-border/80 shadow-sm">
-          <CardHeader className="pb-4">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="text-primary size-5" />
-              <CardTitle className="text-lg font-semibold">Org Overrides</CardTitle>
-            </div>
-            <CardDescription>
-              Per-organization opt-ins that take precedence over the global flag value.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {overrides.length === 0 ? (
-              <p className="text-muted-foreground text-sm">No organization overrides configured.</p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Organization</TableHead>
-                    <TableHead>Feature</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Enabled</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {overrides.map((o) => (
-                    <TableRow key={`${o.orgId}:${o.featureKey}`}>
-                      <TableCell className="text-sm">{o.orgName}</TableCell>
-                      <TableCell className="font-mono text-sm">{o.featureKey}</TableCell>
-                      <TableCell>
-                        <Badge variant={o.isEnabled ? "default" : "secondary"}>
-                          {o.isEnabled ? "opted-in" : "opted-out"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <FeatureToggleSwitch
-                          checked={o.isEnabled}
-                          onToggle={(next) => toggleOrgFeatureOverride(o.featureKey, o.orgId, next)}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-          </CardContent>
-        </Card>
+    <div className="space-y-6">
+      <div className="border-border/60 flex flex-col gap-2 border-b pb-5">
+        <h1 className="text-foreground flex items-center gap-2 text-2xl font-bold tracking-tight">
+          <FlaskConical className="text-primary size-6" />
+          <span>Feature Previews</span>
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          Internal toggles for unreleased functionality. Unknown flags resolve to disabled; per-org
+          overrides win over the global value.
+        </p>
       </div>
+
+      <Card className="border-border/80 shadow-sm">
+        <CardHeader className="pb-4">
+          <CardTitle className="text-lg font-semibold">Global Flags</CardTitle>
+          <CardDescription>
+            Default state for every organization unless an override exists below.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {flags.length === 0 ? (
+            <p className="text-muted-foreground text-sm">No feature flags registered yet.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Key</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Enabled</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {flags.map((flag) => (
+                  <TableRow key={flag.key}>
+                    <TableCell className="font-mono text-sm">{flag.key}</TableCell>
+                    <TableCell className="text-muted-foreground text-sm">
+                      {flag.description ?? "—"}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={flag.isEnabled ? "default" : "secondary"}>
+                        {flag.isEnabled ? "on" : "off"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <FeatureToggleSwitch
+                        checked={flag.isEnabled}
+                        onToggle={(next) => toggleFeatureFlag(flag.key, next)}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="border-border/80 shadow-sm">
+        <CardHeader className="pb-4">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="text-primary size-5" />
+            <CardTitle className="text-lg font-semibold">Org Overrides</CardTitle>
+          </div>
+          <CardDescription>
+            Per-organization opt-ins that take precedence over the global flag value.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {overrides.length === 0 ? (
+            <p className="text-muted-foreground text-sm">No organization overrides configured.</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Organization</TableHead>
+                  <TableHead>Feature</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Enabled</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {overrides.map((o) => (
+                  <TableRow key={`${o.orgId}:${o.featureKey}`}>
+                    <TableCell className="text-sm">{o.orgName}</TableCell>
+                    <TableCell className="font-mono text-sm">{o.featureKey}</TableCell>
+                    <TableCell>
+                      <Badge variant={o.isEnabled ? "default" : "secondary"}>
+                        {o.isEnabled ? "opted-in" : "opted-out"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <FeatureToggleSwitch
+                        checked={o.isEnabled}
+                        onToggle={(next) => toggleOrgFeatureOverride(o.featureKey, o.orgId, next)}
+                      />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
