@@ -1,0 +1,190 @@
+import { eq } from "drizzle-orm";
+import { NextResponse, type NextRequest } from "next/server";
+import type Stripe from "stripe";
+import { db, orgs } from "@/db";
+import { getStripeClient } from "@/lib/stripe";
+
+export const dynamic = "force-dynamic";
+
+const SUBSCRIPTION_TERMINAL_STATUSES = new Set([
+  "canceled",
+  "unpaid",
+  "incomplete_expired",
+  "paused",
+]);
+
+/**
+ * POST /api/webhooks/stripe
+ *
+ * Stripe webhook receiver for billing lifecycle events (Epic 8).
+ *
+ * Requirements & Security:
+ * 1. Raw Body Processing: Reads `req.text()` directly before parsing — required for signature verification.
+ * 2. Signature Verification: Validates the `stripe-signature` header via `stripe.webhooks.constructEvent`.
+ * 3. Idempotent-friendly updates: Handlers perform straightforward org UPDATEs keyed on Stripe IDs.
+ *
+ * Note: The orgs table has no billing_status column, so subscription status maps onto `plan`
+ * (active/trialing → "pro", terminal → "free", transitional statuses like past_due are logged only).
+ */
+export async function POST(req: NextRequest): Promise<NextResponse> {
+  const signature = req.headers.get("stripe-signature");
+  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+
+  // 1. Signature header + configured webhook secret check
+  if (!signature || !secret) {
+    console.warn("[Stripe Webhook Rejected] reason=missing_signature");
+    return NextResponse.json(
+      { error: "Webhook Error: Missing stripe-signature header" },
+      { status: 400 }
+    );
+  }
+
+  // 2. Read raw request body as string (must happen before any JSON parsing)
+  let rawBody: string;
+  try {
+    rawBody = await req.text();
+  } catch {
+    console.warn("[Stripe Webhook Rejected] reason=body_read_failure");
+    return NextResponse.json(
+      { error: "Webhook Error: Failed to read request body" },
+      { status: 400 }
+    );
+  }
+
+  // 3. Verify signature and construct the event.
+  // constructEventAsync is required by the SDK's default SubtleCrypto provider
+  // (sync constructEvent throws in runtimes without a Node crypto provider).
+  let event: Stripe.Event;
+  try {
+    event = await getStripeClient().webhooks.constructEventAsync(rawBody, signature, secret);
+  } catch (err) {
+    console.warn(`[Stripe Webhook Rejected] reason=invalid_signature error=${String(err)}`);
+    return NextResponse.json(
+      { error: `Webhook Error: ${err instanceof Error ? err.message : "Invalid signature"}` },
+      { status: 400 }
+    );
+  }
+
+  console.log(`[Stripe Webhook Accepted] event=${event.type} id=${event.id}`);
+
+  // 4. Dispatch by event type; processing errors return 500 so Stripe retries delivery.
+  try {
+    switch (event.type) {
+      case "checkout.session.completed": {
+        await handleCheckoutSessionCompleted(event.data.object);
+        break;
+      }
+      case "customer.subscription.updated": {
+        await handleSubscriptionUpdated(event.data.object);
+        break;
+      }
+      case "customer.subscription.deleted": {
+        await handleSubscriptionDeleted(event.data.object);
+        break;
+      }
+      default:
+        // Unhandled event types are acknowledged with 200 so Stripe stops retrying.
+        console.warn(`[Stripe Webhook Unhandled] event=${event.type}`);
+    }
+  } catch (err) {
+    console.error(`[Stripe Webhook Processing Failed] event=${event.type} error=${String(err)}`);
+    return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 });
+  }
+
+  return NextResponse.json({ received: true }, { status: 200 });
+}
+
+async function findOrgIdByStripeCustomer(stripeCustomerId: string): Promise<string | null> {
+  const rows = await db
+    .select({ id: orgs.id })
+    .from(orgs)
+    .where(eq(orgs.stripeCustomerId, stripeCustomerId))
+    .limit(1);
+  return rows[0]?.id ?? null;
+}
+
+async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session): Promise<void> {
+  const customerId = typeof session.customer === "string" ? session.customer : null;
+  const subscriptionId = typeof session.subscription === "string" ? session.subscription : null;
+
+  // Preferred path: checkout API sets client_reference_id to the org id server-side.
+  let orgId =
+    typeof session.client_reference_id === "string" && session.client_reference_id.length > 0
+      ? session.client_reference_id
+      : null;
+
+  // Fallback: locate the org by its Stripe customer id when client_reference_id is absent.
+  if (!orgId && customerId) {
+    orgId = await findOrgIdByStripeCustomer(customerId);
+  }
+
+  if (!orgId) {
+    console.warn("[Stripe Webhook Skipped] event=checkout.session.completed reason=org_not_found");
+    return;
+  }
+
+  await db
+    .update(orgs)
+    .set({
+      plan: "pro",
+      stripeCustomerId: customerId,
+      stripeSubscriptionId: subscriptionId,
+      updatedAt: new Date(),
+    })
+    .where(eq(orgs.id, orgId));
+}
+
+async function handleSubscriptionUpdated(subscription: Stripe.Subscription): Promise<void> {
+  const customerId = typeof subscription.customer === "string" ? subscription.customer : null;
+  if (!customerId) {
+    console.warn(
+      "[Stripe Webhook Skipped] event=customer.subscription.updated reason=missing_customer"
+    );
+    return;
+  }
+
+  const orgId = await findOrgIdByStripeCustomer(customerId);
+  if (!orgId) {
+    console.warn(
+      "[Stripe Webhook Skipped] event=customer.subscription.updated reason=org_not_found"
+    );
+    return;
+  }
+
+  if (subscription.status === "active" || subscription.status === "trialing") {
+    await db.update(orgs).set({ plan: "pro", updatedAt: new Date() }).where(eq(orgs.id, orgId));
+  } else if (SUBSCRIPTION_TERMINAL_STATUSES.has(subscription.status)) {
+    await db
+      .update(orgs)
+      .set({ plan: "free", stripeSubscriptionId: null, updatedAt: new Date() })
+      .where(eq(orgs.id, orgId));
+  } else {
+    // Transitional statuses (past_due, incomplete) intentionally leave the plan unchanged.
+    console.warn(
+      `[Stripe Webhook Ignored Status] event=customer.subscription.updated status=${subscription.status}`
+    );
+  }
+}
+
+async function handleSubscriptionDeleted(subscription: Stripe.Subscription): Promise<void> {
+  const customerId = typeof subscription.customer === "string" ? subscription.customer : null;
+  if (!customerId) {
+    console.warn(
+      "[Stripe Webhook Skipped] event=customer.subscription.deleted reason=missing_customer"
+    );
+    return;
+  }
+
+  const orgId = await findOrgIdByStripeCustomer(customerId);
+  if (!orgId) {
+    console.warn(
+      "[Stripe Webhook Skipped] event=customer.subscription.deleted reason=org_not_found"
+    );
+    return;
+  }
+
+  await db
+    .update(orgs)
+    .set({ plan: "free", stripeSubscriptionId: null, updatedAt: new Date() })
+    .where(eq(orgs.id, orgId));
+}
