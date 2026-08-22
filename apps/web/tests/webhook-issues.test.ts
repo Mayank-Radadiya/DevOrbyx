@@ -21,6 +21,7 @@ describe("Task 51: GitHub Issues Webhook Handler & State Synchronization Suite",
     fullName: "acme-corp/project-brain",
     defaultBranch: "main",
     isActive: true,
+    aiIssueTriageEnabled: true,
     ingestionStatus: "ready" as const,
     testCommand: null,
     lintCommand: null,
@@ -305,6 +306,36 @@ describe("Task 51: GitHub Issues Webhook Handler & State Synchronization Suite",
       expect(secondResult.status).toBe("processed");
       expect(secondResult.triageEnqueued).toBe(false);
       expect(triageSpy).toHaveBeenCalledTimes(1); // Still exactly 1, proving idempotency!
+    });
+
+    it("AI triage disabled: skips triage enqueue but still syncs the issue", async () => {
+      const openedPayload: GitHubIssuesPayload = {
+        action: "opened",
+        repository: {
+          id: 987654321,
+          name: "project-brain",
+          full_name: "acme-corp/project-brain",
+          default_branch: "main",
+        },
+        issue: {
+          id: 555100,
+          number: 78,
+          title: "Triage Disabled Issue",
+          body: "Should sync but not triage",
+          state: "open",
+          user: { login: "octocat" },
+          labels: [],
+        },
+      };
+
+      mockActiveRepo.aiIssueTriageEnabled = false;
+      const result = await handleIssuesEvent(openedPayload);
+      mockActiveRepo.aiIssueTriageEnabled = true;
+
+      expect(result.status).toBe("processed");
+      expect(result.triageEnqueued).toBe(false);
+      expect(triageSpy).not.toHaveBeenCalled();
+      expect(storedIssue?.title).toBe("Triage Disabled Issue");
     });
 
     it("Edge Case: handles null or undefined issue body by falling back to empty string", async () => {

@@ -5,7 +5,10 @@ import {
   POST as activateRepoPost,
   GET as listActiveReposGet,
 } from "../src/app/api/orgs/[orgId]/repos/route";
-import { DELETE as deactivateRepoDelete } from "../src/app/api/orgs/[orgId]/repos/[repoId]/route";
+import {
+  DELETE as deactivateRepoDelete,
+  PATCH as updateRepoPatch,
+} from "../src/app/api/orgs/[orgId]/repos/[repoId]/route";
 import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
 import * as githubLib from "../src/lib/github";
@@ -644,6 +647,176 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
         selectSpy.mockRestore();
         updateSpy.mockRestore();
         cleanupSpy.mockRestore();
+      }
+    });
+  });
+
+  describe("PATCH /api/orgs/[orgId]/repos/[repoId] (AI Feature Toggles)", () => {
+    it("returns 400 Bad Request if repoId is invalid UUID", async () => {
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([{ role: "maintainer" }]),
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/repos/invalid-uuid`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ aiIssueTriageEnabled: false }),
+            headers: { "Content-Type": "application/json" },
+          }
+        );
+        const res = await updateRepoPatch(req, {
+          params: Promise.resolve({ orgId: testOrgId, repoId: "invalid-uuid" }),
+        });
+
+        expect(res.status).toBe(400);
+      } finally {
+        selectSpy.mockRestore();
+      }
+    });
+
+    it("rejects contributors with 403 Forbidden", async () => {
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([{ role: "contributor" }]),
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ aiIssueTriageEnabled: false }),
+            headers: { "Content-Type": "application/json" },
+          }
+        );
+        const res = await updateRepoPatch(req, {
+          params: Promise.resolve({ orgId: testOrgId, repoId: testRepoId }),
+        });
+
+        expect(res.status).toBe(403);
+      } finally {
+        selectSpy.mockRestore();
+      }
+    });
+
+    it("returns 400 on invalid body (non-boolean flag)", async () => {
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([{ role: "maintainer" }]),
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ aiIssueTriageEnabled: "yes" }),
+            headers: { "Content-Type": "application/json" },
+          }
+        );
+        const res = await updateRepoPatch(req, {
+          params: Promise.resolve({ orgId: testOrgId, repoId: testRepoId }),
+        });
+
+        expect(res.status).toBe(400);
+        const data = await res.json();
+        expect(data.error).toContain("Validation failed");
+      } finally {
+        selectSpy.mockRestore();
+      }
+    });
+
+    it("returns 404 when repository belongs to another organization (Cross-Tenant Isolation)", async () => {
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([{ role: "maintainer" }]),
+          }),
+        }),
+      })) as any);
+      const updateSpy = spyOn(db, "update").mockImplementation((() => ({
+        set: () => ({
+          where: () => ({
+            returning: () => Promise.resolve([]),
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOtherOrgId}/repos/${testRepoId}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ aiIssueTriageEnabled: false }),
+            headers: { "Content-Type": "application/json" },
+          }
+        );
+        const res = await updateRepoPatch(req, {
+          params: Promise.resolve({ orgId: testOtherOrgId, repoId: testRepoId }),
+        });
+
+        expect(res.status).toBe(404);
+        const data = await res.json();
+        expect(data.error).toContain("Repository not found in this organization");
+      } finally {
+        selectSpy.mockRestore();
+        updateSpy.mockRestore();
+      }
+    });
+
+    it("successfully updates aiIssueTriageEnabled for maintainer", async () => {
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([{ role: "maintainer" }]),
+          }),
+        }),
+      })) as any);
+      const updatedRepo = {
+        id: testRepoId,
+        fullName: "acme/awesome-service",
+        aiIssueTriageEnabled: false,
+      };
+      const updateSpy = spyOn(db, "update").mockImplementation((() => ({
+        set: () => ({
+          where: () => ({
+            returning: () => Promise.resolve([updatedRepo]),
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ aiIssueTriageEnabled: false }),
+            headers: { "Content-Type": "application/json" },
+          }
+        );
+        const res = await updateRepoPatch(req, {
+          params: Promise.resolve({ orgId: testOrgId, repoId: testRepoId }),
+        });
+
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(data.success).toBe(true);
+        expect(data.repo.aiIssueTriageEnabled).toBe(false);
+      } finally {
+        selectSpy.mockRestore();
+        updateSpy.mockRestore();
       }
     });
   });

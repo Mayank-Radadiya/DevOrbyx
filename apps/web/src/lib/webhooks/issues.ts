@@ -332,20 +332,26 @@ export async function handleIssuesEvent(
   // 8. Enqueue AI Triage strictly on genuinely new 'opened' action (prevent duplicate triage on redelivery)
   let triageEnqueued = false;
   if (payload.action === "opened" && isGenuinelyNew && savedIssue?.id) {
-    try {
-      await enqueueAITriageJob({
-        repoId: repo.id,
-        orgId: repo.orgId,
-        issueNumber: githubIssueNumber,
-        title,
-        body,
-        issueId: savedIssue.id,
-        repoFullName: repo.fullName,
-        installationId: payload.installation?.id ?? null,
-      });
-      triageEnqueued = true;
-    } catch (error) {
-      console.error(`Failed to enqueue AI triage job for issue ${savedIssue.id}:`, error);
+    if (!repo.aiIssueTriageEnabled) {
+      console.log(
+        `AI triage disabled for repo ${repo.fullName}; skipping triage for issue #${githubIssueNumber}.`
+      );
+    } else {
+      try {
+        await enqueueAITriageJob({
+          repoId: repo.id,
+          orgId: repo.orgId,
+          issueNumber: githubIssueNumber,
+          title,
+          body,
+          issueId: savedIssue.id,
+          repoFullName: repo.fullName,
+          installationId: payload.installation?.id ?? null,
+        });
+        triageEnqueued = true;
+      } catch (error) {
+        console.error(`Failed to enqueue AI triage job for issue ${savedIssue.id}:`, error);
+      }
     }
   }
 

@@ -1,0 +1,101 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Bot, GitPullRequest, Loader2 } from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+
+interface RepoAISettingsViewProps {
+  orgId: string;
+  repoId: string;
+  canManage: boolean;
+  aiIssueTriageEnabled: boolean;
+}
+
+export function RepoAISettingsView({
+  orgId,
+  repoId,
+  canManage,
+  aiIssueTriageEnabled: initialTriageEnabled,
+}: RepoAISettingsViewProps) {
+  const [triageEnabled, setTriageEnabled] = useState(initialTriageEnabled);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  async function updateTriage(enabled: boolean) {
+    setError(null);
+    const previous = triageEnabled;
+    setTriageEnabled(enabled);
+    try {
+      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ aiIssueTriageEnabled: enabled }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data?.error || `Request failed (${res.status})`);
+      }
+    } catch (err) {
+      setTriageEnabled(previous);
+      setError(err instanceof Error ? err.message : "Failed to update setting");
+    }
+  }
+
+  function handleTriageToggle(checked: boolean) {
+    startTransition(() => {
+      void updateTriage(checked);
+    });
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Bot className="size-5 text-primary" />
+            AI Issue Triage
+          </CardTitle>
+          <CardDescription>
+            Automatically classify newly opened issues, apply labels, and post an initial response
+            comment.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between gap-4">
+            <Label htmlFor="ai-triage-toggle" className="text-sm font-normal text-muted-foreground">
+              {triageEnabled ? "Enabled" : "Disabled"} — new issues will
+              {triageEnabled ? "" : " not"} be triaged automatically.
+            </Label>
+            <div className="flex items-center gap-2">
+              {isPending && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+              <Switch
+                id="ai-triage-toggle"
+                checked={triageEnabled}
+                onCheckedChange={canManage ? handleTriageToggle : undefined}
+                disabled={!canManage || isPending}
+              />
+            </div>
+          </div>
+          {!canManage && (
+            <p className="mt-3 text-muted-foreground text-xs">
+              Only maintainers and owners can change this setting.
+            </p>
+          )}
+          {error && <p className="mt-3 text-destructive text-sm">{error}</p>}
+        </CardContent>
+      </Card>
+
+      <Card className="opacity-60">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <GitPullRequest className="size-5 text-primary" />
+            AI Pull Request Review
+          </CardTitle>
+          <CardDescription>Coming soon.</CardDescription>
+        </CardHeader>
+      </Card>
+    </div>
+  );
+}

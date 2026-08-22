@@ -1,0 +1,1 @@
+ALTER TABLE "repos" ADD COLUMN "ai_issue_triage_enabled" boolean DEFAULT true NOT NULL;

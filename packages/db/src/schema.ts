@@ -123,6 +123,7 @@ export const repos = pgTable(
     fullName: varchar("full_name", { length: 255 }).notNull(),
     defaultBranch: varchar("default_branch", { length: 255 }).notNull(),
     isActive: boolean("is_active").default(true).notNull(),
+    aiIssueTriageEnabled: boolean("ai_issue_triage_enabled").default(true).notNull(),
     ingestionStatus: repoIngestionStatusEnum("ingestion_status").default("pending").notNull(),
     testCommand: text("test_command"),
     lintCommand: text("lint_command"),

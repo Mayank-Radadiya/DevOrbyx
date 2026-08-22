@@ -148,6 +148,13 @@
       "when": 1787365242804,
       "tag": "0020_elite_cerebro",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1787370540388,
+      "tag": "0021_useful_vertigo",
+      "breakpoints": true
     }
   ]
 }
