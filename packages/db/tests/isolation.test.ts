@@ -104,9 +104,9 @@ describe("Multi-Tenancy Cross-Tenant Isolation Integration Suite (Check 9)", () 
     await db.insert(notifications).values({
       userId: userAlpha.id,
       orgId: orgAlpha.id,
-      type: "approval_requested",
-      title: "Alpha Plan Approval",
-      body: "Please approve plan for issue #1",
+      type: "info",
+      title: "Alpha Plan Review",
+      message: "Please review plan for issue #1",
       relatedRunId: runAlpha.id,
     });
 

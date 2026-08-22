@@ -145,8 +145,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.chunkTypeEnum).toBeDefined();
     expect(chunkTypeEnum.enumValues).toEqual(["code", "issue", "pr", "commit", "doc"]);
     expect(schema.notificationTypeEnum).toBeDefined();
-    expect(notificationTypeEnum.enumValues).toContain("approval_requested");
-    expect(notificationTypeEnum.enumValues).toContain("success");
+    expect(notificationTypeEnum.enumValues).toEqual(["success", "info", "warning", "error"]);
     expect(schema.runStatusEnum).toBeDefined();
     expect(schema.runs).toBeDefined();
     expect(schema.agentEventLogs).toBeDefined();
@@ -352,7 +351,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(budgetCapTypeZodSchema.safeParse("per_issue").success).toBe(true);
     expect(modelProviderZodSchema.safeParse("anthropic").success).toBe(true);
     expect(chunkTypeZodSchema.safeParse("code").success).toBe(true);
-    expect(notificationTypeZodSchema.safeParse("approval_requested").success).toBe(true);
+    expect(notificationTypeZodSchema.safeParse("success").success).toBe(true);
   });
 
   it("defines agent_event_logs table with expected columns and configuration", () => {
@@ -2892,16 +2891,17 @@ describe("@devorbyx/web db schema suite", () => {
       })
       .returning();
 
-    // 2. The Index and Default Test: Insert approval requested notification (is_read omitted -> false)
+    // 2. The Index and Default Test: Insert info notification (is_read omitted -> false)
     const [approvalNotif] = await db
       .insert(notifications)
       .values({
         userId: userA.id,
         orgId: createdOrg.id,
-        type: "approval_requested",
+        type: "info",
         title: "Plan Ready for Review",
-        body: "AI generated an implementation plan for issue #77. Review and approve to proceed.",
-        link: `/runs/${createdRun.id}/plan`,
+        message:
+          "AI generated an implementation plan for issue #77. Review and approve to proceed.",
+        actionUrl: `/runs/${createdRun.id}/plan`,
         relatedRunId: createdRun.id,
       })
       .returning();
@@ -2910,24 +2910,24 @@ describe("@devorbyx/web db schema suite", () => {
     expect(approvalNotif.id).toBeDefined();
     expect(approvalNotif.userId).toBe(userA.id);
     expect(approvalNotif.orgId).toBe(createdOrg.id);
-    expect(approvalNotif.type).toBe("approval_requested");
+    expect(approvalNotif.type).toBe("info");
     expect(approvalNotif.title).toBe("Plan Ready for Review");
-    expect(approvalNotif.body).toContain("issue #77");
-    expect(approvalNotif.link).toBe(`/runs/${createdRun.id}/plan`);
+    expect(approvalNotif.message).toContain("issue #77");
+    expect(approvalNotif.actionUrl).toBe(`/runs/${createdRun.id}/plan`);
     expect(approvalNotif.isRead).toBe(false);
     expect(approvalNotif.relatedRunId).toBe(createdRun.id);
     expect(approvalNotif.createdAt).toBeInstanceOf(Date);
 
-    // 3. Test all notification types & unlinked alerts
+    // 3. Test all notification severities & unlinked alerts
     const [budgetNotif] = await db
       .insert(notifications)
       .values({
         userId: userA.id,
         orgId: createdOrg.id,
-        type: "budget_exceeded",
+        type: "warning",
         title: "Monthly Budget Limit Reached",
-        body: "Organization has consumed 100% of its monthly compute budget.",
-        link: "/settings/billing",
+        message: "Organization has consumed 100% of its monthly compute budget.",
+        actionUrl: "/settings/billing",
         relatedRunId: null,
       })
       .returning();
@@ -2937,9 +2937,9 @@ describe("@devorbyx/web db schema suite", () => {
       .values({
         userId: userA.id,
         orgId: createdOrg.id,
-        type: "run_completed",
+        type: "success",
         title: "Pull Request Created",
-        body: "Autonomous run successfully finished and created PR #12.",
+        message: "Autonomous run successfully finished and created PR #12.",
         relatedRunId: createdRun.id,
       })
       .returning();
@@ -2949,9 +2949,9 @@ describe("@devorbyx/web db schema suite", () => {
       .values({
         userId: userA.id,
         orgId: createdOrg.id,
-        type: "run_failed",
+        type: "error",
         title: "Run Failed during Validation",
-        body: "Sandbox tests failed on regression check.",
+        message: "Sandbox tests failed on regression check.",
         relatedRunId: createdRun.id,
       })
       .returning();
@@ -2961,9 +2961,9 @@ describe("@devorbyx/web db schema suite", () => {
       .values({
         userId: userA.id,
         orgId: createdOrg.id,
-        type: "takeover",
+        type: "info",
         title: "Human Takeover Activated",
-        body: "User intervened and took manual control of sandbox environment.",
+        message: "User intervened and took manual control of sandbox environment.",
         relatedRunId: createdRun.id,
       })
       .returning();
@@ -2973,9 +2973,9 @@ describe("@devorbyx/web db schema suite", () => {
       .values({
         userId: userA.id,
         orgId: createdOrg.id,
-        type: "clarifying_question",
+        type: "info",
         title: "Agent Needs Clarification",
-        body: "Which auth provider should be configured: OAuth2 or SAML?",
+        message: "Which auth provider should be configured: OAuth2 or SAML?",
         relatedRunId: createdRun.id,
       })
       .returning();
@@ -2986,19 +2986,19 @@ describe("@devorbyx/web db schema suite", () => {
       .values({
         userId: userB.id,
         orgId: createdOrg.id,
-        type: "approval_requested",
-        title: "Approval Needed from Maintainer",
-        body: "Run requires secondary approval.",
+        type: "info",
+        title: "Review Needed from Maintainer",
+        message: "Run requires secondary review.",
         relatedRunId: createdRun.id,
       })
       .returning();
 
-    expect(budgetNotif.type).toBe("budget_exceeded");
+    expect(budgetNotif.type).toBe("warning");
     expect(budgetNotif.relatedRunId).toBeNull();
-    expect(completedNotif.type).toBe("run_completed");
-    expect(failedNotif.type).toBe("run_failed");
-    expect(takeoverNotif.type).toBe("takeover");
-    expect(questionNotif.type).toBe("clarifying_question");
+    expect(completedNotif.type).toBe("success");
+    expect(failedNotif.type).toBe("error");
+    expect(takeoverNotif.type).toBe("info");
+    expect(questionNotif.type).toBe("info");
     expect(userBNotif.userId).toBe(userB.id);
 
     // Query unread notifications for User A
@@ -3015,9 +3015,9 @@ describe("@devorbyx/web db schema suite", () => {
       .select()
       .from(notifications)
       .where(eq(notifications.userId, userA.id));
-    // The budget_exceeded notification was unlinked (relatedRunId: null), so it remains
+    // The warning notification was unlinked (relatedRunId: null), so it remains
     expect(remainingUserANotifs.length).toBe(1);
-    expect(remainingUserANotifs[0].type).toBe("budget_exceeded");
+    expect(remainingUserANotifs[0].type).toBe("warning");
 
     // User B's notification was linked to run, so it was deleted
     const remainingUserBNotifs = await db
@@ -3088,9 +3088,9 @@ describe("@devorbyx/web db schema suite", () => {
       .values({
         userId: createdUser.id,
         orgId: createdOrg.id,
-        type: "approval_requested",
+        type: "info",
         title: "Relational Review Required",
-        body: "Nested relation verification notification",
+        message: "Nested relation verification notification",
       })
       .returning();
 

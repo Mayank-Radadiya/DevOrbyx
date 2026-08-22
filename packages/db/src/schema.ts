@@ -638,12 +638,6 @@ export type NewEmbedding = InferInsertModel<typeof embeddings>;
  * (Task 77: 'success' | 'info' | 'warning' | 'error').
  */
 export const notificationTypeEnum = pgEnum("notification_type", [
-  "approval_requested",
-  "budget_exceeded",
-  "run_completed",
-  "run_failed",
-  "takeover",
-  "clarifying_question",
   "success",
   "info",
   "warning",
