@@ -1112,6 +1112,7 @@ describe("@devorbyx/web db schema suite", () => {
           missing_information: [],
           initial_response: "Memory leak in background worker",
           potential_culprit_files: ["src/worker/pool.ts", "src/worker/memory.ts"],
+          likely_files: ["src/worker/pool.ts", "src/worker/memory.ts"],
         },
       })
       .returning();
@@ -1142,6 +1143,7 @@ describe("@devorbyx/web db schema suite", () => {
       missing_information: [],
       initial_response: "Memory leak in background worker",
       potential_culprit_files: ["src/worker/pool.ts", "src/worker/memory.ts"],
+      likely_files: ["src/worker/pool.ts", "src/worker/memory.ts"],
     });
     expect(issueInRepoB.state).toBe("closed");
 

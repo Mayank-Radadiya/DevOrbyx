@@ -169,7 +169,7 @@ export const POST = withRole("contributor", async (req, { user, orgId, params })
             : typeof c.metadata?.endLine === "number"
               ? c.metadata.endLine
               : null;
-        const snippet = c.chunk_text ? c.chunk_text.slice(0, 300) : undefined;
+        const snippet = c.chunk_text ? c.chunk_text.slice(0, 300) : null;
         const citationLabel = startLine
           ? `${filePath}:${startLine}${endLine && endLine !== startLine ? `-${endLine}` : ""}`
           : filePath;
