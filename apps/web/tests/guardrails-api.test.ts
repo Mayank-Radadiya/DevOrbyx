@@ -10,7 +10,8 @@ import {
   DELETE as deleteGuardrailDelete,
 } from "../src/app/api/orgs/[orgId]/guardrails/[guardrailId]/route";
 import { auth } from "../src/lib/auth";
-import { db } from "../src/db";
+import { db, orgMemberships, orgs, repos, users } from "@/db";
+import { eq, sql } from "drizzle-orm";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
