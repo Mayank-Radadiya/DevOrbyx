@@ -4,6 +4,8 @@ import type React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { NotificationBell } from "@/components/layout/notification-bell";
+import { CommandMenuTrigger } from "@/components/layout/command-menu";
+import { UserNav } from "@/components/settings/user-nav";
 import { cn } from "@/lib/utils";
 
 export interface HeaderProps {
@@ -41,10 +43,12 @@ export function Header({ className, children }: HeaderProps): React.ReactElement
           </Link>
         </div>
 
-        {/* Right-side Controls */}
-        <div className="flex items-center gap-2">
+        {/* Right-side Controls & Search Trigger */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          <CommandMenuTrigger />
           {children}
           <NotificationBell pollingIntervalMs={30000} />
+          <UserNav />
         </div>
       </div>
     </header>
