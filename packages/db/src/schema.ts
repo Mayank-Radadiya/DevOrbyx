@@ -19,12 +19,13 @@ import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 import type {
   EmbeddingMetadata,
-  IssueTriageSummary,
+  IssueTriageResult,
   ModelParametersPayload,
   PlanEditHistoryItem,
   PlanPayload,
   RagChunkPayload,
 } from "@devorbyx/shared-types";
+export type { IssueTriageResult };
 
 /**
  * Organizations table — Top-level multi-tenancy hierarchy in DevOrbit.
@@ -123,6 +124,8 @@ export const repos = pgTable(
     fullName: varchar("full_name", { length: 255 }).notNull(),
     defaultBranch: varchar("default_branch", { length: 255 }).notNull(),
     isActive: boolean("is_active").default(true).notNull(),
+    aiIssueTriageEnabled: boolean("ai_issue_triage_enabled").default(true).notNull(),
+    aiPrReviewEnabled: boolean("ai_pr_review_enabled").default(true).notNull(),
     ingestionStatus: repoIngestionStatusEnum("ingestion_status").default("pending").notNull(),
     testCommand: text("test_command"),
     lintCommand: text("lint_command"),
@@ -144,6 +147,13 @@ export const issueStateEnum = pgEnum("issue_state", ["open", "closed"]);
 /**
  * Issues table — Synced GitHub issues, triage metadata, and dispatch records.
  */
+
+/**
+ * Shape of the ai_triage jsonb column as persisted by the Task 64 triage
+ * pipeline (apps/api/app/schemas/issue_triage.py IssueTriageResult.model_dump()).
+ * Defined in @devorbyx/shared-types.
+ */
+
 export const issues = pgTable(
   "issues",
   {
@@ -163,7 +173,7 @@ export const issues = pgTable(
       .$type<string[]>()
       .default(sql`'[]'::jsonb`)
       .notNull(),
-    aiTriage: jsonb("ai_triage").$type<IssueTriageSummary>(),
+    aiTriage: jsonb("ai_triage").$type<IssueTriageResult>(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
@@ -173,6 +183,38 @@ export const issues = pgTable(
 export type IssueState = (typeof issueStateEnum.enumValues)[number];
 export type Issue = InferSelectModel<typeof issues>;
 export type NewIssue = InferInsertModel<typeof issues>;
+
+/**
+ * PR Reviews table — Persisted AI pull-request review verdicts and summaries (audit trail + UI display).
+ */
+export const prReviews = pgTable(
+  "pr_reviews",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    prNumber: integer("pr_number").notNull(),
+    headSha: varchar("head_sha", { length: 40 }).notNull(),
+    approvalStatus: varchar("approval_status", { length: 16 }).default("COMMENT").notNull(),
+    summary: text("summary").notNull(),
+    inlineCommentsCount: integer("inline_comments_count").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique("pr_reviews_repo_id_pr_number_head_sha_unique").on(t.repoId, t.prNumber, t.headSha),
+    index("pr_reviews_org_id_idx").on(t.orgId),
+    index("pr_reviews_repo_id_created_at_idx").on(t.repoId, t.createdAt),
+  ]
+);
+
+export type PRReview = InferSelectModel<typeof prReviews>;
+export type NewPRReview = InferInsertModel<typeof prReviews>;
 
 /**
  * Run Status ENUM — 21-state lifecycle tracking for autonomous agent execution.
@@ -214,9 +256,7 @@ export const runs = pgTable(
     repoId: uuid("repo_id")
       .notNull()
       .references(() => repos.id, { onDelete: "cascade" }),
-    issueId: uuid("issue_id")
-      .notNull()
-      .references(() => issues.id, { onDelete: "cascade" }),
+    issueId: uuid("issue_id").references(() => issues.id, { onDelete: "cascade" }),
     triggeredByUserId: uuid("triggered_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -354,6 +394,39 @@ export const blastRadiusRules = pgTable("blast_radius_rules", {
 
 export type BlastRadiusRule = InferSelectModel<typeof blastRadiusRules>;
 export type NewBlastRadiusRule = InferInsertModel<typeof blastRadiusRules>;
+
+/**
+ * Guardrail Severity ENUM — Impact levels for custom compliance and coding standard rules.
+ */
+export const guardrailSeverityEnum = pgEnum("guardrail_severity", ["info", "warning", "strict"]);
+
+/**
+ * Guardrails table — Explicit rules, coding standards, and compliance checks defined by organization maintainers
+ * that the AI Project Brain must enforce during automated PR reviews and issue triage.
+ */
+export const guardrails = pgTable(
+  "guardrails",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    repoId: uuid("repo_id").references(() => repos.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 255 }).notNull(),
+    description: text("description").notNull(),
+    severity: guardrailSeverityEnum("severity").default("warning").notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("guardrails_org_id_idx").on(t.orgId), index("guardrails_repo_id_idx").on(t.repoId)]
+);
+
+export type GuardrailSeverity = (typeof guardrailSeverityEnum.enumValues)[number];
+export type Guardrail = InferSelectModel<typeof guardrails>;
+export type NewGuardrail = InferInsertModel<typeof guardrails>;
 
 /**
  * Budget Cap Type ENUM — Financial limits on AI compute at issue, repo monthly, or org monthly scopes.
@@ -643,6 +716,7 @@ export const orgsRelations = relations(orgs, ({ many }) => ({
   budgetCaps: many(budgetCaps),
   byokKeys: many(byokKeys),
   notifications: many(notifications),
+  guardrails: many(guardrails),
 }));
 
 export const usersRelations = relations(users, ({ many }) => ({
@@ -696,6 +770,7 @@ export const reposRelations = relations(repos, ({ one, many }) => ({
   budgetCaps: many(budgetCaps),
   modelConfigs: many(modelConfigs),
   embeddings: many(embeddings),
+  guardrails: many(guardrails),
 }));
 
 export const issuesRelations = relations(issues, ({ one, many }) => ({
@@ -830,6 +905,17 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
   }),
 }));
 
+export const guardrailsRelations = relations(guardrails, ({ one }) => ({
+  org: one(orgs, {
+    fields: [guardrails.orgId],
+    references: [orgs.id],
+  }),
+  repo: one(repos, {
+    fields: [guardrails.repoId],
+    references: [repos.id],
+  }),
+}));
+
 // ==============================================================================
 // Enums & Drizzle-Zod Schemas & Inferred Types
 // ==============================================================================
@@ -842,6 +928,7 @@ export const budgetCapTypeZodSchema = z.enum(budgetCapTypeEnum.enumValues);
 export const modelProviderZodSchema = z.enum(modelProviderEnum.enumValues);
 export const chunkTypeZodSchema = z.enum(chunkTypeEnum.enumValues);
 export const notificationTypeZodSchema = z.enum(notificationTypeEnum.enumValues);
+export const guardrailSeverityZodSchema = z.enum(guardrailSeverityEnum.enumValues);
 
 // Orgs
 export const insertOrgSchema = createInsertSchema(orgs);
@@ -950,3 +1037,9 @@ export const insertVerificationSchema = createInsertSchema(verifications);
 export const selectVerificationSchema = createSelectSchema(verifications);
 export type InsertVerification = InferInsertModel<typeof verifications>;
 export type SelectVerification = InferSelectModel<typeof verifications>;
+
+// Guardrails
+export const insertGuardrailSchema = createInsertSchema(guardrails);
+export const selectGuardrailSchema = createSelectSchema(guardrails);
+export type InsertGuardrail = InferInsertModel<typeof guardrails>;
+export type SelectGuardrail = InferSelectModel<typeof guardrails>;

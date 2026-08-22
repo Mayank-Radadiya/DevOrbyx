@@ -249,6 +249,8 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
               fullName: val.fullName as string,
               defaultBranch: (val.defaultBranch as string) || "main",
               isActive: true,
+              aiIssueTriageEnabled: true,
+              aiPrReviewEnabled: true,
               ingestionStatus: "pending" as const,
               createdAt: new Date(),
               updatedAt: new Date(),

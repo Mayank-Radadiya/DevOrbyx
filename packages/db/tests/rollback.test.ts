@@ -6,8 +6,7 @@ import { runMigrations } from "../src/migrate";
 
 describe("Database Migration Reversibility Suite (Check 1)", () => {
   const scratchDbName = `devorbyx_rollback_test_${Date.now()}`;
-  const baseConnStr =
-    process.env.DATABASE_URL || "******localhost:5432/devorbyx";
+  const baseConnStr = process.env.DATABASE_URL || "******localhost:5432/devorbyx";
   const adminConnUrl = new URL(baseConnStr);
   const scratchConnUrl = new URL(baseConnStr);
   scratchConnUrl.pathname = `/${scratchDbName}`;
@@ -27,16 +26,16 @@ describe("Database Migration Reversibility Suite (Check 1)", () => {
 
       const scratchSql = postgres(scratchConnStr, { max: 1, prepare: false });
 
-      // Verify all 15 public tables exist
+      // Verify all public tables exist
       const initialTables = await scratchSql`
         SELECT table_name 
         FROM information_schema.tables 
         WHERE table_schema = 'public' AND table_name != '__drizzle_migrations'
         ORDER BY table_name;
       `;
-      expect(initialTables.length).toBe(18);
+      expect(initialTables.length).toBe(20);
 
-      // 3. Rollback: Apply .down.sql in reverse order (0016 -> 0000)
+      // 3. Rollback: Apply .down.sql in reverse order (0020 -> 0000)
       const rollbacksDir = path.resolve(import.meta.dir, "../src/migrations/rollbacks");
       const rollbackFiles = fs
         .readdirSync(rollbacksDir)
@@ -44,7 +43,7 @@ describe("Database Migration Reversibility Suite (Check 1)", () => {
         .sort()
         .reverse();
 
-      expect(rollbackFiles.length).toBeGreaterThanOrEqual(17);
+      expect(rollbackFiles.length).toBeGreaterThanOrEqual(18);
 
       for (const file of rollbackFiles) {
         const fullPath = path.join(rollbacksDir, file);
@@ -82,7 +81,7 @@ describe("Database Migration Reversibility Suite (Check 1)", () => {
         WHERE table_schema = 'public' AND table_name != '__drizzle_migrations'
         ORDER BY table_name;
       `;
-      expect(reAppliedTables.length).toBe(18);
+      expect(reAppliedTables.length).toBe(20);
       await verifySql.end();
     } finally {
       // 5. Terminate connections and cleanup scratch database

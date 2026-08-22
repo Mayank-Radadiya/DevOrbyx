@@ -9,6 +9,7 @@ from temporalio.common import RetryPolicy, WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
 
 with workflow.unsafe.imports_passed_through():
+    from app.activities.commit_summary import generate_commit_summary_activity
     from app.activities.incremental import (
         delete_file_embeddings_activity,
         fetch_specific_files_activity,
@@ -34,6 +35,7 @@ class IncrementalIngestInput:
     commit_sha: str = "HEAD"
     branch: str = "main"
     installation_id: int | None = None
+    org_id: str = ""
     added_files: list[str] = field(default_factory=list)
     modified_files: list[str] = field(default_factory=list)
     removed_files: list[str] = field(default_factory=list)
@@ -167,6 +169,22 @@ class IncrementalIngestWorkflow:
                     maximum_attempts=5,
                 ),
             )
+
+            # Step 7: Generate AI commit summary for this commit/push
+            try:
+                await workflow.execute_activity(
+                    generate_commit_summary_activity,
+                    args=[input.repo_id, input.org_id, input.commit_sha],
+                    start_to_close_timeout=timedelta(minutes=5),
+                    retry_policy=RetryPolicy(maximum_attempts=2),
+                )
+            except Exception as summary_err:
+                workflow.logger.warning(
+                    "Failed to generate commit summary for repo %s commit %s: %s",
+                    input.repo_id,
+                    input.commit_sha,
+                    summary_err,
+                )
 
             return {
                 "status": "completed",

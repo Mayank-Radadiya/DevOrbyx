@@ -141,6 +141,34 @@
       "when": 1786933917646,
       "tag": "0019_useful_puma",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1787365242804,
+      "tag": "0020_elite_cerebro",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1787370540388,
+      "tag": "0021_useful_vertigo",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1787371379112,
+      "tag": "0022_bizarre_blacklash",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1787373316462,
+      "tag": "0023_black_meltdown",
+      "breakpoints": true
     }
   ]
 }

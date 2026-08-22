@@ -6,11 +6,13 @@ from app.core.secrets import SecretsManager, secrets_manager
 from app.routers.chunk import router as chunk_router
 from app.routers.embed import router as embed_router
 from app.routers.repos import router as repos_router
+from app.routers.search import router as search_router
 
 app = FastAPI(title="DevOrbyx API", version="0.1.0")
 app.include_router(repos_router)
 app.include_router(chunk_router)
 app.include_router(embed_router)
+app.include_router(search_router)
 
 
 @app.get("/health")

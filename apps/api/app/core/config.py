@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     ENVIRONMENT: Literal["development", "staging", "production"] = "development"
     DEBUG: bool = False
     PORT_AGENT: int = 8000
+    WEB_APP_URL: str = "http://localhost:3000"
+    NEXT_PUBLIC_APP_URL: str = "http://localhost:3000"
 
     # Infrastructure
     DATABASE_URL: str = "postgresql://devorbyx:devorbyx@localhost:5432/devorbyx"
@@ -55,6 +57,11 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str | None = None
     LITELLM_PROXY_URL: str | None = "http://localhost:4000"
     LITELLM_MASTER_KEY: str | None = None
+
+    # AI Context Assembly (Project Brain system prompt)
+    AI_CONTEXT_MODEL: str = "gpt-4o"
+    AI_CONTEXT_TOKEN_BUDGET: int = 60000
+    AI_CONTEXT_RAG_LIMIT: int = 25
 
 
 settings = Settings()

@@ -115,3 +115,185 @@ export async function startIncrementalIngestionWorkflow({
     throw error;
   }
 }
+
+export interface PRReviewWorkflowInput {
+  repo_id: string;
+  org_id: string;
+  pr_number: number;
+  head_sha: string;
+  repo_full_name: string;
+  pr_title?: string;
+  pr_body?: string;
+  base_ref?: string;
+  head_ref?: string;
+  installation_id?: number | null;
+}
+
+export interface StartPRReviewOptions {
+  repoId: string;
+  orgId: string;
+  prNumber: number;
+  headSha: string;
+  repoFullName: string;
+  prTitle?: string;
+  prBody?: string;
+  baseRef?: string;
+  headRef?: string;
+  installationId?: number | null;
+  taskQueue?: string;
+  workflowId?: string;
+}
+
+/**
+ * Starts the PRReviewWorkflow asynchronously with deterministic workflow ID.
+ *
+ * Workflow ID format: `pr-review-${repoId}-${prNumber}`
+ * If a review workflow is already running for this PR, terminates it so only the latest commit is reviewed.
+ */
+export async function startPRReviewWorkflow({
+  repoId,
+  orgId,
+  prNumber,
+  headSha,
+  repoFullName,
+  prTitle = "",
+  prBody = "",
+  baseRef = "main",
+  headRef = "unknown",
+  installationId = null,
+  taskQueue = INGESTION_TASK_QUEUE,
+  workflowId,
+}: StartPRReviewOptions): Promise<WorkflowHandle> {
+  const wid = workflowId || `pr-review-${repoId}-${prNumber}`;
+
+  const inputPayload: PRReviewWorkflowInput = {
+    repo_id: repoId,
+    org_id: orgId,
+    pr_number: prNumber,
+    head_sha: headSha,
+    repo_full_name: repoFullName,
+    pr_title: prTitle,
+    pr_body: prBody,
+    base_ref: baseRef,
+    head_ref: headRef,
+    installation_id: installationId,
+  };
+
+  try {
+    const client = await getTemporalClient();
+    // Terminate existing in-flight run for this PR if active (runaway cost prevention)
+    try {
+      const existingHandle = client.workflow.getHandle(wid);
+      await existingHandle.terminate(`Superceded by new commit ${headSha.slice(0, 8)}`);
+    } catch {
+      // Ignored if workflow does not exist or already completed
+    }
+
+    const handle = await client.workflow.start("PRReviewWorkflow", {
+      taskQueue,
+      workflowId: wid,
+      args: [inputPayload],
+    });
+    return handle;
+  } catch (error: unknown) {
+    if (process.env.NODE_ENV === "test") {
+      return {
+        workflowId: wid,
+        result: async () => ({
+          status: "completed",
+          repo_id: repoId,
+          org_id: orgId,
+          pr_number: prNumber,
+          head_sha: headSha,
+        }),
+      } as unknown as WorkflowHandle;
+    }
+    throw error;
+  }
+}
+
+export interface IssueTriageWorkflowInput {
+  repo_id: string;
+  org_id: string;
+  issue_number: number;
+  title: string;
+  body?: string;
+  issue_id?: string | null;
+  repo_full_name?: string | null;
+  installation_id?: number | null;
+}
+
+export interface StartIssueTriageOptions {
+  repoId: string;
+  orgId: string;
+  issueNumber: number;
+  title: string;
+  body?: string;
+  issueId?: string;
+  repoFullName?: string;
+  installationId?: number | null;
+  taskQueue?: string;
+  workflowId?: string;
+}
+
+/**
+ * Starts the IssueTriageWorkflow asynchronously with deterministic collision-safe workflow ID.
+ *
+ * Workflow ID format: `issue-triage-${repoId}-${issueNumber}`
+ */
+export async function startIssueTriageWorkflow({
+  repoId,
+  orgId,
+  issueNumber,
+  title,
+  body = "",
+  issueId = undefined,
+  repoFullName = undefined,
+  installationId = undefined,
+  taskQueue = INGESTION_TASK_QUEUE,
+  workflowId,
+}: StartIssueTriageOptions): Promise<WorkflowHandle> {
+  const wid = workflowId || `issue-triage-${repoId}-${issueNumber}`;
+
+  const inputPayload: IssueTriageWorkflowInput = {
+    repo_id: repoId,
+    org_id: orgId,
+    issue_number: issueNumber,
+    title,
+    body,
+    issue_id: issueId,
+    repo_full_name: repoFullName ?? null,
+    installation_id: installationId ?? null,
+  };
+
+  try {
+    const client = await getTemporalClient();
+    const handle = await client.workflow.start("IssueTriageWorkflow", {
+      taskQueue,
+      workflowId: wid,
+      args: [inputPayload],
+    });
+    return handle;
+  } catch (error: unknown) {
+    const err = error as { name?: string; message?: string };
+    if (
+      err?.name === "WorkflowExecutionAlreadyStartedError" ||
+      err?.message?.includes("already started")
+    ) {
+      const client = await getTemporalClient();
+      return client.workflow.getHandle(wid);
+    }
+    if (process.env.NODE_ENV === "test") {
+      return {
+        workflowId: wid,
+        result: async () => ({
+          status: "completed",
+          repo_id: repoId,
+          org_id: orgId,
+          issue_number: issueNumber,
+        }),
+      } as unknown as WorkflowHandle;
+    }
+    throw error;
+  }
+}

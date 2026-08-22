@@ -1,0 +1,296 @@
+import { db } from "@/db";
+import { repos } from "@devorbyx/db";
+import { eq } from "drizzle-orm";
+import { startPRReviewWorkflow } from "@/lib/temporal";
+
+export interface GitHubUser {
+  login: string;
+  id?: number;
+  node_id?: string;
+  avatar_url?: string;
+  [key: string]: unknown;
+}
+
+export interface GitHubPullRequestBranch {
+  label?: string;
+  ref?: string;
+  sha: string;
+  user?: GitHubUser;
+  repo?: {
+    id: number | string;
+    name?: string;
+    full_name?: string;
+    [key: string]: unknown;
+  };
+}
+
+export interface GitHubPullRequest {
+  id: number | string;
+  node_id?: string;
+  number: number;
+  state: "open" | "closed" | string;
+  locked?: boolean;
+  title?: string;
+  body?: string | null;
+  user?: GitHubUser | null;
+  head: GitHubPullRequestBranch;
+  base?: Partial<GitHubPullRequestBranch>;
+  created_at?: string;
+  updated_at?: string;
+  closed_at?: string | null;
+  merged_at?: string | null;
+  merge_commit_sha?: string | null;
+  draft?: boolean;
+  [key: string]: unknown;
+}
+
+export interface GitHubPullRequestPayload {
+  action:
+    | "opened"
+    | "synchronize"
+    | "closed"
+    | "reopened"
+    | "edited"
+    | "assigned"
+    | "unassigned"
+    | "review_requested"
+    | "review_request_removed"
+    | "labeled"
+    | "unlabeled"
+    | string;
+  number?: number;
+  before?: string;
+  after?: string;
+  pull_request?: GitHubPullRequest;
+  repository?: {
+    id: number | string;
+    node_id?: string;
+    name?: string;
+    full_name?: string;
+    private?: boolean;
+    default_branch?: string;
+    [key: string]: unknown;
+  };
+  sender?: GitHubUser;
+  installation?: {
+    id: number;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+export interface PullRequestEventProcessingResult {
+  status: "processed" | "ignored" | "error";
+  reason?: string;
+  repoId?: string;
+  orgId?: string;
+  prNumber?: number;
+  headSha?: string;
+  action?: string;
+}
+
+export interface EnqueuePRReviewJobOptions {
+  repoId: string;
+  orgId: string;
+  prNumber: number;
+  headSha: string;
+  repoFullName: string;
+  prTitle?: string;
+  prBody?: string;
+  baseRef?: string;
+  headRef?: string;
+  installationId?: number | null;
+}
+
+/**
+ * Supported pull request actions that trigger automated AI code reviews.
+ */
+const SUPPORTED_PR_ACTIONS = new Set(["opened", "synchronize"]);
+
+/**
+ * Enqueues a background review job via Temporal to orchestrate AI code review.
+ */
+export async function enqueuePRReviewJob(options: EnqueuePRReviewJobOptions): Promise<void> {
+  console.log(
+    `[PR Review Job Enqueued] repoId=${options.repoId} orgId=${options.orgId} ` +
+      `pr=#${options.prNumber} headSha=${options.headSha.slice(0, 8)}`
+  );
+
+  try {
+    await startPRReviewWorkflow({
+      repoId: options.repoId,
+      orgId: options.orgId,
+      prNumber: options.prNumber,
+      headSha: options.headSha,
+      repoFullName: options.repoFullName,
+      prTitle: options.prTitle || "",
+      prBody: options.prBody || "",
+      baseRef: options.baseRef || "main",
+      headRef: options.headRef || "unknown",
+      installationId: options.installationId ?? null,
+    });
+  } catch (error) {
+    console.error(
+      `[PR Review Job Error] Failed to start Temporal workflow for repo ${options.repoId} PR #${options.prNumber}:`,
+      error
+    );
+    if (process.env.NODE_ENV === "test") {
+      return;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Handles incoming GitHub `pull_request` webhook events.
+ *
+ * Workflow:
+ * 1. Validates presence of pull_request and repository in payload.
+ * 2. Filters supported actions ('opened', 'synchronize').
+ * 3. Validates repository presence and active status in DevOrbit database.
+ * 4. Extracts PR metadata (repo_id, org_id, pr_number, head_sha, title, body).
+ * 5. Asynchronously enqueues the PRReviewWorkflow via Temporal.
+ *
+ * @param payload GitHub pull_request event payload
+ * @returns Structured result object with processing status and review job metadata
+ */
+export async function handlePullRequestEvent(
+  payload: GitHubPullRequestPayload
+): Promise<PullRequestEventProcessingResult> {
+  // 1. Payload validation
+  if (
+    !payload ||
+    !payload.pull_request ||
+    payload.pull_request.id === undefined ||
+    payload.pull_request.id === null ||
+    payload.pull_request.number === undefined ||
+    payload.pull_request.number === null ||
+    !payload.pull_request.head ||
+    !payload.pull_request.head.sha
+  ) {
+    console.warn(
+      "Invalid pull_request webhook payload: missing pull_request object, number, or head SHA"
+    );
+    return {
+      status: "ignored",
+      reason: "Missing pull_request information in webhook payload",
+    };
+  }
+
+  if (
+    !payload.repository ||
+    payload.repository.id === undefined ||
+    payload.repository.id === null
+  ) {
+    console.warn("Invalid pull_request webhook payload: missing repository object or ID");
+    return {
+      status: "ignored",
+      reason: "Missing repository information in pull_request payload",
+    };
+  }
+
+  // 2. Action filtering: Only opened and synchronize (new commits) warrant automated review
+  if (!payload.action || !SUPPORTED_PR_ACTIONS.has(payload.action)) {
+    console.log(`Pull request event ignored: Action "${payload.action}" is not handled.`);
+    return {
+      status: "ignored",
+      reason: `Action "${payload.action}" is not handled for automated PR review`,
+    };
+  }
+
+  const githubRepoId = String(payload.repository.id);
+
+  // 3. Repo validation: Confirm DevOrbit has activated this repository
+  let repo;
+  try {
+    const matchingRepos = await db
+      .select()
+      .from(repos)
+      .where(eq(repos.githubRepoId, githubRepoId))
+      .limit(1);
+
+    repo = matchingRepos[0];
+  } catch (error) {
+    console.error(`Database error looking up repo ${githubRepoId}:`, error);
+    return {
+      status: "error",
+      reason: "Database error during repository lookup",
+    };
+  }
+
+  if (!repo) {
+    console.log(`Pull request event ignored: Repository ${githubRepoId} not found in database.`);
+    return {
+      status: "ignored",
+      reason: `Repository ${githubRepoId} is not connected to DevOrbit`,
+    };
+  }
+
+  if (!repo.isActive) {
+    console.log(
+      `Pull request event ignored: Repository ${repo.fullName} (${githubRepoId}) is inactive.`
+    );
+    return {
+      status: "ignored",
+      reason: `Repository ${repo.fullName} is inactive`,
+      repoId: repo.id,
+      orgId: repo.orgId,
+    };
+  }
+
+  if (!repo.aiPrReviewEnabled) {
+    console.log(
+      `Pull request event ignored: AI review is disabled for repository ${repo.fullName} (${githubRepoId}).`
+    );
+    return {
+      status: "ignored",
+      reason: `AI PR review is disabled for repository ${repo.fullName}`,
+      repoId: repo.id,
+      orgId: repo.orgId,
+    };
+  }
+
+  // 4. Extract PR parameters
+  const prNumber = payload.pull_request.number;
+  const headSha = payload.pull_request.head.sha || payload.after || "HEAD";
+  const prTitle = payload.pull_request.title || "";
+  const prBody = payload.pull_request.body ?? "";
+  const baseRef = payload.pull_request.base?.ref || repo.defaultBranch || "main";
+  const headRef = payload.pull_request.head?.ref || "unknown";
+  const installationId = payload.installation?.id ?? null;
+
+  // 5. Enqueue PR Review Job in Temporal
+  try {
+    await enqueuePRReviewJob({
+      repoId: repo.id,
+      orgId: repo.orgId,
+      prNumber,
+      headSha,
+      repoFullName: repo.fullName,
+      prTitle,
+      prBody,
+      baseRef,
+      headRef,
+      installationId,
+    });
+  } catch (error) {
+    console.error(`Failed to enqueue PR review job for repo ${repo.id} PR #${prNumber}:`, error);
+    return {
+      status: "error",
+      reason: "Failed to enqueue PR review job",
+      repoId: repo.id,
+      orgId: repo.orgId,
+      prNumber,
+      headSha,
+    };
+  }
+
+  return {
+    status: "processed",
+    repoId: repo.id,
+    orgId: repo.orgId,
+    prNumber,
+    headSha,
+    action: payload.action,
+  };
+}

@@ -6,13 +6,13 @@ import { withRole } from "@/lib/api-middlewares";
 
 export const dynamic = "force-dynamic";
 
-export const ORG_ROLES = ["owner", "maintainer", "contributor", "viewer"] as const;
+const ORG_ROLES = ["owner", "maintainer", "contributor", "viewer"] as const;
 
 /**
  * Zod validation schema for adding an organization member.
  * Supports identifier, githubUsername/github_username, or email.
  */
-export const addMemberSchema = z
+const addMemberSchema = z
   .object({
     identifier: z.string().trim().optional(),
     githubUsername: z.string().trim().optional(),

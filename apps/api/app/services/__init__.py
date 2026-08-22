@@ -9,6 +9,12 @@ from app.services.chunker import (
     should_skip_dir,
     should_skip_file,
 )
+from app.services.context_assembler import (
+    build_system_prompt,
+    fetch_guardrails,
+    retrieve_codebase_context,
+    sanitize_user_input,
+)
 from app.services.doc_parser import (
     CHANGELOG_MAX_RELEASE_SECTIONS,
     DOC_CHUNK_TYPE,
@@ -38,6 +44,13 @@ from app.services.github_auth import (
     generate_github_app_jwt,
     get_installation_access_token,
 )
+from app.services.issue_triage import (
+    DEFAULT_TRIAGE_MODEL,
+    call_litellm_triage,
+    create_safe_fallback_triage,
+    refine_short_or_empty_issue_triage,
+    triage_issue,
+)
 from app.services.redactor import (
     REDACTED_PII,
     REDACTED_SECRET,
@@ -61,6 +74,7 @@ __all__ = [
     "CodeChunk",
     "DEFAULT_BATCH_SIZE",
     "DEFAULT_EMBEDDING_MODEL",
+    "DEFAULT_TRIAGE_MODEL",
     "DOC_CHUNK_TYPE",
     "EXPECTED_EMBEDDING_DIMENSION",
     "EmbeddingDimensionMismatchError",
@@ -76,8 +90,10 @@ __all__ = [
     "ScanMatch",
     "TreeSitterChunker",
     "build_chunk_metadata",
+    "build_system_prompt",
     "calculate_shannon_entropy",
     "call_litellm_embeddings",
+    "call_litellm_triage",
     "chunk_directory",
     "chunk_file",
     "chunker_instance",
@@ -85,8 +101,10 @@ __all__ = [
     "cleanup_clone",
     "clone_repository",
     "create_batches",
+    "create_safe_fallback_triage",
     "extract_doc_chunks",
     "fallback_chunk_text",
+    "fetch_guardrails",
     "find_doc_files",
     "generate_and_store_embeddings",
     "generate_github_app_jwt",
@@ -96,10 +114,14 @@ __all__ = [
     "mask_git_credentials",
     "parse_markdown_sections",
     "redact_sensitive_data",
+    "refine_short_or_empty_issue_triage",
+    "retrieve_codebase_context",
     "sanitize_chunks",
+    "sanitize_user_input",
     "scan_sensitive_data",
     "should_skip_dir",
     "should_skip_file",
     "split_body_chunks",
     "store_embeddings_in_db",
+    "triage_issue",
 ]

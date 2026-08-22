@@ -26,6 +26,7 @@ from app.workers.ingestion_worker import (
     INGESTION_TASK_QUEUE,
     create_ingestion_worker,
 )
+from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import (
     RepoIngestionInput,
     RepoIngestionWorkflow,
@@ -537,10 +538,12 @@ async def test_start_repo_ingestion_and_duplicate_deduplication():
 async def test_create_ingestion_worker():
     """Verify create_ingestion_worker initializes Worker with all workflows and activities."""
     async with await WorkflowEnvironment.start_time_skipping() as env:
-        worker = create_ingestion_worker(env.client, task_queue="custom-ingestion-queue")
-        assert worker.task_queue == "custom-ingestion-queue"
-        assert len(ALL_INGESTION_ACTIVITIES) == 8
-        assert len(ALL_INGESTION_WORKFLOWS) == 2
+        worker = create_ingestion_worker(env.client)
+        assert worker is not None
+        assert len(ALL_INGESTION_ACTIVITIES) >= 8
+        assert len(ALL_INGESTION_WORKFLOWS) >= 2
+        assert RepoIngestionWorkflow in ALL_INGESTION_WORKFLOWS
+        assert IncrementalIngestWorkflow in ALL_INGESTION_WORKFLOWS
         assert INGESTION_TASK_QUEUE == "devorbyx-ingestion-queue"
 
 

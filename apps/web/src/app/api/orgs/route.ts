@@ -6,8 +6,6 @@ import { createOrgSchema } from "@/lib/validations/org";
 
 export const dynamic = "force-dynamic";
 
-export { createOrgSchema };
-
 /**
  * POST /api/orgs
  * Creates a new organization in an atomic transaction and automatically assigns

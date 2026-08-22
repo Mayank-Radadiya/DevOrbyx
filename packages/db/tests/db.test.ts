@@ -17,11 +17,16 @@ import {
   chunkTypeZodSchema,
   embeddings,
   embeddingsRelations,
+  guardrailSeverityEnum,
+  guardrailSeverityZodSchema,
+  guardrails,
+  guardrailsRelations,
   insertAgentEventLogSchema,
   insertBlastRadiusRuleSchema,
   insertBudgetCapSchema,
   insertByokKeySchema,
   insertEmbeddingSchema,
+  insertGuardrailSchema,
   insertIssueSchema,
   insertModelConfigSchema,
   insertNoGoZoneSchema,
@@ -67,6 +72,7 @@ import {
   selectBudgetCapSchema,
   selectByokKeySchema,
   selectEmbeddingSchema,
+  selectGuardrailSchema,
   selectIssueSchema,
   selectModelConfigSchema,
   selectNoGoZoneSchema,
@@ -135,6 +141,8 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.byokKeys).toBeDefined();
     expect(schema.embeddings).toBeDefined();
     expect(schema.notifications).toBeDefined();
+    expect(schema.guardrails).toBeDefined();
+    expect(schema.guardrailSeverityEnum).toBeDefined();
 
     // Relations
     expect(schema.orgsRelations).toBeDefined();
@@ -152,6 +160,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.byokKeysRelations).toBeDefined();
     expect(schema.embeddingsRelations).toBeDefined();
     expect(schema.notificationsRelations).toBeDefined();
+    expect(schema.guardrailsRelations).toBeDefined();
 
     // Drizzle-Zod Schemas
     expect(schema.insertOrgSchema).toBeDefined();
@@ -160,7 +169,11 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.selectUserSchema).toBeDefined();
     expect(schema.insertOrgMembershipSchema).toBeDefined();
     expect(schema.selectOrgMembershipSchema).toBeDefined();
+    expect(schema.insertGuardrailSchema).toBeDefined();
+    expect(schema.selectGuardrailSchema).toBeDefined();
+    expect(schema.guardrailSeverityZodSchema).toBeDefined();
     expect(schema.orgRoleZodSchema).toBeDefined();
+    expect(guardrailSeverityEnum.enumValues).toEqual(["info", "warning", "strict"]);
     expect(runStatusEnum.enumValues).toEqual([
       "queued",
       "plan_generating",
@@ -253,6 +266,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(runSnapshotsRelations).toBeDefined();
     expect(noGoZonesRelations).toBeDefined();
     expect(blastRadiusRulesRelations).toBeDefined();
+    expect(guardrailsRelations).toBeDefined();
     expect(budgetCapsRelations).toBeDefined();
     expect(modelConfigsRelations).toBeDefined();
     expect(byokKeysRelations).toBeDefined();
@@ -277,6 +291,8 @@ describe("@devorbyx/web db schema suite", () => {
     expect(selectNoGoZoneSchema).toBeDefined();
     expect(insertBlastRadiusRuleSchema).toBeDefined();
     expect(selectBlastRadiusRuleSchema).toBeDefined();
+    expect(insertGuardrailSchema).toBeDefined();
+    expect(selectGuardrailSchema).toBeDefined();
     expect(insertBudgetCapSchema).toBeDefined();
     expect(selectBudgetCapSchema).toBeDefined();
     expect(insertModelConfigSchema).toBeDefined();
@@ -292,6 +308,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(repoIngestionStatusZodSchema.safeParse("ready").success).toBe(true);
     expect(issueStateZodSchema.safeParse("open").success).toBe(true);
     expect(runStatusZodSchema.safeParse("queued").success).toBe(true);
+    expect(guardrailSeverityZodSchema.safeParse("strict").success).toBe(true);
     expect(budgetCapTypeZodSchema.safeParse("per_issue").success).toBe(true);
     expect(modelProviderZodSchema.safeParse("anthropic").success).toBe(true);
     expect(chunkTypeZodSchema.safeParse("code").success).toBe(true);
@@ -382,6 +399,30 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.maxFilesChanged.notNull).toBe(false);
     expect(columns.maxLinesChanged.notNull).toBe(false);
     expect(columns.createdByUserId.notNull).toBe(false);
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
+  });
+
+  it("defines guardrails table with expected columns and configuration", () => {
+    const columns = getTableColumns(guardrails);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.repoId).toBeDefined();
+    expect(columns.name).toBeDefined();
+    expect(columns.description).toBeDefined();
+    expect(columns.severity).toBeDefined();
+    expect(columns.isActive).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.repoId.notNull).toBe(false);
+    expect(columns.name.notNull).toBe(true);
+    expect(columns.description.notNull).toBe(true);
+    expect(columns.severity.notNull).toBe(true);
+    expect(columns.isActive.notNull).toBe(true);
     expect(columns.createdAt.notNull).toBe(true);
     expect(columns.updatedAt.notNull).toBe(true);
   });
@@ -532,7 +573,7 @@ describe("@devorbyx/web db schema suite", () => {
 
     expect(columns.id.primary).toBe(true);
     expect(columns.repoId.notNull).toBe(true);
-    expect(columns.issueId.notNull).toBe(true);
+    expect(columns.issueId.notNull).toBe(false);
     expect(columns.triggeredByUserId.notNull).toBe(false);
     expect(columns.approvedByUserId.notNull).toBe(false);
     expect(columns.status.notNull).toBe(true);
@@ -1065,10 +1106,13 @@ describe("@devorbyx/web db schema suite", () => {
         authorGithubUsername: "core-dev",
         labels: ["bug", "high-priority", "agent-eligible"],
         aiTriage: {
-          type: "bug",
-          difficulty: "hard",
+          classification: "bug",
+          suggested_labels: ["bug", "high-priority", "agent-eligible"],
+          priority: "high",
+          missing_information: [],
+          initial_response: "Memory leak in background worker",
+          potential_culprit_files: ["src/worker/pool.ts", "src/worker/memory.ts"],
           likely_files: ["src/worker/pool.ts", "src/worker/memory.ts"],
-          confidence: 0.96,
         },
       })
       .returning();
@@ -1093,10 +1137,13 @@ describe("@devorbyx/web db schema suite", () => {
     expect(issueInRepoB.githubIssueNumber).toBe(42);
     expect(issueInRepoA.labels).toEqual(["bug", "high-priority", "agent-eligible"]);
     expect(issueInRepoA.aiTriage).toEqual({
-      type: "bug",
-      difficulty: "hard",
+      classification: "bug",
+      suggested_labels: ["bug", "high-priority", "agent-eligible"],
+      priority: "high",
+      missing_information: [],
+      initial_response: "Memory leak in background worker",
+      potential_culprit_files: ["src/worker/pool.ts", "src/worker/memory.ts"],
       likely_files: ["src/worker/pool.ts", "src/worker/memory.ts"],
-      confidence: 0.96,
     });
     expect(issueInRepoB.state).toBe("closed");
 
@@ -2022,6 +2069,104 @@ describe("@devorbyx/web db schema suite", () => {
 
     // 8. Clean up hierarchy
     await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+  });
+
+  it("supports global and repo-scoped guardrails with severity enums, default active status, and cascade deletions in postgres", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-guardrails-org-${timestamp}`;
+
+    // 1. Setup parent hierarchy (org and repo)
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({ name: "Guardrails Test Org", slug: testSlug })
+      .returning();
+
+    const [createdRepo] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `gh_repo_gr_${timestamp}`,
+        fullName: "devorbyx/gr-repo",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    // 2. Insert Org-Global Guardrail (repoId is null)
+    const [globalRule] = await db
+      .insert(guardrails)
+      .values({
+        orgId: createdOrg.id,
+        name: "No secrets in code",
+        description: "Never hardcode passwords or API keys in source files.",
+        severity: "strict",
+      })
+      .returning();
+
+    expect(globalRule).toBeDefined();
+    expect(globalRule.orgId).toBe(createdOrg.id);
+    expect(globalRule.repoId).toBeNull();
+    expect(globalRule.name).toBe("No secrets in code");
+    expect(globalRule.severity).toBe("strict");
+    expect(globalRule.isActive).toBe(true);
+    expect(globalRule.createdAt).toBeInstanceOf(Date);
+    expect(globalRule.updatedAt).toBeInstanceOf(Date);
+
+    // 3. Insert Repo-Specific Guardrail
+    const [repoRule] = await db
+      .insert(guardrails)
+      .values({
+        orgId: createdOrg.id,
+        repoId: createdRepo.id,
+        name: "React hook rules",
+        description: "Always specify dependency arrays in useEffect hooks.",
+        severity: "warning",
+      })
+      .returning();
+
+    expect(repoRule).toBeDefined();
+    expect(repoRule.orgId).toBe(createdOrg.id);
+    expect(repoRule.repoId).toBe(createdRepo.id);
+    expect(repoRule.severity).toBe("warning");
+
+    // 4. Update guardrail status
+    const [updatedRule] = await db
+      .update(guardrails)
+      .set({ isActive: false, severity: "info" })
+      .where(eq(guardrails.id, repoRule.id))
+      .returning();
+
+    expect(updatedRule.isActive).toBe(false);
+    expect(updatedRule.severity).toBe("info");
+
+    // 5. Cascade deletion from repo
+    await db.delete(repos).where(eq(repos.id, createdRepo.id));
+
+    const remainingRepoRules = await db
+      .select()
+      .from(guardrails)
+      .where(eq(guardrails.id, repoRule.id));
+    expect(remainingRepoRules.length).toBe(0);
+
+    // 6. Org-level rule still exists
+    const remainingOrgRules = await db
+      .select()
+      .from(guardrails)
+      .where(eq(guardrails.id, globalRule.id));
+    expect(remainingOrgRules.length).toBe(1);
+
+    // 7. Cleanup org (cascades global rule)
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+
+    const remainingAllRules = await db
+      .select()
+      .from(guardrails)
+      .where(eq(guardrails.orgId, createdOrg.id));
+    expect(remainingAllRules.length).toBe(0);
   });
 
   it("enforces compound unique constraints on budget_caps, handles null repo_id uniqueness, creator set-null, and cascade deletions in postgres", async () => {

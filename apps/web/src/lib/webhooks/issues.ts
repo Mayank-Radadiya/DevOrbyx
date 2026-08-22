@@ -120,14 +120,42 @@ export function extractLabelNames(labels?: Array<GitHubLabel | string> | null): 
     .filter((name) => name.length > 0);
 }
 
+import { startIssueTriageWorkflow } from "../temporal";
+
+export interface EnqueueAITriageJobOptions {
+  repoId: string;
+  orgId: string;
+  issueNumber: number;
+  title: string;
+  body?: string;
+  issueId?: string;
+  repoFullName?: string;
+  installationId?: number | null;
+}
+
 /**
- * Enqueues a background job to perform AI triage on a newly opened issue.
- * Note: Tasks 64 & 65 will implement the LLM triage pipeline and GitHub comment posting.
+ * Enqueues a background Temporal workflow to perform AI triage on a newly opened issue.
  *
- * @param issueId Database UUID of the issue
+ * @param issueIdOrOptions Database UUID of the issue, or strongly-typed triage dispatch options
  */
-export async function enqueueAITriageJob(issueId: string): Promise<void> {
-  console.log(`[AI Triage Job Enqueued] issueId=${issueId}`);
+export async function enqueueAITriageJob(
+  issueIdOrOptions: string | EnqueueAITriageJobOptions
+): Promise<void> {
+  if (typeof issueIdOrOptions === "string") {
+    console.log(`[AI Triage Job Enqueued] issueId=${issueIdOrOptions}`);
+    return;
+  }
+
+  await startIssueTriageWorkflow({
+    repoId: issueIdOrOptions.repoId,
+    orgId: issueIdOrOptions.orgId,
+    issueNumber: issueIdOrOptions.issueNumber,
+    title: issueIdOrOptions.title,
+    body: issueIdOrOptions.body,
+    issueId: issueIdOrOptions.issueId,
+    repoFullName: issueIdOrOptions.repoFullName,
+    installationId: issueIdOrOptions.installationId,
+  });
 }
 
 /**
@@ -304,11 +332,26 @@ export async function handleIssuesEvent(
   // 8. Enqueue AI Triage strictly on genuinely new 'opened' action (prevent duplicate triage on redelivery)
   let triageEnqueued = false;
   if (payload.action === "opened" && isGenuinelyNew && savedIssue?.id) {
-    try {
-      await enqueueAITriageJob(savedIssue.id);
-      triageEnqueued = true;
-    } catch (error) {
-      console.error(`Failed to enqueue AI triage job for issue ${savedIssue.id}:`, error);
+    if (!repo.aiIssueTriageEnabled) {
+      console.log(
+        `AI triage disabled for repo ${repo.fullName}; skipping triage for issue #${githubIssueNumber}.`
+      );
+    } else {
+      try {
+        await enqueueAITriageJob({
+          repoId: repo.id,
+          orgId: repo.orgId,
+          issueNumber: githubIssueNumber,
+          title,
+          body,
+          issueId: savedIssue.id,
+          repoFullName: repo.fullName,
+          installationId: payload.installation?.id ?? null,
+        });
+        triageEnqueued = true;
+      } catch (error) {
+        console.error(`Failed to enqueue AI triage job for issue ${savedIssue.id}:`, error);
+      }
     }
   }
 

@@ -36,6 +36,11 @@ export const serverEnvSchema = z.object({
   BETTER_AUTH_URL: z.string().url().optional().default("http://localhost:3000"),
   JWT_SECRET: z.string().min(16).default("devorbyx_dev_jwt_secret_32chars_long_key!!"),
   ENCRYPTION_KEY: z.string().min(16).default("devorbyx_dev_aes_key_32chars_secure!!"),
+  INTERNAL_API_SECRET: z
+    .string()
+    .min(16)
+    .optional()
+    .default("devorbyx_dev_internal_api_secret_32chars_long!!"),
 
   // GitHub App Integration (Task 41 / GitHub App Registration)
   GITHUB_APP_ID: z.string().optional(),
