@@ -1106,10 +1106,12 @@ describe("@devorbyx/web db schema suite", () => {
         authorGithubUsername: "core-dev",
         labels: ["bug", "high-priority", "agent-eligible"],
         aiTriage: {
-          type: "bug",
-          difficulty: "hard",
-          likely_files: ["src/worker/pool.ts", "src/worker/memory.ts"],
-          confidence: 0.96,
+          classification: "bug",
+          suggested_labels: ["bug", "high-priority", "agent-eligible"],
+          priority: "high",
+          missing_information: [],
+          initial_response: "Memory leak in background worker",
+          potential_culprit_files: ["src/worker/pool.ts", "src/worker/memory.ts"],
         },
       })
       .returning();
@@ -1134,10 +1136,12 @@ describe("@devorbyx/web db schema suite", () => {
     expect(issueInRepoB.githubIssueNumber).toBe(42);
     expect(issueInRepoA.labels).toEqual(["bug", "high-priority", "agent-eligible"]);
     expect(issueInRepoA.aiTriage).toEqual({
-      type: "bug",
-      difficulty: "hard",
-      likely_files: ["src/worker/pool.ts", "src/worker/memory.ts"],
-      confidence: 0.96,
+      classification: "bug",
+      suggested_labels: ["bug", "high-priority", "agent-eligible"],
+      priority: "high",
+      missing_information: [],
+      initial_response: "Memory leak in background worker",
+      potential_culprit_files: ["src/worker/pool.ts", "src/worker/memory.ts"],
     });
     expect(issueInRepoB.state).toBe("closed");
 
