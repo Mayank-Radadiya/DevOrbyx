@@ -176,6 +176,13 @@
       "when": 1787374000000,
       "tag": "0024_org_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1787388175355,
+      "tag": "0025_new_crystal",
+      "breakpoints": true
     }
   ]
 }

@@ -59,6 +59,10 @@ export const serverEnvSchema = z.object({
   GEMINI_API_KEY: z.string().optional(),
   LITELLM_PROXY_URL: z.string().url().optional().default("http://localhost:4000"),
   LITELLM_MASTER_KEY: z.string().optional(),
+
+  // Billing (Stripe / Epic 8)
+  STRIPE_SECRET_KEY: z.string().optional(),
+  NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: z.string().optional(),
 });
 
 /**
