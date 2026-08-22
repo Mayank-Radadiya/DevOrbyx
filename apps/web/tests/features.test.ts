@@ -33,8 +33,9 @@ function routedChain(
         if (capture) capture.conflict = arg;
         return chain;
       },
-      then: (resolve: any, reject: any) => Promise.resolve(rows).then(resolve, reject),
-      catch: (reject: any) => Promise.resolve(rows).catch(reject),
+      then: (resolve?: (value: unknown[]) => unknown, reject?: (reason: unknown) => unknown) =>
+        Promise.resolve(rows).then(resolve, reject),
+      catch: (reject?: (reason: unknown) => unknown) => Promise.resolve(rows).catch(reject),
     };
     return chain;
   };
