@@ -19,14 +19,24 @@ type MockDbChain = {
   limit: (n: number) => Promise<unknown[]>;
   set: (vals?: unknown) => MockDbChain;
   returning: () => Promise<unknown[]>;
+  values: (vals?: unknown) => MockDbChain;
 };
 
 type MockDbClient = {
   select: (fields?: unknown) => MockDbChain;
   update: (table?: unknown) => MockDbChain;
   delete: (table?: unknown) => MockDbChain;
+  insert: (table?: unknown) => MockDbChain;
 };
 const dbMock = db as unknown as MockDbClient;
+spyOn(dbMock, "insert").mockImplementation(
+  () =>
+    ({
+      values: () => ({
+        returning: async () => [{ id: "audit_mock_id" }],
+      }),
+    }) as unknown as MockDbChain
+);
 
 const testOwnerUserId = "11111111-1111-1111-1111-111111111111";
 const testMaintainerUserId = "22222222-2222-2222-2222-222222222222";

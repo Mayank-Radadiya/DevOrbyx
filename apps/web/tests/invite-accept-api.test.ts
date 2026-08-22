@@ -30,6 +30,14 @@ type MockDbClient = {
   transaction: <T>(cb: (tx: MockTx) => Promise<T>) => Promise<T>;
 };
 const dbMock = db as unknown as MockDbClient;
+spyOn(dbMock, "insert").mockImplementation(
+  () =>
+    ({
+      values: () => ({
+        returning: async () => [{ id: "audit_mock_id" }],
+      }),
+    }) as unknown as MockDbChain
+);
 
 const testUserId = "a1111111-1111-1111-1111-111111111111";
 const testOrgId = "b1111111-1111-1111-1111-111111111111";

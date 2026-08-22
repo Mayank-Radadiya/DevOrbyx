@@ -63,7 +63,24 @@ const mockAuthSession = {
   userAgent: "Org-Tester/1.0",
 };
 
-describe("Task 1: Organization Creation & Listing API (/api/orgs)", () => {
+let defaultInsertSpy: ReturnType<typeof spyOn>;
+
+beforeEach(() => {
+  defaultInsertSpy = spyOn(dbMock, "insert").mockImplementation(
+    () =>
+      ({
+        values: () => ({
+          returning: async () => [{ id: "mock_audit_id" }],
+        }),
+      }) as unknown as MockDbChain
+  );
+});
+
+afterEach(() => {
+  defaultInsertSpy.mockRestore();
+});
+
+describe("Task 1: Organization Creation & Multi-Tenancy Architecture", () => {
   describe("POST /api/orgs", () => {
     it("returns 401 Unauthorized if caller is unauthenticated", async () => {
       const req = new NextRequest("http://localhost:3000/api/orgs", {
@@ -439,12 +456,21 @@ describe("Task 2: Org Members List & Add API (/api/orgs/[orgId]/members)", () =>
         createdAt: new Date(),
       };
 
-      const insertSpy = spyOn(dbMock, "insert").mockImplementationOnce(
+      let memberInserted = false;
+      const insertSpy = spyOn(dbMock, "insert").mockImplementation(
         () =>
           ({
-            values: () => ({
-              returning: async () => [mockNewMembership],
-            }),
+            values: () => {
+              if (!memberInserted) {
+                memberInserted = true;
+                return {
+                  returning: async () => [mockNewMembership],
+                };
+              }
+              return {
+                returning: async () => [{ id: "mock_audit_id" }],
+              };
+            },
           }) as unknown as MockDbChain
       );
 

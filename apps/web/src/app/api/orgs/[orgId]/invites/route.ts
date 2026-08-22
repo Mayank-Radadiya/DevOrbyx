@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { db, orgInvites, orgMemberships, orgs, users } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
+import { logAuditAction } from "@/lib/audit-logger";
 import { sendInviteEmail } from "@/lib/email";
 import { createInviteSchema } from "@/lib/validations/invite";
 
@@ -20,7 +21,7 @@ export const dynamic = "force-dynamic";
  * 5. Upserts into `org_invites` table (refreshing token/expiry if pending invite exists).
  * 6. Dispatches invitation email.
  */
-export const POST = withRole("maintainer", async (req: NextRequest, { orgId, userRole }) => {
+export const POST = withRole("maintainer", async (req: NextRequest, { user, orgId, userRole }) => {
   let body: unknown;
   try {
     body = await req.json();
@@ -103,6 +104,16 @@ export const POST = withRole("maintainer", async (req: NextRequest, { orgId, use
 
     // 5. Trigger invitation email
     await sendInviteEmail(email, org.name, token);
+
+    // 6. Record audit log
+    await logAuditAction({
+      orgId,
+      actorId: user.id,
+      action: "member.invited",
+      targetType: "user",
+      targetId: invite.id,
+      metadata: { email, role },
+    });
 
     return NextResponse.json(
       {

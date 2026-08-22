@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import type Stripe from "stripe";
 import { db, orgs } from "@/db";
+import { logAuditAction } from "@/lib/audit-logger";
 import { getStripeClient } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
@@ -132,6 +133,19 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session):
       updatedAt: new Date(),
     })
     .where(eq(orgs.id, orgId));
+
+  // Record audit log (System action with actorId = null)
+  await logAuditAction({
+    orgId,
+    actorId: null,
+    action: "billing.upgraded",
+    targetType: "organization",
+    targetId: orgId,
+    metadata: {
+      plan: "pro",
+      event: "checkout.session.completed",
+    },
+  });
 }
 
 async function handleSubscriptionUpdated(subscription: Stripe.Subscription): Promise<void> {
@@ -153,11 +167,37 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription): Pro
 
   if (subscription.status === "active" || subscription.status === "trialing") {
     await db.update(orgs).set({ plan: "pro", updatedAt: new Date() }).where(eq(orgs.id, orgId));
+
+    // Record audit log (System action)
+    await logAuditAction({
+      orgId,
+      actorId: null,
+      action: "billing.upgraded",
+      targetType: "organization",
+      targetId: orgId,
+      metadata: {
+        plan: "pro",
+        status: subscription.status,
+      },
+    });
   } else if (SUBSCRIPTION_TERMINAL_STATUSES.has(subscription.status)) {
     await db
       .update(orgs)
       .set({ plan: "free", stripeSubscriptionId: null, updatedAt: new Date() })
       .where(eq(orgs.id, orgId));
+
+    // Record audit log (System action)
+    await logAuditAction({
+      orgId,
+      actorId: null,
+      action: "billing.downgraded",
+      targetType: "organization",
+      targetId: orgId,
+      metadata: {
+        plan: "free",
+        status: subscription.status,
+      },
+    });
   } else {
     // Transitional statuses (past_due, incomplete) intentionally leave the plan unchanged.
     console.warn(
@@ -187,4 +227,17 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription): Pro
     .update(orgs)
     .set({ plan: "free", stripeSubscriptionId: null, updatedAt: new Date() })
     .where(eq(orgs.id, orgId));
+
+  // Record audit log (System action)
+  await logAuditAction({
+    orgId,
+    actorId: null,
+    action: "billing.downgraded",
+    targetType: "organization",
+    targetId: orgId,
+    metadata: {
+      plan: "free",
+      reason: "subscription_deleted",
+    },
+  });
 }

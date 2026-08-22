@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { and, asc, eq, isNull, or } from "drizzle-orm";
 import { db, guardrails, repos, type GuardrailSeverity } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
+import { logAuditAction } from "@/lib/audit-logger";
 import { isValidUuid } from "@/lib/rbac";
 import { createGuardrailSchema, type GuardrailWithRepo } from "@/lib/validations/guardrail";
 
@@ -106,7 +107,7 @@ export const GET = withRole("viewer", async (req: NextRequest, { orgId }) => {
  *   actually belongs to the organization (`org_id == orgId`) before inserting the record.
  * - Tenant Isolation: Strictly enforces `orgId` as the parent organization.
  */
-export const POST = withRole("maintainer", async (req: NextRequest, { orgId }) => {
+export const POST = withRole("maintainer", async (req: NextRequest, { user, orgId }) => {
   let body: unknown;
   try {
     body = await req.json();
@@ -164,6 +165,20 @@ export const POST = withRole("maintainer", async (req: NextRequest, { orgId }) =
         isActive: targetIsActive,
       })
       .returning();
+
+    // 3. Record audit log
+    await logAuditAction({
+      orgId,
+      actorId: user.id,
+      action: "guardrail.created",
+      targetType: "guardrail",
+      targetId: newGuardrail.id,
+      metadata: {
+        name: newGuardrail.name,
+        severity: newGuardrail.severity,
+        repoId: targetRepoId,
+      },
+    });
 
     const responseData: GuardrailWithRepo = {
       id: newGuardrail.id,

@@ -1,8 +1,12 @@
 import { describe, expect, it, spyOn, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { createNotification, createNotificationSchema } from "../src/lib/notifications";
-import { GET as getNotifications } from "../src/app/api/notifications/route";
+import {
+  GET as getNotifications,
+  PATCH as patchNotifications,
+} from "../src/app/api/notifications/route";
 import { PATCH as markNotificationAsRead } from "../src/app/api/notifications/[id]/read/route";
+import { PATCH as markReadEndpoint } from "../src/app/api/notifications/mark-read/route";
 import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
 
@@ -47,7 +51,7 @@ const mockAuthUserB = {
   name: "userB",
 };
 
-describe("Task 41: Notification Delivery Service & API", () => {
+describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
   let activeSpies: Array<{ mockRestore: () => void }> = [];
 
   afterEach(() => {
@@ -399,6 +403,131 @@ describe("Task 41: Notification Delivery Service & API", () => {
       expect(data.success).toBe(true);
       expect(data.notification.isRead).toBe(true);
       expect(data.notification.id).toBe(notificationAId);
+    });
+  });
+
+  describe("PATCH /api/notifications/mark-read & PATCH /api/notifications (Bulk & Single mark read)", () => {
+    it("marks single notification as read via PATCH /api/notifications/mark-read", async () => {
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: mockAuthUserA,
+        session: { id: "sess_a" },
+      });
+      activeSpies.push(authSpy);
+
+      const mockUpdated = {
+        id: notificationAId,
+        userId: userAId,
+        orgId,
+        type: "approval_requested",
+        title: "Action Required",
+        body: "Approval requested",
+        link: "/dashboard/acme/runs/1",
+        isRead: true,
+        relatedRunId: runId,
+        createdAt: new Date(),
+      };
+
+      const chain: MockDbChain = {
+        from: () => chain,
+        where: () => chain,
+        orderBy: () => chain,
+        limit: (() => Promise.resolve([])) as unknown as (
+          n: number
+        ) => Promise<unknown[]> & MockDbChain,
+        offset: async () => [],
+        values: () => chain,
+        returning: async () => [mockUpdated],
+        set: () => chain,
+      };
+
+      const updateSpy = spyOn(dbMock, "update").mockReturnValue(chain);
+      activeSpies.push(updateSpy);
+
+      const req = new NextRequest("http://localhost:3000/api/notifications/mark-read", {
+        method: "PATCH",
+        body: JSON.stringify({ notification_id: notificationAId }),
+      });
+      const res = await markReadEndpoint(req);
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.notification.isRead).toBe(true);
+    });
+
+    it("marks all notifications as read via PATCH /api/notifications/mark-read", async () => {
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: mockAuthUserA,
+        session: { id: "sess_a" },
+      });
+      activeSpies.push(authSpy);
+
+      const mockUpdatedList = [
+        { id: notificationAId, isRead: true },
+        { id: "e6666666-6666-4666-8666-666666666666", isRead: true },
+      ];
+
+      const chain: MockDbChain = {
+        from: () => chain,
+        where: () => chain,
+        orderBy: () => chain,
+        limit: (() => Promise.resolve([])) as unknown as (
+          n: number
+        ) => Promise<unknown[]> & MockDbChain,
+        offset: async () => [],
+        values: () => chain,
+        returning: async () => mockUpdatedList,
+        set: () => chain,
+      };
+
+      const updateSpy = spyOn(dbMock, "update").mockReturnValue(chain);
+      activeSpies.push(updateSpy);
+
+      const req = new NextRequest("http://localhost:3000/api/notifications/mark-read", {
+        method: "PATCH",
+        body: JSON.stringify({ markAll: true }),
+      });
+      const res = await markReadEndpoint(req);
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.count).toBe(2);
+    });
+
+    it("marks all notifications as read via PATCH /api/notifications", async () => {
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: mockAuthUserA,
+        session: { id: "sess_a" },
+      });
+      activeSpies.push(authSpy);
+
+      const chain: MockDbChain = {
+        from: () => chain,
+        where: () => chain,
+        orderBy: () => chain,
+        limit: (() => Promise.resolve([])) as unknown as (
+          n: number
+        ) => Promise<unknown[]> & MockDbChain,
+        offset: async () => [],
+        values: () => chain,
+        returning: async () => [{ id: notificationAId, isRead: true }],
+        set: () => chain,
+      };
+
+      const updateSpy = spyOn(dbMock, "update").mockReturnValue(chain);
+      activeSpies.push(updateSpy);
+
+      const req = new NextRequest("http://localhost:3000/api/notifications", {
+        method: "PATCH",
+        body: JSON.stringify({ markAll: true }),
+      });
+      const res = await patchNotifications(req);
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.count).toBe(1);
     });
   });
 });

@@ -5,25 +5,31 @@ import type { NotificationType } from "@/db";
 
 export interface NotificationItemData {
   id: string;
-  userId: string;
-  orgId: string;
-  type: NotificationType;
+  userId?: string;
+  orgId?: string;
+  type: NotificationType | "success" | "warning" | "error" | "info" | string;
   title: string;
-  body: string;
+  body?: string | null;
+  message?: string | null;
   link?: string | null;
-  isRead: boolean;
+  action_url?: string | null;
+  actionUrl?: string | null;
+  isRead?: boolean;
+  is_read?: boolean;
   relatedRunId?: string | null;
-  createdAt: string | Date;
+  createdAt?: string | Date | number;
+  created_at?: string | Date | number;
 }
 
-interface UseNotificationsOptions {
+export interface UseNotificationsOptions {
   pollingIntervalMs?: number;
+  refreshInterval?: number;
   unreadOnly?: boolean;
   limit?: number;
   enabled?: boolean;
 }
 
-interface UseNotificationsResult {
+export interface UseNotificationsResult {
   notifications: NotificationItemData[];
   unreadCount: number;
   isLoading: boolean;
@@ -34,12 +40,43 @@ interface UseNotificationsResult {
   markAllAsRead: () => Promise<void>;
 }
 
+/**
+ * Normalizes a raw notification object so standard properties are always available.
+ */
+function normalizeNotification(raw: Record<string, unknown>): NotificationItemData {
+  const isRead = raw.isRead !== undefined ? Boolean(raw.isRead) : Boolean(raw.is_read);
+  const link = (raw.link ?? raw.action_url ?? raw.actionUrl ?? null) as string | null;
+  const body = (raw.body ?? raw.message ?? "") as string;
+  const createdAt = (raw.createdAt ?? raw.created_at ?? new Date()) as string | Date | number;
+
+  return {
+    id: String(raw.id || ""),
+    userId: raw.userId ? String(raw.userId) : undefined,
+    orgId: raw.orgId ? String(raw.orgId) : undefined,
+    type: String(raw.type || "info"),
+    title: String(raw.title || ""),
+    body,
+    message: body,
+    link,
+    action_url: link,
+    actionUrl: link,
+    isRead,
+    is_read: isRead,
+    relatedRunId: raw.relatedRunId ? String(raw.relatedRunId) : null,
+    createdAt,
+    created_at: createdAt,
+  };
+}
+
 export function useNotifications({
-  pollingIntervalMs = 30000,
+  pollingIntervalMs,
+  refreshInterval,
   unreadOnly = false,
   limit = 20,
   enabled = true,
 }: UseNotificationsOptions = {}): UseNotificationsResult {
+  const intervalMs = refreshInterval ?? pollingIntervalMs ?? 30000;
+
   const [notifications, setNotifications] = useState<NotificationItemData[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -92,8 +129,22 @@ export function useNotifications({
 
         const data = await res.json();
         if (isMountedRef.current) {
-          setNotifications(data.notifications || []);
-          setUnreadCount(data.unreadCount ?? 0);
+          const rawItems = Array.isArray(data.notifications)
+            ? data.notifications
+            : Array.isArray(data.data)
+              ? data.data
+              : [];
+          const normalized = rawItems.map((item: Record<string, unknown>) =>
+            normalizeNotification(item)
+          );
+          setNotifications(normalized);
+
+          const count = data.unreadCount ?? data.unread_count;
+          if (typeof count === "number") {
+            setUnreadCount(count);
+          } else {
+            setUnreadCount(normalized.filter((n: NotificationItemData) => !n.isRead).length);
+          }
         }
       } catch (err: unknown) {
         if (isMountedRef.current) {
@@ -115,53 +166,64 @@ export function useNotifications({
   const markAsRead = useCallback(async (id: string) => {
     // 1. Optimistic local state update
     setNotifications((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, isRead: true } : item))
+      prev.map((item) => (item.id === id ? { ...item, isRead: true, is_read: true } : item))
     );
     setUnreadCount((prev) => Math.max(0, prev - 1));
 
-    // 2. Call backend API
+    // 2. Call backend API (try mark-read endpoint, fallback to [id]/read)
     try {
-      const res = await fetch(`/api/notifications/${id}/read`, {
+      const res = await fetch(`/api/notifications/mark-read`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
         },
+        body: JSON.stringify({ notification_id: id }),
       });
 
       if (!res.ok) {
-        // If request failed, could revert or refresh
-        console.warn(`[useNotifications] Mark as read failed with status ${res.status}`);
+        // Fallback to legacy route if needed
+        await fetch(`/api/notifications/${id}/read`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+        });
       }
-    } catch (err) {
-      console.warn("[useNotifications] Mark as read network error:", err);
+    } catch {
+      // Network error, keep optimistic state
     }
   }, []);
 
   // Mark all listed unread notifications as read with optimistic UI update
   const markAllAsRead = useCallback(async () => {
-    const unreadIds = notifications.filter((n) => !n.isRead).map((n) => n.id);
-    if (unreadIds.length === 0) return;
-
     // 1. Optimistically update all to read
-    setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
+    setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true, is_read: true })));
     setUnreadCount(0);
 
-    // 2. Send mark-as-read requests in parallel
+    // 2. Call backend mark-read API without ID to mark all
     try {
-      await Promise.allSettled(
-        unreadIds.map((id) =>
-          fetch(`/api/notifications/${id}/read`, {
-            method: "PATCH",
-            headers: {
-              "Content-Type": "application/json",
-            },
-          })
-        )
-      );
-    } catch (err) {
-      console.warn("[useNotifications] Mark all as read error:", err);
+      const res = await fetch(`/api/notifications/mark-read`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ markAll: true }),
+      });
+
+      if (!res.ok) {
+        // Fallback to PATCH /api/notifications
+        await fetch(`/api/notifications`, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ markAll: true }),
+        });
+      }
+    } catch {
+      // Network error, keep optimistic state
     }
-  }, [notifications]);
+  }, []);
 
   // Initial fetch on mount
   useEffect(() => {
@@ -178,7 +240,7 @@ export function useNotifications({
 
   // Periodic polling interval
   useEffect(() => {
-    if (!enabled || pollingIntervalMs <= 0) return;
+    if (!enabled || intervalMs <= 0) return;
 
     const intervalId = setInterval(() => {
       // Only poll when document is visible
@@ -186,10 +248,10 @@ export function useNotifications({
         return;
       }
       fetchNotifications(true);
-    }, pollingIntervalMs);
+    }, intervalMs);
 
     return () => clearInterval(intervalId);
-  }, [enabled, pollingIntervalMs, fetchNotifications]);
+  }, [enabled, intervalMs, fetchNotifications]);
 
   return {
     notifications,

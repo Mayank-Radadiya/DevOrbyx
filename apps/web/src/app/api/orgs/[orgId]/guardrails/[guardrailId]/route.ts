@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, guardrails, repos, type GuardrailSeverity } from "@/db";
 import { withRole, type RouteParams } from "@/lib/api-middlewares";
+import { logAuditAction } from "@/lib/audit-logger";
 import { isValidUuid } from "@/lib/rbac";
 import { updateGuardrailSchema, type GuardrailWithRepo } from "@/lib/validations/guardrail";
 
@@ -104,7 +105,7 @@ export const GET = withRole("viewer", async (_req: NextRequest, { orgId, params 
  *   to ensure maintainers cannot modify guardrails belonging to other organizations.
  * - Repo Validation: If updating repo_id, verifies the target repository belongs to this org.
  */
-export const PATCH = withRole("maintainer", async (req: NextRequest, { orgId, params }) => {
+export const PATCH = withRole("maintainer", async (req: NextRequest, { user, orgId, params }) => {
   const guardrailId = await resolveGuardrailId(params);
   if (!guardrailId) {
     return NextResponse.json({ error: "Invalid guardrail ID format" }, { status: 400 });
@@ -193,6 +194,19 @@ export const PATCH = withRole("maintainer", async (req: NextRequest, { orgId, pa
       .where(and(eq(guardrails.id, guardrailId), eq(guardrails.orgId, orgId)))
       .returning();
 
+    // 3. Record audit log
+    await logAuditAction({
+      orgId,
+      actorId: user.id,
+      action: "guardrail.updated",
+      targetType: "guardrail",
+      targetId: guardrailId,
+      metadata: {
+        name: updated.name,
+        changes: parseResult.data,
+      },
+    });
+
     // Query attached repo details if applicable
     let attachedRepo: { id: string; fullName: string; isActive: boolean } | null = null;
     if (updated.repoId) {
@@ -245,7 +259,7 @@ export const PATCH = withRole("maintainer", async (req: NextRequest, { orgId, pa
  * - Tenant Isolation: Strictly includes `WHERE id = guardrailId AND org_id = orgId`
  *   to ensure maintainers cannot delete guardrails from other organizations.
  */
-export const DELETE = withRole("maintainer", async (_req: NextRequest, { orgId, params }) => {
+export const DELETE = withRole("maintainer", async (_req: NextRequest, { user, orgId, params }) => {
   const guardrailId = await resolveGuardrailId(params);
   if (!guardrailId) {
     return NextResponse.json({ error: "Invalid guardrail ID format" }, { status: 400 });
@@ -254,7 +268,7 @@ export const DELETE = withRole("maintainer", async (_req: NextRequest, { orgId, 
   try {
     // 1. Verify existence before deletion
     const [existing] = await db
-      .select({ id: guardrails.id })
+      .select({ id: guardrails.id, name: guardrails.name })
       .from(guardrails)
       .where(and(eq(guardrails.id, guardrailId), eq(guardrails.orgId, orgId)))
       .limit(1);
@@ -270,6 +284,18 @@ export const DELETE = withRole("maintainer", async (_req: NextRequest, { orgId, 
     await db
       .delete(guardrails)
       .where(and(eq(guardrails.id, guardrailId), eq(guardrails.orgId, orgId)));
+
+    // 3. Record audit log
+    await logAuditAction({
+      orgId,
+      actorId: user.id,
+      action: "guardrail.deleted",
+      targetType: "guardrail",
+      targetId: guardrailId,
+      metadata: {
+        name: existing.name,
+      },
+    });
 
     return NextResponse.json(
       {

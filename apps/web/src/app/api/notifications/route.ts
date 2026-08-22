@@ -114,3 +114,79 @@ export const GET = withAuth(async (req: NextRequest, { user }) => {
     );
   }
 });
+
+const patchSchema = z
+  .object({
+    notification_id: z.string().uuid().optional(),
+    id: z.string().uuid().optional(),
+    markAll: z.boolean().optional(),
+  })
+  .optional();
+
+/**
+ * PATCH /api/notifications
+ * Marks a specific notification or all notifications as read for the authenticated user.
+ */
+export const PATCH = withAuth(async (req: NextRequest, { user }) => {
+  let body: { notification_id?: string; id?: string; markAll?: boolean } | undefined;
+
+  try {
+    const text = await req.text();
+    if (text && text.trim().length > 0) {
+      body = JSON.parse(text);
+    }
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
+  }
+
+  const parseResult = patchSchema.safeParse(body);
+  if (!parseResult.success) {
+    return NextResponse.json(
+      { error: "Invalid request payload", details: parseResult.error.flatten().fieldErrors },
+      { status: 400 }
+    );
+  }
+
+  const notificationId = parseResult.data?.notification_id || parseResult.data?.id;
+
+  try {
+    if (notificationId) {
+      const [updated] = await db
+        .update(notifications)
+        .set({ isRead: true })
+        .where(and(eq(notifications.id, notificationId), eq(notifications.userId, user.id)))
+        .returning();
+
+      if (!updated) {
+        return NextResponse.json({ error: "Notification not found" }, { status: 404 });
+      }
+
+      return NextResponse.json(
+        {
+          success: true,
+          notification: updated,
+        },
+        { status: 200 }
+      );
+    } else {
+      const updatedList = await db
+        .update(notifications)
+        .set({ isRead: true })
+        .where(and(eq(notifications.userId, user.id), eq(notifications.isRead, false)))
+        .returning();
+
+      return NextResponse.json(
+        {
+          success: true,
+          count: updatedList.length,
+        },
+        { status: 200 }
+      );
+    }
+  } catch {
+    return NextResponse.json(
+      { error: "Failed to update notification(s) due to an internal error" },
+      { status: 500 }
+    );
+  }
+});

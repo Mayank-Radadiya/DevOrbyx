@@ -48,16 +48,26 @@ const mockAuthSession = {
 
 describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", () => {
   let getSessionSpy: ReturnType<typeof spyOn>;
+  let insertSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
     getSessionSpy = spyOn(authApi, "getSession").mockResolvedValue({
       user: mockAuthUser,
       session: mockAuthSession,
     });
+    insertSpy = spyOn(
+      db as unknown as { insert: (...args: any[]) => any },
+      "insert"
+    ).mockImplementation((() => ({
+      values: () => ({
+        returning: async () => [{ id: "mock_audit_id" }],
+      }),
+    })) as any);
   });
 
   afterEach(() => {
     getSessionSpy.mockRestore();
+    insertSpy.mockRestore();
   });
 
   describe("GET /api/orgs/[orgId]/repos/available", () => {

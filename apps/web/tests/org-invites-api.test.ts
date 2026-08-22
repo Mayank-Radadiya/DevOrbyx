@@ -301,15 +301,16 @@ describe("Task 68: Team Invitation and Role Management API", () => {
       };
 
       let insertedValues: Record<string, unknown> | null = null;
-      const insertSpy = spyOn(dbMock, "insert").mockImplementationOnce(
+      const insertSpy = spyOn(dbMock, "insert").mockImplementation(
         () =>
           ({
             values: (vals: Record<string, unknown>) => {
-              insertedValues = vals;
+              if (!insertedValues) insertedValues = vals;
               return {
                 onConflictDoUpdate: () => ({
                   returning: async () => [mockCreatedInvite],
                 }),
+                returning: async () => [{ id: "mock_audit_id" }],
               };
             },
           }) as unknown as MockDbChain
@@ -406,13 +407,14 @@ describe("Task 68: Team Invitation and Role Management API", () => {
         createdAt: new Date(),
       };
 
-      const insertSpy = spyOn(dbMock, "insert").mockImplementationOnce(
+      const insertSpy = spyOn(dbMock, "insert").mockImplementation(
         () =>
           ({
             values: () => ({
               onConflictDoUpdate: () => ({
                 returning: async () => [mockRefreshedInvite],
               }),
+              returning: async () => [{ id: "mock_audit_id" }],
             }),
           }) as unknown as MockDbChain
       );
@@ -706,6 +708,15 @@ describe("Task 68: Team Invitation and Role Management API", () => {
           }) as unknown as MockDbChain
       );
 
+      const insertSpy = spyOn(dbMock, "insert").mockImplementation(
+        () =>
+          ({
+            values: () => ({
+              returning: async () => [{ id: "mock_audit_id" }],
+            }),
+          }) as unknown as MockDbChain
+      );
+
       try {
         const req = new NextRequest(
           `http://localhost:3000/api/orgs/${testOrgId}/invites/${testInviteId}`,
@@ -722,6 +733,7 @@ describe("Task 68: Team Invitation and Role Management API", () => {
         getSessionSpy.mockRestore();
         selectSpy.mockRestore();
         deleteSpy.mockRestore();
+        insertSpy.mockRestore();
       }
     });
   });

@@ -5,6 +5,8 @@ import { db, schema } from "../src";
 import {
   agentEventLogs,
   agentEventLogsRelations,
+  auditLogs,
+  auditLogsRelations,
   blastRadiusRules,
   blastRadiusRulesRelations,
   budgetCapTypeEnum,
@@ -22,6 +24,7 @@ import {
   guardrails,
   guardrailsRelations,
   insertAgentEventLogSchema,
+  insertAuditLogSchema,
   insertBlastRadiusRuleSchema,
   insertBudgetCapSchema,
   insertByokKeySchema,
@@ -74,6 +77,7 @@ import {
   runs,
   runsRelations,
   selectAgentEventLogSchema,
+  selectAuditLogSchema,
   selectBlastRadiusRuleSchema,
   selectBudgetCapSchema,
   selectByokKeySchema,
@@ -800,6 +804,32 @@ describe("@devorbyx/web db schema suite", () => {
     expect(orgsRelations).toBeDefined();
     expect(insertOrgUsageSchema).toBeDefined();
     expect(selectOrgUsageSchema).toBeDefined();
+  });
+
+  it("defines audit_logs table with expected columns, types, defaults, and relations", () => {
+    const columns = getTableColumns(auditLogs);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.actorId).toBeDefined();
+    expect(columns.action).toBeDefined();
+    expect(columns.targetType).toBeDefined();
+    expect(columns.targetId).toBeDefined();
+    expect(columns.metadata).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.actorId.notNull).toBe(false);
+    expect(columns.action.notNull).toBe(true);
+    expect(columns.targetType.notNull).toBe(true);
+    expect(columns.createdAt.notNull).toBe(true);
+
+    expect(auditLogsRelations).toBeDefined();
+    expect(orgsRelations).toBeDefined();
+    expect(usersRelations).toBeDefined();
+    expect(insertAuditLogSchema).toBeDefined();
+    expect(selectAuditLogSchema).toBeDefined();
   });
 
   it("enforces unique constraint on users.github_id in postgres", async () => {

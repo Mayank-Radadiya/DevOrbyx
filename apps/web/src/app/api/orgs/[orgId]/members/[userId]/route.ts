@@ -3,6 +3,7 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { db, orgMemberships, type OrgRole } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
+import { logAuditAction } from "@/lib/audit-logger";
 import { isValidUuid } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
@@ -41,7 +42,7 @@ async function resolveTargetUserId(
  */
 export const PATCH = withRole(
   "maintainer",
-  async (req: NextRequest, { orgId, userRole, params }) => {
+  async (req: NextRequest, { user, orgId, userRole, params }) => {
     const targetUserId = await resolveTargetUserId(params);
     if (!targetUserId) {
       return NextResponse.json({ error: "Invalid target user ID format" }, { status: 400 });
@@ -126,6 +127,19 @@ export const PATCH = withRole(
         })
         .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, targetUserId)))
         .returning();
+
+      // 6. Record audit log
+      await logAuditAction({
+        orgId,
+        actorId: user.id,
+        action: "member.role_updated",
+        targetType: "user",
+        targetId: targetUserId,
+        metadata: {
+          previousRole: targetMembership.role,
+          newRole,
+        },
+      });
 
       return NextResponse.json(
         {
@@ -217,6 +231,18 @@ export const DELETE = withRole(
       await db
         .delete(orgMemberships)
         .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, targetUserId)));
+
+      // 5. Record audit log
+      await logAuditAction({
+        orgId,
+        actorId: user.id,
+        action: "member.removed",
+        targetType: "user",
+        targetId: targetUserId,
+        metadata: {
+          previousRole: targetMembership.role,
+        },
+      });
 
       return NextResponse.json(
         {

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, orgInvites, orgMemberships, orgs } from "@/db";
+import { logAuditAction } from "@/lib/audit-logger";
 import { requireUser, UnauthorizedError } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -107,12 +108,28 @@ export async function POST(req: NextRequest, routeProps: RouteParams) {
         message: "Invitation accepted successfully",
         slug: org.slug,
         orgId: org.id,
+        role: invite.role,
         status: 200,
       };
     });
 
     if ("error" in result && result.error) {
       return NextResponse.json({ error: result.error }, { status: result.status || 400 });
+    }
+
+    // Record audit log
+    if (result.orgId) {
+      await logAuditAction({
+        orgId: result.orgId,
+        actorId: user.id,
+        action: "member.joined",
+        targetType: "user",
+        targetId: user.id,
+        metadata: {
+          role: result.role,
+          email: user.email,
+        },
+      });
     }
 
     return NextResponse.json(result, { status: 200 });

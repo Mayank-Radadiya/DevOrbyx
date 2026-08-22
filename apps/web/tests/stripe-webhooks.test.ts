@@ -25,11 +25,22 @@ type MockUpdateChain = {
     where: (condition?: unknown) => Promise<unknown[]>;
   };
 };
+type MockInsertChain = {
+  values: (vals?: unknown) => {
+    returning: (fields?: unknown) => Promise<unknown[]>;
+  };
+};
 type MockDbClient = {
   select: (fields?: unknown) => MockSelectChain;
   update: (table?: unknown) => MockUpdateChain;
+  insert: (table?: unknown) => MockInsertChain;
 };
 const dbMock = db as unknown as MockDbClient;
+spyOn(dbMock, "insert").mockImplementation(() => ({
+  values: () => ({
+    returning: async () => [{ id: "audit_mock_id" }],
+  }),
+}));
 
 function makeEvent(type: string, dataObject: Record<string, unknown>) {
   return {

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { db, repos, orgs } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
+import { logAuditAction } from "@/lib/audit-logger";
 import { getInstallationOctokit } from "@/lib/github";
 import { activateRepoSchema } from "@/lib/validations/repo";
 import { getPlanLimits } from "@/lib/billing/plans";
@@ -24,7 +25,7 @@ export const dynamic = "force-dynamic";
  * `is_active` to true and resets `ingestion_status` to 'pending' instead of throwing
  * a unique constraint violation on `github_repo_id`.
  */
-export const POST = withRole("maintainer", async (req: NextRequest, { orgId }) => {
+export const POST = withRole("maintainer", async (req: NextRequest, { user, orgId }) => {
   let body: unknown;
   try {
     body = await req.json();
@@ -173,6 +174,20 @@ export const POST = withRole("maintainer", async (req: NextRequest, { orgId }) =
 
     // 5. Update org_usage active_repos count
     await syncActiveReposCount(orgId);
+
+    // 6. Record audit log
+    await logAuditAction({
+      orgId,
+      actorId: user.id,
+      action: "repo.activated",
+      targetType: "repo",
+      targetId: activatedRepo.id,
+      metadata: {
+        fullName: targetFullName,
+        githubRepoId: targetGithubRepoId,
+        defaultBranch: targetDefaultBranch,
+      },
+    });
 
     return NextResponse.json(activatedRepo, { status: 201 });
   } catch (error: unknown) {

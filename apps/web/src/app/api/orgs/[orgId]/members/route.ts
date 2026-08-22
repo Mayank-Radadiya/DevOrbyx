@@ -3,6 +3,7 @@ import { z } from "zod";
 import { and, eq, or } from "drizzle-orm";
 import { db, users, orgMemberships, type OrgRole } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
+import { logAuditAction } from "@/lib/audit-logger";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ const addMemberSchema = z
  * Protected with `withRole('maintainer')` (maintainers and owners).
  * Adds a new user to the organization by their GitHub username or email.
  */
-export const POST = withRole("maintainer", async (req: NextRequest, { orgId, userRole }) => {
+export const POST = withRole("maintainer", async (req: NextRequest, { user, orgId, userRole }) => {
   let body: unknown;
   try {
     body = await req.json();
@@ -111,6 +112,20 @@ export const POST = withRole("maintainer", async (req: NextRequest, { orgId, use
         role: role as OrgRole,
       })
       .returning();
+
+    // 4. Record audit log
+    await logAuditAction({
+      orgId,
+      actorId: user.id,
+      action: "member.added",
+      targetType: "user",
+      targetId: targetUser.id,
+      metadata: {
+        role: newMembership.role,
+        email: targetUser.email,
+        githubUsername: targetUser.githubUsername,
+      },
+    });
 
     return NextResponse.json(
       {

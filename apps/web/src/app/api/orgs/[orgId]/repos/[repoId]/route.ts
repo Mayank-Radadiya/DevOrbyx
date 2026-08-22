@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, repos } from "@/db";
 import { withRole, type RouteParams } from "@/lib/api-middlewares";
+import { logAuditAction } from "@/lib/audit-logger";
 import { isValidUuid } from "@/lib/rbac";
 import { enqueueRepoCleanupJob } from "@/lib/webhooks/installation";
 import { decrementRepoUsage } from "@/lib/billing/usage";
@@ -42,7 +43,7 @@ async function resolveTargetRepoId(params?: RouteParams): Promise<string | null>
  * Strict Cross-Tenant Isolation:
  * Explicitly matches `id == repoId AND org_id == orgId`, preventing any cross-tenant deletion attempts.
  */
-export const DELETE = withRole("maintainer", async (_req: NextRequest, { orgId, params }) => {
+export const DELETE = withRole("maintainer", async (_req: NextRequest, { user, orgId, params }) => {
   const targetRepoId = await resolveTargetRepoId(params);
   if (!targetRepoId) {
     return NextResponse.json({ error: "Invalid repository ID format" }, { status: 400 });
@@ -84,6 +85,18 @@ export const DELETE = withRole("maintainer", async (_req: NextRequest, { orgId, 
     // 4. Decrement active_repos count in org_usage
     await decrementRepoUsage(orgId);
 
+    // 5. Record audit log
+    await logAuditAction({
+      orgId,
+      actorId: user.id,
+      action: "repo.deactivated",
+      targetType: "repo",
+      targetId: targetRepoId,
+      metadata: {
+        fullName: existingRepo.fullName,
+      },
+    });
+
     return NextResponse.json(
       {
         success: true,
@@ -113,7 +126,7 @@ export const DELETE = withRole("maintainer", async (_req: NextRequest, { orgId, 
  * Strict Cross-Tenant Isolation:
  * Explicitly matches `id == repoId AND org_id == orgId`.
  */
-export const PATCH = withRole("maintainer", async (req: NextRequest, { orgId, params }) => {
+export const PATCH = withRole("maintainer", async (req: NextRequest, { user, orgId, params }) => {
   const targetRepoId = await resolveTargetRepoId(params);
   if (!targetRepoId) {
     return NextResponse.json({ error: "Invalid repository ID format" }, { status: 400 });
@@ -160,6 +173,19 @@ export const PATCH = withRole("maintainer", async (req: NextRequest, { orgId, pa
         { status: 404 }
       );
     }
+
+    // Record audit log
+    await logAuditAction({
+      orgId,
+      actorId: user.id,
+      action: "repo.updated",
+      targetType: "repo",
+      targetId: targetRepoId,
+      metadata: {
+        fullName: updatedRepo.fullName,
+        changes: parseResult.data,
+      },
+    });
 
     return NextResponse.json({ success: true, repo: updatedRepo }, { status: 200 });
   } catch (error: unknown) {

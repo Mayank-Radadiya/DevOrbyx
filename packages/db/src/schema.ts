@@ -766,6 +766,31 @@ export const verification = verifications;
 export type Verification = InferSelectModel<typeof verifications>;
 export type NewVerification = InferInsertModel<typeof verifications>;
 
+/**
+ * Organization Audit Logs table — Immutable append-only audit trail recording critical security, billing, and membership events.
+ */
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    action: varchar("action", { length: 255 }).notNull(),
+    targetType: varchar("target_type", { length: 255 }).notNull(),
+    targetId: varchar("target_id", { length: 255 }),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("audit_logs_org_id_created_at_idx").on(t.orgId, t.createdAt)]
+);
+
+export type AuditLog = InferSelectModel<typeof auditLogs>;
+export type NewAuditLog = InferInsertModel<typeof auditLogs>;
+
 // ==============================================================================
 // Relational Graph Definitions (Relations API)
 // ==============================================================================
@@ -778,6 +803,7 @@ export const orgsRelations = relations(orgs, ({ one, many }) => ({
   byokKeys: many(byokKeys),
   notifications: many(notifications),
   guardrails: many(guardrails),
+  auditLogs: many(auditLogs),
   usage: one(orgUsage),
 }));
 
@@ -800,6 +826,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   createdBudgetCaps: many(budgetCaps),
   createdByokKeys: many(byokKeys),
   notifications: many(notifications),
+  auditLogs: many(auditLogs),
 }));
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({
@@ -992,6 +1019,17 @@ export const guardrailsRelations = relations(guardrails, ({ one }) => ({
   }),
 }));
 
+export const auditLogsRelations = relations(auditLogs, ({ one }) => ({
+  org: one(orgs, {
+    fields: [auditLogs.orgId],
+    references: [orgs.id],
+  }),
+  actor: one(users, {
+    fields: [auditLogs.actorId],
+    references: [users.id],
+  }),
+}));
+
 // ==============================================================================
 // Enums & Drizzle-Zod Schemas & Inferred Types
 // ==============================================================================
@@ -1131,3 +1169,9 @@ export const insertOrgUsageSchema = createInsertSchema(orgUsage);
 export const selectOrgUsageSchema = createSelectSchema(orgUsage);
 export type InsertOrgUsage = InferInsertModel<typeof orgUsage>;
 export type SelectOrgUsage = InferSelectModel<typeof orgUsage>;
+
+// Audit Logs
+export const insertAuditLogSchema = createInsertSchema(auditLogs);
+export const selectAuditLogSchema = createSelectSchema(auditLogs);
+export type InsertAuditLog = InferInsertModel<typeof auditLogs>;
+export type SelectAuditLog = InferSelectModel<typeof auditLogs>;
