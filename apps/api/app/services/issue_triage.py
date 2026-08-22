@@ -6,6 +6,7 @@ RAG context integration, and fail-safe error handling.
 """
 
 import asyncio
+import hashlib
 import json
 import logging
 import random
@@ -321,12 +322,15 @@ async def triage_issue(
     model: str = DEFAULT_TRIAGE_MODEL,
 ) -> IssueTriageResult:
     """Orchestrates RAG prompt assembly and structured LLM triage execution."""
+    # Hash, never log raw titles: pre-redaction user text must not reach app logs.
+    title_fingerprint = hashlib.sha256(title.encode()).hexdigest()[:12]
     logger.info(
-        "Triaging issue #%d for repo=%s org=%s: '%s'",
+        "Triaging issue #%d for repo=%s org=%s: len=%d sha256:%s",
         issue_number,
         repo_id,
         org_id,
-        title[:50],
+        len(title),
+        title_fingerprint,
     )
 
     # 1. Build prompt with RAG context, Guardrails, and injection isolation

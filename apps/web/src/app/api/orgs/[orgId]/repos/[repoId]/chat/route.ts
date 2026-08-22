@@ -29,7 +29,7 @@ async function resolveTargetRepoId(params?: RouteParams): Promise<string | null>
  * Protected with `withRole('viewer')` (accessible to viewers, contributors, maintainers, and owners).
  *
  * Execution flow:
- * 1. Validates caller authentication and organization role (>= viewer).
+ * 1. Validates caller authentication and organization role (>= contributor).
  * 2. Resolves repoId from params and validates UUID format (400 if invalid).
  * 3. Verifies repository belongs to orgId and isActive = true (404 if not found or inactive).
  * 4. Parses and validates messages array in request body (400 on invalid input).
@@ -38,7 +38,7 @@ async function resolveTargetRepoId(params?: RouteParams): Promise<string | null>
  * 7. Formats retrieved chunks into <CodebaseContext> and builds strict anti-hallucination system prompt.
  * 8. Streams LLM completion via LiteLLM proxy using Vercel AI SDK (toDataStreamResponse).
  */
-export const POST = withRole("viewer", async (req: NextRequest, { orgId, params }) => {
+export const POST = withRole("contributor", async (req: NextRequest, { orgId, params }) => {
   const targetRepoId = await resolveTargetRepoId(params);
   if (!targetRepoId) {
     return NextResponse.json({ error: "Invalid repository ID format" }, { status: 400 });

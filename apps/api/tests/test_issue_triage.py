@@ -1,6 +1,7 @@
 """Comprehensive Unit and Integration Tests for AI Issue Triage Workflow (Task 64)."""
 
 import json
+import logging
 import uuid
 from unittest.mock import AsyncMock, patch
 
@@ -446,6 +447,42 @@ async def test_triage_issue_orchestration(monkeypatch):
 
     assert result.classification == IssueClassification.BUG
     assert result.potential_culprit_files == ["src/app.ts"]
+
+
+@pytest.mark.asyncio
+async def test_triage_issue_does_not_log_raw_title(monkeypatch, caplog):
+    """Raw pre-redaction issue titles must never reach application logs."""
+    repo_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+    canary = "CANARY-SUPER-SECRET-TOKEN"
+
+    async def mock_build_prompt(repo_id, org_id, title, body, pool=None):
+        return "system prompt", "user prompt", {}
+
+    async def mock_call_litellm(*args, **kwargs):
+        return IssueTriageResult(
+            classification=IssueClassification.OTHER,
+            suggested_labels=[],
+            priority=IssuePriority.LOW,
+            missing_information=[],
+            initial_response="ok",
+            potential_culprit_files=[],
+        )
+
+    monkeypatch.setattr("app.services.issue_triage.build_system_prompt", mock_build_prompt)
+    monkeypatch.setattr("app.services.issue_triage.call_litellm_triage", mock_call_litellm)
+
+    with caplog.at_level(logging.INFO, logger="devorbyx.services.issue_triage"):
+        await triage_issue(
+            repo_id=repo_id,
+            org_id=org_id,
+            title=f"{canary} breaks everything",
+            body="",
+            issue_number=11,
+        )
+
+    assert canary not in caplog.text
+    assert "sha256:" in caplog.text
 
 
 @pytest.mark.asyncio
