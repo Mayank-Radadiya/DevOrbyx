@@ -10,7 +10,7 @@
 
 ## 2. Assumptions & Constraints
 
-- **Package Manager & Orchestration**: Bun workspaces (`packageManager: bun@1.2.21`) + Turborepo (`turbo`).
+- **Package Manager & Orchestration**: Bun workspaces (`packageManager: bun@1.4.0`) + Turborepo (`turbo`).
 - **Python Management**: Python 3.12+ managed via `uv` with `.venv` isolated within `apps/api`.
 - **Port Allocation**:
   - `apps/web`: Port `3000` (Next.js)
