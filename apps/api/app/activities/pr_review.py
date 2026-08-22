@@ -265,6 +265,7 @@ async def publish_pr_review_activity(
     inline_comments: list[dict[str, Any]] | None = None,
     approval_status: str = "COMMENT",
     installation_id: int | None = None,
+    guardrail_violations: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Publishes AI pull request review, verdict, and comments back to GitHub."""
     logger.info(
@@ -367,6 +368,7 @@ async def publish_pr_review_activity(
         "commit_sha": commit_sha,
         "summary": summary,
         "inline_comments": inline_comments or [],
+        "guardrail_violations": guardrail_violations or [],
         "approval_status": approval_status,
     }
 

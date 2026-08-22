@@ -87,3 +87,53 @@ export interface GuardrailWithRepo {
   updatedAt: Date | string;
   repo?: GuardrailRepoSummary | null;
 }
+
+export const GUARDRAIL_LOG_SEVERITIES = ["info", "warning", "critical"] as const;
+export const GuardrailLogSeveritySchema = z.enum(GUARDRAIL_LOG_SEVERITIES);
+export type GuardrailLogSeverity = (typeof GUARDRAIL_LOG_SEVERITIES)[number];
+
+export const guardrailLogsQuerySchema = z.object({
+  limit: z
+    .string()
+    .optional()
+    .transform((val) => (val ? parseInt(val, 10) : 20))
+    .pipe(z.number().min(1).max(100)),
+  offset: z
+    .string()
+    .optional()
+    .transform((val) => (val ? parseInt(val, 10) : 0))
+    .pipe(z.number().min(0)),
+  page: z
+    .string()
+    .optional()
+    .transform((val) => (val ? parseInt(val, 10) : undefined))
+    .pipe(z.number().min(1).optional()),
+  guardrail_id: z.string().uuid().optional(),
+  guardrailId: z.string().uuid().optional(),
+  repo_id: z.string().uuid().optional(),
+  repoId: z.string().uuid().optional(),
+  severity: GuardrailLogSeveritySchema.optional(),
+});
+
+export type GuardrailLogsQuery = z.infer<typeof guardrailLogsQuerySchema>;
+
+export interface GuardrailLogItem {
+  id: string;
+  orgId: string;
+  repoId: string;
+  guardrailId: string;
+  pullRequestNumber: number;
+  filePath: string;
+  severity: GuardrailLogSeverity;
+  message: string;
+  createdAt: Date | string;
+  repo?: {
+    id: string;
+    fullName: string;
+  } | null;
+  guardrail?: {
+    id: string;
+    name: string;
+    severity: string;
+  } | null;
+}

@@ -225,6 +225,27 @@
       "when": 1787405300000,
       "tag": "0031_onboarding_completed",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1787405878000,
+      "tag": "0032_app_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1787408212940,
+      "tag": "0033_white_the_executioner",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1787408377380,
+      "tag": "0034_lush_clea",
+      "breakpoints": true
     }
   ]
 }

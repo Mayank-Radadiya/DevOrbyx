@@ -126,6 +126,7 @@ class PRReviewWorkflow:
                 review_res.get("inline_comments", []),
                 review_res.get("approval_status", "COMMENT"),
                 input.installation_id,
+                review_res.get("guardrail_violations", []),
             ],
             start_to_close_timeout=timedelta(minutes=2),
             retry_policy=RetryPolicy(

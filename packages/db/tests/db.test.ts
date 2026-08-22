@@ -19,6 +19,10 @@ import {
   chunkTypeZodSchema,
   embeddings,
   embeddingsRelations,
+  guardrailLogSeverityEnum,
+  guardrailLogSeverityZodSchema,
+  guardrailLogs,
+  guardrailLogsRelations,
   guardrailSeverityEnum,
   guardrailSeverityZodSchema,
   guardrails,
@@ -29,6 +33,7 @@ import {
   insertBudgetCapSchema,
   insertByokKeySchema,
   insertEmbeddingSchema,
+  insertGuardrailLogSchema,
   insertGuardrailSchema,
   insertIssueSchema,
   insertModelConfigSchema,
@@ -82,6 +87,7 @@ import {
   selectBudgetCapSchema,
   selectByokKeySchema,
   selectEmbeddingSchema,
+  selectGuardrailLogSchema,
   selectGuardrailSchema,
   selectIssueSchema,
   selectModelConfigSchema,
@@ -820,6 +826,36 @@ describe("@devorbyx/web db schema suite", () => {
     expect(usersRelations).toBeDefined();
     expect(insertAuditLogSchema).toBeDefined();
     expect(selectAuditLogSchema).toBeDefined();
+  });
+
+  it("defines guardrail_logs table with expected columns, types, defaults, and relations", () => {
+    const columns = getTableColumns(guardrailLogs);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.repoId).toBeDefined();
+    expect(columns.guardrailId).toBeDefined();
+    expect(columns.pullRequestNumber).toBeDefined();
+    expect(columns.filePath).toBeDefined();
+    expect(columns.severity).toBeDefined();
+    expect(columns.message).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.repoId.notNull).toBe(true);
+    expect(columns.guardrailId.notNull).toBe(true);
+    expect(columns.pullRequestNumber.notNull).toBe(true);
+    expect(columns.filePath.notNull).toBe(true);
+    expect(columns.severity.notNull).toBe(true);
+    expect(columns.message.notNull).toBe(true);
+    expect(columns.createdAt.notNull).toBe(true);
+
+    expect(guardrailLogSeverityEnum.enumValues).toEqual(["info", "warning", "critical"]);
+    expect(guardrailLogSeverityZodSchema).toBeDefined();
+    expect(guardrailLogsRelations).toBeDefined();
+    expect(insertGuardrailLogSchema).toBeDefined();
+    expect(selectGuardrailLogSchema).toBeDefined();
   });
 
   it("enforces unique constraint on users.github_id in postgres", async () => {

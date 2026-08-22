@@ -8,6 +8,12 @@ import {
   AI_FOOTER,
 } from "@/lib/internal-auth";
 import { logAiAction, mapApprovalStatusToActionStatus } from "@/lib/ai-actions";
+import {
+  logGuardrailViolations,
+  type LogGuardrailViolationInput,
+} from "@/lib/security/guardrail-logger";
+import { db, guardrails, repos } from "@/db";
+import { and, eq, isNull, or } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +24,21 @@ const inlineCommentSchema = z.object({
   line_number: z.number().int().positive().optional(),
   body: z.string().optional(),
   comment: z.string().optional(),
+});
+
+const guardrailViolationPublishSchema = z.object({
+  rule: z.string().optional(),
+  name: z.string().optional(),
+  explanation: z.string().optional(),
+  message: z.string().optional(),
+  file_path: z.string().optional(),
+  filePath: z.string().optional(),
+  path: z.string().optional(),
+  line_number: z.number().int().positive().optional(),
+  line: z.number().int().positive().optional(),
+  severity: z.string().optional(),
+  guardrail_id: z.string().uuid().optional(),
+  guardrailId: z.string().uuid().optional(),
 });
 
 const prReviewPublishSchema = z.object({
@@ -38,6 +59,7 @@ const prReviewPublishSchema = z.object({
   commit_sha: z.string().min(4),
   summary: z.string().min(1),
   inline_comments: z.array(inlineCommentSchema).optional().default([]),
+  guardrail_violations: z.array(guardrailViolationPublishSchema).optional().default([]),
   approval_status: z.string().optional().default("COMMENT"),
 });
 
@@ -93,6 +115,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     commit_sha,
     summary,
     inline_comments,
+    guardrail_violations,
     approval_status,
   } = parseResult.data;
 
@@ -158,6 +181,67 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         `[PR Review API] Could not list existing reviews for ${repo_full_name}#${pr_number}; proceeding to create:`,
         listErr
       );
+    }
+
+    // 6b. Guardrail Violation Logging: Record violations immediately before posting review/comment to GitHub
+    if (guardrail_violations && guardrail_violations.length > 0) {
+      try {
+        const [repoRecord] = await db
+          .select({ orgId: repos.orgId, id: repos.id })
+          .from(repos)
+          .where(eq(repos.fullName, repo_full_name))
+          .limit(1);
+
+        if (repoRecord) {
+          const activeGuardrails = await db
+            .select({ id: guardrails.id, name: guardrails.name, severity: guardrails.severity })
+            .from(guardrails)
+            .where(
+              and(
+                eq(guardrails.orgId, repoRecord.orgId),
+                or(isNull(guardrails.repoId), eq(guardrails.repoId, repoRecord.id))
+              )
+            );
+
+          const violationInputs: LogGuardrailViolationInput[] = [];
+          for (const v of guardrail_violations) {
+            const matchedGuardrail =
+              v.guardrail_id || v.guardrailId
+                ? activeGuardrails.find((g) => g.id === (v.guardrail_id || v.guardrailId))
+                : activeGuardrails.find(
+                    (g) => g.name.toLowerCase() === (v.rule || v.name || "").toLowerCase()
+                  ) || activeGuardrails[0];
+
+            if (matchedGuardrail) {
+              violationInputs.push({
+                orgId: repoRecord.orgId,
+                repoId: repoRecord.id,
+                guardrailId: matchedGuardrail.id,
+                pullRequestNumber: pr_number,
+                filePath: (v.file_path || v.filePath || v.path || "unknown").trim(),
+                severity: v.severity || matchedGuardrail.severity,
+                message: (
+                  v.explanation ||
+                  v.message ||
+                  v.rule ||
+                  "Guardrail violation detected"
+                ).trim(),
+                metadata: {
+                  rule: v.rule || matchedGuardrail.name,
+                  line: v.line || v.line_number || null,
+                  commitSha: commit_sha,
+                },
+              });
+            }
+          }
+
+          if (violationInputs.length > 0) {
+            await logGuardrailViolations(violationInputs);
+          }
+        }
+      } catch (logErr) {
+        console.warn("[PR Review API] Non-blocking guardrail violation logging error:", logErr);
+      }
     }
 
     // 7. Submit Review with Strict Diff Fallback Strategy

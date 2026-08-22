@@ -1,14 +1,76 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
+import { getMaintenanceMode, isMaintenanceExemptPath } from "@/lib/maintenance";
+import { rateLimit } from "@/lib/rate-limit";
 
 /**
- * Route Protection Proxy
+ * Route Protection & Request Interceptor Proxy
  *
- * Guarantees that unauthenticated requests to /dashboard/* are redirected to /sign-in,
- * and authenticated users visiting /sign-in are redirected to /dashboard.
+ * 1. Rate Limiter (Task 93):
+ *    Tracks request frequency using token-bucket algorithm per user/IP.
+ *    Exempts webhooks, health checks, and internal IPs.
+ *    If rate limit exceeded:
+ *      - API/JSON requests return a 429 JSON response with Retry-After headers.
+ *      - Page requests return a NextResponse.rewrite() to /too-many-requests with 429 status.
+ *
+ * 2. Maintenance interceptor (Task 90):
+ *    While maintenance mode is active, redirects traffic to /status except exempt paths.
+ *    Flag lookup is DB-backed with an in-memory TTL cache and fails open.
+ *
+ * 3. Route protection (Task 34/35):
+ *    Unauthenticated requests to /dashboard/* are redirected to /sign-in with callbackUrl.
+ *    Authenticated users visiting /sign-in are redirected to /dashboard.
  */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // 1. Rate Limiting Check (Task 93)
+  const rlResult = await rateLimit(request);
+
+  if (!rlResult.allowed) {
+    const retryAfter = Math.max(1, rlResult.retryAfter || 1);
+    const headers = new Headers({
+      "Retry-After": retryAfter.toString(),
+      "X-RateLimit-Limit": rlResult.limit.toString(),
+      "X-RateLimit-Remaining": rlResult.remaining.toString(),
+      "X-RateLimit-Reset": rlResult.reset.toString(),
+    });
+
+    const isApi = pathname.startsWith("/api/");
+    const acceptHeader = request.headers.get("accept") || "";
+    const isJsonRequest =
+      acceptHeader.includes("application/json") && !acceptHeader.includes("text/html");
+
+    if (isApi || isJsonRequest) {
+      return NextResponse.json(
+        {
+          error: "Too Many Requests",
+          message:
+            "You've been making too many requests. Please slow down and try again in a few minutes.",
+          retryAfter,
+        },
+        {
+          status: 429,
+          headers,
+        }
+      );
+    }
+
+    // For human users on page routes: rewrite to the /too-many-requests route with 429 status
+    const tooManyRequestsUrl = new URL("/too-many-requests", request.url);
+    tooManyRequestsUrl.searchParams.set("retryAfter", retryAfter.toString());
+    return NextResponse.rewrite(tooManyRequestsUrl, {
+      status: 429,
+      headers,
+    });
+  }
+
+  // 2. Maintenance Interceptor (Task 90)
+  if (!isMaintenanceExemptPath(pathname) && (await getMaintenanceMode())) {
+    return NextResponse.redirect(new URL("/status", request.url), 307);
+  }
+
+  // 3. Route Protection & Auth Redirection
   const sessionCookie = getSessionCookie(request);
 
   // Guard /dashboard and /dashboard/* routes
@@ -36,5 +98,7 @@ export const middleware = proxy;
 export default proxy;
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/sign-in"],
+  // Match all page routes except static assets/metadata files.
+  // /api/* and /status are processed inside proxy itself.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)"],
 };

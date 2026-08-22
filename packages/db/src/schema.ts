@@ -6,6 +6,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -876,6 +877,90 @@ export const appSettings = pgTable("app_settings", {
 export type AppSetting = InferSelectModel<typeof appSettings>;
 export type NewAppSetting = InferInsertModel<typeof appSettings>;
 
+/**
+ * Feature Flags table — Global enable/disable state for internal feature
+ * previews. Unknown/unseeded flags are treated as disabled (fail-closed).
+ */
+export const featureFlags = pgTable("feature_flags", {
+  key: varchar("key", { length: 64 }).primaryKey(),
+  isEnabled: boolean("is_enabled").default(false).notNull(),
+  description: varchar("description", { length: 255 }),
+});
+
+export type FeatureFlag = InferSelectModel<typeof featureFlags>;
+export type NewFeatureFlag = InferInsertModel<typeof featureFlags>;
+
+/**
+ * Org Feature Overrides table — Per-org opt-in/opt-out that takes precedence
+ * over the global flag value for a given feature.
+ */
+export const orgFeatureOverrides = pgTable(
+  "org_feature_overrides",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    featureKey: varchar("feature_key", { length: 64 })
+      .notNull()
+      .references(() => featureFlags.key, { onDelete: "cascade" }),
+    isEnabled: boolean("is_enabled").notNull(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.orgId, t.featureKey],
+      name: "org_feature_overrides_org_id_feature_key_pk",
+    }),
+  ]
+);
+
+export type OrgFeatureOverride = InferSelectModel<typeof orgFeatureOverrides>;
+export type NewOrgFeatureOverride = InferInsertModel<typeof orgFeatureOverrides>;
+
+/**
+ * Guardrail Log Severity ENUM — Impact/alert levels for security policy and guardrail violations.
+ */
+export const guardrailLogSeverityEnum = pgEnum("guardrail_log_severity", [
+  "info",
+  "warning",
+  "critical",
+]);
+
+/**
+ * Guardrail Logs table — Immutable append-only audit trail recording every time a security
+ * guardrail or coding standard is triggered during code analysis and PR reviews.
+ */
+export const guardrailLogs = pgTable(
+  "guardrail_logs",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    guardrailId: uuid("guardrail_id")
+      .notNull()
+      .references(() => guardrails.id, { onDelete: "cascade" }),
+    pullRequestNumber: integer("pull_request_number").notNull(),
+    filePath: varchar("file_path", { length: 1024 }).notNull(),
+    severity: guardrailLogSeverityEnum("severity").notNull(),
+    message: text("message").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("guardrail_logs_org_id_created_at_idx").on(t.orgId, t.createdAt),
+    index("guardrail_logs_guardrail_id_idx").on(t.guardrailId),
+    index("guardrail_logs_repo_id_idx").on(t.repoId),
+  ]
+);
+
+export type GuardrailLogSeverity = (typeof guardrailLogSeverityEnum.enumValues)[number];
+export type GuardrailLog = InferSelectModel<typeof guardrailLogs>;
+export type NewGuardrailLog = InferInsertModel<typeof guardrailLogs>;
+
 // ==============================================================================
 // Relational Graph Definitions (Relations API)
 // ==============================================================================
@@ -891,6 +976,7 @@ export const orgsRelations = relations(orgs, ({ one, many }) => ({
   auditLogs: many(auditLogs),
   usage: one(orgUsage),
   aiActions: many(aiActions),
+  guardrailLogs: many(guardrailLogs),
 }));
 
 export const orgUsageRelations = relations(orgUsage, ({ one }) => ({
@@ -961,6 +1047,7 @@ export const reposRelations = relations(repos, ({ one, many }) => ({
   embeddings: many(embeddings),
   guardrails: many(guardrails),
   aiActions: many(aiActions),
+  guardrailLogs: many(guardrailLogs),
 }));
 
 export const issuesRelations = relations(issues, ({ one, many }) => ({
@@ -1095,7 +1182,7 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
   }),
 }));
 
-export const guardrailsRelations = relations(guardrails, ({ one }) => ({
+export const guardrailsRelations = relations(guardrails, ({ one, many }) => ({
   org: one(orgs, {
     fields: [guardrails.orgId],
     references: [orgs.id],
@@ -1103,6 +1190,22 @@ export const guardrailsRelations = relations(guardrails, ({ one }) => ({
   repo: one(repos, {
     fields: [guardrails.repoId],
     references: [repos.id],
+  }),
+  logs: many(guardrailLogs),
+}));
+
+export const guardrailLogsRelations = relations(guardrailLogs, ({ one }) => ({
+  org: one(orgs, {
+    fields: [guardrailLogs.orgId],
+    references: [orgs.id],
+  }),
+  repo: one(repos, {
+    fields: [guardrailLogs.repoId],
+    references: [repos.id],
+  }),
+  guardrail: one(guardrails, {
+    fields: [guardrailLogs.guardrailId],
+    references: [guardrails.id],
   }),
 }));
 
@@ -1281,3 +1384,22 @@ export const insertAiActionSchema = createInsertSchema(aiActions);
 export const selectAiActionSchema = createSelectSchema(aiActions);
 export type InsertAiAction = InferInsertModel<typeof aiActions>;
 export type SelectAiAction = InferSelectModel<typeof aiActions>;
+
+// Guardrail Logs
+export const guardrailLogSeverityZodSchema = z.enum(guardrailLogSeverityEnum.enumValues);
+export const insertGuardrailLogSchema = createInsertSchema(guardrailLogs);
+export const selectGuardrailLogSchema = createSelectSchema(guardrailLogs);
+export type InsertGuardrailLog = InferInsertModel<typeof guardrailLogs>;
+export type SelectGuardrailLog = InferSelectModel<typeof guardrailLogs>;
+
+// Feature Flags
+export const insertFeatureFlagSchema = createInsertSchema(featureFlags);
+export const selectFeatureFlagSchema = createSelectSchema(featureFlags);
+export type InsertFeatureFlag = InferInsertModel<typeof featureFlags>;
+export type SelectFeatureFlag = InferSelectModel<typeof featureFlags>;
+
+// Org Feature Overrides
+export const insertOrgFeatureOverrideSchema = createInsertSchema(orgFeatureOverrides);
+export const selectOrgFeatureOverrideSchema = createSelectSchema(orgFeatureOverrides);
+export type InsertOrgFeatureOverride = InferInsertModel<typeof orgFeatureOverrides>;
+export type SelectOrgFeatureOverride = InferSelectModel<typeof orgFeatureOverrides>;

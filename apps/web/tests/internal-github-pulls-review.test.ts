@@ -406,4 +406,128 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
       });
     });
   });
+
+  describe("Task 94: Guardrail Observability Integration", () => {
+    test("The Integration Trigger Test: Triggering a violation logs to guardrail_logs and writes guardrail.violation_detected to audit_logs", async () => {
+      let createReviewPayload: any = null;
+      insertCalls = [];
+
+      const mockOctokit = {
+        rest: {
+          pulls: {
+            listReviews: mock(async () => ({ data: [] })),
+            createReview: mock(async (args: any) => {
+              createReviewPayload = args;
+              return { data: { id: 889900 } };
+            }),
+          },
+        },
+      };
+
+      octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockImplementation(
+        () => mockOctokit as any
+      );
+
+      // Stub DB select queries for repo and active guardrails
+      dbSpies.push(
+        spyOn(dbMock, "select").mockImplementation(() => {
+          const whereObj = {
+            limit: async () => [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
+            then: (resolve: any) =>
+              resolve([
+                {
+                  id: "guardrail-uuid-1",
+                  name: "No Hardcoded Secrets",
+                  severity: "critical",
+                },
+              ]),
+          };
+          return {
+            from: () => ({
+              where: () => whereObj,
+            }),
+          } as unknown as MockDbChain;
+        })
+      );
+
+      dbSpies.push(
+        spyOn(dbMock, "insert").mockImplementation(() => {
+          return {
+            values: (vals: any) => {
+              const valsArray = Array.isArray(vals) ? vals : [vals];
+              insertCalls.push(vals);
+              return {
+                returning: async () => valsArray.map((v, i) => ({ id: `inserted-id-${i}` })),
+              };
+            },
+          } as unknown as MockDbChain;
+        })
+      );
+
+      const req = createRequest(
+        {
+          installation_id: 12345,
+          repo_full_name: "devorbyx/secure-repo",
+          pr_number: 77,
+          commit_sha: "c0ffee123",
+          summary: "Changes have guardrail violations.",
+          inline_comments: [
+            {
+              path: "src/secret.ts",
+              line: 10,
+              body: "Hardcoded secret detected.",
+            },
+          ],
+          guardrail_violations: [
+            {
+              rule: "No Hardcoded Secrets",
+              file_path: "src/secret.ts",
+              line_number: 10,
+              severity: "critical",
+              explanation: "API token 'sk_live_1234567890abcdef12345678' is hardcoded.",
+            },
+          ],
+          approval_status: "REQUEST_CHANGES",
+        },
+        { "X-Internal-Secret": VALID_SECRET }
+      );
+
+      const res = await POST(req as any);
+      expect(res.status).toBe(200);
+
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.review_id).toBe(889900);
+      expect(createReviewPayload).toBeDefined();
+      expect(createReviewPayload.pull_number).toBe(77);
+
+      // Verify that guardrailLogs and auditLogs were captured
+      expect(insertCalls.length).toBeGreaterThanOrEqual(2);
+
+      const allEntries = insertCalls.flatMap((call) => (Array.isArray(call) ? call : [call]));
+
+      // Find the guardrail log insert
+      const guardrailLogEntry = allEntries.find(
+        (entry) => entry.pullRequestNumber === 77 && entry.filePath === "src/secret.ts"
+      );
+
+      expect(guardrailLogEntry).toBeDefined();
+      expect(guardrailLogEntry.orgId).toBe("org-uuid-1");
+      expect(guardrailLogEntry.repoId).toBe("repo-uuid-1");
+      expect(guardrailLogEntry.severity).toBe("critical");
+      expect(guardrailLogEntry.message).not.toContain("sk_live_1234567890abcdef12345678");
+      expect(guardrailLogEntry.message).toContain("[REDACTED]");
+
+      // Find the audit log insert
+      const auditLogEntry = allEntries.find(
+        (entry) => entry.action === "guardrail.violation_detected"
+      );
+
+      expect(auditLogEntry).toBeDefined();
+      expect(auditLogEntry.orgId).toBe("org-uuid-1");
+      expect(auditLogEntry.targetType).toBe("guardrail");
+      expect(auditLogEntry.metadata.pullRequestNumber).toBe(77);
+      expect(auditLogEntry.metadata.message).toContain("[REDACTED]");
+    });
+  });
 });
