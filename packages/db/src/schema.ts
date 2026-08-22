@@ -99,6 +99,34 @@ export type OrgMembership = InferSelectModel<typeof orgMemberships>;
 export type NewOrgMembership = InferInsertModel<typeof orgMemberships>;
 
 /**
+ * Organization Invites table — Pending email invitations with RBAC role and secure token.
+ */
+export const orgInvites = pgTable(
+  "org_invites",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    email: varchar("email", { length: 255 }).notNull(),
+    role: orgRoleEnum("role").notNull(),
+    token: varchar("token", { length: 255 }).notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique("org_invites_org_id_email_unique").on(t.orgId, t.email),
+    index("org_invites_org_id_idx").on(t.orgId),
+    uniqueIndex("org_invites_token_idx").on(t.token),
+  ]
+);
+
+export type OrgInvite = InferSelectModel<typeof orgInvites>;
+export type NewOrgInvite = InferInsertModel<typeof orgInvites>;
+
+/**
  * Repository Ingestion Status ENUM — Lifecycle state of repository codebase indexing for Project Brain.
  */
 export const repoIngestionStatusEnum = pgEnum("repo_ingestion_status", [
@@ -712,6 +740,7 @@ export type NewVerification = InferInsertModel<typeof verifications>;
 
 export const orgsRelations = relations(orgs, ({ many }) => ({
   memberships: many(orgMemberships),
+  invites: many(orgInvites),
   repos: many(repos),
   budgetCaps: many(budgetCaps),
   byokKeys: many(byokKeys),
@@ -755,6 +784,13 @@ export const orgMembershipsRelations = relations(orgMemberships, ({ one }) => ({
   user: one(users, {
     fields: [orgMemberships.userId],
     references: [users.id],
+  }),
+}));
+
+export const orgInvitesRelations = relations(orgInvites, ({ one }) => ({
+  org: one(orgs, {
+    fields: [orgInvites.orgId],
+    references: [orgs.id],
   }),
 }));
 
@@ -947,6 +983,12 @@ export const insertOrgMembershipSchema = createInsertSchema(orgMemberships);
 export const selectOrgMembershipSchema = createSelectSchema(orgMemberships);
 export type InsertOrgMembership = InferInsertModel<typeof orgMemberships>;
 export type SelectOrgMembership = InferSelectModel<typeof orgMemberships>;
+
+// Org Invites
+export const insertOrgInviteSchema = createInsertSchema(orgInvites);
+export const selectOrgInviteSchema = createSelectSchema(orgInvites);
+export type InsertOrgInvite = InferInsertModel<typeof orgInvites>;
+export type SelectOrgInvite = InferSelectModel<typeof orgInvites>;
 
 // Repos
 export const insertRepoSchema = createInsertSchema(repos);

@@ -150,7 +150,7 @@ describe("Database Permission Evaluation (checkPermission & getUserOrgRole)", ()
   });
 
   it("fails closed and returns false if the database throws an error", async () => {
-    const selectSpy = spyOn(db, "select").mockImplementationOnce(
+    const selectSpy = spyOn(db, "select").mockImplementation(
       () =>
         ({
           from: () => ({

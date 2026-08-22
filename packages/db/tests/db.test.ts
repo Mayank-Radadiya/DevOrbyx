@@ -31,6 +31,7 @@ import {
   insertModelConfigSchema,
   insertNoGoZoneSchema,
   insertNotificationSchema,
+  insertOrgInviteSchema,
   insertOrgMembershipSchema,
   insertOrgSchema,
   insertRepoSchema,
@@ -51,6 +52,8 @@ import {
   notificationTypeZodSchema,
   notifications,
   notificationsRelations,
+  orgInvites,
+  orgInvitesRelations,
   orgMemberships,
   orgMembershipsRelations,
   orgRoleEnum,
@@ -77,6 +80,7 @@ import {
   selectModelConfigSchema,
   selectNoGoZoneSchema,
   selectNotificationSchema,
+  selectOrgInviteSchema,
   selectOrgMembershipSchema,
   selectOrgSchema,
   selectRepoSchema,
@@ -87,11 +91,21 @@ import {
   usersRelations,
 } from "../src";
 
+let dbAvailableCache: boolean | null = null;
+
 async function isDbAvailable(): Promise<boolean> {
+  if (dbAvailableCache !== null) {
+    return dbAvailableCache;
+  }
   try {
-    await db.execute(sql`SELECT 1`);
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error("DB connection timeout")), 500)
+    );
+    await Promise.race([db.execute(sql`SELECT 1`), timeoutPromise]);
+    dbAvailableCache = true;
     return true;
   } catch {
+    dbAvailableCache = false;
     return false;
   }
 }
@@ -104,6 +118,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.users).toBeDefined();
     expect(schema.orgRoleEnum).toBeDefined();
     expect(schema.orgMemberships).toBeDefined();
+    expect(schema.orgInvites).toBeDefined();
     expect(orgRoleEnum.enumValues).toEqual(["owner", "maintainer", "contributor", "viewer"]);
     expect(schema.repoIngestionStatusEnum).toBeDefined();
     expect(schema.repos).toBeDefined();
@@ -148,6 +163,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.orgsRelations).toBeDefined();
     expect(schema.usersRelations).toBeDefined();
     expect(schema.orgMembershipsRelations).toBeDefined();
+    expect(schema.orgInvitesRelations).toBeDefined();
     expect(schema.reposRelations).toBeDefined();
     expect(schema.issuesRelations).toBeDefined();
     expect(schema.runsRelations).toBeDefined();
@@ -224,6 +240,25 @@ describe("@devorbyx/web db schema suite", () => {
     };
     expect(insertOrgMembershipSchema.safeParse(invalidRoleMembership).success).toBe(false);
 
+    // 2b. Validate insertOrgInviteSchema
+    const validInvite = {
+      orgId: "550e8400-e29b-41d4-a716-446655440000",
+      email: "colleague@example.com",
+      role: "contributor",
+      token: "a".repeat(64),
+      expiresAt: new Date(),
+    };
+    expect(insertOrgInviteSchema.safeParse(validInvite).success).toBe(true);
+
+    const invalidRoleInvite = {
+      orgId: "550e8400-e29b-41d4-a716-446655440000",
+      email: "colleague@example.com",
+      role: "superadmin",
+      token: "a".repeat(64),
+      expiresAt: new Date(),
+    };
+    expect(insertOrgInviteSchema.safeParse(invalidRoleInvite).success).toBe(false);
+
     // 3. Validate insertOrgSchema
     expect(
       insertOrgSchema.safeParse({
@@ -259,6 +294,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(orgsRelations).toBeDefined();
     expect(usersRelations).toBeDefined();
     expect(orgMembershipsRelations).toBeDefined();
+    expect(orgInvitesRelations).toBeDefined();
     expect(reposRelations).toBeDefined();
     expect(issuesRelations).toBeDefined();
     expect(runsRelations).toBeDefined();
@@ -277,6 +313,8 @@ describe("@devorbyx/web db schema suite", () => {
     expect(selectOrgSchema).toBeDefined();
     expect(selectUserSchema).toBeDefined();
     expect(selectOrgMembershipSchema).toBeDefined();
+    expect(insertOrgInviteSchema).toBeDefined();
+    expect(selectOrgInviteSchema).toBeDefined();
     expect(insertRepoSchema).toBeDefined();
     expect(selectRepoSchema).toBeDefined();
     expect(insertIssueSchema).toBeDefined();
@@ -710,6 +748,27 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.role.notNull).toBe(true);
     expect(columns.createdAt.notNull).toBe(true);
     expect(columns.updatedAt.notNull).toBe(true);
+  });
+
+  it("defines org_invites table with expected columns and configuration", () => {
+    const columns = getTableColumns(orgInvites);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.email).toBeDefined();
+    expect(columns.role).toBeDefined();
+    expect(columns.token).toBeDefined();
+    expect(columns.expiresAt).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.email.notNull).toBe(true);
+    expect(columns.role.notNull).toBe(true);
+    expect(columns.token.notNull).toBe(true);
+    expect(columns.token.isUnique).toBe(true);
+    expect(columns.expiresAt.notNull).toBe(true);
+    expect(columns.createdAt.notNull).toBe(true);
   });
 
   it("enforces unique constraint on users.github_id in postgres", async () => {
