@@ -19,7 +19,6 @@ import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 import type {
   EmbeddingMetadata,
-  IssueTriageSummary,
   ModelParametersPayload,
   PlanEditHistoryItem,
   PlanPayload,
@@ -146,6 +145,21 @@ export const issueStateEnum = pgEnum("issue_state", ["open", "closed"]);
 /**
  * Issues table — Synced GitHub issues, triage metadata, and dispatch records.
  */
+
+/**
+ * Shape of the ai_triage jsonb column as persisted by the Task 64 triage
+ * pipeline (apps/api/app/schemas/issue_triage.py IssueTriageResult.model_dump()).
+ * Supersedes the stale spec-shape IssueTriageSummary in shared-types.
+ */
+export interface IssueTriageResult {
+  classification: "bug" | "feature_request" | "question" | "spam" | "other";
+  suggested_labels: string[];
+  priority: "low" | "medium" | "high" | "critical";
+  missing_information: string[];
+  initial_response: string;
+  potential_culprit_files: string[];
+}
+
 export const issues = pgTable(
   "issues",
   {
@@ -165,7 +179,7 @@ export const issues = pgTable(
       .$type<string[]>()
       .default(sql`'[]'::jsonb`)
       .notNull(),
-    aiTriage: jsonb("ai_triage").$type<IssueTriageSummary>(),
+    aiTriage: jsonb("ai_triage").$type<IssueTriageResult>(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },

@@ -196,10 +196,13 @@ export async function seedDatabase() {
         authorGithubUsername: "devorbyx-admin",
         labels: ["bug", "security", "p1"],
         aiTriage: {
-          type: "bug",
-          difficulty: "medium",
-          likely_files: ["services/sse-relay/src/index.ts"],
-          confidence: 0.94,
+          classification: "bug",
+          suggested_labels: ["bug", "security", "p1"],
+          priority: "high",
+          missing_information: ["reproduction steps"],
+          initial_response:
+            "Thanks for the report — we're looking into the JWT session expiration handling.",
+          potential_culprit_files: ["services/sse-relay/src/index.ts"],
         },
       })
       .returning();
