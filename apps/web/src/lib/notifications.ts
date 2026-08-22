@@ -1,29 +1,22 @@
 import { z } from "zod";
 import { db, notifications, type Notification, type NotificationType } from "@/db";
 
-export const NOTIFICATION_TYPES = [
-  "approval_requested",
-  "budget_exceeded",
-  "run_completed",
-  "run_failed",
-  "takeover",
-  "clarifying_question",
-] as const;
+export const NOTIFICATION_TYPES = ["success", "info", "warning", "error"] as const;
 
 /**
- * Zod validation schema for creating a notification.
+ * Zod validation schema for creating a notification (Task 77 spec shape).
  */
 export const createNotificationSchema = z.object({
   userId: z.string().uuid("Invalid userId format: must be a valid UUID"),
-  orgId: z.string().uuid("Invalid orgId format: must be a valid UUID"),
+  orgId: z.string().uuid("Invalid orgId format: must be a valid UUID").nullable().optional(),
   type: z.enum(NOTIFICATION_TYPES),
   title: z
     .string()
     .trim()
     .min(1, "Notification title is required")
     .max(255, "Notification title must not exceed 255 characters"),
-  body: z.string().trim().min(1, "Notification body is required"),
-  link: z.string().trim().nullable().optional(),
+  message: z.string().trim().nullable().optional(),
+  actionUrl: z.string().trim().max(2048).nullable().optional(),
   relatedRunId: z
     .string()
     .uuid("Invalid relatedRunId format: must be a valid UUID")
@@ -47,11 +40,11 @@ export async function createNotification(params: CreateNotificationParams): Prom
     .insert(notifications)
     .values({
       userId: validated.userId,
-      orgId: validated.orgId,
+      orgId: validated.orgId ?? null,
       type: validated.type as NotificationType,
       title: validated.title,
-      body: validated.body,
-      link: validated.link || null,
+      message: validated.message || null,
+      actionUrl: validated.actionUrl || null,
       relatedRunId: validated.relatedRunId || null,
     })
     .returning();

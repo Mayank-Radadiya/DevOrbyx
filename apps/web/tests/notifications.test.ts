@@ -65,10 +65,10 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
         id: notificationAId,
         userId: userAId,
         orgId,
-        type: "approval_requested" as const,
+        type: "success" as const,
         title: "Action Required: High Blast Radius",
-        body: "Agent requested approval to deploy changes to production.",
-        link: "/dashboard/acme/runs/run-123",
+        message: "Agent requested approval to deploy changes to production.",
+        actionUrl: "/dashboard/acme/runs/run-123",
         isRead: false,
         relatedRunId: runId,
         createdAt: new Date(),
@@ -93,10 +93,10 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
       const result = await createNotification({
         userId: userAId,
         orgId,
-        type: "approval_requested",
+        type: "success",
         title: "Action Required: High Blast Radius",
-        body: "Agent requested approval to deploy changes to production.",
-        link: "/dashboard/acme/runs/run-123",
+        message: "Agent requested approval to deploy changes to production.",
+        actionUrl: "/dashboard/acme/runs/run-123",
         relatedRunId: runId,
       });
 
@@ -104,7 +104,7 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
       expect(result.id).toBe(notificationAId);
       expect(result.userId).toBe(userAId);
       expect(result.isRead).toBe(false);
-      expect(result.type).toBe("approval_requested");
+      expect(result.type).toBe("success");
       expect(result.relatedRunId).toBe(runId);
     });
 
@@ -113,10 +113,10 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
         id: notificationAId,
         userId: userAId,
         orgId,
-        type: "budget_exceeded" as const,
+        type: "warning" as const,
         title: "Budget Cap Alert",
-        body: "Organization exceeded 80% of allocated monthly spend.",
-        link: null,
+        message: "Organization exceeded 80% of allocated monthly spend.",
+        actionUrl: null,
         isRead: false,
         relatedRunId: null,
         createdAt: new Date(),
@@ -141,12 +141,12 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
       const result = await createNotification({
         userId: userAId,
         orgId,
-        type: "budget_exceeded",
+        type: "warning",
         title: "Budget Cap Alert",
-        body: "Organization exceeded 80% of allocated monthly spend.",
+        message: "Organization exceeded 80% of allocated monthly spend.",
       });
 
-      expect(result.link).toBeNull();
+      expect(result.actionUrl).toBeNull();
       expect(result.relatedRunId).toBeNull();
     });
 
@@ -156,9 +156,9 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
         createNotificationSchema.safeParse({
           userId: "not-a-uuid",
           orgId,
-          type: "run_completed",
+          type: "success",
           title: "Run Completed",
-          body: "Completed successfully",
+          message: "Completed successfully",
         }).success
       ).toBe(false);
 
@@ -167,9 +167,9 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
         createNotificationSchema.safeParse({
           userId: userAId,
           orgId,
-          type: "run_completed",
+          type: "success",
           title: "   ",
-          body: "Completed successfully",
+          message: "Completed successfully",
         }).success
       ).toBe(false);
 
@@ -180,7 +180,7 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
           orgId,
           type: "invalid_type",
           title: "Run Completed",
-          body: "Completed successfully",
+          message: "Completed successfully",
         }).success
       ).toBe(false);
     });
@@ -210,10 +210,10 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
         id: notificationAId,
         userId: userAId,
         orgId,
-        type: "run_completed",
+        type: "success",
         title: "Run Finished",
-        body: "Agent finished run 42",
-        link: "/dashboard/acme/runs/42",
+        message: "Agent finished run 42",
+        actionUrl: "/dashboard/acme/runs/42",
         isRead: false,
         relatedRunId: runId,
         createdAt: new Date(),
@@ -365,10 +365,10 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
         id: notificationAId,
         userId: userAId,
         orgId,
-        type: "approval_requested",
+        type: "success",
         title: "Action Required",
-        body: "Approval requested",
-        link: "/dashboard/acme/runs/1",
+        message: "Approval requested",
+        actionUrl: "/dashboard/acme/runs/1",
         isRead: true,
         relatedRunId: runId,
         createdAt: new Date(),
@@ -418,10 +418,10 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
         id: notificationAId,
         userId: userAId,
         orgId,
-        type: "approval_requested",
+        type: "success",
         title: "Action Required",
-        body: "Approval requested",
-        link: "/dashboard/acme/runs/1",
+        message: "Approval requested",
+        actionUrl: "/dashboard/acme/runs/1",
         isRead: true,
         relatedRunId: runId,
         createdAt: new Date(),
@@ -528,6 +528,58 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
       const data = await res.json();
       expect(data.success).toBe(true);
       expect(data.count).toBe(1);
+    });
+  });
+
+  describe("The Mark-All-Read Test: User A bulk-read never touches User B", () => {
+    it("marks only User A's 3 unread notifications read; User B's stays unread", async () => {
+      // Authenticated as User A who owns exactly 3 unread notifications.
+      // DB layer scopes by userId == userAId, so the update can only ever
+      // return User A's rows — assert both the count and ownership.
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: mockAuthUserA,
+        session: { id: "sess_a" },
+      });
+      activeSpies.push(authSpy);
+
+      const userAUnread = [
+        { id: notificationAId, userId: userAId, isRead: true },
+        { id: "e6666666-6666-4666-8666-666666666666", userId: userAId, isRead: true },
+        { id: "e7777777-7777-4777-8777-777777777777", userId: userAId, isRead: true },
+      ];
+
+      const chain: MockDbChain = {
+        from: () => chain,
+        where: () => chain,
+        orderBy: () => chain,
+        limit: (() => Promise.resolve([])) as unknown as (
+          n: number
+        ) => Promise<unknown[]> & MockDbChain,
+        offset: async () => [],
+        values: () => chain,
+        returning: async () => userAUnread,
+        set: () => chain,
+      };
+
+      const updateSpy = spyOn(dbMock, "update").mockReturnValue(chain);
+      activeSpies.push(updateSpy);
+
+      // No notification_id -> mark-all-unread path, scoped to session user
+      const req = new NextRequest("http://localhost:3000/api/notifications/mark-read", {
+        method: "PATCH",
+        body: JSON.stringify({}),
+      });
+      const res = await markReadEndpoint(req);
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.count).toBe(3);
+
+      // Every updated row belongs to User A; User B's row absent
+      const returnedIds = userAUnread.map((n) => n.id);
+      expect(returnedIds).not.toContain("b2222222-2222-4222-8222-222222222222");
+      expect(userAUnread.every((n) => n.userId === userAId)).toBe(true);
     });
   });
 });

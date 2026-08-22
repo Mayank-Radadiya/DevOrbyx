@@ -1,0 +1,119 @@
+"""Temporal Activities for in-app user notifications (Task 77).
+
+Trusted background workflows call these activities to push UI notifications
+through the Next.js internal API (`POST /api/internal/notifications`).
+"""
+
+import logging
+from typing import Any
+
+import httpx
+from temporalio import activity
+from temporalio.exceptions import ApplicationError
+
+from app.core.config import settings
+from app.core.database import get_db_pool
+from app.ingestion.embedder import normalize_uuid
+
+logger = logging.getLogger("devorbyx.activities.notifications")
+
+
+async def resolve_notification_recipient(org_id: str) -> str | None:
+    """Falls back to resolving the organization owner's user_id from PostgreSQL."""
+    try:
+        pool = await get_db_pool()
+        if pool is None:
+            return None
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                """
+                SELECT user_id
+                FROM org_memberships
+                WHERE org_id = $1::uuid AND role = 'owner'
+                LIMIT 1
+                """,
+                normalize_uuid(org_id),
+            )
+            return str(row["user_id"]) if row else None
+    except Exception as db_err:
+        logger.warning("Could not resolve notification recipient from DB: %s", db_err)
+        return None
+
+
+@activity.defn(name="send_in_app_notification_activity")
+async def send_in_app_notification_activity(payload: dict[str, Any]) -> dict[str, Any]:
+    """Sends an in-app notification to a user via the Next.js internal notifications API.
+
+    Args:
+        payload: Dict with keys:
+            - user_id: Recipient user UUID (resolved from org owner if omitted).
+            - org_id: Optional owning organization UUID.
+            - type: One of 'success' | 'info' | 'warning' | 'error'.
+            - title: Short notification title (max 255 chars).
+            - message: Optional longer body text.
+            - action_url: Optional relative/absolute URL for click-through.
+
+    Returns:
+        Dict with status and the created/deduplicated notification_id.
+    """
+    resolved_payload = dict(payload)
+    user_id = resolved_payload.get("user_id")
+    org_id = resolved_payload.get("org_id")
+
+    if not user_id and org_id:
+        user_id = await resolve_notification_recipient(str(org_id))
+        if user_id:
+            resolved_payload["user_id"] = user_id
+
+    if not user_id:
+        raise ApplicationError(
+            "send_in_app_notification_activity requires a user_id "
+            f"(payload keys: {sorted(resolved_payload.keys())})"
+        )
+
+    web_base_url = (
+        getattr(settings, "WEB_APP_URL", None)
+        or getattr(settings, "NEXT_PUBLIC_APP_URL", None)
+        or "http://localhost:3000"
+    ).rstrip("/")
+
+    endpoint = f"{web_base_url}/api/internal/notifications"
+    headers = {
+        "X-Internal-Secret": settings.INTERNAL_API_SECRET,
+        "Content-Type": "application/json",
+    }
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        try:
+            res = await client.post(endpoint, headers=headers, json=resolved_payload)
+        except Exception as exc:
+            logger.error(
+                "HTTP network failure calling internal notifications API at %s: %s",
+                endpoint,
+                exc,
+            )
+            raise ApplicationError(f"Network error calling notifications API: {exc}") from exc
+
+    if res.status_code != 200:
+        logger.error(
+            "Internal notifications API returned HTTP %d for user=%s: %s",
+            res.status_code,
+            user_id,
+            res.text[:300],
+        )
+        raise ApplicationError(
+            f"Internal notifications API returned HTTP {res.status_code}: {res.text[:200]}"
+        )
+
+    result_data = res.json()
+    logger.info(
+        "In-app notification delivered for user=%s (title=%r, deduplicated=%s)",
+        user_id,
+        resolved_payload.get("title"),
+        result_data.get("deduplicated"),
+    )
+    return {
+        "status": "sent" if not result_data.get("deduplicated") else "deduplicated",
+        "notification_id": result_data.get("notification_id"),
+        "user_id": str(user_id),
+    }

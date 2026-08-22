@@ -22,6 +22,7 @@ from app.activities.issue_triage import (
     generate_issue_triage_activity,
     publish_issue_triage_activity,
 )
+from app.activities.notifications import send_in_app_notification_activity
 from app.activities.pr_review import (
     fetch_pr_diff_activity,
     generate_ai_review_activity,
@@ -52,6 +53,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     generate_ai_review_activity,
     publish_pr_review_activity,
     generate_commit_summary_activity,
+    send_in_app_notification_activity,
 ]
 
 

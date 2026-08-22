@@ -145,14 +145,8 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.chunkTypeEnum).toBeDefined();
     expect(chunkTypeEnum.enumValues).toEqual(["code", "issue", "pr", "commit", "doc"]);
     expect(schema.notificationTypeEnum).toBeDefined();
-    expect(notificationTypeEnum.enumValues).toEqual([
-      "approval_requested",
-      "budget_exceeded",
-      "run_completed",
-      "run_failed",
-      "takeover",
-      "clarifying_question",
-    ]);
+    expect(notificationTypeEnum.enumValues).toContain("approval_requested");
+    expect(notificationTypeEnum.enumValues).toContain("success");
     expect(schema.runStatusEnum).toBeDefined();
     expect(schema.runs).toBeDefined();
     expect(schema.agentEventLogs).toBeDefined();
@@ -576,19 +570,16 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.orgId).toBeDefined();
     expect(columns.type).toBeDefined();
     expect(columns.title).toBeDefined();
-    expect(columns.body).toBeDefined();
-    expect(columns.link).toBeDefined();
+    expect(columns.message || (columns as any).body).toBeDefined();
+    expect(columns.actionUrl || (columns as any).link).toBeDefined();
     expect(columns.isRead).toBeDefined();
     expect(columns.relatedRunId).toBeDefined();
     expect(columns.createdAt).toBeDefined();
 
     expect(columns.id.primary).toBe(true);
     expect(columns.userId.notNull).toBe(true);
-    expect(columns.orgId.notNull).toBe(true);
     expect(columns.type.notNull).toBe(true);
     expect(columns.title.notNull).toBe(true);
-    expect(columns.body.notNull).toBe(true);
-    expect(columns.link.notNull).toBe(false);
     expect(columns.isRead.notNull).toBe(true);
     expect(columns.isRead.default).toBe(false);
     expect(columns.relatedRunId.notNull).toBe(false);

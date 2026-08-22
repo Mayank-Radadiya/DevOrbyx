@@ -19,6 +19,7 @@ with workflow.unsafe.imports_passed_through():
         extract_and_embed_docs,
         update_repo_status,
     )
+    from app.activities.notifications import send_in_app_notification_activity
     from app.core.config import settings
 
 logger = logging.getLogger("devorbyx.workflows.ingestion")
@@ -33,6 +34,7 @@ class RepoIngestionInput:
     repo_full_name: str
     default_branch: str = "main"
     installation_id: int | None = None
+    triggered_by_user_id: str | None = None
 
 
 @workflow.defn(name="RepoIngestionWorkflow")
@@ -156,6 +158,34 @@ class RepoIngestionWorkflow:
                 retry_policy=RetryPolicy(maximum_attempts=3),
             )
 
+            # Step 8: Notify the triggering user that ingestion completed.
+            # Best-effort: a notification failure must never fail the ingestion.
+            try:
+                await workflow.execute_activity(
+                    send_in_app_notification_activity,
+                    args=[
+                        {
+                            "user_id": input.triggered_by_user_id,
+                            "org_id": input.org_id,
+                            "type": "success",
+                            "title": "Repository indexed",
+                            "message": (
+                                f"{input.repo_full_name} finished embedding on "
+                                f"branch '{input.default_branch}' and is ready for chat."
+                            ),
+                            "action_url": f"/repos/{input.repo_id}",
+                        }
+                    ],
+                    start_to_close_timeout=timedelta(seconds=30),
+                    retry_policy=RetryPolicy(maximum_attempts=3),
+                )
+            except Exception as notify_err:
+                workflow.logger.warning(
+                    "Failed to send completion notification for repo %s: %s",
+                    input.repo_id,
+                    notify_err,
+                )
+
             return {
                 "status": "ready",
                 "repo_id": input.repo_id,
@@ -208,6 +238,7 @@ async def start_repo_ingestion(
     repo_full_name: str,
     default_branch: str = "main",
     installation_id: int | None = None,
+    triggered_by_user_id: str | None = None,
     workflow_id: str | None = None,
     task_queue: str | None = None,
     execution_timeout: timedelta | None = timedelta(hours=1),
@@ -239,6 +270,7 @@ async def start_repo_ingestion(
         repo_full_name=repo_full_name,
         default_branch=default_branch,
         installation_id=installation_id,
+        triggered_by_user_id=triggered_by_user_id,
     )
 
     try:

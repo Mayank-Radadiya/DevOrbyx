@@ -634,7 +634,8 @@ export type Embedding = InferSelectModel<typeof embeddings>;
 export type NewEmbedding = InferInsertModel<typeof embeddings>;
 
 /**
- * Notification Type ENUM — Platform alert classifications for approvals, budgets, runs, and human takeovers.
+ * Notification Type ENUM — Severity classifications for in-app system alerts
+ * (Task 77: 'success' | 'info' | 'warning' | 'error').
  */
 export const notificationTypeEnum = pgEnum("notification_type", [
   "approval_requested",
@@ -643,6 +644,10 @@ export const notificationTypeEnum = pgEnum("notification_type", [
   "run_failed",
   "takeover",
   "clarifying_question",
+  "success",
+  "info",
+  "warning",
+  "error",
 ]);
 
 /**
@@ -657,13 +662,11 @@ export const notifications = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    orgId: uuid("org_id")
-      .notNull()
-      .references(() => orgs.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id").references(() => orgs.id, { onDelete: "cascade" }),
     type: notificationTypeEnum("type").notNull(),
-    title: text("title").notNull(),
-    body: text("body").notNull(),
-    link: text("link"),
+    title: varchar("title", { length: 255 }).notNull(),
+    message: text("message"),
+    actionUrl: varchar("action_url", { length: 2048 }),
     isRead: boolean("is_read").default(false).notNull(),
     relatedRunId: uuid("related_run_id").references(() => runs.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
@@ -791,6 +794,56 @@ export const auditLogs = pgTable(
 export type AuditLog = InferSelectModel<typeof auditLogs>;
 export type NewAuditLog = InferInsertModel<typeof auditLogs>;
 
+/**
+ * AI Action Type ENUM — Kind of autonomous action the AI Project Brain published to GitHub.
+ */
+export const aiActionTypeEnum = pgEnum("ai_action_type", ["pr_review", "issue_triage"]);
+
+/**
+ * AI Action Status ENUM — Verdict/outcome of the recorded AI action.
+ */
+export const aiActionStatusEnum = pgEnum("ai_action_status", [
+  "approved",
+  "changes_requested",
+  "commented",
+  "triaged",
+  "spam",
+]);
+
+/**
+ * AI Actions table — Immutable append-only historical ledger of every action taken by the
+ * AI Project Brain (PR reviews, issue triage), powering the in-app Activity Dashboard.
+ */
+export const aiActions = pgTable(
+  "ai_actions",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    actionType: aiActionTypeEnum("action_type").notNull(),
+    githubNumber: integer("github_number").notNull(),
+    githubUrl: varchar("github_url", { length: 1024 }).notNull(),
+    summary: text("summary").notNull(),
+    status: aiActionStatusEnum("status").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("ai_actions_org_id_created_at_idx").on(t.orgId, t.createdAt),
+    index("ai_actions_repo_id_created_at_idx").on(t.repoId, t.createdAt),
+  ]
+);
+
+export type AiActionType = (typeof aiActionTypeEnum.enumValues)[number];
+export type AiActionStatus = (typeof aiActionStatusEnum.enumValues)[number];
+export type AiAction = InferSelectModel<typeof aiActions>;
+export type NewAiAction = InferInsertModel<typeof aiActions>;
+
 // ==============================================================================
 // Relational Graph Definitions (Relations API)
 // ==============================================================================
@@ -805,6 +858,7 @@ export const orgsRelations = relations(orgs, ({ one, many }) => ({
   guardrails: many(guardrails),
   auditLogs: many(auditLogs),
   usage: one(orgUsage),
+  aiActions: many(aiActions),
 }));
 
 export const orgUsageRelations = relations(orgUsage, ({ one }) => ({
@@ -874,6 +928,7 @@ export const reposRelations = relations(repos, ({ one, many }) => ({
   modelConfigs: many(modelConfigs),
   embeddings: many(embeddings),
   guardrails: many(guardrails),
+  aiActions: many(aiActions),
 }));
 
 export const issuesRelations = relations(issues, ({ one, many }) => ({

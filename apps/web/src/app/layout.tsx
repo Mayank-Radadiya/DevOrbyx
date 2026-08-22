@@ -3,6 +3,7 @@ import "./globals.css";
 import { Geist, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import { cn } from "@/lib/utils";
 import Provider from "@/provider/provider";
+import { CommandMenu } from "@/components/layout/command-menu";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 const instrumentSerif = Instrument_Serif({
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     >
       <body className="antialiased min-h-screen bg-background text-foreground">
         <Provider>
+          <CommandMenu />
           <main>{children}</main>
         </Provider>
       </body>

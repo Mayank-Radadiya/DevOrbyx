@@ -311,10 +311,10 @@ export async function seedDatabase() {
     await db.insert(notifications).values({
       userId: user.id,
       orgId: org.id,
-      type: "run_completed",
+      type: "success",
       title: "Run Completed for Issue #101",
-      body: "PR #42 has been opened for acme-corp/core-service.",
-      link: "/repos/acme-corp/core-service/runs/" + run.id,
+      message: "PR #42 has been opened for acme-corp/core-service.",
+      actionUrl: "/repos/acme-corp/core-service/runs/" + run.id,
       isRead: false,
       relatedRunId: run.id,
     });
