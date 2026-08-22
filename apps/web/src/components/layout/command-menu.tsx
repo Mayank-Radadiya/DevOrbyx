@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/command";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { handleApiError } from "@/lib/utils/error-handler";
 
 export interface CommandOrg {
   id: string;
@@ -97,6 +98,7 @@ export function useCommandMenuData(initialOrgs?: CommandOrg[], initialRepos?: Co
 
       if (!orgsRes.ok) {
         setIsLoading(false);
+        void handleApiError("Couldn't load your organizations", orgsRes);
         return;
       }
 
@@ -148,7 +150,8 @@ export function useCommandMenuData(initialOrgs?: CommandOrg[], initialRepos?: Co
       setRepos(combinedRepos);
       setHasFetched(true);
     } catch {
-      // Gracefully fail closed without breaking the UI
+      // Gracefully fail closed without breaking the UI, but surface the failure
+      void handleApiError("Couldn't load your organizations");
     } finally {
       setIsLoading(false);
     }

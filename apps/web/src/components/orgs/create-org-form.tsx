@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { AlertCircle, ArrowRight, Building2, Check, Globe, Loader2, Sparkles } from "lucide-react";
 import { createOrgSchema, type CreateOrgInput, slugify } from "@/lib/validations/org";
+import { handleApiError } from "@/lib/utils/error-handler";
 
 /** Standard high-craft cubic-bezier ease curve */
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -94,7 +95,7 @@ export function CreateOrgForm() {
           return;
         }
 
-        setServerError(data.error || "Failed to create organization. Please try again.");
+        setServerError(await handleApiError("Failed to create organization", data));
         return;
       }
 
@@ -102,7 +103,13 @@ export function CreateOrgForm() {
       router.push(`/dashboard/${data.slug}`);
       router.refresh();
     } catch {
-      setServerError("A network error occurred. Please check your connection and try again.");
+      setServerError(
+        await handleApiError(
+          "Failed to create organization",
+          undefined,
+          "A network error occurred. Please check your connection and try again."
+        )
+      );
     }
   };
 

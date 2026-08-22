@@ -6,6 +6,7 @@ import { CheckCircle2, AlertCircle, Loader2, ArrowRight, ShieldCheck } from "luc
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { handleApiError } from "@/lib/utils/error-handler";
 
 interface InviteAcceptanceViewProps {
   token: string;
@@ -39,17 +40,20 @@ export function InviteAcceptanceView({
         },
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
 
       if (!res.ok) {
-        throw new Error(data.error || "Failed to accept invitation");
+        const message = await handleApiError("Failed to accept invitation", data ?? undefined);
+        setError(message);
+        setIsLoading(false);
+        return;
       }
 
       setIsSuccess(true);
       const targetSlug = data.slug || "dashboard";
       router.push(`/dashboard/${targetSlug}`);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "An unexpected error occurred";
+    } catch {
+      const message = await handleApiError("Failed to accept invitation");
       setError(message);
       setIsLoading(false);
     }

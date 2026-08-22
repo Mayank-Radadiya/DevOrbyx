@@ -5,6 +5,7 @@ import { Bot, GitPullRequest, Loader2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { handleApiError } from "@/lib/utils/error-handler";
 
 interface RepoAISettingsViewProps {
   orgId: string;
@@ -34,20 +35,27 @@ export function RepoAISettingsView({
     const previous = key === "aiIssueTriageEnabled" ? triageEnabled : prReviewEnabled;
     if (key === "aiIssueTriageEnabled") setTriageEnabled(enabled);
     else setPrReviewEnabled(enabled);
+    const rollback = () => {
+      if (key === "aiIssueTriageEnabled") setTriageEnabled(previous);
+      else setPrReviewEnabled(previous);
+    };
+
+    let res: Response;
     try {
-      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}`, {
+      res = await fetch(`/api/orgs/${orgId}/repos/${repoId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ [key]: enabled }),
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data?.error || `Request failed (${res.status})`);
-      }
-    } catch (err) {
-      if (key === "aiIssueTriageEnabled") setTriageEnabled(previous);
-      else setPrReviewEnabled(previous);
-      setError(err instanceof Error ? err.message : "Failed to update setting");
+    } catch {
+      rollback();
+      setError(await handleApiError("Failed to update setting"));
+      return;
+    }
+
+    if (!res.ok) {
+      rollback();
+      setError(await handleApiError("Failed to update setting", res));
     }
   }
 

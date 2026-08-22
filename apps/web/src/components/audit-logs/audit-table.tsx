@@ -21,6 +21,7 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { formatAuditTimestamp } from "@/lib/date-utils";
+import { handleApiError } from "@/lib/utils/error-handler";
 import {
   AUDIT_CATEGORIES,
   buildAuditLogsRequestUrl,
@@ -56,14 +57,20 @@ export function AuditLogsTable({ orgId, orgSlug, initialLogs }: AuditLogsTablePr
   const loadLogs = useCallback(async (targetOrgId: string, pageNum: number) => {
     setIsLoading(true);
     setError(null);
+    let res: Response | undefined;
     try {
-      const res = await fetch(buildAuditLogsRequestUrl(targetOrgId, pageNum));
+      res = await fetch(buildAuditLogsRequestUrl(targetOrgId, pageNum));
       if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
       const json = await res.json();
       setLogs(Array.isArray(json.logs) ? json.logs : []);
       setHasMore(Boolean(json.pagination?.hasMore));
-    } catch {
-      setError("Unable to load audit logs. Please try again.");
+    } catch (err) {
+      const message = await handleApiError(
+        "Couldn't load audit logs",
+        res ?? err,
+        "Unable to load audit logs. Please try again."
+      );
+      setError(message);
     } finally {
       setIsLoading(false);
     }
