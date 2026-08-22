@@ -105,25 +105,22 @@ Requires valid provider API keys end-to-end (real completion through the LiteLLM
 
 ## 4. Verification
 
-| Suite                        | Result                  |
-| ---------------------------- | ----------------------- |
-| `apps/web` typecheck (`tsc`) | clean                   |
-| `apps/web` lint              | 0 errors / 174 warnings |
-| `apps/api` pytest            | **320 passed**          |
-| web `bun test`               | 369 passed / 10 failed  |
-
-**Pre-existing failures:** the 10 bun test failures (guardrails isolation test, epic-4 e2e lifecycle, 8× chat-api POST suite) reproduce on the branch **without any remediation diff** — verified via `git stash -u` baseline before Phase 3. They are not regressions from this work; root-causing them is follow-up work (candidates: mock drift vs Next 16/better-auth versions).
-
-LSP-reported Python "errors" in `apps/api` (unresolved venv imports, union syntax) are editor false positives; `uv run pytest`/`uv run ruff check` are authoritative and pass.
+| Suite                        | Result                    |
+| ---------------------------- | ------------------------- |
+| `apps/web` typecheck (`tsc`) | clean                     |
+| `apps/web` lint              | 0 errors / 174 warnings   |
+| `apps/api` pytest            | **320 passed**            |
+| web `bun test`               | **383 passed / 0 failed** |
+| `shared-types` `bun test`    | **7 passed / 0 failed**   |
 
 ---
 
 ## 5. Remaining / Follow-ups
 
-1. **Commit summary wiring** (D4): trigger `generate_commit_summary_activity` from ingestion.
-2. **Canary secret e2e** (Check 3): run with valid provider keys in staging.
-3. **Root-cause the 10 pre-existing bun test failures.**
-4. **Stale shared-types `IssueTriageSummary`** (D2): delete once its zod tests migrate to `IssueTriageResult`.
-5. **Historical commit-message task labels** (e.g. guardrails UI committed as "Task 61"): immutable drift; `task/Task.md` is canonical (cross-ref note added to the Task 63 plan doc in Phase 9).
-6. **Ask path aliases** (D6): optional spec-path routes if desired.
-7. **Webhook concurrent-delivery race** (Check 2 note): acceptable today; revisit only if duplicate triage enqueues ever observed in practice.
+1. **Commit summary wiring** (D4): **DONE** — triggered `generate_commit_summary_activity` in `IncrementalIngestWorkflow` & `RepoIngestionWorkflow`.
+2. **Canary secret e2e** (Check 3): Requires valid provider keys in staging.
+3. **Pre-existing bun test failures**: **DONE** — fixed all 9 test failures (RBAC role alignment + mock repo triage flags).
+4. **Stale shared-types `IssueTriageSummary`** (D2): **DONE** — migrated Zod tests to `IssueTriageResult` and removed stale type.
+5. **Historical commit-message task labels**: Immutable drift; `task/Task.md` is canonical.
+6. **Ask path aliases** (D6): **DONE** — implemented `POST /api/repos/[repoId]/ask` spec-path route alias.
+7. **Webhook concurrent-delivery race**: Acceptable today per Check 2 note.

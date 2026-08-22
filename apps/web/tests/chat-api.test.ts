@@ -260,7 +260,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
     });
 
     it("returns 400 Bad Request if repoId is an invalid UUID format", async () => {
-      const selectSpy = createSelectMock("viewer");
+      const selectSpy = createSelectMock("contributor");
 
       try {
         const req = new NextRequest(
@@ -287,7 +287,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
     });
 
     it("returns 404 Not Found if repository does not exist in target organization (Cross-Tenant Isolation)", async () => {
-      const selectSpy = createSelectMock("viewer", null);
+      const selectSpy = createSelectMock("contributor", null);
 
       try {
         const req = new NextRequest(
@@ -320,7 +320,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
         fullName: "acme/devorbit-engine",
         isActive: false,
       };
-      const selectSpy = createSelectMock("viewer", inactiveRepo);
+      const selectSpy = createSelectMock("contributor", inactiveRepo);
 
       try {
         const req = new NextRequest(
@@ -347,7 +347,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
     });
 
     it("returns 400 Bad Request on malformed JSON payload", async () => {
-      const selectSpy = createSelectMock("viewer");
+      const selectSpy = createSelectMock("contributor");
 
       try {
         const req = new NextRequest(
@@ -372,7 +372,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
     });
 
     it("returns 400 Bad Request on schema validation failure (empty messages array)", async () => {
-      const selectSpy = createSelectMock("viewer");
+      const selectSpy = createSelectMock("contributor");
 
       try {
         const req = new NextRequest(
@@ -399,7 +399,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
     });
 
     it("The Context Injection Test: injects retrieved code chunk into system prompt and streams response", async () => {
-      const selectSpy = createSelectMock("viewer");
+      const selectSpy = createSelectMock("contributor");
 
       const fakeCodeChunk: SearchResultChunk = {
         id: "chunk-math-123",
@@ -481,7 +481,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
     });
 
     it("Empty RAG Results Test: proceeds gracefully with empty <CodebaseContext> block when vector search returns 0 results", async () => {
-      const selectSpy = createSelectMock("viewer");
+      const selectSpy = createSelectMock("contributor");
 
       globalFetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (url: any) => {
         if (String(url).includes("/search")) {
@@ -536,7 +536,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
     });
 
     it("Proxy Timeouts / Failures Test: proceeds gracefully when FastAPI search hangs or throws", async () => {
-      const selectSpy = createSelectMock("viewer");
+      const selectSpy = createSelectMock("contributor");
 
       globalFetchSpy = spyOn(globalThis, "fetch").mockImplementation((async () => {
         throw new Error("AbortError: The operation was aborted due to timeout");

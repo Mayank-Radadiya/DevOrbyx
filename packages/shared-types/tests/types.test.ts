@@ -3,13 +3,13 @@ import {
   EmbeddingMetadataSchema,
   GuardrailSeveritySchema,
   IssueDifficultySchema,
-  IssueTriageSummarySchema,
+  IssueTriageResultSchema,
   ModelParametersPayloadSchema,
   PlanEditHistoryItemSchema,
   PlanPayloadSchema,
   RagChunkPayloadSchema,
   validateEmbeddingMetadata,
-  validateIssueTriageSummary,
+  validateIssueTriageResult,
   validateModelParameters,
   validatePlanEditHistory,
   validatePlanPayload,
@@ -24,7 +24,7 @@ describe("@devorbyx/shared-types validation suite", () => {
     expect(ModelParametersPayloadSchema).toBeDefined();
     expect(EmbeddingMetadataSchema).toBeDefined();
     expect(IssueDifficultySchema).toBeDefined();
-    expect(IssueTriageSummarySchema).toBeDefined();
+    expect(IssueTriageResultSchema).toBeDefined();
     expect(GuardrailSeveritySchema).toBeDefined();
     expect(GuardrailSeveritySchema.safeParse("info").success).toBe(true);
     expect(GuardrailSeveritySchema.safeParse("warning").success).toBe(true);
@@ -130,26 +130,27 @@ describe("@devorbyx/shared-types validation suite", () => {
     expect(parsed.tokenCount).toBe(512);
   });
 
-  it("validates IssueTriageSummarySchema and rejects invalid values", () => {
+  it("validates IssueTriageResultSchema and rejects invalid values", () => {
     const validTriage = {
-      type: "bug" as const,
-      difficulty: "medium" as const,
-      likely_files: ["apps/api/main.py", "packages/db/src/schema.ts"],
-      confidence: 0.94,
+      classification: "bug" as const,
+      suggested_labels: ["bug", "backend"],
+      priority: "high" as const,
+      missing_information: [],
+      initial_response: "Thanks for reporting this bug.",
+      potential_culprit_files: ["apps/api/app/main.py"],
     };
 
-    const parsed = validateIssueTriageSummary(validTriage);
-    expect(parsed.type).toBe("bug");
-    expect(parsed.difficulty).toBe("medium");
-    expect(parsed.confidence).toBe(0.94);
-    expect(parsed.likely_files.length).toBe(2);
+    const parsed = validateIssueTriageResult(validTriage);
+    expect(parsed.classification).toBe("bug");
+    expect(parsed.priority).toBe("high");
+    expect(parsed.suggested_labels.length).toBe(2);
+    expect(parsed.potential_culprit_files[0]).toBe("apps/api/app/main.py");
 
     expect(() => {
-      validateIssueTriageSummary({
-        type: "invalid_type",
-        difficulty: "super_hard",
-        likely_files: "not-an-array",
-        confidence: 1.5, // > 1.0
+      validateIssueTriageResult({
+        classification: "invalid_type",
+        priority: "super_high",
+        suggested_labels: "not-an-array",
       });
     }).toThrow();
   });

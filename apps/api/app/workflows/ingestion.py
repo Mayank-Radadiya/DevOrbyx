@@ -10,6 +10,7 @@ from temporalio.exceptions import WorkflowAlreadyStartedError
 
 # Safely import activity definitions for workflow type hinting and execution
 with workflow.unsafe.imports_passed_through():
+    from app.activities.commit_summary import generate_commit_summary_activity
     from app.activities.ingestion import (
         chunk_repo_activity,
         cleanup_clone_activity,
@@ -129,7 +130,24 @@ class RepoIngestionWorkflow:
                 doc_res.get("doc_files_indexed", 0),
             )
 
-            # Step 6: On success, transition status to 'ready'
+            # Step 6: Generate AI commit summary for initial ingested commit
+            if commit_sha:
+                try:
+                    await workflow.execute_activity(
+                        generate_commit_summary_activity,
+                        args=[input.repo_id, input.org_id, commit_sha],
+                        start_to_close_timeout=timedelta(minutes=5),
+                        retry_policy=RetryPolicy(maximum_attempts=2),
+                    )
+                except Exception as summary_err:
+                    workflow.logger.warning(
+                        "Failed to generate commit summary for repo %s commit %s: %s",
+                        input.repo_id,
+                        commit_sha,
+                        summary_err,
+                    )
+
+            # Step 7: On success, transition status to 'ready'
             workflow.logger.info(f"Marking repo {input.repo_id} ready")
             await workflow.execute_activity(
                 update_repo_status,

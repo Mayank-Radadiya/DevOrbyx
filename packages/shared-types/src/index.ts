@@ -49,21 +49,18 @@ export type GuardrailSeverity = z.infer<typeof GuardrailSeveritySchema>;
 export const IssueDifficultySchema = z.enum(["easy", "medium", "hard"]);
 export type IssueDifficulty = z.infer<typeof IssueDifficultySchema>;
 
-export const IssueTriageSummarySchema = z
+export const IssueTriageResultSchema = z
   .object({
-    type: z.enum(["bug", "feature", "chore", "documentation"]),
-    difficulty: IssueDifficultySchema,
-    likely_files: z.array(z.string()).default([]),
-    confidence: z.number().min(0).max(1),
+    classification: z.enum(["bug", "feature_request", "question", "spam", "other"]),
+    suggested_labels: z.array(z.string()).default([]),
+    priority: z.enum(["low", "medium", "high", "critical"]),
+    missing_information: z.array(z.string()).default([]),
+    initial_response: z.string(),
+    potential_culprit_files: z.array(z.string()).default([]),
   })
   .passthrough();
 
-export interface IssueTriageSummary {
-  type: "bug" | "feature" | "chore" | "documentation";
-  difficulty: IssueDifficulty;
-  likely_files: string[];
-  confidence: number;
-}
+export type IssueTriageResult = z.infer<typeof IssueTriageResultSchema>;
 
 export interface AgentEvent {
   id: string;
@@ -200,6 +197,6 @@ export function validateEmbeddingMetadata(data: unknown): EmbeddingMetadata {
   return EmbeddingMetadataSchema.parse(data);
 }
 
-export function validateIssueTriageSummary(data: unknown): IssueTriageSummary {
-  return IssueTriageSummarySchema.parse(data);
+export function validateIssueTriageResult(data: unknown): IssueTriageResult {
+  return IssueTriageResultSchema.parse(data);
 }

@@ -19,11 +19,13 @@ import { createInsertSchema, createSelectSchema } from "drizzle-zod";
 import { z } from "zod";
 import type {
   EmbeddingMetadata,
+  IssueTriageResult,
   ModelParametersPayload,
   PlanEditHistoryItem,
   PlanPayload,
   RagChunkPayload,
 } from "@devorbyx/shared-types";
+export type { IssueTriageResult };
 
 /**
  * Organizations table — Top-level multi-tenancy hierarchy in DevOrbit.
@@ -149,16 +151,8 @@ export const issueStateEnum = pgEnum("issue_state", ["open", "closed"]);
 /**
  * Shape of the ai_triage jsonb column as persisted by the Task 64 triage
  * pipeline (apps/api/app/schemas/issue_triage.py IssueTriageResult.model_dump()).
- * Supersedes the stale spec-shape IssueTriageSummary in shared-types.
+ * Defined in @devorbyx/shared-types.
  */
-export interface IssueTriageResult {
-  classification: "bug" | "feature_request" | "question" | "spam" | "other";
-  suggested_labels: string[];
-  priority: "low" | "medium" | "high" | "critical";
-  missing_information: string[];
-  initial_response: string;
-  potential_culprit_files: string[];
-}
 
 export const issues = pgTable(
   "issues",
