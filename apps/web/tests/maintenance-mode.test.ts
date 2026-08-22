@@ -210,8 +210,11 @@ describe("Task 90: Maintenance mode & system status", () => {
   });
 
   describe("POST /api/internal/status", () => {
-    function internalRequest(path: string, init?: RequestInit): NextRequest {
-      return new NextRequest(`http://localhost:3000${path}`, init as any);
+    function internalRequest(
+      path: string,
+      init?: ConstructorParameters<typeof NextRequest>[1]
+    ): NextRequest {
+      return new NextRequest(`http://localhost:3000${path}`, init);
     }
 
     it("is fully disabled (404) when INTERNAL_API_SECRET is unset", async () => {
