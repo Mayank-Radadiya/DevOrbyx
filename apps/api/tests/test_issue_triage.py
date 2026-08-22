@@ -519,7 +519,7 @@ async def test_issue_triage_workflow_run():
     }
 
     with patch("temporalio.workflow.execute_activity", new_callable=AsyncMock) as mock_exec:
-        mock_exec.return_value = mock_activity_res
+        mock_exec.side_effect = [mock_activity_res, {"published": True}]
 
         input_dict = {
             "repo_id": repo_id,
@@ -532,7 +532,7 @@ async def test_issue_triage_workflow_run():
         result = await workflow.run(input_dict)
         assert result["status"] == "success"
         assert result["triage"]["classification"] == "bug"
-        assert mock_exec.call_count == 1
+        assert mock_exec.call_count == 2
 
 
 @pytest.mark.asyncio
@@ -733,13 +733,25 @@ async def test_temporal_workflow_environment_execution():
             },
         }
 
+    @activity.defn(name="publish_issue_triage_activity")
+    async def mock_publish_activity(
+        repo_id: str,
+        org_id: str,
+        issue_number: int,
+        comment_body: str,
+        labels: list[str],
+        installation_id: int | None = None,
+        repo_full_name: str | None = None,
+    ):
+        return {"published": True, "comment_id": 9999}
+
     async with await WorkflowEnvironment.start_time_skipping() as env:
         task_queue = f"test-triage-tq-{uuid.uuid4()}"
         async with Worker(
             env.client,
             task_queue=task_queue,
             workflows=[IssueTriageWorkflow],
-            activities=[mock_activity],
+            activities=[mock_activity, mock_publish_activity],
         ):
             input_payload = IssueTriageInput(
                 repo_id=repo_id,

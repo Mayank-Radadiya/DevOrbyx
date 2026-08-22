@@ -63,6 +63,8 @@ class IssueTriageInput:
     title: str
     body: str = ""
     issue_id: str | None = None
+    installation_id: int | None = None
+    repo_full_name: str | None = None
 
 
 class IssueTriageActivityOutput(BaseModel):

@@ -12,6 +12,7 @@ with workflow.unsafe.imports_passed_through():
     from app.activities.pr_review import (
         fetch_pr_diff_activity,
         generate_ai_review_activity,
+        publish_pr_review_activity,
     )
     from app.core.config import settings
 
@@ -42,7 +43,7 @@ class PRReviewWorkflow:
     2. Sanitizes lockfiles and binaries, capping tokens at 30,000.
     3. Assembles Project Brain context (active org/repo guardrails + pgvector RAG chunks).
     4. Invokes LiteLLM proxy with structured JSON output enforcement.
-    5. Returns structured review payload (summary, violations, inline comments, approval).
+    5. Publishes review summary, inline comments, and approval state back to GitHub.
     """
 
     @workflow.run
@@ -112,6 +113,31 @@ class PRReviewWorkflow:
             f"{review_res.get('approval_status')}"
         )
 
+        # Step 3: Publish review verdict, comments, and summary back to GitHub
+        publish_res = await workflow.execute_activity(
+            publish_pr_review_activity,
+            args=[
+                input.repo_id,
+                input.org_id,
+                input.pr_number,
+                input.head_sha,
+                input.repo_full_name,
+                review_res.get("summary", ""),
+                review_res.get("inline_comments", []),
+                review_res.get("approval_status", "COMMENT"),
+                input.installation_id,
+            ],
+            start_to_close_timeout=timedelta(minutes=2),
+            retry_policy=RetryPolicy(
+                initial_interval=timedelta(seconds=2),
+                backoff_coefficient=2.0,
+                maximum_interval=timedelta(seconds=30),
+                maximum_attempts=3,
+            ),
+        )
+
+        workflow.logger.info(f"PR #{input.pr_number} review published back to GitHub successfully.")
+
         return {
             "status": "completed",
             "repo_id": input.repo_id,
@@ -119,6 +145,7 @@ class PRReviewWorkflow:
             "pr_number": input.pr_number,
             "head_sha": input.head_sha,
             "review": review_res,
+            "publish": publish_res,
             "is_truncated": diff_res.get("is_truncated", False),
         }
 

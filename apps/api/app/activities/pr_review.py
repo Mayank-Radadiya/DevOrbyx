@@ -8,6 +8,8 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from app.core.config import settings
+from app.core.database import get_db_pool
+from app.ingestion.embedder import normalize_uuid
 from app.schemas.pr_review import (
     ApprovalStatus,
     PRReviewResult,
@@ -245,3 +247,125 @@ async def generate_ai_review_activity(
 
     validated_result = PRReviewResult.model_validate(parsed_dict)
     return validated_result.model_dump()
+
+
+@activity.defn(name="publish_pr_review_activity")
+async def publish_pr_review_activity(
+    repo_id: str,
+    org_id: str,
+    pr_number: int,
+    commit_sha: str,
+    repo_full_name: str,
+    summary: str,
+    inline_comments: list[dict[str, Any]] | None = None,
+    approval_status: str = "COMMENT",
+    installation_id: int | None = None,
+) -> dict[str, Any]:
+    """Publishes AI pull request review, verdict, and comments back to GitHub."""
+    logger.info(
+        "Starting publish_pr_review_activity for %s PR #%d (commit: %s, approval: %s)",
+        repo_full_name,
+        pr_number,
+        commit_sha[:8] if commit_sha else "unknown",
+        approval_status,
+    )
+
+    resolved_installation_id = installation_id
+    resolved_repo_name = repo_full_name
+
+    # Fallback to database resolution if installation_id or repo_full_name is missing
+    if not resolved_installation_id or not resolved_repo_name:
+        try:
+            pool = await get_db_pool()
+            if pool:
+                async with pool.acquire() as conn:
+                    row = await conn.fetchrow(
+                        """
+                        SELECT r.full_name, o.github_installation_id
+                        FROM repos r
+                        JOIN orgs o ON r.org_id = o.id
+                        WHERE r.id = $1::uuid
+                        """,
+                        normalize_uuid(repo_id),
+                    )
+                    if row:
+                        if not resolved_repo_name:
+                            resolved_repo_name = row["full_name"]
+                        if not resolved_installation_id and row["github_installation_id"]:
+                            try:
+                                resolved_installation_id = int(row["github_installation_id"])
+                            except (ValueError, TypeError):
+                                pass
+        except Exception as db_err:
+            logger.warning(
+                "Could not resolve installation_id from DB for PR review publish: %s",
+                db_err,
+            )
+
+    if not resolved_installation_id or not resolved_repo_name:
+        err_msg = (
+            f"Cannot publish PR review for repo_id={repo_id} PR #{pr_number}: "
+            f"missing repo_full_name ({resolved_repo_name}) or "
+            f"installation_id ({resolved_installation_id})"
+        )
+        logger.error(err_msg)
+        raise ApplicationError(err_msg)
+
+    web_base_url = (
+        getattr(settings, "WEB_APP_URL", None)
+        or getattr(settings, "NEXT_PUBLIC_APP_URL", None)
+        or "http://localhost:3000"
+    ).rstrip("/")
+
+    endpoint = f"{web_base_url}/api/internal/github/pulls/review"
+    headers = {
+        "X-Internal-Secret": settings.INTERNAL_API_SECRET,
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "installation_id": resolved_installation_id,
+        "repo_full_name": resolved_repo_name,
+        "pr_number": pr_number,
+        "commit_sha": commit_sha,
+        "summary": summary,
+        "inline_comments": inline_comments or [],
+        "approval_status": approval_status,
+    }
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        try:
+            res = await client.post(endpoint, headers=headers, json=payload)
+        except Exception as exc:
+            logger.error(
+                "HTTP network failure calling PR review publisher at %s: %s",
+                endpoint,
+                exc,
+            )
+            raise ApplicationError(f"Network error calling PR review publisher: {exc}") from exc
+
+    if res.status_code != 200:
+        logger.error(
+            "Internal GitHub PR review API returned HTTP %d for %s#%d: %s",
+            res.status_code,
+            resolved_repo_name,
+            pr_number,
+            res.text[:300],
+        )
+        raise ApplicationError(
+            f"Internal GitHub PR review API returned HTTP {res.status_code}: {res.text[:200]}"
+        )
+
+    result_data = res.json()
+    logger.info(
+        "Successfully published PR review for %s#%d (result: %s)",
+        resolved_repo_name,
+        pr_number,
+        result_data,
+    )
+    return {
+        "status": "published",
+        "repo_full_name": resolved_repo_name,
+        "pr_number": pr_number,
+        "commit_sha": commit_sha,
+        "response": result_data,
+    }

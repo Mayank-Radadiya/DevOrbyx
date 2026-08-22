@@ -21,16 +21,27 @@ MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDTCFakeKeyForTesting
   const sampleBase64Rsa = Buffer.from(sampleRsaPem).toString("base64");
   const sampleBase64Pkcs8 = Buffer.from(samplePkcs8Pem).toString("base64");
 
-  const originalEnv = { ...process.env };
+  const originalAppId = process.env.GITHUB_APP_ID;
+  const originalPrivateKey = process.env.GITHUB_APP_PRIVATE_KEY;
 
   beforeEach(() => {
-    process.env = { ...originalEnv };
+    clearInstallationOctokitCache();
     process.env.GITHUB_APP_ID = "123456";
     process.env.GITHUB_APP_PRIVATE_KEY = sampleBase64Rsa;
   });
 
   afterEach(() => {
-    process.env = { ...originalEnv };
+    clearInstallationOctokitCache();
+    if (originalAppId !== undefined) {
+      process.env.GITHUB_APP_ID = originalAppId;
+    } else {
+      delete process.env.GITHUB_APP_ID;
+    }
+    if (originalPrivateKey !== undefined) {
+      process.env.GITHUB_APP_PRIVATE_KEY = originalPrivateKey;
+    } else {
+      delete process.env.GITHUB_APP_PRIVATE_KEY;
+    }
   });
 
   describe("Factory Initialization (The Factory Initialization Test)", () => {

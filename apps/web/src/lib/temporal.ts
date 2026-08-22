@@ -219,6 +219,8 @@ export interface IssueTriageWorkflowInput {
   title: string;
   body?: string;
   issue_id?: string | null;
+  repo_full_name?: string | null;
+  installation_id?: number | null;
 }
 
 export interface StartIssueTriageOptions {
@@ -228,6 +230,8 @@ export interface StartIssueTriageOptions {
   title: string;
   body?: string;
   issueId?: string;
+  repoFullName?: string;
+  installationId?: number | null;
   taskQueue?: string;
   workflowId?: string;
 }
@@ -244,6 +248,8 @@ export async function startIssueTriageWorkflow({
   title,
   body = "",
   issueId = undefined,
+  repoFullName = undefined,
+  installationId = undefined,
   taskQueue = INGESTION_TASK_QUEUE,
   workflowId,
 }: StartIssueTriageOptions): Promise<WorkflowHandle> {
@@ -256,6 +262,8 @@ export async function startIssueTriageWorkflow({
     title,
     body,
     issue_id: issueId,
+    repo_full_name: repoFullName ?? null,
+    installation_id: installationId ?? null,
   };
 
   try {

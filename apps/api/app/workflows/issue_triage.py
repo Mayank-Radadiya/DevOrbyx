@@ -10,7 +10,10 @@ from temporalio.common import RetryPolicy, WorkflowIDReusePolicy
 from temporalio.exceptions import WorkflowAlreadyStartedError
 
 with workflow.unsafe.imports_passed_through():
-    from app.activities.issue_triage import generate_issue_triage_activity
+    from app.activities.issue_triage import (
+        generate_issue_triage_activity,
+        publish_issue_triage_activity,
+    )
     from app.core.config import settings
     from app.schemas.issue_triage import IssueTriageInput
 
@@ -19,7 +22,7 @@ logger = logging.getLogger("devorbyx.workflows.issue_triage")
 
 @workflow.defn(name="IssueTriageWorkflow")
 class IssueTriageWorkflow:
-    """Orchestrates AI issue classification, RAG context gathering, and initial responses."""
+    """Orchestrates AI issue triage and publishes feedback back to GitHub."""
 
     @workflow.run
     async def run(self, input: IssueTriageInput | dict[str, Any]) -> dict[str, Any]:
@@ -31,6 +34,8 @@ class IssueTriageWorkflow:
                 title=input.get("title", ""),
                 body=input.get("body", ""),
                 issue_id=input.get("issue_id"),
+                installation_id=input.get("installation_id"),
+                repo_full_name=input.get("repo_full_name"),
             )
 
         logger.info(
@@ -39,6 +44,7 @@ class IssueTriageWorkflow:
         )
 
         try:
+            # Step 1: Classify issue, assemble context, and generate triage draft
             triage_output = await workflow.execute_activity(
                 generate_issue_triage_activity,
                 args=[
@@ -57,7 +63,41 @@ class IssueTriageWorkflow:
                     maximum_attempts=3,
                 ),
             )
-            return triage_output
+
+            triage_dict = triage_output.get("triage", {})
+            initial_response = triage_dict.get("initial_response", "")
+            suggested_labels = triage_dict.get("suggested_labels", [])
+
+            # Step 2: Publish feedback (comment & labels) back to GitHub via Next.js internal API
+            publish_res = await workflow.execute_activity(
+                publish_issue_triage_activity,
+                args=[
+                    input.repo_id,
+                    input.org_id,
+                    input.issue_number,
+                    initial_response,
+                    suggested_labels,
+                    input.installation_id,
+                    input.repo_full_name,
+                ],
+                start_to_close_timeout=timedelta(minutes=2),
+                retry_policy=RetryPolicy(
+                    initial_interval=timedelta(seconds=2),
+                    backoff_coefficient=2.0,
+                    maximum_interval=timedelta(seconds=30),
+                    maximum_attempts=3,
+                ),
+            )
+
+            return {
+                "status": "success",
+                "repo_id": input.repo_id,
+                "org_id": input.org_id,
+                "issue_number": input.issue_number,
+                "issue_id": input.issue_id,
+                "triage": triage_dict,
+                "publish": publish_res,
+            }
         except Exception as exc:
             logger.error(
                 f"IssueTriageWorkflow activity execution failed: {exc}",
@@ -81,6 +121,8 @@ async def start_issue_triage(
     title: str,
     body: str = "",
     issue_id: str | None = None,
+    repo_full_name: str | None = None,
+    installation_id: int | None = None,
     workflow_id: str | None = None,
     task_queue: str | None = None,
 ) -> WorkflowHandle:
@@ -95,6 +137,8 @@ async def start_issue_triage(
         title=title,
         body=body,
         issue_id=issue_id,
+        repo_full_name=repo_full_name,
+        installation_id=installation_id,
     )
 
     try:

@@ -63,13 +63,27 @@ async def test_pr_review_workflow_end_to_end_success():
     ) -> dict[str, Any]:
         return review_payload
 
+    @activity.defn(name="publish_pr_review_activity")
+    async def mock_publish_review(
+        repo_id: str,
+        org_id: str,
+        pr_number: int,
+        commit_sha: str,
+        repo_full_name: str,
+        summary: str,
+        inline_comments: list[dict[str, Any]] | None = None,
+        approval_status: str = "COMMENT",
+        installation_id: int | None = None,
+    ) -> dict[str, Any]:
+        return {"published": True, "comment_id": 1234}
+
     async with await WorkflowEnvironment.start_time_skipping() as env:
         task_queue = f"test-pr-tq-{uuid.uuid4()}"
         async with Worker(
             env.client,
             task_queue=task_queue,
             workflows=[PRReviewWorkflow],
-            activities=[mock_fetch_diff, mock_generate_review],
+            activities=[mock_fetch_diff, mock_generate_review, mock_publish_review],
         ):
             input_payload = PRReviewWorkflowInput(
                 repo_id=repo_id,
@@ -154,13 +168,27 @@ async def test_workflow_cancellation_on_rapid_subsequent_push():
             "approval_status": "APPROVE",
         }
 
+    @activity.defn(name="publish_pr_review_activity")
+    async def mock_publish_review(
+        repo_id: str,
+        org_id: str,
+        pr_number: int,
+        commit_sha: str,
+        repo_full_name: str,
+        summary: str,
+        inline_comments: list[dict[str, Any]] | None = None,
+        approval_status: str = "COMMENT",
+        installation_id: int | None = None,
+    ) -> dict[str, Any]:
+        return {"published": True, "comment_id": 1234}
+
     async with await WorkflowEnvironment.start_time_skipping() as env:
         task_queue = f"test-cancel-tq-{uuid.uuid4()}"
         async with Worker(
             env.client,
             task_queue=task_queue,
             workflows=[PRReviewWorkflow],
-            activities=[mock_fetch_diff, mock_generate_review],
+            activities=[mock_fetch_diff, mock_generate_review, mock_publish_review],
         ):
             # 1. Start workflow for first commit SHA
             handle_1 = await start_pr_review_workflow(

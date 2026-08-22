@@ -4,8 +4,11 @@ import json
 import logging
 from typing import Any
 
+import httpx
 from temporalio import activity
+from temporalio.exceptions import ApplicationError
 
+from app.core.config import settings
 from app.core.database import get_db_pool
 from app.ingestion.embedder import normalize_uuid
 from app.schemas.issue_triage import IssueTriageResult
@@ -126,3 +129,119 @@ async def generate_issue_triage_activity(
             "triage": fallback.model_dump(),
             "error": str(exc),
         }
+
+
+@activity.defn(name="publish_issue_triage_activity")
+async def publish_issue_triage_activity(
+    repo_id: str,
+    org_id: str,
+    issue_number: int,
+    initial_response: str,
+    suggested_labels: list[str] | None = None,
+    installation_id: int | None = None,
+    repo_full_name: str | None = None,
+) -> dict[str, Any]:
+    """Publishes AI issue triage results (comment and labels) back to GitHub
+    via Next.js internal API.
+
+    Resolves repository full name and GitHub App installation ID from PostgreSQL if not provided.
+    """
+    logger.info(
+        "Starting publish_issue_triage_activity for repo_id=%s, issue=#%d",
+        repo_id,
+        issue_number,
+    )
+
+    resolved_repo_name = repo_full_name
+    resolved_installation_id = installation_id
+
+    # Fallback to database resolution if repo metadata is omitted
+    if not resolved_repo_name or not resolved_installation_id:
+        try:
+            pool = await get_db_pool()
+            if pool:
+                async with pool.acquire() as conn:
+                    row = await conn.fetchrow(
+                        """
+                        SELECT r.full_name, o.github_installation_id
+                        FROM repos r
+                        JOIN orgs o ON r.org_id = o.id
+                        WHERE r.id = $1::uuid
+                        """,
+                        normalize_uuid(repo_id),
+                    )
+                    if row:
+                        if not resolved_repo_name:
+                            resolved_repo_name = row["full_name"]
+                        if not resolved_installation_id and row["github_installation_id"]:
+                            try:
+                                resolved_installation_id = int(row["github_installation_id"])
+                            except (ValueError, TypeError):
+                                pass
+        except Exception as db_err:
+            logger.warning("Could not resolve repo/installation metadata from DB: %s", db_err)
+
+    if not resolved_repo_name or not resolved_installation_id:
+        err_msg = (
+            f"Cannot publish issue triage for repo_id={repo_id} issue #{issue_number}: "
+            f"missing repo_full_name ({resolved_repo_name}) or "
+            f"installation_id ({resolved_installation_id})"
+        )
+        logger.error(err_msg)
+        raise ApplicationError(err_msg)
+
+    web_base_url = (
+        getattr(settings, "WEB_APP_URL", None)
+        or getattr(settings, "NEXT_PUBLIC_APP_URL", None)
+        or "http://localhost:3000"
+    ).rstrip("/")
+
+    endpoint = f"{web_base_url}/api/internal/github/issues/triage"
+    headers = {
+        "X-Internal-Secret": settings.INTERNAL_API_SECRET,
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "installation_id": resolved_installation_id,
+        "repo_full_name": resolved_repo_name,
+        "issue_number": issue_number,
+        "initial_response": initial_response,
+        "suggested_labels": suggested_labels or [],
+    }
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        try:
+            res = await client.post(endpoint, headers=headers, json=payload)
+        except Exception as exc:
+            logger.error(
+                "HTTP network failure calling issue triage publisher at %s: %s",
+                endpoint,
+                exc,
+            )
+            raise ApplicationError(f"Network error calling issue triage publisher: {exc}") from exc
+
+    if res.status_code != 200:
+        logger.error(
+            "Internal GitHub issue triage API returned HTTP %d for %s#%d: %s",
+            res.status_code,
+            resolved_repo_name,
+            issue_number,
+            res.text[:300],
+        )
+        raise ApplicationError(
+            f"Internal GitHub issue triage API returned HTTP {res.status_code}: {res.text[:200]}"
+        )
+
+    result_data = res.json()
+    logger.info(
+        "Successfully published issue triage for %s#%d (result: %s)",
+        resolved_repo_name,
+        issue_number,
+        result_data,
+    )
+    return {
+        "status": "published",
+        "repo_full_name": resolved_repo_name,
+        "issue_number": issue_number,
+        "response": result_data,
+    }

@@ -129,6 +129,8 @@ export interface EnqueueAITriageJobOptions {
   title: string;
   body?: string;
   issueId?: string;
+  repoFullName?: string;
+  installationId?: number | null;
 }
 
 /**
@@ -151,6 +153,8 @@ export async function enqueueAITriageJob(
     title: issueIdOrOptions.title,
     body: issueIdOrOptions.body,
     issueId: issueIdOrOptions.issueId,
+    repoFullName: issueIdOrOptions.repoFullName,
+    installationId: issueIdOrOptions.installationId,
   });
 }
 
@@ -336,6 +340,8 @@ export async function handleIssuesEvent(
         title,
         body,
         issueId: savedIssue.id,
+        repoFullName: repo.fullName,
+        installationId: payload.installation?.id ?? null,
       });
       triageEnqueued = true;
     } catch (error) {

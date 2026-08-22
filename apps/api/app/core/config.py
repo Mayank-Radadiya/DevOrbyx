@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     ENVIRONMENT: Literal["development", "staging", "production"] = "development"
     DEBUG: bool = False
     PORT_AGENT: int = 8000
+    WEB_APP_URL: str = "http://localhost:3000"
+    NEXT_PUBLIC_APP_URL: str = "http://localhost:3000"
 
     # Infrastructure
     DATABASE_URL: str = "postgresql://devorbyx:devorbyx@localhost:5432/devorbyx"

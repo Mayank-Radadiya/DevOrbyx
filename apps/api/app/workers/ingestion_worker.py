@@ -19,10 +19,12 @@ from app.activities.ingestion import (
 )
 from app.activities.issue_triage import (
     generate_issue_triage_activity,
+    publish_issue_triage_activity,
 )
 from app.activities.pr_review import (
     fetch_pr_diff_activity,
     generate_ai_review_activity,
+    publish_pr_review_activity,
 )
 from app.core.config import settings
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
@@ -44,8 +46,10 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     delete_file_embeddings_activity,
     fetch_specific_files_activity,
     generate_issue_triage_activity,
+    publish_issue_triage_activity,
     fetch_pr_diff_activity,
     generate_ai_review_activity,
+    publish_pr_review_activity,
 ]
 
 
