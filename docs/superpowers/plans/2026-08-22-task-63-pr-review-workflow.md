@@ -15,6 +15,8 @@
 
 **Spec:** Task Brief Task 63 — Build Pull Request AI Review Workflow
 
+> **Note:** This plan was written against an earlier working brief. In `task/Task.md`, Task 63 is "AI PR summary webhook integration"; the PR review pipeline spans Tasks 63-65 there (webhook integration, triage function, automation/publishers). Where this plan and `task/Task.md` diverge, treat `task/Task.md` as canonical — see `EPIC-6-AUDIT.md` for the full drift inventory.
+
 ## Global Constraints
 
 - Never commit or log secrets, tokens, or unverified JWTs.

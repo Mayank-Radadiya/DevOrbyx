@@ -1,4 +1,4 @@
-"""Temporal Workflow for AI Issue Triage (Task 64)."""
+"""Temporal Workflow for AI Issue Triage (Tasks 64-65: triage function + automation)."""
 
 import logging
 from datetime import timedelta

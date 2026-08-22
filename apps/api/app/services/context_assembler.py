@@ -1,4 +1,4 @@
-"""AI Context Assembler & Guardrail Injector (Task 62 & Task 64).
+"""AI Context Assembler & Guardrail Injector (Task 63 & Task 64).
 
 Retrieves semantic RAG context from the pgvector database, fetches active
 Custom Guardrails for the organization/repository, and builds robust,
@@ -292,7 +292,7 @@ async def build_system_prompt(
     rag_limit: int = 5,
     **kwargs: Any,
 ) -> tuple[str, str, dict[str, Any]] | str:
-    """Unified system prompt builder for Issue Triage (Task 64) and PR Review (Task 62)."""
+    """Unified system prompt builder for Issue Triage (Task 64) and PR Review (Task 63)."""
     # If diff_text is provided (or pr_title with diff_text), route to PR Review prompt
     if diff_text is not None:
         effective_title = pr_title or title or ""

@@ -73,7 +73,7 @@ function createSelectMock(userRole: string | null, repoRecord: any = mockActiveR
   }) as any);
 }
 
-describe("Task 66: Project Brain Chat Streaming API Suite", () => {
+describe("Task 60: Project Brain Chat Streaming API Suite", () => {
   let getSessionSpy: ReturnType<typeof spyOn>;
   let globalFetchSpy: ReturnType<typeof spyOn>;
 

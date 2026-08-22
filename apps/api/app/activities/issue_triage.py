@@ -1,4 +1,4 @@
-"""Temporal Activities for AI Issue Triage (Task 64)."""
+"""Temporal Activities for AI Issue Triage (Tasks 64-65: triage function + automation)."""
 
 import json
 import logging
