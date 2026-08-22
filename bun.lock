@@ -93,6 +93,9 @@
     "packages/contracts": {
       "name": "@devorbyx/contracts",
       "version": "0.1.0",
+      "devDependencies": {
+        "@devorbyx/configs": "*",
+      },
     },
     "packages/db": {
       "name": "@devorbyx/db",
@@ -118,6 +121,7 @@
         "zod": "^3.23.8",
       },
       "devDependencies": {
+        "@devorbyx/configs": "*",
         "@types/bun": "latest",
         "@types/node": "^20.0.0",
         "typescript": "^5.0.0",
