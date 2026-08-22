@@ -1,7 +1,7 @@
 import { describe, expect, test, beforeEach, afterEach, mock, spyOn } from "bun:test";
-import { POST, mapToGitHubReviewEvent } from "@/app/api/internal/github/pulls/review/route";
+import { POST } from "@/app/api/internal/github/pulls/review/route";
 import * as githubLib from "@/lib/github";
-import { AI_FOOTER } from "@/lib/internal-auth";
+import { AI_FOOTER, mapToGitHubReviewEvent } from "@/lib/internal-auth";
 
 describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github/pulls/review)", () => {
   const originalEnv = { ...process.env };

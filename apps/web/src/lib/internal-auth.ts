@@ -49,3 +49,19 @@ export function verifyInternalApiSecret(req: NextRequest | Request): boolean {
     return false;
   }
 }
+
+export type GitHubReviewEvent = "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
+
+/**
+ * Maps the internal AI review approval status to GitHub's exact review event enum.
+ */
+export function mapToGitHubReviewEvent(status?: string): GitHubReviewEvent {
+  const normalized = (status || "").toUpperCase().trim();
+  if (normalized === "APPROVE") {
+    return "APPROVE";
+  }
+  if (normalized === "REQUEST_CHANGES") {
+    return "REQUEST_CHANGES";
+  }
+  return "COMMENT";
+}

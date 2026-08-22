@@ -1,7 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getInstallationOctokit } from "@/lib/github";
-import { appendAiFooter, verifyInternalApiSecret, AI_FOOTER } from "@/lib/internal-auth";
+import {
+  appendAiFooter,
+  verifyInternalApiSecret,
+  mapToGitHubReviewEvent,
+  AI_FOOTER,
+} from "@/lib/internal-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -34,24 +39,6 @@ const prReviewPublishSchema = z.object({
   inline_comments: z.array(inlineCommentSchema).optional().default([]),
   approval_status: z.string().optional().default("COMMENT"),
 });
-
-export type PRReviewPublishPayload = z.infer<typeof prReviewPublishSchema>;
-
-export type GitHubReviewEvent = "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
-
-/**
- * Maps the internal AI review approval status to GitHub's exact review event enum.
- */
-export function mapToGitHubReviewEvent(status?: string): GitHubReviewEvent {
-  const normalized = (status || "").toUpperCase().trim();
-  if (normalized === "APPROVE") {
-    return "APPROVE";
-  }
-  if (normalized === "REQUEST_CHANGES") {
-    return "REQUEST_CHANGES";
-  }
-  return "COMMENT";
-}
 
 /**
  * POST /api/internal/github/pulls/review
