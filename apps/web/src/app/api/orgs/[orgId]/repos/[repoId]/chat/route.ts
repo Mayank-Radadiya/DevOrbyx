@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { and, eq } from "drizzle-orm";
-import { streamText, type CoreMessage } from "ai";
+import { StreamData, streamText, type CoreMessage } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { db, repos } from "@/db";
 import { withRole, type RouteParams } from "@/lib/api-middlewares";
@@ -26,7 +26,7 @@ async function resolveTargetRepoId(params?: RouteParams): Promise<string | null>
  * POST /api/orgs/[orgId]/repos/[repoId]/chat
  *
  * Interactive "Project Brain" conversational chat API route.
- * Protected with `withRole('viewer')` (accessible to viewers, contributors, maintainers, and owners).
+ * Protected with `withRole('contributor')` (contributors, maintainers, and owners).
  *
  * Execution flow:
  * 1. Validates caller authentication and organization role (>= contributor).
@@ -121,7 +121,22 @@ export const POST = withRole("contributor", async (req: NextRequest, { orgId, pa
       messages: coreMessages,
     });
 
-    return stream.toDataStreamResponse();
+    // Surface RAG source file paths to the client for citation display.
+    // Only file paths are sent — chunk text stays server-side.
+    const citedFiles = Array.from(
+      new Set(
+        ragChunks
+          .map((c) => c.file_path || (c.metadata?.filePath as string | undefined))
+          .filter((p): p is string => Boolean(p))
+      )
+    );
+    const streamData = new StreamData();
+    if (citedFiles.length > 0) {
+      streamData.append({ citations: citedFiles });
+    }
+    streamData.close();
+
+    return stream.toDataStreamResponse({ data: streamData });
   } catch (error: unknown) {
     const err = error as Error;
     console.error(`[Project Brain Chat] Stream initialization failed: ${err.message}`);
