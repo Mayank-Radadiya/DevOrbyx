@@ -12,6 +12,7 @@ import {
   logGuardrailViolations,
   type LogGuardrailViolationInput,
 } from "@/lib/security/guardrail-logger";
+import { dispatchWebhookEvent } from "@/lib/webhooks/dispatch";
 import { db, guardrails, repos } from "@/db";
 import { and, eq, isNull, or } from "drizzle-orm";
 
@@ -322,6 +323,36 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       summary,
       status: mapApprovalStatusToActionStatus(approval_status),
     });
+
+    // 9. Fan out to subscribed outbound webhooks (silently in the background, never blocks)
+    try {
+      const [repoRecord] = await db
+        .select({ orgId: repos.orgId })
+        .from(repos)
+        .where(eq(repos.fullName, repo_full_name))
+        .limit(1);
+
+      if (repoRecord) {
+        void dispatchWebhookEvent({
+          orgId: repoRecord.orgId,
+          eventType: "pr_review.completed",
+          payload: {
+            repository: repo_full_name,
+            pullRequestNumber: pr_number,
+            commitSha: commit_sha,
+            approvalStatus: approval_status,
+            reviewId: reviewResult?.data?.id ?? null,
+            fallbackUsed,
+            inlineCommentsCount: normalizedComments.length,
+            summary: summary.length > 2000 ? `${summary.slice(0, 2000)}... [TRUNCATED]` : summary,
+          },
+        }).catch((whErr) =>
+          console.warn("[PR Review API] Non-blocking webhook dispatch error:", whErr)
+        );
+      }
+    } catch (whErr) {
+      console.warn("[PR Review API] Non-blocking webhook dispatch setup error:", whErr);
+    }
 
     return NextResponse.json(
       {

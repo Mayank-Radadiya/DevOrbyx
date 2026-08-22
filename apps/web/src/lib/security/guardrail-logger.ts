@@ -1,5 +1,6 @@
 import { db, guardrailLogs, type GuardrailLogSeverity } from "@/db";
 import { logAuditAction, sanitizeAuditMetadata } from "@/lib/audit-logger";
+import { dispatchWebhookEvent } from "@/lib/webhooks/dispatch";
 
 export interface LogGuardrailViolationInput {
   orgId: string;
@@ -134,6 +135,19 @@ export async function logGuardrailViolation(
       },
     });
 
+    // Fan out to subscribed outbound webhooks (silently in the background)
+    void dispatchWebhookEvent({
+      orgId: input.orgId,
+      eventType: "guardrail.violation",
+      payload: {
+        repoId: input.repoId,
+        pullRequestNumber: input.pullRequestNumber,
+        filePath: sanitizedFilePath,
+        severity,
+        message: sanitizedMessage,
+      },
+    }).catch((err) => console.warn("[Guardrail Logger] Non-blocking webhook dispatch error:", err));
+
     return { success: true, id: logId || undefined };
   } catch (error) {
     console.error("[Guardrail Logger Error] Failed to persist guardrail violation:", error);
@@ -210,6 +224,22 @@ export async function logGuardrailViolations(
           ...(input.metadata ? sanitizeAuditMetadata(input.metadata) : {}),
         },
       });
+
+      // Fan out to subscribed outbound webhooks (silently in the background)
+      const dispatchedInput = inputs[i];
+      void dispatchWebhookEvent({
+        orgId: dispatchedInput.orgId,
+        eventType: "guardrail.violation",
+        payload: {
+          repoId: dispatchedInput.repoId,
+          pullRequestNumber: dispatchedInput.pullRequestNumber,
+          filePath: rowsToInsert[i].filePath,
+          severity: rowsToInsert[i].severity,
+          message: rowsToInsert[i].message,
+        },
+      }).catch((err) =>
+        console.warn("[Guardrail Logger] Non-blocking webhook dispatch error:", err)
+      );
     }
 
     return { success: true, count: insertedIds.length || inputs.length, ids: insertedIds };

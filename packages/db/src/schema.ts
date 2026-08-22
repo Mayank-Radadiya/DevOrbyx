@@ -702,6 +702,31 @@ export type UserPreference = InferSelectModel<typeof userPreferences>;
 export type NewUserPreference = InferInsertModel<typeof userPreferences>;
 
 /**
+ * Personal Access Tokens (PAT) table — Developer API authentication tokens for programmatic access.
+ */
+export const personalAccessTokens = pgTable(
+  "personal_access_tokens",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 255 }).notNull(),
+    tokenHash: varchar("token_hash", { length: 255 }).notNull().unique(),
+    prefix: varchar("prefix", { length: 32 }),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("personal_access_tokens_user_id_idx").on(t.userId)]
+);
+
+export type PersonalAccessToken = InferSelectModel<typeof personalAccessTokens>;
+export type NewPersonalAccessToken = InferInsertModel<typeof personalAccessTokens>;
+
+/**
  * Sessions table — Active user session tokens managed by Better Auth.
  */
 export const sessions = pgTable(
@@ -961,9 +986,80 @@ export type GuardrailLogSeverity = (typeof guardrailLogSeverityEnum.enumValues)[
 export type GuardrailLog = InferSelectModel<typeof guardrailLogs>;
 export type NewGuardrailLog = InferInsertModel<typeof guardrailLogs>;
 
+/**
+ * Outbound Webhooks table — User-registered HTTP endpoints that DevOrbit pushes
+ * real-time event payloads to (e.g. Slack, Discord, internal CI/CD pipelines).
+ * Each webhook carries an HMAC signing secret used to authenticate deliveries.
+ */
+export const webhooks = pgTable(
+  "webhooks",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    url: varchar("url", { length: 2048 }).notNull(),
+    /** HMAC-SHA256 signing secret — generated at creation time, shown to the user exactly once. */
+    secret: varchar("secret", { length: 64 }).notNull(),
+    /** Array of subscribed event types, e.g. ['pr_review.completed', 'guardrail.violation']. */
+    events: jsonb("events").$type<string[]>().notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("webhooks_org_id_idx").on(t.orgId)]
+);
+
+/**
+ * Webhook Deliveries table — Observability ledger recording every outbound webhook
+ * dispatch attempt, including the HTTP status code and response body for debugging.
+ */
+export const webhookDeliveries = pgTable(
+  "webhook_deliveries",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    webhookId: uuid("webhook_id")
+      .notNull()
+      .references(() => webhooks.id, { onDelete: "cascade" }),
+    eventType: varchar("event_type", { length: 255 }).notNull(),
+    statusCode: integer("status_code"),
+    success: boolean("success").notNull(),
+    payload: jsonb("payload"),
+    responseBody: text("response_body"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("webhook_deliveries_webhook_id_idx").on(t.webhookId),
+    index("webhook_deliveries_created_at_idx").on(t.createdAt),
+  ]
+);
+
+export type Webhook = InferSelectModel<typeof webhooks>;
+export type NewWebhook = InferInsertModel<typeof webhooks>;
+export type WebhookDelivery = InferSelectModel<typeof webhookDeliveries>;
+export type NewWebhookDelivery = InferInsertModel<typeof webhookDeliveries>;
+
 // ==============================================================================
 // Relational Graph Definitions (Relations API)
 // ==============================================================================
+
+export const webhooksRelations = relations(webhooks, ({ one, many }) => ({
+  org: one(orgs, {
+    fields: [webhooks.orgId],
+    references: [orgs.id],
+  }),
+  deliveries: many(webhookDeliveries),
+}));
+
+export const webhookDeliveriesRelations = relations(webhookDeliveries, ({ one }) => ({
+  webhook: one(webhooks, {
+    fields: [webhookDeliveries.webhookId],
+    references: [webhooks.id],
+  }),
+}));
 
 export const orgsRelations = relations(orgs, ({ one, many }) => ({
   memberships: many(orgMemberships),
@@ -990,6 +1086,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   memberships: many(orgMemberships),
   sessions: many(sessions),
   accounts: many(accounts),
+  personalAccessTokens: many(personalAccessTokens),
   triggeredRuns: many(runs, { relationName: "triggeredRuns" }),
   approvedRuns: many(runs, { relationName: "approvedRuns" }),
   eventLogs: many(agentEventLogs),
@@ -999,6 +1096,13 @@ export const usersRelations = relations(users, ({ many }) => ({
   createdByokKeys: many(byokKeys),
   notifications: many(notifications),
   auditLogs: many(auditLogs),
+}));
+
+export const personalAccessTokensRelations = relations(personalAccessTokens, ({ one }) => ({
+  user: one(users, {
+    fields: [personalAccessTokens.userId],
+    references: [users.id],
+  }),
 }));
 
 export const sessionsRelations = relations(sessions, ({ one }) => ({
@@ -1392,6 +1496,18 @@ export const selectGuardrailLogSchema = createSelectSchema(guardrailLogs);
 export type InsertGuardrailLog = InferInsertModel<typeof guardrailLogs>;
 export type SelectGuardrailLog = InferSelectModel<typeof guardrailLogs>;
 
+// Outbound Webhooks
+export const insertWebhookSchema = createInsertSchema(webhooks);
+export const selectWebhookSchema = createSelectSchema(webhooks);
+export type InsertWebhook = InferInsertModel<typeof webhooks>;
+export type SelectWebhook = InferSelectModel<typeof webhooks>;
+
+// Webhook Deliveries
+export const insertWebhookDeliverySchema = createInsertSchema(webhookDeliveries);
+export const selectWebhookDeliverySchema = createSelectSchema(webhookDeliveries);
+export type InsertWebhookDelivery = InferInsertModel<typeof webhookDeliveries>;
+export type SelectWebhookDelivery = InferSelectModel<typeof webhookDeliveries>;
+
 // Feature Flags
 export const insertFeatureFlagSchema = createInsertSchema(featureFlags);
 export const selectFeatureFlagSchema = createSelectSchema(featureFlags);
@@ -1403,3 +1519,9 @@ export const insertOrgFeatureOverrideSchema = createInsertSchema(orgFeatureOverr
 export const selectOrgFeatureOverrideSchema = createSelectSchema(orgFeatureOverrides);
 export type InsertOrgFeatureOverride = InferInsertModel<typeof orgFeatureOverrides>;
 export type SelectOrgFeatureOverride = InferSelectModel<typeof orgFeatureOverrides>;
+
+// Personal Access Tokens
+export const insertPersonalAccessTokenSchema = createInsertSchema(personalAccessTokens);
+export const selectPersonalAccessTokenSchema = createSelectSchema(personalAccessTokens);
+export type InsertPersonalAccessToken = InferInsertModel<typeof personalAccessTokens>;
+export type SelectPersonalAccessToken = InferSelectModel<typeof personalAccessTokens>;
