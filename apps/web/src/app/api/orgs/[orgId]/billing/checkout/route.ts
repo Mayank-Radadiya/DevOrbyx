@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { db, orgs } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { getStripeClient } from "@/lib/stripe";
+import { isKnownPriceId } from "@/lib/billing/plans";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,11 @@ export const POST = withRole("owner", async (req: NextRequest, { orgId, user }) 
   }
 
   const { price_id } = parseResult.data;
+
+  // Allowlist guard: never pass an arbitrary price ID through to Stripe
+  if (!isKnownPriceId(price_id)) {
+    return NextResponse.json({ error: "Unknown or unavailable price_id" }, { status: 400 });
+  }
 
   try {
     const [org] = await db

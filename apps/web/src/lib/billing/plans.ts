@@ -42,3 +42,57 @@ export function getPlanLimits(planName?: string | null): PlanLimits {
   const normalized = planName.toLowerCase().trim();
   return PLAN_LIMITS[normalized] || PLAN_LIMITS.free;
 }
+
+/**
+ * Pricing tier display metadata & Stripe Price ID allowlist (Task 74).
+ *
+ * Single source of truth for the billing UI (plan cards) and the checkout API's
+ * `price_id` allowlist validation. Free has no Stripe price; Pro offers both
+ * billing intervals.
+ */
+// ponytail: placeholder Stripe Price IDs — swap for real IDs when the Stripe
+// product catalog exists, or read from env if they diverge per environment.
+export interface PlanPricing {
+  readonly id: PlanTier;
+  readonly name: string;
+  readonly description: string;
+  /** Display price in USD per month. null = free forever. */
+  readonly monthlyPrice: number | null;
+  readonly stripePriceIds: readonly string[];
+  readonly features: readonly string[];
+}
+
+export const PLANS: readonly PlanPricing[] = [
+  {
+    id: "free",
+    name: "Free",
+    description: "For individuals and small projects getting started.",
+    monthlyPrice: null,
+    stripePriceIds: [],
+    features: [
+      "1 active repository",
+      "10 PR reviews / month",
+      "50 chat queries / month",
+      "Community support",
+    ],
+  },
+  {
+    id: "pro",
+    name: "Pro",
+    description: "For growing teams that need more capacity and deeper reviews.",
+    monthlyPrice: 20,
+    stripePriceIds: ["price_pro_monthly", "price_pro_yearly"],
+    features: [
+      "100 active repositories",
+      "500 PR reviews / month",
+      "2,000 chat queries / month",
+      "Priority support",
+      "Custom AI guardrails",
+    ],
+  },
+];
+
+/** Server-side guard: only known Stripe Price IDs may reach checkout.sessions.create. */
+export function isKnownPriceId(priceId: string): boolean {
+  return PLANS.some((plan) => plan.stripePriceIds.includes(priceId));
+}

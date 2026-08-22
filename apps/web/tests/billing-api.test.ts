@@ -284,6 +284,45 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
       }
     });
 
+    it("returns 400 Bad Request if price_id is not in the known plans allowlist", async () => {
+      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
+        user: mockAuthUser,
+        session: mockAuthSession,
+      });
+
+      const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(
+        () =>
+          ({
+            from: () => ({
+              where: () => ({
+                limit: async () => [{ role: "owner" }],
+              }),
+            }),
+          }) as unknown as MockDbChain
+      );
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/billing/checkout`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ price_id: "price_discontinued_internal_999" }),
+          }
+        );
+
+        const res = await checkoutPost(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+        expect(res.status).toBe(400);
+        const data = await res.json();
+        expect(data.error).toContain("Unknown");
+      } finally {
+        getSessionSpy.mockRestore();
+        selectSpy.mockRestore();
+      }
+    });
+
     it("returns 404 if organization does not exist", async () => {
       const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
         user: mockAuthUser,
@@ -318,7 +357,7 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
           {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ price_id: "price_123" }),
+            body: JSON.stringify({ price_id: "price_pro_monthly" }),
           }
         );
 
