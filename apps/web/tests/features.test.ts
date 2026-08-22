@@ -52,8 +52,10 @@ function routedChain(
   return root;
 }
 
-function internalRequest(init?: RequestInit): NextRequest {
-  return new NextRequest("http://localhost:3000/api/internal/features/toggle", init as any);
+type NextRequestInit = ConstructorParameters<typeof NextRequest>[1];
+
+function internalRequest(init?: NextRequestInit): NextRequest {
+  return new NextRequest("http://localhost:3000/api/internal/features/toggle", init);
 }
 
 describe("Task 92: Feature Preview flags", () => {
