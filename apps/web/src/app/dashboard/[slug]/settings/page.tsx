@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { Users, Settings, Building2, Shield } from "lucide-react";
+import { Users, Settings, Building2, Shield, ScrollText } from "lucide-react";
 import { db, orgs, orgMemberships, users, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import type { MemberWithUser } from "@/lib/validations/org";
@@ -164,6 +164,33 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
                 className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-all hover:bg-primary/90 shadow-xs"
               >
                 <span>Manage Guardrails</span>
+                <span aria-hidden="true">&rarr;</span>
+              </Link>
+            </div>
+          </CardHeader>
+        </Card>
+
+        {/* Audit Logs Navigation Card */}
+        <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
+          <CardHeader className="pb-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <ScrollText className="size-4" />
+                  </span>
+                  <CardTitle className="text-lg font-semibold">Audit Logs</CardTitle>
+                </div>
+                <CardDescription>
+                  Review the immutable activity trail of member, billing, guardrail, and repository
+                  actions across the organization.
+                </CardDescription>
+              </div>
+              <Link
+                href={`/dashboard/${org.slug}/settings/audit-logs`}
+                className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-all hover:bg-primary/90 shadow-xs"
+              >
+                <span>View Audit Logs</span>
                 <span aria-hidden="true">&rarr;</span>
               </Link>
             </div>

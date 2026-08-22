@@ -66,3 +66,25 @@ export function formatExpiry(date: Date | string | number | null | undefined): s
   const diffInDays = Math.floor(diffInHours / 24);
   return `Expires in ${diffInDays}d`;
 }
+
+/**
+ * Formats a Date, timestamp string, or epoch number into an absolute
+ * audit-log timestamp, e.g. "Oct 15, 2026, 14:32:05".
+ * Returns "" when the date is missing or invalid.
+ */
+export function formatAuditTimestamp(date: Date | string | number | null | undefined): string {
+  if (!date) return "";
+
+  const d = typeof date === "string" || typeof date === "number" ? new Date(date) : date;
+  if (isNaN(d.getTime())) return "";
+
+  return d.toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+}
