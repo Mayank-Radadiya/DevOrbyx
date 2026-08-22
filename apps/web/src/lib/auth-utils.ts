@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
 import { auth } from "./auth";
+import { verifyPersonalAccessToken } from "./pat";
 
 /**
  * Type definitions inferred from the Better Auth server instance
@@ -64,7 +65,8 @@ export async function extractHeaders(context?: RequestHeadersContext): Promise<H
 }
 
 /**
- * Extracts and verifies the current session using Better Auth's server-side session lookup.
+ * Extracts and verifies the current session using Personal Access Tokens (PAT)
+ * or Better Auth's server-side session lookup.
  * Fails closed: returns `null` on any missing session, expired token, or unexpected exception.
  */
 export async function getServerSession(
@@ -72,6 +74,52 @@ export async function getServerSession(
 ): Promise<AuthSessionData | null> {
   try {
     const reqHeaders = await extractHeaders(context);
+
+    // 1. Check for Personal Access Token (PAT) in Authorization: Bearer header
+    const authHeader = reqHeaders.get("authorization");
+    if (authHeader) {
+      const match = authHeader.match(/^Bearer\s+(do_pat_[a-zA-Z0-9_]+)$/i);
+      if (match && match[1]) {
+        const rawPat = match[1];
+        const verified = await verifyPersonalAccessToken(rawPat);
+        if (verified) {
+          const { user, token } = verified;
+          const authUser = {
+            id: user.id,
+            email: user.email,
+            name: user.githubUsername,
+            image: user.avatarUrl ?? null,
+            emailVerified: user.emailVerified,
+            avatarUrl: user.avatarUrl ?? null,
+            githubId: user.githubId,
+            githubUsername: user.githubUsername,
+            createdAt: user.createdAt,
+            updatedAt: user.updatedAt,
+          } as unknown as AuthUser;
+
+          const authSession = {
+            id: `pat_${token.id}`,
+            userId: user.id,
+            token: token.tokenHash,
+            expiresAt: token.expiresAt ?? new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
+            createdAt: token.createdAt,
+            updatedAt: token.lastUsedAt ?? token.createdAt,
+            ipAddress: "",
+            userAgent: "Personal Access Token (PAT)",
+          } as unknown as AuthSession;
+
+          return {
+            user: authUser,
+            session: authSession,
+          };
+        }
+
+        // If an explicit do_pat_ token was provided and failed verification, fail closed
+        return null;
+      }
+    }
+
+    // 2. Fall back to Better Auth server session
     const session = await auth.api.getSession({
       headers: reqHeaders,
     });
@@ -85,6 +133,14 @@ export async function getServerSession(
     // Fail closed on any DB error, timeout, or parsing failure
     return null;
   }
+}
+
+/**
+ * Returns the currently authenticated user (from browser session or PAT), or null if unauthenticated.
+ */
+export async function getCurrentUser(context?: RequestHeadersContext): Promise<AuthUser | null> {
+  const session = await getServerSession(context);
+  return session?.user ?? null;
 }
 
 /**

@@ -65,3 +65,4 @@ export const auth = betterAuth({
 export type Auth = typeof auth;
 
 export * from "./auth-utils";
+export * from "./pat";

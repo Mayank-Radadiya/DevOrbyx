@@ -43,6 +43,7 @@ import {
   insertOrgMembershipSchema,
   insertOrgSchema,
   insertOrgUsageSchema,
+  insertPersonalAccessTokenSchema,
   insertRepoSchema,
   insertRunSchema,
   insertRunSnapshotSchema,
@@ -71,6 +72,8 @@ import {
   orgUsageRelations,
   orgs,
   orgsRelations,
+  personalAccessTokens,
+  personalAccessTokensRelations,
   repoIngestionStatusEnum,
   repoIngestionStatusZodSchema,
   repos,
@@ -97,6 +100,7 @@ import {
   selectOrgMembershipSchema,
   selectOrgSchema,
   selectOrgUsageSchema,
+  selectPersonalAccessTokenSchema,
   selectRepoSchema,
   selectRunSchema,
   selectRunSnapshotSchema,
@@ -856,6 +860,29 @@ describe("@devorbyx/web db schema suite", () => {
     expect(guardrailLogsRelations).toBeDefined();
     expect(insertGuardrailLogSchema).toBeDefined();
     expect(selectGuardrailLogSchema).toBeDefined();
+  });
+
+  it("defines personal_access_tokens table with expected columns, types, defaults, and relations", () => {
+    const columns = getTableColumns(personalAccessTokens);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.userId).toBeDefined();
+    expect(columns.name).toBeDefined();
+    expect(columns.tokenHash).toBeDefined();
+    expect(columns.prefix).toBeDefined();
+    expect(columns.expiresAt).toBeDefined();
+    expect(columns.lastUsedAt).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.userId.notNull).toBe(true);
+    expect(columns.name.notNull).toBe(true);
+    expect(columns.tokenHash.notNull).toBe(true);
+    expect(columns.createdAt.notNull).toBe(true);
+
+    expect(personalAccessTokensRelations).toBeDefined();
+    expect(insertPersonalAccessTokenSchema).toBeDefined();
+    expect(selectPersonalAccessTokenSchema).toBeDefined();
   });
 
   it("enforces unique constraint on users.github_id in postgres", async () => {
