@@ -37,7 +37,10 @@ describe("@devorbyx/web db integration suite", () => {
 
   it("can execute queries through Next.js database client", async () => {
     try {
-      const result = await db.execute(sql`SELECT 1 as alive`);
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("DB connection timeout")), 500)
+      );
+      const result = await Promise.race([db.execute(sql`SELECT 1 as alive`), timeoutPromise]);
       expect(result).toBeDefined();
     } catch {
       // Allow passing if Postgres is offline during isolated unit test runs

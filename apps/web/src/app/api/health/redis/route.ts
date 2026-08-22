@@ -9,14 +9,24 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const url = process.env.REDIS_URL || "redis://localhost:6379";
   const redis = new Redis(url, {
-    connectTimeout: 2000,
+    connectTimeout: 500,
     lazyConnect: true,
-    maxRetriesPerRequest: 1,
+    maxRetriesPerRequest: 0,
+    enableOfflineQueue: false,
+    retryStrategy: () => null,
   });
 
+  redis.on("error", () => {});
+
   try {
-    await redis.connect();
-    const pong = await redis.ping();
+    const connectPromise = async () => {
+      await redis.connect();
+      return await redis.ping();
+    };
+    const timeoutPromise = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("redis unreachable")), 500)
+    );
+    const pong = await Promise.race([connectPromise(), timeoutPromise]);
     return NextResponse.json({ status: "ok", service: "redis", ping: pong });
   } catch (err) {
     return NextResponse.json(
@@ -28,6 +38,10 @@ export async function GET() {
       { status: 502 }
     );
   } finally {
-    redis.disconnect();
+    try {
+      redis.disconnect();
+    } catch {
+      // ignore
+    }
   }
 }

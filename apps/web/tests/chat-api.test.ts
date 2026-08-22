@@ -76,16 +76,26 @@ function createSelectMock(userRole: string | null, repoRecord: any = mockActiveR
 describe("Task 60: Project Brain Chat Streaming API Suite", () => {
   let getSessionSpy: ReturnType<typeof spyOn>;
   let globalFetchSpy: ReturnType<typeof spyOn>;
+  let insertSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
     getSessionSpy = spyOn(authApi, "getSession").mockResolvedValue({
       user: mockAuthUser,
       session: mockAuthSession,
     });
+    insertSpy = spyOn(db, "insert").mockImplementation(
+      () =>
+        ({
+          values: () => ({
+            returning: () => Promise.resolve([{ id: "run_chat_123" }]),
+          }),
+        }) as any
+    );
   });
 
   afterEach(() => {
     getSessionSpy.mockRestore();
+    insertSpy.mockRestore();
     if (globalFetchSpy) {
       globalFetchSpy.mockRestore();
     }

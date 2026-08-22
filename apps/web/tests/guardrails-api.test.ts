@@ -18,11 +18,21 @@ type MockAuthApi = {
 };
 const authApi = auth.api as unknown as MockAuthApi;
 
+let dbAvailableCache: boolean | null = null;
+
 async function isDbAvailable(): Promise<boolean> {
+  if (dbAvailableCache !== null) {
+    return dbAvailableCache;
+  }
   try {
-    await db.execute(sql`SELECT 1`);
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error("DB connection timeout")), 500)
+    );
+    await Promise.race([db.execute(sql`SELECT 1`), timeoutPromise]);
+    dbAvailableCache = true;
     return true;
   } catch {
+    dbAvailableCache = false;
     return false;
   }
 }

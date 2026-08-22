@@ -40,7 +40,13 @@ const markdownComponents: Components = {
       </CodeBlock>
     );
   },
-  code({ className, children, ...props }: ComponentPropsWithoutRef<"code">) {
+  code({
+    className,
+    children,
+    // Strip react-markdown's hast `node` prop so it never reaches the DOM
+    node: _node,
+    ...props
+  }: ComponentPropsWithoutRef<"code"> & { node?: unknown }) {
     // Block code (inside our custom <pre>) carries hljs/language-* classes from
     // rehype-highlight and must pass through untouched to preserve tokens.
     if (/language-|\bhljs\b/.test(className ?? "")) {

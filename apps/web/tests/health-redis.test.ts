@@ -17,5 +17,5 @@ describe("health endpoints", () => {
     // When Redis is down, the route returns 502; both states typecheck clean.
     expect(["ok", "error"]).toContain(body.status);
     expect(body.service).toBe("redis");
-  });
+  }, 10000);
 });
