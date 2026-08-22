@@ -133,3 +133,22 @@ export interface SafeWebhook {
   isActive: boolean;
   createdAt: Date;
 }
+
+/**
+ * One outbound delivery attempt for a webhook, as returned by the
+ * delivery-logs endpoint. `createdAt` is an ISO string so the shape is
+ * safely serializable across the server/client boundary.
+ */
+export interface WebhookDeliveryEntry {
+  id: string;
+  webhookId: string;
+  eventType: string;
+  statusCode: number | null;
+  success: boolean;
+  payload: unknown;
+  responseBody: string | null;
+  createdAt: string;
+}
+
+/** SafeWebhook with `createdAt` serialized to an ISO string for client props. */
+export type SerializedSafeWebhook = Omit<SafeWebhook, "createdAt"> & { createdAt: string };
