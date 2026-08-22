@@ -1,0 +1,556 @@
+/* ==========================================================================
+   DevOrbit Swagger UI Custom Theme & Dark Mode Integration
+   ========================================================================== */
+
+.swagger-ui-container {
+  width: 100%;
+}
+
+.swagger-ui {
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif !important;
+  color: var(--foreground) !important;
+}
+
+/* Typography & General */
+.swagger-ui .info {
+  margin: 1.5rem 0 2rem 0 !important;
+}
+
+.swagger-ui .info .title {
+  color: var(--foreground) !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 700 !important;
+  font-size: 1.75rem !important;
+  letter-spacing: -0.025em !important;
+}
+
+.swagger-ui .info .title small {
+  background: var(--muted) !important;
+  color: var(--muted-foreground) !important;
+  border-radius: var(--radius) !important;
+  padding: 2px 8px !important;
+  font-size: 0.75rem !important;
+  margin-left: 8px !important;
+}
+
+.swagger-ui .info p,
+.swagger-ui .info li,
+.swagger-ui .info table {
+  color: var(--muted-foreground) !important;
+  font-size: 0.875rem !important;
+  line-height: 1.6 !important;
+}
+
+.swagger-ui .info a {
+  color: var(--primary) !important;
+  text-decoration: none !important;
+  font-weight: 500 !important;
+}
+
+.swagger-ui .info a:hover {
+  text-decoration: underline !important;
+}
+
+.swagger-ui .info .base-url {
+  color: var(--muted-foreground) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.8125rem !important;
+}
+
+/* Scheme Container & Servers */
+.swagger-ui .scheme-container {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-top: 1px solid var(--border) !important;
+  border-bottom: 1px solid var(--border) !important;
+  padding: 1rem 0 !important;
+  margin-bottom: 1.5rem !important;
+}
+
+.swagger-ui .schemes > label {
+  color: var(--foreground) !important;
+  font-size: 0.8125rem !important;
+  font-weight: 600 !important;
+}
+
+/* Filter Input */
+.swagger-ui .filter .operation-filter-input {
+  background: var(--card) !important;
+  color: var(--foreground) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  padding: 8px 12px !important;
+  font-size: 0.875rem !important;
+}
+
+/* Authorize Button & Dialog */
+.swagger-ui .btn.authorize {
+  color: var(--primary) !important;
+  border-color: var(--primary) !important;
+  background: transparent !important;
+  border-radius: var(--radius) !important;
+  font-weight: 600 !important;
+  font-size: 0.8125rem !important;
+  padding: 6px 14px !important;
+  transition: all 0.15s ease !important;
+}
+
+.swagger-ui .btn.authorize:hover {
+  background: color-mix(in srgb, var(--primary) 15%, transparent) !important;
+}
+
+.swagger-ui .btn.authorize svg {
+  fill: var(--primary) !important;
+}
+
+.swagger-ui .dialog-ux .backdrop-ux {
+  background: rgba(0, 0, 0, 0.65) !important;
+  backdrop-filter: blur(4px) !important;
+}
+
+.swagger-ui .dialog-ux .modal-ux {
+  background: var(--card) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-xl) !important;
+  color: var(--foreground) !important;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5) !important;
+}
+
+.swagger-ui .dialog-ux .modal-ux-header {
+  border-bottom: 1px solid var(--border) !important;
+  padding: 1rem 1.5rem !important;
+}
+
+.swagger-ui .dialog-ux .modal-ux-header h3 {
+  color: var(--foreground) !important;
+  font-weight: 600 !important;
+  font-size: 1.125rem !important;
+}
+
+.swagger-ui .dialog-ux .modal-ux-content {
+  padding: 1.5rem !important;
+}
+
+.swagger-ui .dialog-ux .modal-ux-content h4 {
+  color: var(--foreground) !important;
+  font-size: 0.875rem !important;
+  font-weight: 600 !important;
+}
+
+.swagger-ui .dialog-ux .modal-ux-content p {
+  color: var(--muted-foreground) !important;
+  font-size: 0.8125rem !important;
+}
+
+.swagger-ui .auth-container input[type="text"],
+.swagger-ui .auth-container input[type="password"] {
+  background: var(--background) !important;
+  color: var(--foreground) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  padding: 6px 10px !important;
+}
+
+/* Tag Sections */
+.swagger-ui .opblock-tag-section {
+  margin-bottom: 1.5rem !important;
+}
+
+.swagger-ui .opblock-tag {
+  color: var(--foreground) !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 600 !important;
+  font-size: 1.125rem !important;
+  border-bottom: 1px solid var(--border) !important;
+  padding: 10px 0 !important;
+  letter-spacing: -0.015em !important;
+}
+
+.swagger-ui .opblock-tag small {
+  color: var(--muted-foreground) !important;
+  font-size: 0.8125rem !important;
+}
+
+.swagger-ui .opblock-tag svg {
+  fill: var(--muted-foreground) !important;
+}
+
+/* Operation Blocks (General) */
+.swagger-ui .opblock {
+  border-radius: var(--radius-lg) !important;
+  margin: 0 0 1rem 0 !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: none !important;
+  background: var(--card) !important;
+  transition: border-color 0.15s ease !important;
+}
+
+.swagger-ui .opblock .opblock-summary {
+  padding: 8px 14px !important;
+  border-color: transparent !important;
+}
+
+.swagger-ui .opblock .opblock-summary-method {
+  border-radius: var(--radius-sm) !important;
+  font-family: var(--font-mono) !important;
+  font-weight: 700 !important;
+  font-size: 0.75rem !important;
+  min-width: 68px !important;
+  text-align: center !important;
+  padding: 4px 8px !important;
+  letter-spacing: 0.05em !important;
+}
+
+.swagger-ui .opblock .opblock-summary-path,
+.swagger-ui .opblock .opblock-summary-path__deprecated {
+  color: var(--foreground) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.8125rem !important;
+  font-weight: 600 !important;
+}
+
+.swagger-ui .opblock .opblock-summary-description {
+  color: var(--muted-foreground) !important;
+  font-size: 0.8125rem !important;
+}
+
+.swagger-ui .opblock-body {
+  border-top: 1px solid var(--border) !important;
+  background: var(--card) !important;
+  padding: 1rem 1.25rem !important;
+}
+
+/* HTTP Method Variant Colors */
+.swagger-ui .opblock.opblock-get {
+  background: color-mix(in srgb, var(--chart-1, #3b82f6) 6%, var(--card)) !important;
+  border-color: color-mix(in srgb, var(--chart-1, #3b82f6) 30%, var(--border)) !important;
+}
+.swagger-ui .opblock.opblock-get .opblock-summary-method {
+  background: var(--chart-1, #3b82f6) !important;
+  color: #ffffff !important;
+}
+
+.swagger-ui .opblock.opblock-post {
+  background: color-mix(in srgb, var(--chart-2, #10b981) 6%, var(--card)) !important;
+  border-color: color-mix(in srgb, var(--chart-2, #10b981) 30%, var(--border)) !important;
+}
+.swagger-ui .opblock.opblock-post .opblock-summary-method {
+  background: var(--chart-2, #10b981) !important;
+  color: #ffffff !important;
+}
+
+.swagger-ui .opblock.opblock-delete {
+  background: color-mix(in srgb, var(--destructive, #ef4444) 6%, var(--card)) !important;
+  border-color: color-mix(in srgb, var(--destructive, #ef4444) 30%, var(--border)) !important;
+}
+.swagger-ui .opblock.opblock-delete .opblock-summary-method {
+  background: var(--destructive, #ef4444) !important;
+  color: #ffffff !important;
+}
+
+.swagger-ui .opblock.opblock-put {
+  background: color-mix(in srgb, #f59e0b 6%, var(--card)) !important;
+  border-color: color-mix(in srgb, #f59e0b 30%, var(--border)) !important;
+}
+.swagger-ui .opblock.opblock-put .opblock-summary-method {
+  background: #f59e0b !important;
+  color: #ffffff !important;
+}
+
+.swagger-ui .opblock.opblock-patch {
+  background: color-mix(in srgb, #8b5cf6 6%, var(--card)) !important;
+  border-color: color-mix(in srgb, #8b5cf6 30%, var(--border)) !important;
+}
+.swagger-ui .opblock.opblock-patch .opblock-summary-method {
+  background: #8b5cf6 !important;
+  color: #ffffff !important;
+}
+
+/* Operation Descriptions & Parameters */
+.swagger-ui .opblock-description-wrapper,
+.swagger-ui .opblock-section-header {
+  color: var(--foreground) !important;
+  background: transparent !important;
+  padding: 0 !important;
+  margin-bottom: 1rem !important;
+}
+
+.swagger-ui .opblock-section-header h4 {
+  color: var(--foreground) !important;
+  font-size: 0.875rem !important;
+  font-weight: 600 !important;
+}
+
+.swagger-ui .opblock-description-wrapper p,
+.swagger-ui .opblock-description-wrapper li {
+  color: var(--muted-foreground) !important;
+  font-size: 0.8125rem !important;
+}
+
+.swagger-ui .opblock-description-wrapper code {
+  background: var(--muted) !important;
+  color: var(--foreground) !important;
+  font-family: var(--font-mono) !important;
+  padding: 2px 5px !important;
+  border-radius: var(--radius-sm) !important;
+  font-size: 0.75rem !important;
+}
+
+/* Tables & Parameters */
+.swagger-ui table {
+  width: 100% !important;
+  padding: 0 !important;
+}
+
+.swagger-ui table thead tr th {
+  color: var(--muted-foreground) !important;
+  font-size: 0.75rem !important;
+  font-weight: 600 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.05em !important;
+  border-bottom: 1px solid var(--border) !important;
+  padding: 8px 10px !important;
+}
+
+.swagger-ui table tbody tr td {
+  padding: 10px !important;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent) !important;
+  color: var(--foreground) !important;
+  font-size: 0.8125rem !important;
+}
+
+.swagger-ui .parameter__name {
+  color: var(--foreground) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.8125rem !important;
+  font-weight: 600 !important;
+}
+
+.swagger-ui .parameter__name.required {
+  font-weight: 700 !important;
+}
+
+.swagger-ui .parameter__name.required:after {
+  color: var(--destructive) !important;
+}
+
+.swagger-ui .parameter__type {
+  color: var(--primary) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.75rem !important;
+}
+
+.swagger-ui .parameter__in {
+  color: var(--muted-foreground) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.75rem !important;
+}
+
+.swagger-ui .parameter__deprecated {
+  color: var(--destructive) !important;
+}
+
+/* Form Controls (Inputs, Selects, Buttons) */
+.swagger-ui select,
+.swagger-ui input[type="text"],
+.swagger-ui textarea {
+  background: var(--background) !important;
+  color: var(--foreground) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  padding: 6px 10px !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.8125rem !important;
+  outline: none !important;
+}
+
+.swagger-ui select:focus,
+.swagger-ui input[type="text"]:focus,
+.swagger-ui textarea:focus {
+  border-color: var(--ring) !important;
+  box-shadow: 0 0 0 1px var(--ring) !important;
+}
+
+.swagger-ui .btn {
+  border-radius: var(--radius) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--foreground) !important;
+  background: var(--secondary) !important;
+  font-size: 0.8125rem !important;
+  font-weight: 500 !important;
+  padding: 6px 12px !important;
+  box-shadow: none !important;
+  transition: all 0.15s ease !important;
+}
+
+.swagger-ui .btn:hover {
+  background: color-mix(in srgb, var(--secondary) 80%, var(--foreground)) !important;
+}
+
+.swagger-ui .btn.execute {
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+  border: none !important;
+  font-weight: 600 !important;
+}
+
+.swagger-ui .btn.execute:hover {
+  opacity: 0.92 !important;
+}
+
+.swagger-ui .btn.cancel {
+  border-color: var(--destructive) !important;
+  color: var(--destructive) !important;
+}
+
+.swagger-ui .try-out {
+  padding: 0 !important;
+  margin-bottom: 0.5rem !important;
+}
+
+.swagger-ui .try-out__btn {
+  font-size: 0.75rem !important;
+  padding: 4px 10px !important;
+}
+
+/* Responses & Status Codes */
+.swagger-ui .responses-inner h4,
+.swagger-ui .responses-inner h5 {
+  color: var(--foreground) !important;
+  font-size: 0.875rem !important;
+  font-weight: 600 !important;
+}
+
+.swagger-ui .response-col_status {
+  color: var(--foreground) !important;
+  font-family: var(--font-mono) !important;
+  font-weight: 700 !important;
+  font-size: 0.875rem !important;
+}
+
+.swagger-ui .response-col_description {
+  color: var(--muted-foreground) !important;
+}
+
+.swagger-ui .response-col_description__inner div.markdown p {
+  color: var(--muted-foreground) !important;
+  font-size: 0.8125rem !important;
+}
+
+/* Code & Syntax Highlighting */
+.swagger-ui .highlight-code,
+.swagger-ui .example {
+  border-radius: var(--radius) !important;
+  overflow: hidden !important;
+}
+
+.swagger-ui .highlight-code pre,
+.swagger-ui pre.microlight,
+.swagger-ui .example pre {
+  background: color-mix(in srgb, var(--card) 60%, #000) !important;
+  color: color-mix(in srgb, var(--foreground) 90%, #fff) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.8125rem !important;
+  padding: 12px 14px !important;
+  border-radius: var(--radius) !important;
+  border: 1px solid var(--border) !important;
+  line-height: 1.5 !important;
+}
+
+.swagger-ui .model-example {
+  margin-top: 0.5rem !important;
+}
+
+.swagger-ui .tab {
+  margin-bottom: 0.5rem !important;
+}
+
+.swagger-ui .tab li {
+  font-size: 0.75rem !important;
+  color: var(--muted-foreground) !important;
+  font-weight: 500 !important;
+}
+
+.swagger-ui .tab li.active {
+  color: var(--primary) !important;
+  font-weight: 600 !important;
+  text-decoration: underline !important;
+}
+
+/* Models / Schemas Section */
+.swagger-ui section.models {
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-xl) !important;
+  background: var(--card) !important;
+  margin: 2rem 0 !important;
+  overflow: hidden !important;
+}
+
+.swagger-ui section.models.is-open {
+  padding: 0 0 1rem 0 !important;
+}
+
+.swagger-ui section.models h4 {
+  color: var(--foreground) !important;
+  font-size: 1rem !important;
+  font-weight: 600 !important;
+  border-bottom: 1px solid var(--border) !important;
+  padding: 12px 16px !important;
+}
+
+.swagger-ui section.models h4 svg {
+  fill: var(--muted-foreground) !important;
+}
+
+.swagger-ui .model-container {
+  background: var(--background) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius) !important;
+  margin: 0.75rem 1rem !important;
+  padding: 12px !important;
+}
+
+.swagger-ui .model-box {
+  background: transparent !important;
+}
+
+.swagger-ui .model-title {
+  color: var(--foreground) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.8125rem !important;
+  font-weight: 600 !important;
+}
+
+.swagger-ui .model {
+  color: var(--muted-foreground) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.75rem !important;
+}
+
+.swagger-ui .model .property {
+  color: var(--foreground) !important;
+}
+
+.swagger-ui .model .property.primitive {
+  color: var(--primary) !important;
+}
+
+.swagger-ui .prop-type {
+  color: var(--primary) !important;
+}
+
+.swagger-ui .prop-format {
+  color: var(--muted-foreground) !important;
+}
+
+/* Hide Swagger UI Topbar */
+.swagger-ui .topbar {
+  display: none !important;
+}
+
+/* Loading & Empty states */
+.swagger-ui .loading-container {
+  padding: 40px 0 !important;
+  text-align: center !important;
+  color: var(--muted-foreground) !important;
+}

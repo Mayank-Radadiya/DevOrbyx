@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { Settings, LayoutDashboard, LogOut, ShieldCheck, ChevronDown } from "lucide-react";
+import { Settings, LayoutDashboard, LogOut, ShieldCheck, ChevronDown, Key } from "lucide-react";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { signOut, useSession } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
@@ -132,6 +132,17 @@ export function UserNav({ className }: UserNavProps) {
             >
               <Settings className="size-3.5 text-muted-foreground" />
               <span>Personal Settings</span>
+            </Link>
+
+            <Link
+              href="/settings/tokens"
+              onClick={() => setIsOpen(false)}
+              role="menuitem"
+              data-testid="nav-tokens-settings-link"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:bg-muted outline-none"
+            >
+              <Key className="size-3.5 text-muted-foreground" />
+              <span>Access Tokens</span>
             </Link>
 
             <Link
