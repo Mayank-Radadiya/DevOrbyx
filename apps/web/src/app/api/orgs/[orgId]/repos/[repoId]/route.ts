@@ -8,9 +8,17 @@ import { enqueueRepoCleanupJob } from "@/lib/webhooks/installation";
 
 export const dynamic = "force-dynamic";
 
-const patchRepoSchema = z.object({
-  aiIssueTriageEnabled: z.boolean(),
-});
+const patchRepoSchema = z
+  .object({
+    aiIssueTriageEnabled: z.boolean().optional(),
+    aiPrReviewEnabled: z.boolean().optional(),
+  })
+  .refine(
+    (data) => data.aiIssueTriageEnabled !== undefined || data.aiPrReviewEnabled !== undefined,
+    {
+      message: "At least one AI setting must be provided",
+    }
+  );
 
 /**
  * Safely extracts and validates the target repoId from route parameters.
@@ -126,7 +134,12 @@ export const PATCH = withRole("maintainer", async (req: NextRequest, { orgId, pa
     const [updatedRepo] = await db
       .update(repos)
       .set({
-        aiIssueTriageEnabled: parseResult.data.aiIssueTriageEnabled,
+        ...(parseResult.data.aiIssueTriageEnabled !== undefined && {
+          aiIssueTriageEnabled: parseResult.data.aiIssueTriageEnabled,
+        }),
+        ...(parseResult.data.aiPrReviewEnabled !== undefined && {
+          aiPrReviewEnabled: parseResult.data.aiPrReviewEnabled,
+        }),
         updatedAt: new Date(),
       })
       .where(and(eq(repos.id, targetRepoId), eq(repos.orgId, orgId)))
@@ -134,6 +147,7 @@ export const PATCH = withRole("maintainer", async (req: NextRequest, { orgId, pa
         id: repos.id,
         fullName: repos.fullName,
         aiIssueTriageEnabled: repos.aiIssueTriageEnabled,
+        aiPrReviewEnabled: repos.aiPrReviewEnabled,
       });
 
     if (!updatedRepo) {

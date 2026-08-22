@@ -21,6 +21,8 @@ describe("Task 63: GitHub Pull Request Webhook Handler & Temporal Dispatch Suite
     fullName: "acme-corp/project-brain",
     defaultBranch: "main",
     isActive: true,
+    aiIssueTriageEnabled: true,
+    aiPrReviewEnabled: true,
     ingestionStatus: "ready" as const,
     testCommand: null,
     lintCommand: null,
@@ -243,6 +245,36 @@ describe("Task 63: GitHub Pull Request Webhook Handler & Temporal Dispatch Suite
       const result = await handlePullRequestEvent(payload);
       expect(result.status).toBe("ignored");
       expect(result.reason).toContain("is inactive");
+      expect(enqueueSpy).not.toHaveBeenCalled();
+    });
+
+    it("gracefully aborts when AI PR review is disabled for the repository", async () => {
+      selectSpy.mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([{ ...mockActiveRepo, aiPrReviewEnabled: false }]),
+          }),
+        }),
+      })) as any);
+
+      const payload: GitHubPullRequestPayload = {
+        action: "opened",
+        number: 7,
+        pull_request: {
+          id: 10003,
+          number: 7,
+          state: "open",
+          head: { sha: "sha777" },
+        },
+        repository: {
+          id: mockGithubRepoId,
+          full_name: "acme-corp/project-brain",
+        },
+      };
+
+      const result = await handlePullRequestEvent(payload);
+      expect(result.status).toBe("ignored");
+      expect(result.reason).toContain("AI PR review is disabled");
       expect(enqueueSpy).not.toHaveBeenCalled();
     });
 

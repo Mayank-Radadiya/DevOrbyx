@@ -64,6 +64,7 @@ export default async function RepoAISettingsPage({ params }: RepoAISettingsPageP
       fullName: repos.fullName,
       isActive: repos.isActive,
       aiIssueTriageEnabled: repos.aiIssueTriageEnabled,
+      aiPrReviewEnabled: repos.aiPrReviewEnabled,
     })
     .from(repos)
     .where(and(eq(repos.id, repoId), eq(repos.orgId, org.id)))
@@ -113,6 +114,7 @@ export default async function RepoAISettingsPage({ params }: RepoAISettingsPageP
           repoId={repo.id}
           canManage={canManage}
           aiIssueTriageEnabled={repo.aiIssueTriageEnabled}
+          aiPrReviewEnabled={repo.aiPrReviewEnabled}
         />
       </div>
     </div>

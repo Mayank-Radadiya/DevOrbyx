@@ -311,6 +311,39 @@ async def publish_pr_review_activity(
         logger.error(err_msg)
         raise ApplicationError(err_msg)
 
+    # Persist review verdict + rationale (idempotent per repo/PR/commit).
+    # Failure to persist must not block GitHub publishing.
+    try:
+        pool = await get_db_pool()
+        if pool:
+            async with pool.acquire() as conn:
+                await conn.execute(
+                    """
+                    INSERT INTO pr_reviews
+                        (org_id, repo_id, pr_number, head_sha, approval_status, summary,
+                         inline_comments_count)
+                    VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7)
+                    ON CONFLICT (repo_id, pr_number, head_sha) DO UPDATE SET
+                        approval_status = EXCLUDED.approval_status,
+                        summary = EXCLUDED.summary,
+                        inline_comments_count = EXCLUDED.inline_comments_count
+                    """,
+                    normalize_uuid(org_id),
+                    normalize_uuid(repo_id),
+                    pr_number,
+                    commit_sha[:40],
+                    approval_status[:16],
+                    summary,
+                    len(inline_comments or []),
+                )
+    except Exception as persist_err:
+        logger.warning(
+            "Could not persist PR review for repo %s PR #%d (non-fatal): %s",
+            repo_id,
+            pr_number,
+            persist_err,
+        )
+
     web_base_url = (
         getattr(settings, "WEB_APP_URL", None)
         or getattr(settings, "NEXT_PUBLIC_APP_URL", None)

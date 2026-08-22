@@ -819,5 +819,85 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
         updateSpy.mockRestore();
       }
     });
+
+    it("returns 400 when body contains no AI settings keys", async () => {
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([{ role: "maintainer" }]),
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({}),
+            headers: { "Content-Type": "application/json" },
+          }
+        );
+        const res = await updateRepoPatch(req, {
+          params: Promise.resolve({ orgId: testOrgId, repoId: testRepoId }),
+        });
+
+        expect(res.status).toBe(400);
+        const data = await res.json();
+        expect(data.error).toContain("Validation failed");
+      } finally {
+        selectSpy.mockRestore();
+      }
+    });
+
+    it("successfully updates aiPrReviewEnabled for maintainer", async () => {
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([{ role: "maintainer" }]),
+          }),
+        }),
+      })) as any);
+      const updatedRepo = {
+        id: testRepoId,
+        fullName: "acme/awesome-service",
+        aiPrReviewEnabled: false,
+      };
+      let capturedSet: Record<string, unknown> | null = null;
+      const updateSpy = spyOn(db, "update").mockImplementation((() => ({
+        set: (patch: Record<string, unknown>) => ({
+          where: () => ({
+            returning: () => {
+              capturedSet = patch;
+              return Promise.resolve([updatedRepo]);
+            },
+          }),
+        }),
+      })) as any);
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ aiPrReviewEnabled: false }),
+            headers: { "Content-Type": "application/json" },
+          }
+        );
+        const res = await updateRepoPatch(req, {
+          params: Promise.resolve({ orgId: testOrgId, repoId: testRepoId }),
+        });
+
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(data.success).toBe(true);
+        expect(data.repo.aiPrReviewEnabled).toBe(false);
+        expect(capturedSet).toMatchObject({ aiPrReviewEnabled: false });
+        expect(capturedSet).not.toHaveProperty("aiIssueTriageEnabled");
+      } finally {
+        selectSpy.mockRestore();
+        updateSpy.mockRestore();
+      }
+    });
   });
 });

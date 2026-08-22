@@ -124,6 +124,7 @@ export const repos = pgTable(
     defaultBranch: varchar("default_branch", { length: 255 }).notNull(),
     isActive: boolean("is_active").default(true).notNull(),
     aiIssueTriageEnabled: boolean("ai_issue_triage_enabled").default(true).notNull(),
+    aiPrReviewEnabled: boolean("ai_pr_review_enabled").default(true).notNull(),
     ingestionStatus: repoIngestionStatusEnum("ingestion_status").default("pending").notNull(),
     testCommand: text("test_command"),
     lintCommand: text("lint_command"),
@@ -174,6 +175,38 @@ export const issues = pgTable(
 export type IssueState = (typeof issueStateEnum.enumValues)[number];
 export type Issue = InferSelectModel<typeof issues>;
 export type NewIssue = InferInsertModel<typeof issues>;
+
+/**
+ * PR Reviews table — Persisted AI pull-request review verdicts and summaries (audit trail + UI display).
+ */
+export const prReviews = pgTable(
+  "pr_reviews",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    prNumber: integer("pr_number").notNull(),
+    headSha: varchar("head_sha", { length: 40 }).notNull(),
+    approvalStatus: varchar("approval_status", { length: 16 }).default("COMMENT").notNull(),
+    summary: text("summary").notNull(),
+    inlineCommentsCount: integer("inline_comments_count").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique("pr_reviews_repo_id_pr_number_head_sha_unique").on(t.repoId, t.prNumber, t.headSha),
+    index("pr_reviews_org_id_idx").on(t.orgId),
+    index("pr_reviews_repo_id_created_at_idx").on(t.repoId, t.createdAt),
+  ]
+);
+
+export type PRReview = InferSelectModel<typeof prReviews>;
+export type NewPRReview = InferInsertModel<typeof prReviews>;
 
 /**
  * Run Status ENUM — 21-state lifecycle tracking for autonomous agent execution.

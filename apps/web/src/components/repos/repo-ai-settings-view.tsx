@@ -11,6 +11,7 @@ interface RepoAISettingsViewProps {
   repoId: string;
   canManage: boolean;
   aiIssueTriageEnabled: boolean;
+  aiPrReviewEnabled: boolean;
 }
 
 export function RepoAISettingsView({
@@ -18,34 +19,41 @@ export function RepoAISettingsView({
   repoId,
   canManage,
   aiIssueTriageEnabled: initialTriageEnabled,
+  aiPrReviewEnabled: initialPrReviewEnabled,
 }: RepoAISettingsViewProps) {
   const [triageEnabled, setTriageEnabled] = useState(initialTriageEnabled);
+  const [prReviewEnabled, setPrReviewEnabled] = useState(initialPrReviewEnabled);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  async function updateTriage(enabled: boolean) {
+  async function updateSetting(
+    key: "aiIssueTriageEnabled" | "aiPrReviewEnabled",
+    enabled: boolean
+  ) {
     setError(null);
-    const previous = triageEnabled;
-    setTriageEnabled(enabled);
+    const previous = key === "aiIssueTriageEnabled" ? triageEnabled : prReviewEnabled;
+    if (key === "aiIssueTriageEnabled") setTriageEnabled(enabled);
+    else setPrReviewEnabled(enabled);
     try {
       const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ aiIssueTriageEnabled: enabled }),
+        body: JSON.stringify({ [key]: enabled }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         throw new Error(data?.error || `Request failed (${res.status})`);
       }
     } catch (err) {
-      setTriageEnabled(previous);
+      if (key === "aiIssueTriageEnabled") setTriageEnabled(previous);
+      else setPrReviewEnabled(previous);
       setError(err instanceof Error ? err.message : "Failed to update setting");
     }
   }
 
-  function handleTriageToggle(checked: boolean) {
+  function handleToggle(key: "aiIssueTriageEnabled" | "aiPrReviewEnabled", checked: boolean) {
     startTransition(() => {
-      void updateTriage(checked);
+      void updateSetting(key, checked);
     });
   }
 
@@ -73,7 +81,9 @@ export function RepoAISettingsView({
               <Switch
                 id="ai-triage-toggle"
                 checked={triageEnabled}
-                onCheckedChange={canManage ? handleTriageToggle : undefined}
+                onCheckedChange={
+                  canManage ? (checked) => handleToggle("aiIssueTriageEnabled", checked) : undefined
+                }
                 disabled={!canManage || isPending}
               />
             </div>
@@ -87,14 +97,38 @@ export function RepoAISettingsView({
         </CardContent>
       </Card>
 
-      <Card className="opacity-60">
+      <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <GitPullRequest className="size-5 text-primary" />
             AI Pull Request Review
           </CardTitle>
-          <CardDescription>Coming soon.</CardDescription>
+          <CardDescription>
+            Automatically review new pull requests and post an AI-generated review with a verdict.
+          </CardDescription>
         </CardHeader>
+        <CardContent>
+          <div className="flex items-center justify-between gap-4">
+            <Label
+              htmlFor="ai-pr-review-toggle"
+              className="text-sm font-normal text-muted-foreground"
+            >
+              {prReviewEnabled ? "Enabled" : "Disabled"} — pull requests will
+              {prReviewEnabled ? "" : " not"} be reviewed automatically.
+            </Label>
+            <div className="flex items-center gap-2">
+              {isPending && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+              <Switch
+                id="ai-pr-review-toggle"
+                checked={prReviewEnabled}
+                onCheckedChange={
+                  canManage ? (checked) => handleToggle("aiPrReviewEnabled", checked) : undefined
+                }
+                disabled={!canManage || isPending}
+              />
+            </div>
+          </div>
+        </CardContent>
       </Card>
     </div>
   );

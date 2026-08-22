@@ -1,6 +1,6 @@
 import json
 import uuid
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from temporalio.exceptions import ApplicationError
@@ -8,6 +8,7 @@ from temporalio.exceptions import ApplicationError
 from app.activities.pr_review import (
     fetch_pr_diff_activity,
     generate_ai_review_activity,
+    publish_pr_review_activity,
 )
 from app.schemas.pr_review import ApprovalStatus
 
@@ -184,3 +185,92 @@ async def test_generate_ai_review_activity_context_length_error_graceful_fallbac
                 "Please break it down into smaller PRs."
             )
             assert expected_msg in res["summary"]
+
+
+@pytest.mark.asyncio
+async def test_publish_pr_review_activity_persists_verdict():
+    """Verify publish_pr_review_activity persists verdict + summary into pr_reviews."""
+    repo_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+    commit_sha = "a" * 40
+
+    class MockResponse:
+        status_code = 200
+        text = "{}"
+
+        def json(self):
+            return {"review_id": 777}
+
+    mock_http = AsyncMock()
+    mock_http.__aenter__.return_value = mock_http
+    mock_http.post.return_value = MockResponse()
+
+    mock_conn = AsyncMock()
+    acquire_cm = AsyncMock()
+    acquire_cm.__aenter__.return_value = mock_conn
+    mock_pool = MagicMock()
+    mock_pool.acquire.return_value = acquire_cm
+
+    with patch("app.activities.pr_review.get_db_pool", AsyncMock(return_value=mock_pool)):
+        with patch("httpx.AsyncClient", return_value=mock_http):
+            res = await publish_pr_review_activity(
+                repo_id=repo_id,
+                org_id=org_id,
+                pr_number=5,
+                commit_sha=commit_sha,
+                repo_full_name="devorbyx/sample",
+                summary="Looks good overall.",
+                inline_comments=[{"path": "app.py", "line": 3, "body": "Fix this"}],
+                approval_status="APPROVE",
+                installation_id=12345,
+            )
+
+    assert res["status"] == "published"
+    mock_conn.execute.assert_awaited_once()
+    sql = mock_conn.execute.call_args[0][0]
+    assert "INSERT INTO pr_reviews" in sql
+    assert "ON CONFLICT (repo_id, pr_number, head_sha) DO UPDATE" in sql
+    args = mock_conn.execute.call_args[0][1:]
+    assert args[0] == uuid.UUID(org_id)
+    assert args[1] == uuid.UUID(repo_id)
+    assert args[2] == 5
+    assert args[3] == commit_sha
+    assert args[4] == "APPROVE"
+    assert args[5] == "Looks good overall."
+    assert args[6] == 1
+
+
+@pytest.mark.asyncio
+async def test_publish_pr_review_activity_persistence_failure_is_non_fatal():
+    """Verify a pr_reviews persistence failure does not block GitHub publishing."""
+    repo_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+
+    class MockResponse:
+        status_code = 200
+        text = "{}"
+
+        def json(self):
+            return {"review_id": 778}
+
+    mock_http = AsyncMock()
+    mock_http.__aenter__.return_value = mock_http
+    mock_http.post.return_value = MockResponse()
+
+    mock_pool = AsyncMock()
+    mock_pool.acquire.side_effect = RuntimeError("db down")
+
+    with patch("app.activities.pr_review.get_db_pool", AsyncMock(return_value=mock_pool)):
+        with patch("httpx.AsyncClient", return_value=mock_http):
+            res = await publish_pr_review_activity(
+                repo_id=repo_id,
+                org_id=org_id,
+                pr_number=6,
+                commit_sha="b" * 40,
+                repo_full_name="devorbyx/sample",
+                summary="Review body.",
+                approval_status="COMMENT",
+                installation_id=12345,
+            )
+
+    assert res["status"] == "published"

@@ -238,6 +238,18 @@ export async function handlePullRequestEvent(
     };
   }
 
+  if (!repo.aiPrReviewEnabled) {
+    console.log(
+      `Pull request event ignored: AI review is disabled for repository ${repo.fullName} (${githubRepoId}).`
+    );
+    return {
+      status: "ignored",
+      reason: `AI PR review is disabled for repository ${repo.fullName}`,
+      repoId: repo.id,
+      orgId: repo.orgId,
+    };
+  }
+
   // 4. Extract PR parameters
   const prNumber = payload.pull_request.number;
   const headSha = payload.pull_request.head.sha || payload.after || "HEAD";
