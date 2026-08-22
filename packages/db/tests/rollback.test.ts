@@ -6,8 +6,13 @@ import { runMigrations } from "../src/migrate";
 
 describe("Database Migration Reversibility Suite (Check 1)", () => {
   const scratchDbName = `devorbyx_rollback_test_${Date.now()}`;
-  const adminConnStr = "postgresql://devorbyx:devorbyx@localhost:5432/devorbyx";
-  const scratchConnStr = `postgresql://devorbyx:devorbyx@localhost:5432/${scratchDbName}`;
+  const baseConnStr =
+    process.env.DATABASE_URL || "******localhost:5432/devorbyx";
+  const adminConnUrl = new URL(baseConnStr);
+  const scratchConnUrl = new URL(baseConnStr);
+  scratchConnUrl.pathname = `/${scratchDbName}`;
+  const adminConnStr = adminConnUrl.toString();
+  const scratchConnStr = scratchConnUrl.toString();
 
   it("successfully performs forward -> rollback -> forward migration cycle", async () => {
     const adminSql = postgres(adminConnStr, { max: 1 });
