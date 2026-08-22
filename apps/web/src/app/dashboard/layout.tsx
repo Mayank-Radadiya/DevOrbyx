@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { getServerSession } from "@/lib/auth";
+import { ReportIssueButton } from "@/components/feedback/report-issue-dialog";
 
 /**
  * Dashboard Layout (Server Component)
@@ -15,5 +16,10 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     redirect("/sign-in?callbackUrl=/dashboard");
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      {children}
+      <ReportIssueButton />
+    </>
+  );
 }

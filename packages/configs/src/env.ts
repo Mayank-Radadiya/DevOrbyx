@@ -53,6 +53,16 @@ export const serverEnvSchema = z.object({
   // GitHub App Public Config
   NEXT_PUBLIC_GITHUB_APP_SLUG: z.string().optional().default("devorbit-local"),
 
+  // Developer Feedback (Task 91): dedicated repo receiving user-submitted issue reports
+  FEEDBACK_REPO_FULL_NAME: z
+    .string()
+    .regex(/^[^/\s]+\/[^/\s]+$/, "FEEDBACK_REPO_FULL_NAME must be in 'owner/repo' format")
+    .optional(),
+  FEEDBACK_INSTALLATION_ID: z
+    .string()
+    .regex(/^\d+$/, "FEEDBACK_INSTALLATION_ID must be a numeric GitHub App installation ID")
+    .optional(),
+
   // LLM Providers & Proxies
   ANTHROPIC_API_KEY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
