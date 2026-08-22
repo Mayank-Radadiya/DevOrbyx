@@ -356,6 +356,39 @@ export type BlastRadiusRule = InferSelectModel<typeof blastRadiusRules>;
 export type NewBlastRadiusRule = InferInsertModel<typeof blastRadiusRules>;
 
 /**
+ * Guardrail Severity ENUM — Impact levels for custom compliance and coding standard rules.
+ */
+export const guardrailSeverityEnum = pgEnum("guardrail_severity", ["info", "warning", "strict"]);
+
+/**
+ * Guardrails table — Explicit rules, coding standards, and compliance checks defined by organization maintainers
+ * that the AI Project Brain must enforce during automated PR reviews and issue triage.
+ */
+export const guardrails = pgTable(
+  "guardrails",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    repoId: uuid("repo_id").references(() => repos.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 255 }).notNull(),
+    description: text("description").notNull(),
+    severity: guardrailSeverityEnum("severity").default("warning").notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("guardrails_org_id_idx").on(t.orgId), index("guardrails_repo_id_idx").on(t.repoId)]
+);
+
+export type GuardrailSeverity = (typeof guardrailSeverityEnum.enumValues)[number];
+export type Guardrail = InferSelectModel<typeof guardrails>;
+export type NewGuardrail = InferInsertModel<typeof guardrails>;
+
+/**
  * Budget Cap Type ENUM — Financial limits on AI compute at issue, repo monthly, or org monthly scopes.
  */
 export const budgetCapTypeEnum = pgEnum("budget_cap_type", [
@@ -643,6 +676,7 @@ export const orgsRelations = relations(orgs, ({ many }) => ({
   budgetCaps: many(budgetCaps),
   byokKeys: many(byokKeys),
   notifications: many(notifications),
+  guardrails: many(guardrails),
 }));
 
 export const usersRelations = relations(users, ({ many }) => ({
@@ -696,6 +730,7 @@ export const reposRelations = relations(repos, ({ one, many }) => ({
   budgetCaps: many(budgetCaps),
   modelConfigs: many(modelConfigs),
   embeddings: many(embeddings),
+  guardrails: many(guardrails),
 }));
 
 export const issuesRelations = relations(issues, ({ one, many }) => ({
@@ -830,6 +865,17 @@ export const notificationsRelations = relations(notifications, ({ one }) => ({
   }),
 }));
 
+export const guardrailsRelations = relations(guardrails, ({ one }) => ({
+  org: one(orgs, {
+    fields: [guardrails.orgId],
+    references: [orgs.id],
+  }),
+  repo: one(repos, {
+    fields: [guardrails.repoId],
+    references: [repos.id],
+  }),
+}));
+
 // ==============================================================================
 // Enums & Drizzle-Zod Schemas & Inferred Types
 // ==============================================================================
@@ -842,6 +888,7 @@ export const budgetCapTypeZodSchema = z.enum(budgetCapTypeEnum.enumValues);
 export const modelProviderZodSchema = z.enum(modelProviderEnum.enumValues);
 export const chunkTypeZodSchema = z.enum(chunkTypeEnum.enumValues);
 export const notificationTypeZodSchema = z.enum(notificationTypeEnum.enumValues);
+export const guardrailSeverityZodSchema = z.enum(guardrailSeverityEnum.enumValues);
 
 // Orgs
 export const insertOrgSchema = createInsertSchema(orgs);
@@ -950,3 +997,9 @@ export const insertVerificationSchema = createInsertSchema(verifications);
 export const selectVerificationSchema = createSelectSchema(verifications);
 export type InsertVerification = InferInsertModel<typeof verifications>;
 export type SelectVerification = InferSelectModel<typeof verifications>;
+
+// Guardrails
+export const insertGuardrailSchema = createInsertSchema(guardrails);
+export const selectGuardrailSchema = createSelectSchema(guardrails);
+export type InsertGuardrail = InferInsertModel<typeof guardrails>;
+export type SelectGuardrail = InferSelectModel<typeof guardrails>;

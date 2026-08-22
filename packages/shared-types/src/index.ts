@@ -43,6 +43,9 @@ export type RunStatus =
   | "cancelled"
   | "human_takeover";
 
+export const GuardrailSeveritySchema = z.enum(["info", "warning", "strict"]);
+export type GuardrailSeverity = z.infer<typeof GuardrailSeveritySchema>;
+
 export const IssueDifficultySchema = z.enum(["easy", "medium", "hard"]);
 export type IssueDifficulty = z.infer<typeof IssueDifficultySchema>;
 

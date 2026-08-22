@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   EmbeddingMetadataSchema,
+  GuardrailSeveritySchema,
   IssueDifficultySchema,
   IssueTriageSummarySchema,
   ModelParametersPayloadSchema,
@@ -24,6 +25,11 @@ describe("@devorbyx/shared-types validation suite", () => {
     expect(EmbeddingMetadataSchema).toBeDefined();
     expect(IssueDifficultySchema).toBeDefined();
     expect(IssueTriageSummarySchema).toBeDefined();
+    expect(GuardrailSeveritySchema).toBeDefined();
+    expect(GuardrailSeveritySchema.safeParse("info").success).toBe(true);
+    expect(GuardrailSeveritySchema.safeParse("warning").success).toBe(true);
+    expect(GuardrailSeveritySchema.safeParse("strict").success).toBe(true);
+    expect(GuardrailSeveritySchema.safeParse("critical").success).toBe(false);
   });
 
   it("validates valid PlanPayload and rejects malformed payload", () => {
