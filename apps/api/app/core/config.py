@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     TEMPORAL_ADDRESS: str = "localhost:7233"
     TEMPORAL_NAMESPACE: str = "default"
     TEMPORAL_TASK_QUEUE: str = "devorbyx-ingestion-queue"
+    SANDBOX_PROVIDER: str = "docker"  # 'docker' | 'e2b'
+    SANDBOX_IMAGE: str = "python:3.12-slim"
 
     # Secrets Management (Vault & Doppler)
     VAULT_ADDR: str = "http://127.0.0.1:8200"

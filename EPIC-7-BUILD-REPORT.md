@@ -98,3 +98,33 @@ Run `487a7320-b3c4-48df-a2c9-192f8fbaccdc`:
 - Temporal history (`temporal workflow show`): event gap between `WorkflowTaskCompleted` (#34, post-notify) and `WorkflowExecutionSignaled` (#35, approve) — a genuine durable wait, no polling timers. Signal → final activity → `WorkflowExecutionCompleted` #45.
 - Resilience proven earlier: with stale route enum (pre-migration deploy), notify 400'd after 3 retries and the workflow survived to `awaiting_approval` (warning logged), then completed normally after fixes.
 - Unit: pytest suite green (test_run_workflow.py 10 tests incl notify mock assertions).
+
+## Stage 5 — Sandbox provisioning (Tasks 82–83) — COMMITTED
+
+**Built**
+
+| Piece                                                                                                                                                                                                  | File                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| Provider interface (`SandboxProvider`, `SandboxSpec`, `SandboxHandle`, `ExecResult`, `SandboxError`)                                                                                                   | `apps/api/app/services/sandbox/base.py`            |
+| Docker provider (`SANDBOX_PROVIDER=docker` default): `--network none`, nano_cpus/mem/pids caps, `devorbyx.*` labels, stale-container cleanup, per-command `asyncio.wait_for` kill, idempotent teardown | `apps/api/app/services/sandbox/docker_provider.py` |
+| E2B provider behind same interface (`AsyncSandbox`, untested until an account key exists — flagged)                                                                                                    | `apps/api/app/services/sandbox/e2b_provider.py`    |
+| Provision/teardown activities persisting `runs.sandbox_id` + `agent_event_logs` (`sandbox_provisioned`/`sandbox_teardown`)                                                                             | `apps/api/app/activities/run_execution.py`         |
+| Settings: `SANDBOX_PROVIDER`, `SANDBOX_IMAGE`                                                                                                                                                          | `apps/api/app/core/config.py`                      |
+| Unit tests (factory selection, e2b-without-key error path, identity enforcement, mocked docker happy path/timeout/idempotent teardown)                                                                 | `apps/api/tests/test_sandbox.py`                   |
+
+**Design note:** sandbox has **no network at all** (`network_mode=none`) — stricter than the "GitHub + LLM domains only" requirement. The agent loop runs host-side; GitHub operations go through Octokit host-side in later stages, so the sandbox needs zero egress today. If in-sandbox LLM calls are ever needed, swap to an allowlist proxy network.
+
+**Live verification (real Docker on this machine)**
+
+| Scenario                                                                    | Result                                                               |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Provision without `user_id`                                                 | raised `SandboxError: ... requires an authenticated user identity` ✓ |
+| Provision with identity                                                     | container `devorbyx-run-stage5verify` up, labels recorded ✓          |
+| `echo ok`                                                                   | exit 0, stdout `ok` ✓                                                |
+| Egress probe `urllib.request.urlopen('https://example.com')` inside sandbox | exit 1, network traceback ✓                                          |
+| DNS `getent hosts example.com` inside sandbox                               | no resolution (exit 2) ✓                                             |
+| Hanging command `sleep 30` with 3s timeout                                  | killed at 3.0s, `timed_out=True`, exit −1 ✓                          |
+| `write_file`/`read_file` roundtrip `/tmp/hello.txt`                         | content identical ✓                                                  |
+| Teardown then `docker ps -a` filter                                         | container gone (idempotent second call safe) ✓                       |
+
+Full pytest after stage: 349 passed (+6 sandbox). ruff clean.

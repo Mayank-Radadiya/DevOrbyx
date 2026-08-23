@@ -28,6 +28,10 @@ from app.activities.pr_review import (
     generate_ai_review_activity,
     publish_pr_review_activity,
 )
+from app.activities.run_execution import (
+    provision_sandbox_activity,
+    teardown_sandbox_activity,
+)
 from app.activities.run_planning import (
     generate_work_plan_activity,
     get_gate_inputs_activity,
@@ -67,6 +71,8 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     update_run_status_activity,
     get_gate_inputs_activity,
     persist_gate_a_rejection_activity,
+    provision_sandbox_activity,
+    teardown_sandbox_activity,
 ]
 
 
