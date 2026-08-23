@@ -253,6 +253,9 @@ export async function seedDatabase() {
               estimatedCost: 0.01,
             },
           ],
+          testingStrategy: "Run reconnect unit tests and verify token refresh middleware",
+          estimatedTotalFiles: 2,
+          estimatedTotalLines: 40,
           riskAssessment: {
             blastRadius: "low",
             modifiedFilesCount: 2,
