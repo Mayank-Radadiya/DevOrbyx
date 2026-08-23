@@ -9,7 +9,7 @@ import {
   NotificationBell,
   NotificationDropdownContent,
 } from "../src/components/notifications/notification-bell";
-import { NotificationBell as LayoutNotificationBell } from "../src/components/layout/notification-bell";
+import { NotificationBell as LayoutNotificationBell } from "../src/components/notifications/notification-bell";
 import { Header } from "../src/components/layout/header";
 import { Separator } from "../src/components/ui/separator";
 import type { NotificationItemData } from "../src/hooks/use-notifications";

@@ -545,25 +545,3 @@ async def test_create_ingestion_worker():
         assert RepoIngestionWorkflow in ALL_INGESTION_WORKFLOWS
         assert IncrementalIngestWorkflow in ALL_INGESTION_WORKFLOWS
         assert INGESTION_TASK_QUEUE == "devorbyx-ingestion-queue"
-
-
-# =============================================================================
-# 5. Package Import & Alias Compatibility Tests
-# =============================================================================
-
-
-def test_src_module_reexports():
-    """Verify that imports from both app. and src. packages match identically."""
-    from app.activities.ingestion import chunk_repo_activity as app_chunk
-    from app.activities.ingestion import extract_and_embed_docs as app_extract_docs
-    from app.workers.ingestion_worker import INGESTION_TASK_QUEUE as app_tq
-    from app.workflows.ingestion import RepoIngestionWorkflow as app_wf
-    from src.activities.ingestion import chunk_repo_activity as src_chunk
-    from src.activities.ingestion import extract_and_embed_docs as src_extract_docs
-    from src.workers.ingestion_worker import INGESTION_TASK_QUEUE as src_tq
-    from src.workflows.ingestion import RepoIngestionWorkflow as src_wf
-
-    assert app_chunk is src_chunk
-    assert app_extract_docs is src_extract_docs
-    assert app_wf is src_wf
-    assert app_tq == src_tq

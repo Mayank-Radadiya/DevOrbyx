@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { InfiniteGrid } from "@/components/ui/infinite-grid-integration";
+import { InfiniteGrid } from "@/components/motion/infinite-grid-integration";
 import { ThemeToggle } from "@/components/motion/theme-toggle";
 import { NewOrgCard } from "./new-org-card";
 

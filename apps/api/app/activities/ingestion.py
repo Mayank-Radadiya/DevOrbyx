@@ -11,10 +11,9 @@ from temporalio import activity
 
 from app.core.config import settings
 from app.core.database import get_db_pool
+from app.ingestion.chunker import chunker_instance
 from app.ingestion.doc_parser import extract_doc_chunks
-from app.ingestion.embedder import normalize_uuid
-from app.services.chunker import chunker_instance
-from app.services.embedder import generate_and_store_embeddings
+from app.ingestion.embedder import generate_and_store_embeddings, normalize_uuid
 from app.services.github_auth import get_installation_access_token
 from app.services.repo_cloner import (
     cleanup_clone,

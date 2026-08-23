@@ -7,7 +7,7 @@ import Image from "next/image";
 import { signIn } from "@/lib/auth-client";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
-import { InfiniteGrid } from "@/components/ui/infinite-grid-integration";
+import { InfiniteGrid } from "@/components/motion/infinite-grid-integration";
 import { ThemeToggle } from "@/components/motion/theme-toggle";
 
 /** Standard high-craft cubic-bezier ease curve */

@@ -23,10 +23,6 @@ export async function GET() {
       latencyMs: vaultHealth.latencyMs,
       error: vaultHealth.error,
     },
-    doppler: {
-      injected: Boolean(process.env.DOPPLER_TOKEN || process.env.DOPPLER_CONFIG),
-      config: process.env.DOPPLER_CONFIG || null,
-    },
     resolvedSecrets: {
       DATABASE_URL: maskSecret(devDbUrl),
       REDIS_URL: maskSecret(devRedisUrl),

@@ -37,12 +37,10 @@
     "temporal:verify": "bash infra/scripts/verify-temporal.sh",
     "vault:verify": "bash infra/scripts/verify-vault.sh",
     "vault:seed": "bash infra/scripts/init-vault.sh",
-    "litellm:verify": "bash infra/scripts/verify-litellm.sh",
-    "doppler:setup": "bash infra/scripts/doppler-setup.sh"
+    "litellm:verify": "bash infra/scripts/verify-litellm.sh"
   },
   "devDependencies": {
     "@eslint/js": "^9.20.0",
-    "@temporalio/activity": "^1.11.8",
     "@temporalio/client": "^1.11.8",
     "@temporalio/worker": "^1.11.8",
     "@temporalio/workflow": "^1.11.8",

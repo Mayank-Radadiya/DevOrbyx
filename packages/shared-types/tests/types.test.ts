@@ -8,12 +8,6 @@ import {
   PlanEditHistoryItemSchema,
   PlanPayloadSchema,
   RagChunkPayloadSchema,
-  validateEmbeddingMetadata,
-  validateIssueTriageResult,
-  validateModelParameters,
-  validatePlanEditHistory,
-  validatePlanPayload,
-  validateRagChunks,
 } from "../src";
 
 describe("@devorbyx/shared-types validation suite", () => {
@@ -52,12 +46,12 @@ describe("@devorbyx/shared-types validation suite", () => {
       confidence: 0.98,
     };
 
-    const parsed = validatePlanPayload(validPlan);
+    const parsed = PlanPayloadSchema.parse(validPlan);
     expect(parsed.summary).toBe(validPlan.summary);
     expect(parsed.steps.length).toBe(1);
 
     expect(() => {
-      validatePlanPayload({
+      PlanPayloadSchema.parse({
         summary: 123, // invalid
         steps: "not-an-array",
       });
@@ -79,7 +73,7 @@ describe("@devorbyx/shared-types validation suite", () => {
       },
     ];
 
-    const parsed = validatePlanEditHistory(validHistory);
+    const parsed = PlanEditHistoryItemSchema.array().parse(validHistory);
     expect(parsed.length).toBe(1);
     expect(parsed[0].changes[0].action).toBe("reorder");
   });
@@ -96,7 +90,7 @@ describe("@devorbyx/shared-types validation suite", () => {
       },
     ];
 
-    const parsed = validateRagChunks(chunks);
+    const parsed = RagChunkPayloadSchema.array().parse(chunks);
     expect(parsed.length).toBe(1);
     expect(parsed[0].similarity).toBe(0.92);
   });
@@ -110,7 +104,7 @@ describe("@devorbyx/shared-types validation suite", () => {
       frequencyPenalty: 0.1,
     };
 
-    const parsed = validateModelParameters(validParams);
+    const parsed = ModelParametersPayloadSchema.parse(validParams);
     expect(parsed.temperature).toBe(0.7);
     expect(parsed.maxTokens).toBe(8192);
   });
@@ -125,7 +119,7 @@ describe("@devorbyx/shared-types validation suite", () => {
       custom: { framework: "nextjs" },
     };
 
-    const parsed = validateEmbeddingMetadata(validMeta);
+    const parsed = EmbeddingMetadataSchema.parse(validMeta);
     expect(parsed.language).toBe("typescript");
     expect(parsed.tokenCount).toBe(512);
   });
@@ -144,7 +138,7 @@ describe("@devorbyx/shared-types validation suite", () => {
       likely_files: ["apps/api/app/main.py"],
     };
 
-    const parsed = validateIssueTriageResult(validTriage);
+    const parsed = IssueTriageResultSchema.parse(validTriage);
     expect(parsed.classification).toBe("bug");
     expect(parsed.type).toBe("bug");
     expect(parsed.difficulty).toBe("easy");
@@ -155,7 +149,7 @@ describe("@devorbyx/shared-types validation suite", () => {
     expect(parsed.likely_files?.[0]).toBe("apps/api/app/main.py");
 
     expect(() => {
-      validateIssueTriageResult({
+      IssueTriageResultSchema.parse({
         classification: "invalid_type",
         priority: "super_high",
         suggested_labels: "not-an-array",
@@ -163,7 +157,7 @@ describe("@devorbyx/shared-types validation suite", () => {
     }).toThrow();
 
     expect(() => {
-      validateIssueTriageResult({
+      IssueTriageResultSchema.parse({
         classification: "bug",
         priority: "high",
         initial_response: "Valid response",

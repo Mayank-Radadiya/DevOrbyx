@@ -30,8 +30,6 @@ class Settings(BaseSettings):
     VAULT_ADDR: str = "http://127.0.0.1:8200"
     VAULT_TOKEN: str = "devorbyx-vault-root-token"
     VAULT_PATH: str = "devorbyx/dev"
-    DOPPLER_TOKEN: str | None = None
-    DOPPLER_CONFIG: str | None = None
 
     # Cryptographic & Auth Secrets
     AUTH_SECRET: str = "devorbyx_dev_auth_secret_32chars_long_key!!"

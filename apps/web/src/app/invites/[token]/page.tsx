@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { InfiniteGrid } from "@/components/ui/infinite-grid-integration";
+import { InfiniteGrid } from "@/components/motion/infinite-grid-integration";
 import { ThemeToggle } from "@/components/motion/theme-toggle";
 import { InviteAcceptanceView } from "@/components/invites/invite-acceptance-view";
 

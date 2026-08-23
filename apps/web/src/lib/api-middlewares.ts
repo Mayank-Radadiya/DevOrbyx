@@ -60,73 +60,36 @@ export function createForbiddenResponse(
 }
 
 /**
- * Safely extracts and validates an organization UUID from route parameters,
- * request headers, query strings, or request body.
+ * Safely extracts and validates an organization UUID from route parameters.
  *
  * Enforces strict RFC-4122 UUID validation to fail closed against injection / malformed input.
  *
- * @param req - Incoming NextRequest
  * @param params - Route parameter object or Promise
  * @returns Promise<string | null> - Validated UUID string or null
  */
-export async function extractOrgId(req: NextRequest, params?: RouteParams): Promise<string | null> {
-  // 1. Resolve route params (handles sync object or Promise)
-  if (params) {
-    try {
-      const resolvedParams = await Promise.resolve(params);
-      if (resolvedParams) {
-        const rawParam =
-          resolvedParams.orgId ||
-          resolvedParams.org_id ||
-          resolvedParams.organizationId ||
-          resolvedParams.id;
+export async function extractOrgId(params?: RouteParams): Promise<string | null> {
+  if (!params) {
+    return null;
+  }
 
-        const candidate = Array.isArray(rawParam) ? rawParam[0] : rawParam;
-        if (candidate && isValidUuid(candidate)) {
-          return candidate;
-        }
-      }
-    } catch {
-      // Fail closed on params resolution error
+  try {
+    const resolvedParams = await Promise.resolve(params);
+    if (!resolvedParams) {
+      return null;
     }
-  }
 
-  // 2. Custom header context (e.g. x-org-id)
-  const headerOrgId = req.headers.get("x-org-id") || req.headers.get("x-organization-id");
-  if (headerOrgId && isValidUuid(headerOrgId)) {
-    return headerOrgId;
-  }
+    const rawParam =
+      resolvedParams.orgId ||
+      resolvedParams.org_id ||
+      resolvedParams.organizationId ||
+      resolvedParams.id;
 
-  // 3. Search / Query parameters
-  const searchParamOrgId =
-    req.nextUrl?.searchParams?.get("orgId") ||
-    req.nextUrl?.searchParams?.get("org_id") ||
-    req.nextUrl?.searchParams?.get("organizationId");
-  if (searchParamOrgId && isValidUuid(searchParamOrgId)) {
-    return searchParamOrgId;
+    const candidate = Array.isArray(rawParam) ? rawParam[0] : rawParam;
+    return candidate && isValidUuid(candidate) ? candidate : null;
+  } catch {
+    // Fail closed on params resolution error
+    return null;
   }
-
-  // 4. Request JSON body (for mutation methods)
-  const method = req.method?.toUpperCase();
-  if (method && !["GET", "HEAD", "OPTIONS"].includes(method)) {
-    const contentType = req.headers.get("content-type");
-    if (contentType && contentType.includes("application/json")) {
-      try {
-        const clone = req.clone();
-        const body = await clone.json();
-        if (body && typeof body === "object") {
-          const candidate = body.orgId || body.org_id || body.organizationId;
-          if (typeof candidate === "string" && isValidUuid(candidate)) {
-            return candidate;
-          }
-        }
-      } catch {
-        // Fail closed if json parsing fails
-      }
-    }
-  }
-
-  return null;
 }
 
 /**
@@ -168,7 +131,7 @@ export function withRole(requiredRole: OrgRole, handler: RoleProtectedHandler) {
       return createForbiddenResponse("Forbidden: Malformed request parameters");
     }
 
-    const orgId = await extractOrgId(req, resolvedParams);
+    const orgId = await extractOrgId(resolvedParams);
     if (!orgId) {
       return createForbiddenResponse("Forbidden: Missing or invalid organization context");
     }

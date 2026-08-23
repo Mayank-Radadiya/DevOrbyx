@@ -88,7 +88,7 @@ cp apps/api/.env.example apps/api/.env.local
 cp services/sse-relay/.env.example services/sse-relay/.env.local
 ```
 
-> **Note**: For secrets management with Doppler or HashiCorp Vault, refer to [`docs/SECRETS_MANAGEMENT.md`](docs/SECRETS_MANAGEMENT.md).
+> **Note**: For secrets management with HashiCorp Vault, refer to [`docs/SECRETS_MANAGEMENT.md`](docs/SECRETS_MANAGEMENT.md).
 
 ---
 
@@ -179,4 +179,4 @@ bun run infra:down
 
 - Real credentials and `.env.local` files are strictly excluded from version control.
 - Never commit API keys or private certificates to git.
-- For Doppler setup and Vault seeding, use `bun run doppler:setup` and `bun run vault:seed`.
+- For Vault seeding, use `bun run vault:seed`.

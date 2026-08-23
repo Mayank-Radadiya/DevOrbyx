@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toastManager } from "@/components/ui/toast";
 import { RoleBadge } from "@/components/team/role-badge";
-import { InviteMemberDialog } from "@/components/team/invite-member-dialog";
+import { InviteMemberDialog } from "@/components/orgs/invite-member-dialog";
 
 interface PendingInvitesListProps {
   orgId: string;
@@ -116,6 +116,7 @@ export function PendingInvitesList({
           <InviteMemberDialog
             orgId={orgId}
             currentUserRole={currentUserRole}
+            mode="email"
             onCreated={(invite) => setInvites((current) => [...current, invite])}
           />
         </div>

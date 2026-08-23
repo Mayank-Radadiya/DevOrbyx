@@ -17,7 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
-import { NotificationBell } from "@/components/layout/notification-bell";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { NavItemLink } from "@/components/layout/sidebar";
 import { buildOrgNav, type NavItem } from "@/components/layout/nav-config";
 import { signOut } from "@/lib/auth-client";

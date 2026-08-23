@@ -47,10 +47,6 @@ async def health_secrets() -> dict:
         "status": "ok" if vault_health["ok"] else "healthy_fallback",
         "environment": settings.ENVIRONMENT,
         "vault": vault_health,
-        "doppler": {
-            "configured": bool(settings.DOPPLER_TOKEN or settings.DOPPLER_CONFIG),
-            "config": settings.DOPPLER_CONFIG,
-        },
         "resolved_secrets": {
             "DATABASE_URL": SecretsManager.mask_secret(db_url),
             "REDIS_URL": SecretsManager.mask_secret(redis_url),

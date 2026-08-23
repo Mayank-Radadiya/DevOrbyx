@@ -12,7 +12,7 @@ FastAPI backend service responsible for Project Brain (RAG), tool execution loop
 ## Structure
 
 - `app/main.py`: Application entry point and `/health` probe endpoints.
-- `app/core/`: Configuration settings and secrets management (Doppler / Vault fallback).
+- `app/core/`: Configuration settings and secrets management (Vault-first with local fallback).
 - `app/routers/`: API endpoints and routing logic.
 - `app/schemas/`: Pydantic data schemas.
 - `app/services/`: Background processing and RAG/Agent services.

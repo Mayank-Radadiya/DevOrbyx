@@ -9,7 +9,7 @@ import {
   useReducedMotion,
   MotionValue,
 } from "motion/react";
-import { Moon, Settings2, Sun } from "lucide-react";
+import { Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface GridPatternProps {
@@ -173,36 +173,3 @@ export const InfiniteGrid: FC<InfiniteGridProps> = ({
     </div>
   );
 };
-
-export const InfiniteGridIntegration: FC = () => {
-  const [isDark, setIsDark] = useState(true);
-
-  useEffect(() => {
-    if (isDark) {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-  }, [isDark]);
-
-  return (
-    <div className="relative w-full min-h-screen bg-background">
-      <button
-        onClick={() => setIsDark((value) => !value)}
-        className="group fixed top-4 right-4 z-50 flex items-center justify-center rounded-full border border-border bg-background/50 p-3 shadow-lg backdrop-blur-sm transition-all hover:scale-110 active:scale-95"
-        aria-label="Toggle Theme"
-      >
-        {isDark ? (
-          <Sun className="h-5 w-5 text-yellow-500 transition-transform group-hover:rotate-45" />
-        ) : (
-          <Moon className="h-5 w-5 text-indigo-500 transition-transform group-hover:-rotate-12" />
-        )}
-      </button>
-      <main className="h-screen w-full">
-        <InfiniteGrid showControls />
-      </main>
-    </div>
-  );
-};
-
-export default InfiniteGridIntegration;

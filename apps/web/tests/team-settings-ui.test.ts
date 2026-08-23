@@ -11,7 +11,7 @@ import { formatExpiry } from "../src/lib/date-utils";
 import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
 import OrgTeamPage, { generateMetadata } from "../src/app/dashboard/[slug]/settings/team/page";
-import { InviteMemberDialog, InviteRoleSelect } from "../src/components/team/invite-member-dialog";
+import { InviteMemberDialog, InviteRoleSelect } from "../src/components/orgs/invite-member-dialog";
 import { PendingInvitesList } from "../src/components/team/pending-invites-list";
 
 type MockAuthApi = {
@@ -183,6 +183,7 @@ describe("Task 69: Team Members & Invitations UI", () => {
         React.createElement(InviteMemberDialog, {
           orgId: testOrgId,
           currentUserRole: "viewer",
+          mode: "email",
         })
       );
       expect(html).not.toContain("Invite Member");
@@ -193,6 +194,7 @@ describe("Task 69: Team Members & Invitations UI", () => {
         React.createElement(InviteMemberDialog, {
           orgId: testOrgId,
           currentUserRole: "contributor",
+          mode: "email",
         })
       );
       expect(html).not.toContain("Invite Member");
@@ -204,6 +206,7 @@ describe("Task 69: Team Members & Invitations UI", () => {
           React.createElement(InviteMemberDialog, {
             orgId: testOrgId,
             currentUserRole: role,
+            mode: "email",
           })
         );
         expect(html).toContain("Invite Member");

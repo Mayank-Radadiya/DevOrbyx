@@ -3,7 +3,7 @@
 import type React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { NotificationBell } from "@/components/layout/notification-bell";
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { CommandMenuTrigger } from "@/components/layout/command-menu";
 import { UserNav } from "@/components/settings/user-nav";
 import { cn } from "@/lib/utils";

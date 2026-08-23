@@ -22,9 +22,6 @@ export const serverEnvSchema = z.object({
   VAULT_ADDR: z.string().url().default("http://127.0.0.1:8200"),
   VAULT_TOKEN: z.string().optional().default("devorbyx-vault-root-token"),
   VAULT_PATH: z.string().default("devorbyx/dev"),
-  DOPPLER_TOKEN: z.string().optional(),
-  DOPPLER_PROJECT: z.string().default("devorbyx"),
-  DOPPLER_CONFIG: z.string().default("dev"),
 
   // Auth & Cryptographic Keys
   AUTH_SECRET: z.string().min(16).default("devorbyx_dev_auth_secret_32chars_long_key!!"),

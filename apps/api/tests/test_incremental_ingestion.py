@@ -568,22 +568,3 @@ async def test_start_incremental_ingestion_and_deduplication():
             task_queue=task_queue,
         )
         assert handle2.id == handle1.id
-
-
-# =============================================================================
-# 5. Package Re-export Compatibility Tests
-# =============================================================================
-
-
-def test_src_incremental_module_reexports():
-    """Verify that imports from both app and src packages match identically."""
-    from app.activities.incremental import delete_file_embeddings_activity as app_del
-    from app.activities.incremental import fetch_specific_files_activity as app_fetch
-    from app.workflows.incremental_ingestion import IncrementalIngestWorkflow as app_wf
-    from src.activities.incremental import delete_file_embeddings_activity as src_del
-    from src.activities.incremental import fetch_specific_files_activity as src_fetch
-    from src.workflows.incremental_ingestion import IncrementalIngestWorkflow as src_wf
-
-    assert app_del is src_del
-    assert app_fetch is src_fetch
-    assert app_wf is src_wf

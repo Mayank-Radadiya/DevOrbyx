@@ -11,7 +11,6 @@ Local development infrastructure.
 - `scripts/init-vault.sh` — HashiCorp Vault KV-v2 engine initializer and multi-environment seeder
 - `scripts/verify-vault.sh` — HashiCorp Vault health and KV-v2 write/read verification script
 - `scripts/verify-litellm.sh` — LiteLLM proxy health, model catalog, and multi-provider routing verification script
-- `scripts/doppler-setup.sh` — Doppler CLI project creation and secret environment upload utility
 
 ## Connection Strings & Network Resolution
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { asc, eq, getTableColumns, sql } from "drizzle-orm";
-import { validatePlanPayload } from "@devorbyx/shared-types";
+import { PlanPayloadSchema } from "@devorbyx/shared-types";
 import { db, schema } from "../src";
 import {
   agentEventLogs,
@@ -3320,7 +3320,7 @@ describe("@devorbyx/web db schema suite", () => {
       confidence: 0.95,
     };
 
-    const validated = validatePlanPayload(validPlan);
+    const validated = PlanPayloadSchema.parse(validPlan);
     expect(validated.summary).toBe("Implement authentication fix");
 
     const parsedPlan = schema.insertRunSchema.shape.plan;

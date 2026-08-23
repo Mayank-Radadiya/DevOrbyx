@@ -166,13 +166,16 @@ services:
     env_file:
       - ./.env
     environment:
-      - DATABASE_URL=postgresql://devorbyx:devorbyx@postgres:5432/devorbyx
+      - DATABASE_URL=postgresql://devorbyx:devorbyx@pgbouncer:6432/devorbyx
       - ANTHROPIC_API_KEY
       - GEMINI_API_KEY
       - OPENAI_API_KEY
       - OPENROUTER_API_KEY
       - LITELLM_MASTER_KEY
     command: ["--config", "/app/config.yaml", "--port", "4000", "--host", "0.0.0.0"]
+    depends_on:
+      pgbouncer:
+        condition: service_healthy
     healthcheck:
       test:
         [

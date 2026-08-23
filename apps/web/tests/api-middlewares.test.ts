@@ -76,56 +76,42 @@ describe("RBAC API Middleware Utilities (api-middlewares.ts)", () => {
 
   describe("extractOrgId Helper", () => {
     it("extracts valid UUID orgId from route params object", async () => {
-      const req = new NextRequest("http://localhost:3000/api/orgs/" + testOrgId + "/test");
-      const orgId = await extractOrgId(req, { orgId: testOrgId });
+      const orgId = await extractOrgId({ orgId: testOrgId });
       expect(orgId).toBe(testOrgId);
     });
 
     it("extracts valid UUID orgId from async Promise route params (Next.js 15/16 App Router)", async () => {
-      const req = new NextRequest("http://localhost:3000/api/orgs/" + testOrgId + "/test");
-      const orgId = await extractOrgId(req, Promise.resolve({ orgId: testOrgId }));
+      const orgId = await extractOrgId(Promise.resolve({ orgId: testOrgId }));
       expect(orgId).toBe(testOrgId);
     });
 
     it("extracts valid UUID orgId from catch-all array route params", async () => {
-      const req = new NextRequest("http://localhost:3000/api/orgs/" + testOrgId);
-      const orgId = await extractOrgId(req, { orgId: [testOrgId] });
+      const orgId = await extractOrgId({ orgId: [testOrgId] });
       expect(orgId).toBe(testOrgId);
     });
 
-    it("extracts valid UUID orgId from x-org-id header when params lack orgId", async () => {
-      const req = new NextRequest("http://localhost:3000/api/projects", {
-        headers: { "x-org-id": testOrgId },
-      });
-      const orgId = await extractOrgId(req);
-      expect(orgId).toBe(testOrgId);
+    it("returns null when called without params (headers/query/body no longer consulted)", async () => {
+      const orgId = await extractOrgId();
+      expect(orgId).toBeNull();
     });
 
-    it("extracts valid UUID orgId from query parameters when params lack orgId", async () => {
-      const req = new NextRequest(`http://localhost:3000/api/projects?orgId=${testOrgId}`);
-      const orgId = await extractOrgId(req);
-      expect(orgId).toBe(testOrgId);
+    it("returns null for empty params object", async () => {
+      const orgId = await extractOrgId({});
+      expect(orgId).toBeNull();
     });
 
-    it("extracts valid UUID orgId from JSON POST body when params lack orgId", async () => {
-      const req = new NextRequest("http://localhost:3000/api/projects", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ orgId: testOrgId, name: "New Project" }),
-      });
-      const orgId = await extractOrgId(req);
-      expect(orgId).toBe(testOrgId);
+    it("returns null when params resolve to undefined", async () => {
+      const orgId = await extractOrgId(undefined);
+      expect(orgId).toBeNull();
     });
 
     it("returns null when orgId is malformed or invalid UUID", async () => {
-      const req = new NextRequest("http://localhost:3000/api/orgs/not-a-valid-uuid/test");
-      const orgId = await extractOrgId(req, { orgId: "not-a-valid-uuid" });
+      const orgId = await extractOrgId({ orgId: "not-a-valid-uuid" });
       expect(orgId).toBeNull();
     });
 
     it("returns null when orgId is missing across params, headers, query, and body", async () => {
-      const req = new NextRequest("http://localhost:3000/api/general");
-      const orgId = await extractOrgId(req);
+      const orgId = await extractOrgId();
       expect(orgId).toBeNull();
     });
   });

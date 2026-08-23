@@ -18,8 +18,6 @@ export interface HealthResponse {
   details?: Record<string, unknown>;
 }
 
-export type UserRole = "owner" | "maintainer" | "contributor" | "viewer";
-
 export type RunStatus =
   | "queued"
   | "plan_generating"
@@ -179,31 +177,3 @@ export const EmbeddingMetadataSchema = z
   })
   .passthrough();
 export type EmbeddingMetadata = z.infer<typeof EmbeddingMetadataSchema>;
-
-// ==============================================================================
-// 3. Runtime Validation Helper Functions
-// ==============================================================================
-
-export function validatePlanPayload(data: unknown): PlanPayload {
-  return PlanPayloadSchema.parse(data);
-}
-
-export function validatePlanEditHistory(data: unknown): PlanEditHistoryItem[] {
-  return z.array(PlanEditHistoryItemSchema).parse(data);
-}
-
-export function validateRagChunks(data: unknown): RagChunkPayload[] {
-  return z.array(RagChunkPayloadSchema).parse(data);
-}
-
-export function validateModelParameters(data: unknown): ModelParametersPayload {
-  return ModelParametersPayloadSchema.parse(data);
-}
-
-export function validateEmbeddingMetadata(data: unknown): EmbeddingMetadata {
-  return EmbeddingMetadataSchema.parse(data);
-}
-
-export function validateIssueTriageResult(data: unknown): IssueTriageResult {
-  return IssueTriageResultSchema.parse(data);
-}

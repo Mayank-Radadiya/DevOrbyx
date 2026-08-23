@@ -1,4 +1,5 @@
 import { db, orgMemberships, type OrgRole } from "@/db";
+import { orgRoleZodSchema } from "@devorbyx/db";
 import { and, eq } from "drizzle-orm";
 
 export type { OrgRole };
@@ -66,7 +67,14 @@ export async function getUserOrgRole(userId: string, orgId: string): Promise<Org
       .where(and(eq(orgMemberships.userId, userId), eq(orgMemberships.orgId, orgId)))
       .limit(1);
 
-    return (membership?.role as OrgRole) ?? null;
+    if (!membership) {
+      return null;
+    }
+
+    // Fail-closed: validate the DB role value against the canonical enum
+    // (Task 33) rather than trusting an unchecked cast.
+    const parsed = orgRoleZodSchema.safeParse(membership.role);
+    return parsed.success ? parsed.data : null;
   } catch {
     // Fail-closed on database timeout, query error, or connection disruption
     return null;
