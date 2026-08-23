@@ -1,0 +1,390 @@
+"""Epic 7 Stage 1 — RunWorkflow + plan activities (Tasks 67-71)."""
+
+import asyncio
+import json
+import uuid
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from temporalio import activity
+from temporalio.client import WorkflowFailureError
+from temporalio.exceptions import ApplicationError
+from temporalio.testing import WorkflowEnvironment
+from temporalio.worker import Worker
+
+from app.activities.run_planning import (
+    generate_work_plan_activity,
+    run_workflow_input_from_dict,
+    update_run_status_activity,
+)
+from app.schemas.run import (
+    WorkPlanResult,
+    WorkPlanRiskAssessment,
+    WorkPlanStep,
+)
+from app.workflows.run_workflow import RunWorkflow, start_run_workflow
+
+RUN_ID = str(uuid.uuid4())
+REPO_ID = str(uuid.uuid4())
+ORG_ID = str(uuid.uuid4())
+
+
+def _mock_db(conn: AsyncMock) -> MagicMock:
+    """Pool mock whose acquire() yields `conn` via async context manager."""
+    pool = MagicMock()
+    ctx = AsyncMock()
+    ctx.__aenter__.return_value = conn
+    ctx.__aexit__.return_value = False
+    pool.acquire.return_value = ctx
+    txn = AsyncMock()
+    txn.__aenter__.return_value = None
+    txn.__aexit__.return_value = False
+    # Force .transaction to a MagicMock CM even when conn is AsyncMock
+    # (AsyncMock().transaction() would return a bare coroutine).
+    conn.transaction = MagicMock(return_value=txn)
+    return pool
+
+
+def _make_plan(summary: str = "Refactor auth module") -> WorkPlanResult:
+    return WorkPlanResult(
+        summary=summary,
+        steps=[
+            WorkPlanStep(id="s1", description="Update middleware", files=["src/auth.ts"]),
+            WorkPlanStep(id="s2", description="Add tests", files=["tests/auth.test.ts"]),
+        ],
+        risk_assessment=WorkPlanRiskAssessment(
+            blast_radius="low", modified_files_count=2, critical_files_count=0
+        ),
+        confidence=0.82,
+        testing_strategy="Run vitest suite.",
+        estimated_total_files=3,
+        estimated_total_lines=140,
+    )
+
+
+def _camel_payload(summary: str = "Refactor auth module") -> dict:
+    plan = _make_plan(summary)
+    payload = plan.to_camel_payload()
+    assert payload["testingStrategy"] == "Run vitest suite."
+    assert payload["estimatedTotalFiles"] == 3
+    assert set(payload.keys()) >= {
+        "summary",
+        "steps",
+        "testingStrategy",
+        "estimatedTotalFiles",
+        "estimatedTotalLines",
+    }
+    return payload
+
+
+def _mock_update(fail_on_status: str | None = None):
+    @activity.defn(name="update_run_status_activity")
+    async def fn(run_id: str, status: str):
+        if fail_on_status and status == fail_on_status:
+            raise ApplicationError(f"Run {run_id} not found", non_retryable=True)
+        return {"run_id": run_id, "status": status}
+
+    return fn
+
+
+def _mock_generate():
+    @activity.defn(name="generate_work_plan_activity")
+    async def fn(*args, **kwargs):
+        return {"run_id": RUN_ID, "plan": _camel_payload(), "model_name": "test-model"}
+
+    return fn
+
+
+def _mock_regen_never():
+    """Regeneration that must never be called in single-decision flows."""
+
+    @activity.defn(name="regenerate_work_plan_activity")
+    async def _inner(*args, **kwargs):
+        raise AssertionError("regenerate_work_plan_activity must not be called")
+
+    return _inner
+
+
+def _mock_regen(track: list | None = None):
+    @activity.defn(name="regenerate_work_plan_activity")
+    async def fn(
+        run_id: str,
+        repo_id: str,
+        org_id: str,
+        title: str,
+        body: str,
+        steering_instruction: str,
+        editor_user_id: str,
+    ):
+        if track is not None:
+            track.append({"steering": steering_instruction, "editor": editor_user_id})
+        return {
+            "run_id": run_id,
+            "plan": _camel_payload("Steered plan"),
+            "model_name": "test-model",
+            "plan_edit_history": [],
+        }
+
+    return fn
+
+
+# =============================================================================
+# 1. Activity unit tests
+# =============================================================================
+
+
+@pytest.mark.asyncio
+async def test_update_run_status_missing_row_raises():
+    """UPDATE 0 → ApplicationError(non_retryable) so workflow fails loudly."""
+    mock_conn = AsyncMock()
+    mock_conn.execute.return_value = "UPDATE 0"
+    mock_pool = _mock_db(mock_conn)
+
+    with patch("app.activities.run_planning.get_db_pool", AsyncMock(return_value=mock_pool)):
+        with pytest.raises(ApplicationError):
+            await update_run_status_activity(RUN_ID, "plan_generating")
+
+
+@pytest.mark.asyncio
+async def test_generate_work_plan_activity_persists_and_backfills_testing_strategy():
+    """Task 67: plan persisted to runs + event log; testingStrategy always populated."""
+    mock_conn = AsyncMock()
+    mock_conn.fetchrow.return_value = {
+        "full_name": "devorbyx/sample",
+        "default_branch": "main",
+        "description": None,
+    }
+    mock_conn.execute.return_value = "UPDATE 1"
+    mock_conn.fetchval.return_value = uuid.uuid4()
+    mock_pool = _mock_db(mock_conn)
+
+    fallback_plan = _make_plan()
+    fallback_plan.testing_strategy = ""  # force backfill path
+    meta = {
+        "model": "gpt-4o-mini",
+        "raw_content": "{}",
+        "prompt_tokens": 10,
+        "completion_tokens": 20,
+    }
+
+    with (
+        patch("app.activities.run_planning.get_db_pool", AsyncMock(return_value=mock_pool)),
+        patch(
+            "app.activities.run_planning.generate_work_plan",
+            AsyncMock(return_value=(fallback_plan, meta)),
+        ),
+    ):
+        out = await generate_work_plan_activity(
+            RUN_ID, REPO_ID, ORG_ID, "Fix login bug", "Login 500s on empty email"
+        )
+
+    assert out["run_id"] == RUN_ID
+    assert out["model_name"] == "gpt-4o-mini"
+    assert out["plan"]["testingStrategy"] != ""
+    # runs UPDATE + agent_event_logs INSERT + run_snapshots INSERT all hit DB
+    assert mock_conn.execute.await_count >= 2
+    assert mock_conn.fetchval.await_count == 1
+
+
+# =============================================================================
+# 2. Workflow integration tests (time-skipping env, mocked activities)
+# =============================================================================
+
+
+@pytest.mark.asyncio
+async def test_workflow_approve_happy_path():
+    """Generate plan → awaiting_approval → approve signal → approved."""
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[_mock_update(), _mock_generate(), _mock_regen()],
+        ):
+            handle = await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Fix login bug",
+                body="500 on empty email",
+                triggered_by_user_id=None,
+                task_queue=task_queue,
+            )
+            await handle.signal("approve", "user-owner")
+            result = await handle.result()
+
+            assert result["status"] == "approved"
+            assert result["decided_by"] == "user-owner"
+            assert result["plan"]["summary"] == "Refactor auth module"
+
+
+@pytest.mark.asyncio
+async def test_workflow_reject_path_records_reason():
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_update(),
+                _mock_generate(),
+                _mock_regen_never(),
+            ],
+        ):
+            handle = await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="t",
+                body="b",
+                triggered_by_user_id=None,
+                task_queue=task_queue,
+            )
+            await handle.signal("reject", args=["user-maintainer", "Too broad a change"])
+            result = await handle.result()
+
+            assert result["status"] == "rejected"
+            assert result["decided_by"] == "user-maintainer"
+            assert result["rejection_reason"] == "Too broad a change"
+
+
+@pytest.mark.asyncio
+async def test_workflow_steering_regenerates_before_decision():
+    """edit_plan signal → regenerate activity → still awaiting → then approve."""
+    regen_calls: list[dict] = []
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_update(),
+                _mock_generate(),
+                _mock_regen(regen_calls),
+            ],
+        ):
+            handle = await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="t",
+                body="b",
+                triggered_by_user_id=None,
+                task_queue=task_queue,
+            )
+            await handle.signal("edit_plan", args=["Skip the migration step", "user-contributor"])
+            # Signals coalesce while the workflow is suspended; approve arriving
+            # before the workflow observes the edit would legitimately skip
+            # regeneration (approval closes the steering window). Wait until the
+            # regen activity has actually recorded before deciding.
+            for _ in range(100):
+                if regen_calls:
+                    break
+                await asyncio.sleep(0.05)
+            await handle.signal("approve", "user-maintainer")
+            result = await handle.result()
+
+            assert len(regen_calls) == 1
+            assert regen_calls[0]["steering"] == "Skip the migration step"
+            assert regen_calls[0]["editor"] == "user-contributor"
+            assert result["status"] == "approved"
+
+
+@pytest.mark.asyncio
+async def test_workflow_first_signal_wins():
+    """Reject then rapid approve → decision stays rejected."""
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_update(),
+                _mock_generate(),
+                _mock_regen(),
+            ],
+        ):
+            handle = await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="t",
+                body="b",
+                triggered_by_user_id=None,
+                task_queue=task_queue,
+            )
+            await handle.signal("reject", args=["u1", "first"])
+            await handle.signal("approve", "u2")
+            result = await handle.result()
+
+            assert result["status"] == "rejected"
+            assert result["decided_by"] == "u1"
+
+
+@pytest.mark.asyncio
+async def test_workflow_missing_run_fails_with_application_error():
+    """If the run row vanished mid-flight the workflow fails non-retryably."""
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_update(fail_on_status="awaiting_approval"),
+                _mock_generate(),
+                _mock_regen(),
+            ],
+        ):
+            with pytest.raises(WorkflowFailureError) as exc_info:
+                handle = await start_run_workflow(
+                    env.client,
+                    run_id=RUN_ID,
+                    repo_id=REPO_ID,
+                    org_id=ORG_ID,
+                    title="t",
+                    body="b",
+                    triggered_by_user_id=None,
+                    task_queue=task_queue,
+                )
+                await handle.result()
+
+            # Walk the cause chain: WorkflowFailureError → workflow's wrapping
+            # ApplicationError → ActivityError → original ApplicationError.
+            err = exc_info.value
+            messages = []
+            while err is not None:
+                messages.append(getattr(err, "message", None) or str(err))
+                err = err.__cause__
+            assert any("not found" in m for m in messages), messages
+
+
+# =============================================================================
+# 3. Input coercion at TS/Python boundary
+# =============================================================================
+
+
+def test_input_coercion_accepts_camel_and_snake():
+    camel = run_workflow_input_from_dict(
+        {"runId": "r1", "repoId": "p1", "orgId": "o1", "title": "T", "body": "B"}
+    )
+    assert camel.run_id == "r1" and camel.repo_id == "p1"
+
+    snake = run_workflow_input_from_dict({"run_id": "r2"})
+    assert snake.run_id == "r2" and snake.title == ""
+
+    assert json.dumps(camel.__dict__, default=str)

@@ -1,0 +1,153 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { and, eq } from "drizzle-orm";
+import { Building2, ChevronRight, GitBranch } from "lucide-react";
+import { db, orgs, orgMemberships, repos, runs } from "@/db";
+import { getServerSession } from "@/lib/auth";
+import { Badge } from "@/components/ui/badge";
+import { RunReviewView, type RunDetail } from "@/components/repos/run-review-view";
+
+export const dynamic = "force-dynamic";
+
+interface RunDetailPageProps {
+  params: Promise<{
+    slug: string;
+    repoId: string;
+    runId: string;
+  }>;
+}
+
+export async function generateMetadata({ params }: RunDetailPageProps): Promise<Metadata> {
+  const { slug, repoId, runId } = await params;
+  return {
+    title: `Run ${runId.slice(0, 8)} | ${slug} | DevOrbit`,
+    description: `Agent run detail for repository ${repoId}.`,
+  };
+}
+
+/**
+ * Task 71 — Work Plan review page. Shows the generated plan while the run is
+ * `awaiting_approval`; approve/reject/steer actions are gated client-side by
+ * role and re-enforced server-side by the API routes.
+ */
+export default async function RunDetailPage({ params }: RunDetailPageProps) {
+  const { slug, repoId, runId } = await params;
+  const session = await getServerSession();
+
+  if (!session?.user?.id) {
+    redirect(`/sign-in?callbackUrl=/dashboard/${slug}/repos/${repoId}/runs/${runId}`);
+  }
+
+  const [org] = await db
+    .select({ id: orgs.id, name: orgs.name, slug: orgs.slug })
+    .from(orgs)
+    .where(eq(orgs.slug, slug))
+    .limit(1);
+
+  if (!org) {
+    notFound();
+  }
+
+  const [userMembership] = await db
+    .select({ role: orgMemberships.role })
+    .from(orgMemberships)
+    .where(and(eq(orgMemberships.orgId, org.id), eq(orgMemberships.userId, session.user.id)))
+    .limit(1);
+
+  if (!userMembership) {
+    redirect("/dashboard");
+  }
+
+  const [repo] = await db
+    .select({ id: repos.id, fullName: repos.fullName })
+    .from(repos)
+    .where(and(eq(repos.id, repoId), eq(repos.orgId, org.id)))
+    .limit(1);
+
+  if (!repo) {
+    notFound();
+  }
+
+  const [run] = await db
+    .select({
+      id: runs.id,
+      status: runs.status,
+      plan: runs.plan,
+      planEditHistory: runs.planEditHistory,
+      rejectionReason: runs.rejectionReason,
+      modelName: runs.modelName,
+      totalCost: runs.totalCost,
+      branchName: runs.branchName,
+    })
+    .from(runs)
+    .where(and(eq(runs.id, runId), eq(runs.repoId, repo.id)))
+    .limit(1);
+
+  if (!run) {
+    notFound();
+  }
+
+  const runDetail: RunDetail = {
+    id: run.id,
+    status: run.status,
+    plan: run.plan ?? null,
+    planEditHistory:
+      run.planEditHistory?.map((h) => ({
+        timestamp: h.timestamp,
+        editorUserId: h.editorUserId,
+        comment: h.comment,
+      })) ?? null,
+    rejectionReason: run.rejectionReason,
+    modelName: run.modelName,
+    totalCost: run.totalCost != null ? String(run.totalCost) : null,
+    branchName: run.branchName,
+  };
+
+  return (
+    <div className="min-h-screen bg-background p-4 sm:p-8">
+      <div className="mx-auto max-w-4xl space-y-6">
+        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
+          <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
+            <Link
+              href={`/dashboard/${org.slug}`}
+              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
+            >
+              <Building2 className="size-4" />
+              <span>{org.name}</span>
+            </Link>
+            <ChevronRight className="size-3.5 text-muted-foreground/60" />
+            <Link
+              href={`/dashboard/${org.slug}/repos/${repo.id}/runs`}
+              className="font-mono hover:text-foreground transition-colors"
+            >
+              {repo.fullName}
+            </Link>
+            <ChevronRight className="size-3.5 text-muted-foreground/60" />
+            <span className="flex items-center gap-1.5 font-mono font-medium text-foreground">
+              <GitBranch className="size-4" />
+              <span>run {run.id.slice(0, 8)}</span>
+            </span>
+          </div>
+
+          <div>
+            <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-bold tracking-tight text-foreground">
+              <span>Run Review</span>
+              <Badge variant="secondary" className="font-mono text-xs font-normal">
+                {repo.fullName}
+              </Badge>
+            </h1>
+          </div>
+        </div>
+
+        <RunReviewView
+          orgId={org.id}
+          repoId={repo.id}
+          runId={run.id}
+          initialRun={runDetail}
+          userRole={userMembership.role}
+        />
+      </div>
+    </div>
+  );
+}

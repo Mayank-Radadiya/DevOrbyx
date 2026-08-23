@@ -28,11 +28,17 @@ from app.activities.pr_review import (
     generate_ai_review_activity,
     publish_pr_review_activity,
 )
+from app.activities.run_planning import (
+    generate_work_plan_activity,
+    regenerate_work_plan_activity,
+    update_run_status_activity,
+)
 from app.core.config import settings
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
 from app.workflows.issue_triage import IssueTriageWorkflow
 from app.workflows.pr_review import PRReviewWorkflow
+from app.workflows.run_workflow import RunWorkflow
 
 logger = logging.getLogger("devorbyx.workers.ingestion")
 
@@ -54,6 +60,9 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     publish_pr_review_activity,
     generate_commit_summary_activity,
     send_in_app_notification_activity,
+    generate_work_plan_activity,
+    regenerate_work_plan_activity,
+    update_run_status_activity,
 ]
 
 
@@ -62,6 +71,7 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     IncrementalIngestWorkflow,
     IssueTriageWorkflow,
     PRReviewWorkflow,
+    RunWorkflow,
 ]
 
 

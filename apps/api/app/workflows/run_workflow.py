@@ -1,0 +1,200 @@
+"""Temporal Run Workflow for Epic 7 autonomous execution pipeline (Tasks 67+).
+
+Stage-1 scope: plan generation → awaiting_approval → approve/reject/edit_plan
+signals. Later stages extend run() between approval and completion.
+"""
+
+import logging
+from datetime import timedelta
+from typing import Any
+
+from temporalio import workflow
+from temporalio.client import Client, WorkflowHandle
+from temporalio.common import RetryPolicy, WorkflowIDReusePolicy
+from temporalio.exceptions import ApplicationError, WorkflowAlreadyStartedError
+
+with workflow.unsafe.imports_passed_through():
+    from app.activities.run_planning import (
+        generate_work_plan_activity,
+        regenerate_work_plan_activity,
+        run_workflow_input_from_dict,
+        update_run_status_activity,
+    )
+    from app.core.config import settings
+    from app.schemas.run import RunWorkflowInput
+
+logger = logging.getLogger("devorbyx.workflows.run")
+
+DEFAULT_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=2),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(seconds=30),
+    maximum_attempts=3,
+)
+
+
+@workflow.defn(name="RunWorkflow")
+class RunWorkflow:
+    """Orchestrates one autonomous run: plan → gate(s) → execution → PR."""
+
+    def __init__(self) -> None:
+        self._decision: str | None = None  # "approved" | "rejected"
+        self._decision_by: str | None = None
+        self._reject_reason: str | None = None
+        self._edit_request: dict[str, str] | None = None
+
+    # ---- Signals ---------------------------------------------------------
+
+    @workflow.signal
+    async def approve(self, user_id: str = "") -> None:
+        if self._decision is None:
+            self._decision = "approved"
+            self._decision_by = user_id or None
+
+    @workflow.signal
+    async def reject(self, user_id: str = "", reason: str = "") -> None:
+        if self._decision is None:
+            self._decision = "rejected"
+            self._decision_by = user_id or None
+            self._reject_reason = reason or None
+
+    @workflow.signal
+    async def edit_plan(self, instruction: str = "", user_id: str = "") -> None:
+        """Steering request (Task 69); honored only while awaiting approval."""
+        if self._decision is None and instruction:
+            self._edit_request = {"instruction": instruction, "user_id": user_id}
+
+    # ---- Main ------------------------------------------------------------
+
+    @workflow.run
+    async def run(self, input: RunWorkflowInput | dict[str, Any]) -> dict[str, Any]:
+        if isinstance(input, dict):
+            input = run_workflow_input_from_dict(input)
+
+        logger.info(
+            "RunWorkflow started run_id=%s repo_id=%s org_id=%s",
+            input.run_id,
+            input.repo_id,
+            input.org_id,
+        )
+
+        try:
+            await workflow.execute_activity(
+                update_run_status_activity,
+                args=[input.run_id, "plan_generating"],
+                start_to_close_timeout=timedelta(minutes=1),
+                retry_policy=DEFAULT_RETRY,
+            )
+
+            plan_result = await workflow.execute_activity(
+                generate_work_plan_activity,
+                args=[
+                    input.run_id,
+                    input.repo_id,
+                    input.org_id,
+                    input.title,
+                    input.body,
+                    input.triggered_by_user_id,
+                ],
+                start_to_close_timeout=timedelta(minutes=5),
+                retry_policy=DEFAULT_RETRY,
+            )
+
+            # Gate A lands here in Stage 3 (auto-reject before awaiting approval).
+            await workflow.execute_activity(
+                update_run_status_activity,
+                args=[input.run_id, "awaiting_approval"],
+                start_to_close_timeout=timedelta(minutes=1),
+                retry_policy=DEFAULT_RETRY,
+            )
+            # approval_requested notification lands here in Stage 4 (Task 81).
+
+            while True:
+                await workflow.wait_condition(
+                    lambda: self._edit_request is not None or self._decision is not None
+                )
+                if self._decision is not None:
+                    break
+                req, self._edit_request = self._edit_request, None
+                assert req is not None
+                plan_result = await workflow.execute_activity(
+                    regenerate_work_plan_activity,
+                    args=[
+                        input.run_id,
+                        input.repo_id,
+                        input.org_id,
+                        input.title,
+                        input.body,
+                        req["instruction"],
+                        req["user_id"],
+                    ],
+                    start_to_close_timeout=timedelta(minutes=5),
+                    retry_policy=DEFAULT_RETRY,
+                )
+                # Loop back to waiting for approval / further steering.
+                # Status remains awaiting_approval.
+
+            if self._decision == "approved":
+                await workflow.execute_activity(
+                    update_run_status_activity,
+                    args=[input.run_id, "approved"],
+                    start_to_close_timeout=timedelta(minutes=1),
+                    retry_policy=DEFAULT_RETRY,
+                )
+                # Sandbox provisioning lands here in Stage 5.
+            else:
+                await workflow.execute_activity(
+                    update_run_status_activity,
+                    args=[input.run_id, "rejected"],
+                    start_to_close_timeout=timedelta(minutes=1),
+                    retry_policy=DEFAULT_RETRY,
+                )
+
+            return {
+                "status": self._decision or "unknown",
+                "run_id": input.run_id,
+                "plan": plan_result.get("plan"),
+                "decided_by": self._decision_by,
+                "rejection_reason": self._reject_reason,
+            }
+        except Exception as exc:
+            logger.error("RunWorkflow failed for run %s: %s", input.run_id, exc, exc_info=True)
+            raise ApplicationError(f"RunWorkflow failed: {exc}") from exc
+
+
+async def start_run_workflow(
+    client: Client,
+    run_id: str,
+    repo_id: str,
+    org_id: str,
+    title: str = "",
+    body: str = "",
+    triggered_by_user_id: str | None = None,
+    issue_id: str | None = None,
+    workflow_id: str | None = None,
+    task_queue: str | None = None,
+) -> WorkflowHandle:
+    """Dispatch RunWorkflow with collision-safe workflow ID."""
+    wid = workflow_id or f"run-{run_id}"
+    tq = task_queue or getattr(settings, "TEMPORAL_TASK_QUEUE", "devorbyx-ingestion-queue")
+
+    payload = RunWorkflowInput(
+        run_id=run_id,
+        repo_id=repo_id,
+        org_id=org_id,
+        triggered_by_user_id=triggered_by_user_id,
+        issue_id=issue_id,
+        title=title,
+        body=body,
+    )
+    try:
+        return await client.start_workflow(
+            RunWorkflow.run,
+            payload,
+            id=wid,
+            task_queue=tq,
+            id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
+        )
+    except WorkflowAlreadyStartedError:
+        logger.info("Run workflow '%s' already active; returning handle.", wid)
+        return client.get_workflow_handle(wid)

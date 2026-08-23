@@ -297,3 +297,79 @@ export async function startIssueTriageWorkflow({
     throw error;
   }
 }
+
+export type RunSignalName = "approve" | "reject" | "edit_plan";
+
+export interface StartRunWorkflowOptions {
+  runId: string;
+  repoId: string;
+  orgId: string;
+  title?: string;
+  body?: string;
+  triggeredByUserId?: string | null;
+  issueId?: string | null;
+  taskQueue?: string;
+  workflowId?: string;
+}
+
+/**
+ * Starts the Epic-7 RunWorkflow for a created run row.
+ *
+ * Workflow ID format: `run-${runId}` (one execution per run row).
+ */
+export async function startRunWorkflow({
+  runId,
+  repoId,
+  orgId,
+  title = "",
+  body = "",
+  triggeredByUserId = null,
+  issueId = null,
+  taskQueue = INGESTION_TASK_QUEUE,
+  workflowId,
+}: StartRunWorkflowOptions): Promise<WorkflowHandle> {
+  const wid = workflowId || `run-${runId}`;
+
+  const inputPayload = {
+    run_id: runId,
+    repo_id: repoId,
+    org_id: orgId,
+    title,
+    body,
+    triggered_by_user_id: triggeredByUserId ?? undefined,
+    issue_id: issueId ?? undefined,
+  };
+
+  try {
+    const client = await getTemporalClient();
+    return await client.workflow.start("RunWorkflow", {
+      taskQueue,
+      workflowId: wid,
+      args: [inputPayload],
+    });
+  } catch (error: unknown) {
+    const err = error as { name?: string; message?: string };
+    if (
+      err?.name === "WorkflowExecutionAlreadyStartedError" ||
+      err?.message?.includes("already started")
+    ) {
+      const client = await getTemporalClient();
+      return client.workflow.getHandle(wid);
+    }
+    throw error;
+  }
+}
+
+/**
+ * Sends a signal to the RunWorkflow instance backing a run row.
+ * Throws if no running workflow exists (e.g. already completed).
+ */
+export async function signalRunWorkflow(
+  runId: string,
+  signalName: RunSignalName,
+  ...args: unknown[]
+): Promise<void> {
+  const client = await getTemporalClient();
+  const handle = await client.workflow.getHandle(`run-${runId}`);
+  await handle.signal(signalName, ...args);
+}

@@ -1,0 +1,186 @@
+"""AI work-plan generation service (Task 67)."""
+
+import json
+import logging
+
+import httpx
+
+from app.core.config import settings
+from app.schemas.run import WorkPlanResult, WorkPlanStep
+
+logger = logging.getLogger("devorbyx.services.plan_generator")
+
+PLAN_SYSTEM_PROMPT = (
+    "You are a senior software engineer producing an implementation work plan for a GitHub "
+    "issue. Respond ONLY with JSON matching the requested schema. The 'testing_strategy' "
+    "field MUST always be populated with a concrete verification approach. Estimate scope "
+    "realistically in estimated_total_files / estimated_total_lines. Keep steps small and "
+    "ordered; list every repo-relative file path each step will touch."
+)
+
+RETRY_POLICY_ATTEMPTS = 2
+
+
+def _litellm_base_url() -> str:
+    return getattr(settings, "LITELLM_PROXY_URL", None) or "http://localhost:4000"
+
+
+async def call_litellm_plan(
+    title: str,
+    body: str,
+    repo_context: str,
+    steering_instruction: str | None = None,
+    previous_summary: str | None = None,
+) -> tuple[WorkPlanResult, dict]:
+    """Call the LiteLLM proxy for a structured work plan (issue_triage pattern).
+
+    Returns (plan, meta) where meta carries model/raw usage for snapshot logging.
+    """
+    user_content = (
+        f"Issue title: {title}\n\nIssue body:\n{body}\n\nRepository context:\n{repo_context}"
+    )
+    if steering_instruction:
+        user_content += (
+            f"\n\nThe user steers this regeneration with the following instruction:\n"
+            f"{steering_instruction}\n"
+            + (f"Previous plan summary: {previous_summary}\n" if previous_summary else "")
+            + "Produce a NEW plan honoring the steering instruction."
+        )
+
+    messages = [
+        {"role": "system", "content": PLAN_SYSTEM_PROMPT},
+        {"role": "user", "content": user_content},
+    ]
+    response_format = {
+        "type": "json_schema",
+        "json_schema": {
+            "name": "work_plan",
+            "schema": {
+                "type": "object",
+                "properties": {
+                    "summary": {"type": "string"},
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {"type": "string"},
+                                "description": {"type": "string"},
+                                "files": {"type": "array", "items": {"type": "string"}},
+                            },
+                            "required": ["id", "description", "files"],
+                        },
+                    },
+                    "risk_assessment": {
+                        "type": "object",
+                        "properties": {
+                            "blast_radius": {
+                                "type": "string",
+                                "enum": ["low", "medium", "high"],
+                            },
+                            "modified_files_count": {"type": "integer", "minimum": 0},
+                            "critical_files_count": {"type": "integer", "minimum": 0},
+                        },
+                    },
+                    "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                    "testing_strategy": {"type": "string"},
+                    "estimated_total_files": {"type": "integer", "minimum": 0},
+                    "estimated_total_lines": {"type": "integer", "minimum": 0},
+                },
+                "required": [
+                    "summary",
+                    "steps",
+                    "testing_strategy",
+                    "estimated_total_files",
+                    "estimated_total_lines",
+                ],
+            },
+        },
+    }
+
+    payload = {
+        "model": getattr(settings, "RUN_PLAN_MODEL", None) or "gpt-4o-mini",
+        "messages": messages,
+        "response_format": response_format,
+        "temperature": 0.2,
+    }
+    headers = {}
+    master_key = getattr(settings, "LITELLM_MASTER_KEY", None)
+    if master_key:
+        headers["Authorization"] = f"Bearer {master_key}"
+
+    base = _litellm_base_url()
+    last_error: Exception | None = None
+    for endpoint in ("/chat/completions", "/v1/chat/completions"):
+        try:
+            async with httpx.AsyncClient(timeout=60) as client:
+                resp = await client.post(f"{base}{endpoint}", json=payload, headers=headers)
+                if resp.status_code == 404:
+                    last_error = RuntimeError(f"{endpoint} not found")
+                    continue
+                resp.raise_for_status()
+                data = resp.json()
+                choice = data["choices"][0]
+                content = choice["message"]["content"]
+                parsed = WorkPlanResult.model_validate(json.loads(content))
+                usage = data.get("usage") or {}
+                meta = {
+                    "model": data.get("model") or payload["model"],
+                    "raw_content": content,
+                    "prompt_tokens": int(usage.get("prompt_tokens") or 0),
+                    "completion_tokens": int(usage.get("completion_tokens") or 0),
+                }
+                return parsed, meta
+        except (httpx.HTTPError, httpx.TimeoutException, KeyError, ValueError, TypeError) as exc:
+            last_error = exc
+            logger.warning("Plan generation attempt via %s failed: %s", endpoint, exc)
+            continue
+
+    raise RuntimeError(f"All plan-generation endpoints failed: {last_error}")
+
+
+def create_safe_fallback_plan(title: str) -> WorkPlanResult:
+    """Deterministic minimal plan when the LLM call fails."""
+    return WorkPlanResult(
+        summary=f"Fallback plan for '{title}'. Automatic generation failed; review manually.",
+        steps=[
+            WorkPlanStep(
+                id="step-1",
+                description="Investigate the issue and implement a fix manually.",
+                files=[],
+            )
+        ],
+        risk_assessment=None,
+        confidence=0.0,
+        testing_strategy=(
+            "Manual verification required: run existing test suite and validate "
+            "behavior against the issue description."
+        ),
+        estimated_total_files=1,
+        estimated_total_lines=10,
+    )
+
+
+async def generate_work_plan(
+    title: str,
+    body: str,
+    repo_context: str,
+    steering_instruction: str | None = None,
+    previous_summary: str | None = None,
+) -> tuple[WorkPlanResult, dict | None]:
+    """Generate a work plan; never raises — falls back deterministically.
+
+    Returns (plan, meta) — meta is None when the deterministic fallback was used.
+    """
+    try:
+        result, meta = await call_litellm_plan(
+            title,
+            body,
+            repo_context,
+            steering_instruction=steering_instruction,
+            previous_summary=previous_summary,
+        )
+        return result, meta
+    except Exception as exc:
+        logger.error("Work-plan generation failed, using fallback: %s", exc)
+        return create_safe_fallback_plan(title), None

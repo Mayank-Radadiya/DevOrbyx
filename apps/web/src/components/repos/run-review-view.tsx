@@ -1,0 +1,266 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Check, Loader2, RefreshCw, X } from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Textarea } from "@/components/ui/textarea";
+import { toastManager } from "@/components/ui/toast";
+
+export interface RunPlanStep {
+  id: string;
+  description: string;
+  files?: string[];
+  estimatedCost?: number;
+  status?: string;
+}
+
+export interface RunDetail {
+  id: string;
+  status: string;
+  plan: {
+    summary?: string;
+    steps?: RunPlanStep[];
+    testingStrategy?: string;
+    estimatedTotalFiles?: number;
+    estimatedTotalLines?: number;
+    confidence?: number;
+  } | null;
+  planEditHistory: Array<{
+    timestamp: string;
+    editorUserId: string;
+    comment?: string;
+  }> | null;
+  rejectionReason: string | null;
+  modelName: string | null;
+  totalCost: string | number | null;
+  branchName: string | null;
+}
+
+interface RunReviewViewProps {
+  orgId: string;
+  repoId: string;
+  runId: string;
+  initialRun: RunDetail;
+  /** Org role of the viewing user; gates action visibility (server still enforces). */
+  userRole: "owner" | "maintainer" | "contributor" | "viewer";
+}
+
+const ACTIVE_ROLES = new Set(["owner", "maintainer", "contributor"]);
+const DECIDER_ROLES = new Set(["owner", "maintainer"]);
+
+/**
+ * Task 71 — Work Plan Review UI. Shows the generated plan while a run is
+ * `awaiting_approval` and lets Maintainers approve/reject (Task 70) or any
+ * active member steer the plan in natural language (Task 69).
+ */
+export function RunReviewView({ orgId, repoId, runId, initialRun, userRole }: RunReviewViewProps) {
+  const router = useRouter();
+  const [run, setRun] = useState<RunDetail>(initialRun);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [steerInstruction, setSteerInstruction] = useState("");
+
+  const refresh = useCallback(async () => {
+    const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/runs/${runId}`, {
+      cache: "no-store",
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { run: RunDetail };
+      setRun(data.run);
+      router.refresh();
+    }
+  }, [orgId, repoId, runId, router]);
+
+  const act = useCallback(
+    async (action: "approve" | "reject", body?: Record<string, unknown>) => {
+      setBusy(action);
+      try {
+        const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/runs/${runId}/${action}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body ?? {}),
+        });
+        const data = (await res.json()) as { error?: string };
+        if (!res.ok) {
+          toastManager.add({ title: "Action failed", description: data.error, type: "error" });
+          return;
+        }
+        await refresh();
+        toastManager.add({ title: `Run ${action}d`, type: "success" });
+      } finally {
+        setBusy(null);
+      }
+    },
+    [orgId, repoId, runId, refresh]
+  );
+
+  const steer = useCallback(async () => {
+    if (!steerInstruction.trim()) return;
+    setBusy("steer");
+    try {
+      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/runs/${runId}/plan/edit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instruction: steerInstruction.trim() }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toastManager.add({ title: "Steering failed", description: data.error, type: "error" });
+        return;
+      }
+      setSteerInstruction("");
+      toastManager.add({
+        title: "Regenerating plan",
+        description: "The agent is rewriting the plan with your steering.",
+        type: "success",
+      });
+      // Poll once after a short delay so the reviewer sees the fresh plan.
+      setTimeout(() => void refresh(), 4000);
+    } finally {
+      setBusy(null);
+    }
+  }, [orgId, repoId, runId, steerInstruction, refresh]);
+
+  const awaiting = run.status === "awaiting_approval";
+  const canDecide = awaiting && DECIDER_ROLES.has(userRole);
+  const canSteer = awaiting && ACTIVE_ROLES.has(userRole);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center gap-3">
+        <Badge
+          variant={run.status === "rejected" ? "destructive" : awaiting ? "secondary" : "outline"}
+          className="font-mono"
+        >
+          {run.status}
+        </Badge>
+        {run.modelName && (
+          <span className="text-muted-foreground text-xs font-mono">model: {run.modelName}</span>
+        )}
+        {run.branchName && (
+          <span className="text-muted-foreground text-xs font-mono">branch: {run.branchName}</span>
+        )}
+      </div>
+
+      {run.status === "rejected" && run.rejectionReason && (
+        <Alert variant="destructive">
+          <X className="size-4" />
+          <AlertTitle>Plan rejected</AlertTitle>
+          <AlertDescription>{run.rejectionReason}</AlertDescription>
+        </Alert>
+      )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Work Plan</CardTitle>
+          <CardDescription>{run.plan?.summary || "No plan generated yet."}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <ol className="space-y-2">
+            {(run.plan?.steps ?? []).map((step, i) => (
+              <li key={step.id ?? i} className="rounded-lg border border-border/60 p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-medium text-sm text-foreground">
+                      {i + 1}. {step.description}
+                    </p>
+                    {step.files && step.files.length > 0 && (
+                      <p className="mt-1 text-muted-foreground font-mono text-xs">
+                        {step.files.join(", ")}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+
+          {run.plan?.testingStrategy && (
+            <div className="rounded-lg bg-muted/50 p-3">
+              <p className="font-medium text-xs text-muted-foreground uppercase tracking-wide">
+                Testing Strategy
+              </p>
+              <p className="mt-1 text-sm text-foreground">{run.plan.testingStrategy}</p>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-4 text-muted-foreground text-xs">
+            <span>~{run.plan?.estimatedTotalFiles ?? 0} files</span>
+            <span>~{run.plan?.estimatedTotalLines ?? 0} lines</span>
+            {typeof run.plan?.confidence === "number" && (
+              <span>confidence {(run.plan.confidence * 100).toFixed(0)}%</span>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {awaiting && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Steer the plan</CardTitle>
+            <CardDescription>
+              Describe what to change; the agent regenerates the plan before you decide.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Textarea
+              value={steerInstruction}
+              onChange={(e) => setSteerInstruction(e.target.value)}
+              placeholder="e.g. Skip the database migration; keep changes inside src/services only."
+              maxLength={2000}
+              disabled={!canSteer || busy !== null}
+            />
+            <Button onClick={() => void steer()} disabled={!canSteer || busy !== null}>
+              {busy === "steer" ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <RefreshCw className="size-4" />
+              )}
+              <span>Regenerate with steering</span>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {canDecide && (
+        <div className="flex gap-3">
+          <Button onClick={() => void act("approve")} disabled={busy !== null}>
+            {busy === "approve" ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Check className="size-4" />
+            )}
+            <span>Approve plan</span>
+          </Button>
+          <Button variant="outline" onClick={() => void act("reject", {})} disabled={busy !== null}>
+            {busy === "reject" ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <X className="size-4" />
+            )}
+            <span>Reject</span>
+          </Button>
+        </div>
+      )}
+
+      {(run.planEditHistory?.length ?? 0) > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Edit history</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {run.planEditHistory!.map((h, i) => (
+              <p key={i} className="text-muted-foreground text-xs">
+                <span className="font-mono">{new Date(h.timestamp).toLocaleString()}</span>
+                {h.comment ? ` — ${h.comment}` : ""}
+              </p>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}

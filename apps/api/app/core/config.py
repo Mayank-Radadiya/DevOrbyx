@@ -55,6 +55,7 @@ class Settings(BaseSettings):
     GEMINI_API_KEY: str | None = None
     LITELLM_PROXY_URL: str | None = "http://localhost:4000"
     LITELLM_MASTER_KEY: str | None = None
+    RUN_PLAN_MODEL: str = "gpt-4o-mini"
 
     # AI Context Assembly (Project Brain system prompt)
     AI_CONTEXT_MODEL: str = "gpt-4o"

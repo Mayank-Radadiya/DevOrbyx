@@ -112,6 +112,10 @@ export const PlanPayloadSchema = z.object({
   steps: z.array(PlanStepSchema),
   riskAssessment: PlanRiskAssessmentSchema.optional(),
   confidence: z.number().min(0).max(1).optional(),
+  // Task 67: always-populated testing strategy + scope estimates
+  testingStrategy: z.string().default(""),
+  estimatedTotalFiles: z.number().int().nonnegative().default(0),
+  estimatedTotalLines: z.number().int().nonnegative().default(0),
 });
 export type PlanPayload = z.infer<typeof PlanPayloadSchema>;
 
