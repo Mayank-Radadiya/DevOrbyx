@@ -62,3 +62,7 @@ Reverted: host-side default URLs back to `:5432` — this machine runs TWO Postg
 npm (web): `@radix-ui/react-dialog`, `@radix-ui/react-dropdown-menu`, `@radix-ui/react-slot`, `postgres` (client lives in packages/db), `js-yaml` + `@types/js-yaml`, `drizzle-kit` dup · npm (root): `@temporalio/activity` · pip: `tiktoken` (urllib3 pruned transitively) · workspace: `packages/contracts` gone.
 
 Net: ≈ −3,000 lines, −8 npm deps + 1 pip dep − 1 workspace package.
+
+## Addendum — post-commit test failures (investigated, not caused by cleanup)
+
+After commit `9122476`, `tests/sign-in.test.ts` shows 2 failures ("component suspended while responding to synchronous input"). Root cause: working-tree WIP rewrote `src/app/sign-in/page.tsx` into an async server component (`InviteAcceptancePage`: `await db.select()` + `getServerSession()`); `renderToString` on it suspends awaiting a real DB. HEAD's committed page is the client sign-in card the test asserts against. Evidence: `git show HEAD:apps/web/src/app/sign-in/page.tsx` = client component with all asserted strings; failure appeared only after the WIP edit (suite was 917/0 at commit). Unrelated to cleanup; resolves when the invite-page refactor lands (test will need matching update).
