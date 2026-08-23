@@ -48,3 +48,19 @@ Run `487a7320-b3c4-48df-a2c9-192f8fbaccdc`:
 - `regenerate_work_plan_activity` crashed on asyncpg's string-encoded jsonb → `json.loads` guard.
 
 ---
+
+## Stage 2 — Guardrail configuration (Tasks 72–74) — commit `c5bdcc6`
+
+| Layer       | What was built                                                                                                                                                                                                                                                                                                                                            |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Validations | `apps/web/src/lib/validations/repo-guardrails.ts` — hand-rolled `isValidGlobPattern()` (length cap, balanced `{}`/`[]`/`()` via stack scan, empty-alternative + `,,` + double-slash rejection), `createNoGoZoneSchema`, `upsertBlastRadiusSchema` (at-least-one-limit refine). Deliberately distinct from the unrelated org-level `guardrail.ts` feature. |
+| API         | Repo-scoped routes under `api/orgs/[orgId]/repos/[repoId]/settings/`: `no-go-zones/route.ts` (GET viewer / POST maintainer, unique-violation → 409), `no-go-zones/[zoneId]/route.ts` (DELETE maintainer, zone-in-repo guard), `blast-radius/route.ts` (GET viewer / PUT maintainer update-or-insert upsert). All withRole-gated + audit-logged.           |
+| UI          | `dashboard/[slug]/repos/[repoId]/settings/guardrails/page.tsx` server page + `guardrails-config-view.tsx` client comp: zones list/add/delete, blast-radius two-limit form; owner/maintainer gating.                                                                                                                                                       |
+
+**Unit tests:** `tests/repo-guardrails.test.ts` 8/8 (valid globs, unbalanced braces, empty alternatives, schema rejects); full web suite 923 pass / 2 fail (only pre-existing user-WIP sign-in fails).
+
+**Live verification (curl, PAT header):** GET zones empty → POST `infra/migrations/**` 201 → duplicate POST **409** ("pattern already exists") → bad glob `src/[(` 400 field error → DELETE 200 → list confirmed empty → PUT blast-radius insert 200 → PUT update 200 same row id w/ bumped updatedAt → GET returns latest.
+
+**Bug found & fixed live:** drizzle-orm wraps driver errors so constraint name sits on `err.cause`; original single-level message check missed it and `withRole`'s blanket catch converted it into a misleading 403. Catch now walks the cause chain before rethrowing.
+
+**Note:** glob validation is a sanity check only (balanced/empty-alt syntax), not full POSIX semantics — Gate A's Python matcher re-validates patterns at plan-check time (Stage 3). No new deps added for this.
