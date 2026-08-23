@@ -1513,6 +1513,9 @@ describe("@devorbyx/web db schema suite", () => {
           status: "pending" as const,
         },
       ],
+      testingStrategy: "Run automated integration test suite against database",
+      estimatedTotalFiles: 2,
+      estimatedTotalLines: 25,
       riskAssessment: {
         blastRadius: "low" as const,
         modifiedFilesCount: 2,
