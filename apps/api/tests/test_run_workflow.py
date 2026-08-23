@@ -127,6 +127,38 @@ def _mock_notify(track: list | None = None):
     return inner
 
 
+def _mock_provision():
+    @activity.defn(name="provision_sandbox_activity")
+    async def inner(run_id: str, repo_id: str, user_id: str | None):
+        return {"sandbox_id": f"devorbyx-run-{run_id}", "provider": "docker"}
+
+    return inner
+
+
+def _mock_execute_loop(track: list | None = None):
+    @activity.defn(name="execute_agent_loop_activity")
+    async def inner(
+        run_id: str,
+        repo_id: str,
+        org_id: str,
+        plan_payload: dict,
+        triggered_by_user_id: str | None = None,
+    ):
+        if track is not None:
+            track.append({"run_id": run_id, "plan_steps": len(plan_payload.get("steps", []))})
+        return {"steps": 1, "summary": "did the thing"}
+
+    return inner
+
+
+def _mock_teardown():
+    @activity.defn(name="teardown_sandbox_activity")
+    async def inner(run_id: str):
+        return {"torn_down": True, "sandbox_id": f"devorbyx-run-{run_id}"}
+
+    return inner
+
+
 def _mock_regen_never():
     """Regeneration that must never be called in single-decision flows."""
 
@@ -237,6 +269,9 @@ async def test_workflow_approve_happy_path():
                 _mock_update(),
                 _mock_generate(),
                 _mock_notify(),
+                _mock_provision(),
+                _mock_execute_loop(),
+                _mock_teardown(),
                 _mock_regen(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -273,6 +308,9 @@ async def test_workflow_reject_path_records_reason():
                 _mock_update(),
                 _mock_generate(),
                 _mock_notify(),
+                _mock_provision(),
+                _mock_execute_loop(),
+                _mock_teardown(),
                 _mock_regen_never(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -312,6 +350,9 @@ async def test_workflow_steering_regenerates_before_decision():
                 _mock_update(),
                 _mock_generate(),
                 _mock_notify(),
+                _mock_provision(),
+                _mock_execute_loop(),
+                _mock_teardown(),
                 _mock_regen(regen_calls),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -359,6 +400,9 @@ async def test_workflow_first_signal_wins():
                 _mock_update(),
                 _mock_generate(),
                 _mock_notify(),
+                _mock_provision(),
+                _mock_execute_loop(),
+                _mock_teardown(),
                 _mock_regen(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -396,6 +440,9 @@ async def test_workflow_missing_run_fails_with_application_error():
                 _mock_update(fail_on_status="awaiting_approval"),
                 _mock_generate(),
                 _mock_notify(),
+                _mock_provision(),
+                _mock_execute_loop(),
+                _mock_teardown(),
                 _mock_regen(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -478,6 +525,9 @@ async def test_workflow_gate_a_auto_reject_then_steering_recovery():
                 mock_update,
                 _mock_generate(),
                 _mock_notify(),
+                _mock_provision(),
+                _mock_execute_loop(),
+                _mock_teardown(),
                 _mock_regen(),
                 mock_gate_inputs,
                 mock_persist,

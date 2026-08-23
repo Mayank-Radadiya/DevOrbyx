@@ -1,0 +1,156 @@
+"""Unit tests for the agent execution loop (Task 84/85)."""
+
+import json
+
+import pytest
+
+from app.services.agent_loop import run_agent_loop
+from app.services.sandbox.base import ExecResult, SandboxHandle
+
+
+class FakeProvider:
+    """Records exec commands; echoes canned outputs."""
+
+    name = "fake"
+
+    def __init__(self):
+        self.commands: list[str] = []
+
+    async def exec(self, handle, command, timeout_s=120):
+        self.commands.append(command)
+        return ExecResult(exit_code=0, stdout="ok\n")
+
+
+@pytest.fixture()
+def handle():
+    return SandboxHandle(
+        provider="fake",
+        name="devorbyx-run-test",
+        run_id="test-run",
+        user_id="u1",
+        labels={},
+    )
+
+
+def _llm_script(actions: list[str]):
+    calls = {"i": 0}
+
+    async def llm(messages):  # noqa: ARG001
+        idx = min(calls["i"], len(actions) - 1)
+        calls["i"] += 1
+        return actions[idx]
+
+    return llm
+
+
+PLAN = {"summary": "Add a feature", "steps": [{"description": "Edit config"}]}
+
+
+@pytest.mark.asyncio
+async def test_loop_dispatches_tools_then_done(handle):
+    provider = FakeProvider()
+    seen_steps: list[tuple] = []
+
+    async def on_step(step_idx, action, observation):
+        seen_steps.append((step_idx, action.get("tool"), observation))
+
+    result = await run_agent_loop(
+        provider,
+        handle,
+        PLAN,
+        max_steps=5,
+        llm_fn=_llm_script(
+            [
+                json.dumps(
+                    {
+                        "tool": "write_file",
+                        "args": {"path": "/workspace/a.txt", "content": "hi"},
+                    }
+                ),
+                json.dumps({"tool": "create_branch", "args": {"branch": "agent/feature"}}),
+                json.dumps({"done": True, "summary": "wrote file and branched"}),
+            ]
+        ),
+        on_step=on_step,
+    )
+
+    assert result == {"steps": 2, "summary": "wrote file and branched"}
+    # on_step fired for both executed tools AND the done step
+    assert [s[1] for s in seen_steps] == ["write_file", "create_branch", None]
+    # write_file does mkdir -p + printf redirect; create_branch runs git checkout
+    assert any("checkout" in c for c in provider.commands)
+    assert any("a.txt" in c for c in provider.commands)
+
+
+@pytest.mark.asyncio
+async def test_loop_stops_at_max_steps_with_fallback_summary(handle):
+    provider = FakeProvider()
+
+    async def endless(messages):  # noqa: ARG001
+        return json.dumps({"tool": "run_command", "args": {"command": "true"}})
+
+    result = await run_agent_loop(provider, handle, PLAN, max_steps=3, llm_fn=endless)
+
+    assert result["steps"] == 3
+    assert result["summary"]
+
+
+@pytest.mark.asyncio
+async def test_tool_error_feeds_error_observation(handle):
+    class FailingProvider(FakeProvider):
+        async def exec(self, handle, command, timeout_s=120):
+            self.commands.append(command)
+            if "cat" in command:
+                return ExecResult(exit_code=1, stdout="", stderr="No such file")
+            return ExecResult(exit_code=0, stdout="ok\n")
+
+    observations: list[str] = []
+
+    async def on_step(step_idx, action, observation):
+        observations.append(observation)
+
+    await run_agent_loop(
+        FailingProvider(),
+        handle,
+        PLAN,
+        max_steps=4,
+        llm_fn=_llm_script(
+            [
+                json.dumps({"tool": "read_file", "args": {"path": "/workspace/nope.txt"}}),
+                json.dumps({"done": True, "summary": "recovered"}),
+            ]
+        ),
+        on_step=on_step,
+    )
+
+    assert any(o.startswith("ERROR:") for o in observations)
+
+
+@pytest.mark.asyncio
+async def test_git_commit_returns_sha_observation(handle):
+    provider = FakeProvider()
+
+    async def exec_sha(handle_, command, timeout_s=120):  # noqa: ARG002
+        provider.commands.append(command)
+        if "rev-parse" in command:
+            return ExecResult(exit_code=0, stdout="abc123def4567890\n")
+        return ExecResult(exit_code=0, stdout="")
+
+    provider.exec = exec_sha  # type: ignore[method-assign]
+
+    result = await run_agent_loop(
+        provider,
+        handle,
+        PLAN,
+        max_steps=3,
+        llm_fn=_llm_script(
+            [
+                json.dumps({"tool": "git_commit", "args": {"message": "add feature"}}),
+                json.dumps({"done": True, "summary": "committed"}),
+            ]
+        ),
+    )
+
+    assert result["steps"] == 1
+    commit_cmd = next(c for c in provider.commands if "commit" in c)
+    assert "Co-authored-by: DevOrbyx Agent" in commit_cmd

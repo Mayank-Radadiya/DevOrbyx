@@ -15,6 +15,11 @@ from temporalio.exceptions import ApplicationError, WorkflowAlreadyStartedError
 
 with workflow.unsafe.imports_passed_through():
     from app.activities.notifications import send_in_app_notification_activity
+    from app.activities.run_agent import execute_agent_loop_activity
+    from app.activities.run_execution import (
+        provision_sandbox_activity,
+        teardown_sandbox_activity,
+    )
     from app.activities.run_planning import (
         generate_work_plan_activity,
         get_gate_inputs_activity,
@@ -236,7 +241,62 @@ class RunWorkflow:
                     start_to_close_timeout=timedelta(minutes=1),
                     retry_policy=DEFAULT_RETRY,
                 )
-                # Sandbox provisioning lands here in Stage 5.
+                # Stage 5 (Tasks 82-83): sandbox provisioning.
+                await workflow.execute_activity(
+                    update_run_status_activity,
+                    args=[input.run_id, "sandbox_provisioning"],
+                    start_to_close_timeout=timedelta(minutes=1),
+                    retry_policy=DEFAULT_RETRY,
+                )
+                await workflow.execute_activity(
+                    provision_sandbox_activity,
+                    args=[input.run_id, input.repo_id, input.triggered_by_user_id],
+                    start_to_close_timeout=timedelta(minutes=5),
+                    retry_policy=DEFAULT_RETRY,
+                )
+
+                # Stage 6 (Tasks 84-86): agent execution loop.
+                await workflow.execute_activity(
+                    update_run_status_activity,
+                    args=[input.run_id, "executing"],
+                    start_to_close_timeout=timedelta(minutes=1),
+                    retry_policy=DEFAULT_RETRY,
+                )
+                agent_result = await workflow.execute_activity(
+                    execute_agent_loop_activity,
+                    args=[
+                        input.run_id,
+                        input.repo_id,
+                        input.org_id,
+                        plan_result.get("plan") or {},
+                        input.triggered_by_user_id,
+                    ],
+                    start_to_close_timeout=timedelta(minutes=30),
+                    heartbeat_timeout=timedelta(minutes=2),
+                    retry_policy=DEFAULT_RETRY,
+                )
+
+                # Stage 7 (Tasks 87-90): Gate B lands here.
+
+                # Stage 5/10: sandbox teardown on completion path.
+                await workflow.execute_activity(
+                    update_run_status_activity,
+                    args=[input.run_id, "sandbox_teardown"],
+                    start_to_close_timeout=timedelta(minutes=1),
+                    retry_policy=DEFAULT_RETRY,
+                )
+                await workflow.execute_activity(
+                    teardown_sandbox_activity,
+                    args=[input.run_id],
+                    start_to_close_timeout=timedelta(minutes=5),
+                    retry_policy=DEFAULT_RETRY,
+                )
+                await workflow.execute_activity(
+                    update_run_status_activity,
+                    args=[input.run_id, "completed"],
+                    start_to_close_timeout=timedelta(minutes=1),
+                    retry_policy=DEFAULT_RETRY,
+                )
             else:
                 await workflow.execute_activity(
                     update_run_status_activity,
@@ -245,13 +305,16 @@ class RunWorkflow:
                     retry_policy=DEFAULT_RETRY,
                 )
 
-            return {
+            result = {
                 "status": self._decision or "unknown",
                 "run_id": input.run_id,
                 "plan": plan_result.get("plan"),
                 "decided_by": self._decision_by,
                 "rejection_reason": self._reject_reason,
             }
+            if self._decision == "approved":
+                result["agent_summary"] = agent_result.get("summary")
+            return result
         except Exception as exc:
             logger.error("RunWorkflow failed for run %s: %s", input.run_id, exc, exc_info=True)
             raise ApplicationError(f"RunWorkflow failed: {exc}") from exc

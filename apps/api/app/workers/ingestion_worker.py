@@ -28,6 +28,7 @@ from app.activities.pr_review import (
     generate_ai_review_activity,
     publish_pr_review_activity,
 )
+from app.activities.run_agent import execute_agent_loop_activity
 from app.activities.run_execution import (
     provision_sandbox_activity,
     teardown_sandbox_activity,
@@ -73,6 +74,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     persist_gate_a_rejection_activity,
     provision_sandbox_activity,
     teardown_sandbox_activity,
+    execute_agent_loop_activity,
 ]
 
 

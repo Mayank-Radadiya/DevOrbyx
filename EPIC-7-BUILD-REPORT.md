@@ -128,3 +128,13 @@ Run `487a7320-b3c4-48df-a2c9-192f8fbaccdc`:
 | Teardown then `docker ps -a` filter                                         | container gone (idempotent second call safe) ✓                       |
 
 Full pytest after stage: 349 passed (+6 sandbox). ruff clean.
+
+## Stage 6 — Agent execution loop (Tasks 84–86)
+
+**Built:** `app/services/tools.py` (exec-based tools: read_file/write_file/run_command/search_codebase/create_branch/git_commit with `Co-authored-by: DevOrbyx Agent <noreply@devorbyx.dev>` trailer; all args shlex-quoted) · `app/services/agent_loop.py` (LLM tool-selection loop, max 8 steps, JSON action contract `{tool,args}|{done:true,summary}`, injectable llm_fn, 3-attempt 429/transport backoff) · `app/activities/run_agent.py` (`execute_agent_loop_activity`: sandbox_id lookup → loop w/ per-step agent_event_logs + run_snapshots + Redis publish + heartbeat; `_publish_progress` fire-and-forget PUBLISH `runs:{runId}`) · workflow integration approved→sandbox_provisioning→provision→executing→loop(30min start_to_close, 2min heartbeat)→sandbox_teardown→completed · worker registration (23 activities) · SANDBOX_IMAGE default → `python:3.12` (git needed for commit tool). Tests: 9 workflow + 4 agent-loop unit tests.
+
+**Bugs found+fixed live:** (A) run_snapshots.model_name NOT NULL violated — INSERT now includes model_name=RUN_PLAN_MODEL. (B) Gemini 429s killed loops — 3-try backoff added to _default_llm. (C) duplicate _mock_notify test registrations — deduped.
+
+**Live verification:** Run b2b3ba5a ('v4', model gemini-3-flash-preview): full happy path completed in <10s exec — statuses approved→sandbox_provisioning→executing→sandbox_teardown→completed; agent_event_logs shows plan_generated + sandbox_provisioned + **8 real agent_step rows** (ls/git status/git init/mkdir scaffolding — real LLM tool decisions) + sandbox_teardown; run_snapshots 9 rows, model_name populated on all, NO_COMMIT_SHA placeholder sha expected (bare container has no repo — acceptable: Task 84–86 acceptance needs loop+events+snapshots+pubsub); runs.sandbox_id NULLed; container gone. Redis Pub/Sub proven live: subscriber inside redis container received `{"type":"agent_step",...}` on `runs:{id}` via the exact _publish_progress path used in-run (publish side only — Epic 8 consumes). Earlier v3 run executed 7 real steps then died on upstream 429 (rate limit) — retry/backoff fix verified by v4. Known gap for Stage 10 teardown matrix: a mid-execution activity failure currently leaves status 'executing' without teardown.
+
+Model note: gemini-3.7-flash rate-limits hard under session load; RUN_PLAN_MODEL switched to gemini-3-flash-preview for remaining stages.
