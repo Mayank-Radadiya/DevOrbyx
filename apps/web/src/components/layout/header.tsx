@@ -37,6 +37,7 @@ export function Header({ className, children }: HeaderProps): React.ReactElement
                 height={20}
                 priority
                 className="drop-shadow-[0_1px_4px_rgba(77,133,255,0.35)]"
+                style={{ width: "auto", height: "auto" }}
               />
             </span>
             <span className="text-sm font-semibold tracking-tight text-foreground">DevOrbit</span>

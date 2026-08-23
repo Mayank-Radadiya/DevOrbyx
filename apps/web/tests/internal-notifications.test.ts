@@ -92,7 +92,7 @@ describe("Task 77: Internal Notifications API (/api/internal/notifications)", ()
     test("returns 400 Bad Request when type is not a valid notification severity", async () => {
       const res = await POST(
         createRequest(
-          { ...validPayload, type: "approval_requested" },
+          { ...validPayload, type: "invalid_type_foo" },
           { "X-Internal-Secret": VALID_SECRET }
         )
       );

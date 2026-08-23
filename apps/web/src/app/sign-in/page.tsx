@@ -191,7 +191,7 @@ function SignInContent() {
             </div>
 
             {/* Right Slot: Monospace kbd badge or status spinner */}
-            <div className="flex items-center justify-end">
+            <div className="flex size-6 items-center justify-center">
               {authStatus === "loading" ? (
                 <Loader2 className="size-4 animate-spin text-zinc-300 dark:text-zinc-700" />
               ) : authStatus === "success" ? (
@@ -201,7 +201,7 @@ function SignInContent() {
                   <kbd className="hidden sm:inline-flex items-center justify-center rounded-md border border-zinc-700 bg-zinc-800 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-300 shadow-xs dark:border-zinc-300 dark:bg-zinc-200/80 dark:text-zinc-700">
                     G
                   </kbd>
-                  <ArrowRight className="size-4 shrink-0 text-zinc-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-white dark:text-zinc-500 dark:group-hover:text-zinc-950" />
+                  <ArrowRight className="size-4 text-zinc-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-white dark:text-zinc-500 dark:group-hover:text-zinc-950" />
                 </div>
               )}
             </div>

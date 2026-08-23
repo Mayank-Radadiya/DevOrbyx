@@ -32,6 +32,9 @@ run_artifacts/
 # task file
 task/
 
+# local automation (orchestrator, not project code)
+automation/
+
 # local config for agents / AI tools (not project code)
 .agents/
 .claude/

@@ -90,6 +90,7 @@ export function MobileNav({ orgSlug, orgName, className }: MobileNavProps): Reac
                     width={20}
                     height={20}
                     className="drop-shadow-[0_1px_4px_rgba(77,133,255,0.35)]"
+                    style={{ width: "auto", height: "auto" }}
                   />
                 </span>
                 <SheetTitle className="truncate">{orgName ?? orgSlug}</SheetTitle>
@@ -161,6 +162,7 @@ export function MobileNav({ orgSlug, orgName, className }: MobileNavProps): Reac
               height={20}
               priority
               className="drop-shadow-[0_1px_4px_rgba(77,133,255,0.35)]"
+              style={{ width: "auto", height: "auto" }}
             />
           </span>
           <span className="truncate text-sm font-semibold tracking-tight text-foreground">

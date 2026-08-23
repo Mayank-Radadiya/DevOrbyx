@@ -21,6 +21,29 @@ describe("Better Auth Core & Client Integration", () => {
     expect(signOut).toBeDefined();
     expect(useSession).toBeDefined();
   });
+
+  it("includes issuer in accounts table schema and resolves adapter queries without SQL syntax error", async () => {
+    const { accounts } = await import("@devorbyx/db");
+    expect(accounts.issuer).toBeDefined();
+
+    // Verify Better Auth internal adapter can execute findAccountByKey without syntax error
+    const internalAdapter = (
+      auth as unknown as {
+        $context?: {
+          internalAdapter?: {
+            findAccountByKey?: (key: { issuer: string; accountId: string }) => Promise<unknown>;
+          };
+        };
+      }
+    ).$context?.internalAdapter;
+    if (internalAdapter?.findAccountByKey) {
+      const result = await internalAdapter.findAccountByKey({
+        issuer: "local:oauth:github",
+        accountId: "test-nonexistent-account-id",
+      });
+      expect(result).toBeNull();
+    }
+  });
 });
 
 describe("Auth Middleware Route Protection", () => {

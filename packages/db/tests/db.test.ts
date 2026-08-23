@@ -155,7 +155,13 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.chunkTypeEnum).toBeDefined();
     expect(chunkTypeEnum.enumValues).toEqual(["code", "issue", "pr", "commit", "doc"]);
     expect(schema.notificationTypeEnum).toBeDefined();
-    expect(notificationTypeEnum.enumValues).toEqual(["success", "info", "warning", "error"]);
+    expect(notificationTypeEnum.enumValues).toEqual([
+      "success",
+      "info",
+      "warning",
+      "error",
+      "approval_requested",
+    ]);
     expect(schema.runStatusEnum).toBeDefined();
     expect(schema.runs).toBeDefined();
     expect(schema.agentEventLogs).toBeDefined();

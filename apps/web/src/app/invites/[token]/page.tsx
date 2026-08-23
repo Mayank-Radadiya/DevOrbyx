@@ -97,6 +97,7 @@ export default async function InviteAcceptancePage(props: InvitePageProps) {
                     height={28}
                     priority
                     className="drop-shadow-[0_2px_8px_rgba(77,133,255,0.45)]"
+                    style={{ width: "auto", height: "auto" }}
                   />
                 )}
               </div>
