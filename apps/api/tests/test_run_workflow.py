@@ -79,7 +79,7 @@ def _camel_payload(summary: str = "Refactor auth module") -> dict:
 
 def _mock_update(fail_on_status: str | None = None):
     @activity.defn(name="update_run_status_activity")
-    async def fn(run_id: str, status: str):
+    async def fn(run_id: str, status: str, rejection_reason: str | None = None):
         if fail_on_status and status == fail_on_status:
             raise ApplicationError(f"Run {run_id} not found", non_retryable=True)
         return {"run_id": run_id, "status": status}
@@ -143,10 +143,17 @@ def _mock_execute_loop(track: list | None = None):
         org_id: str,
         plan_payload: dict,
         triggered_by_user_id: str | None = None,
+        completed_steps: int = 0,
     ):
         if track is not None:
-            track.append({"run_id": run_id, "plan_steps": len(plan_payload.get("steps", []))})
-        return {"steps": 1, "summary": "did the thing"}
+            track.append(
+                {
+                    "run_id": run_id,
+                    "plan_steps": len(plan_payload.get("steps", [])),
+                    "completed_steps": completed_steps,
+                }
+            )
+        return {"steps": completed_steps + 1, "summary": "did the thing"}
 
     return inner
 
@@ -155,6 +162,37 @@ def _mock_teardown():
     @activity.defn(name="teardown_sandbox_activity")
     async def inner(run_id: str):
         return {"torn_down": True, "sandbox_id": f"devorbyx-run-{run_id}"}
+
+    return inner
+
+
+def _mock_execute_loop_budget(calls: list | None = None):
+    @activity.defn(name="execute_agent_loop_activity")
+    async def inner(
+        run_id: str,
+        repo_id: str,
+        org_id: str,
+        plan_payload: dict,
+        triggered_by_user_id: str | None = None,
+        completed_steps: int = 0,
+    ):
+        if calls is not None:
+            calls.append(completed_steps)
+        if completed_steps == 0:
+            raise ApplicationError(
+                "steps_completed=1", non_retryable=True, type="BudgetLimitExceeded"
+            )
+        return {"steps": 2, "summary": "resumed fine"}
+
+    return inner
+
+
+def _mock_execute_loop_timeout():
+    @activity.defn(name="execute_agent_loop_activity")
+    async def inner(*args, **kwargs):
+        raise ApplicationError(
+            "Command exceeded 3s: sleep 30", non_retryable=True, type="SandboxCommandTimeout"
+        )
 
     return inner
 
@@ -560,7 +598,7 @@ async def test_workflow_gate_a_auto_reject_then_steering_recovery():
         statuses: list[str] = []
 
         @activity.defn(name="update_run_status_activity")
-        async def mock_update(run_id: str, status: str):
+        async def mock_update(run_id: str, status: str, rejection_reason: str | None = None):
             statuses.append(status)
             return {"run_id": run_id, "status": status}
 
@@ -664,3 +702,102 @@ async def test_workflow_gate_b_rogue_agent_rollback():
             assert persisted, "Gate B rejection must be persisted"
             assert any(v.get("code") == "gate_b_no_go_zone" for v in persisted[0])
             assert rolled == [RUN_ID]
+
+
+@pytest.mark.asyncio
+async def test_workflow_budget_pause_then_resume():
+    """Task 91/92: budget pause is resumable; loop continues from saved count."""
+    calls: list[int] = []
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_update(),
+                _mock_generate(),
+                _mock_notify(),
+                _mock_provision(),
+                _mock_execute_loop_budget(calls),
+                _mock_teardown(),
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+                _mock_regen_never(),
+            ],
+        ):
+            await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Budget test",
+                body="body",
+                triggered_by_user_id=None,
+                task_queue=task_queue,
+            )
+            handle = env.client.get_workflow_handle(f"run-{RUN_ID}")
+            await handle.signal("approve", "user-owner")
+            # First LLM call raises BudgetLimitExceeded -> paused_budget_exceeded.
+            for _ in range(60):
+                if calls:
+                    break
+                await asyncio.sleep(0.1)
+            assert calls and calls[0] == 0, "first attempt should start at 0"
+            # Maintainer raises the cap -> workflow resumes from step 1.
+            await handle.signal("resume_budget", "user-owner")
+            result = await asyncio.wait_for(handle.result(), timeout=30)
+            assert result["status"] == "approved"
+            assert calls[-1] == 1, "resume must continue from completed_steps=1"
+
+
+@pytest.mark.asyncio
+async def test_workflow_command_timeout_kills_run():
+    """Task 93: a hanging command tears the sandbox down and ends the run."""
+    torn: list[str] = []
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        @activity.defn(name="teardown_sandbox_activity")
+        async def mock_teardown(run_id: str):
+            torn.append(run_id)
+            return {"torn_down": True}
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_update(),
+                _mock_generate(),
+                _mock_notify(),
+                _mock_provision(),
+                _mock_execute_loop_timeout(),
+                mock_teardown,
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+                _mock_regen_never(),
+            ],
+        ):
+            await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Timeout test",
+                body="body",
+                triggered_by_user_id=None,
+                task_queue=task_queue,
+            )
+            handle = env.client.get_workflow_handle(f"run-{RUN_ID}")
+            await handle.signal("approve", "user-owner")
+            result = await asyncio.wait_for(handle.result(), timeout=30)
+            assert result["status"] == "cancelled"
+            assert "Auto-killed" in (result.get("rejection_reason") or "")
+            assert torn == [RUN_ID], "sandbox must be torn down on timeout kill"

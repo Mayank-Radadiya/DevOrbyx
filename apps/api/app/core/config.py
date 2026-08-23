@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     SANDBOX_PROVIDER: str = "docker"  # 'docker' | 'e2b'
     # Test hook: JSON array of scripted agent actions (see agent_loop._default_llm)
     RUN_AGENT_LLM_STUB: str = ""
+    # Test hook: raise AgentBudgetExceededError on first LLM call (Task 91).
+    RUN_SIMULATE_BUDGET_EXCEEDED: str = ""
     SANDBOX_IMAGE: str = "python:3.12"  # must include git for the commit tool
 
     # Secrets Management (Vault & Doppler)

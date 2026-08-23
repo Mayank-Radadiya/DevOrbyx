@@ -298,7 +298,7 @@ export async function startIssueTriageWorkflow({
   }
 }
 
-export type RunSignalName = "approve" | "reject" | "edit_plan";
+export type RunSignalName = "approve" | "reject" | "edit_plan" | "resume_budget";
 
 export interface StartRunWorkflowOptions {
   runId: string;
@@ -364,6 +364,16 @@ export async function startRunWorkflow({
  * Sends a signal to the RunWorkflow instance backing a run row.
  * Throws if no running workflow exists (e.g. already completed).
  */
+/**
+ * Task 94: request cancellation of a run workflow. The workflow handles the
+ * cancellation cooperatively and tears its sandbox down before completing.
+ */
+export async function cancelRunWorkflow(runId: string): Promise<void> {
+  const client = await getTemporalClient();
+  const handle = client.workflow.getHandle(`run-${runId}`);
+  await handle.cancel();
+}
+
 export async function signalRunWorkflow(
   runId: string,
   signalName: RunSignalName,

@@ -14,7 +14,10 @@ from temporalio.common import RetryPolicy, WorkflowIDReusePolicy
 from temporalio.exceptions import ApplicationError, WorkflowAlreadyStartedError
 
 with workflow.unsafe.imports_passed_through():
+    import asyncio
+
     from temporalio.common import RetryPolicy
+    from temporalio.exceptions import CancelledError as TemporalCancelledError
 
     from app.activities.notifications import send_in_app_notification_activity
     from app.activities.run_agent import execute_agent_loop_activity
@@ -56,6 +59,7 @@ class RunWorkflow:
 
     def __init__(self) -> None:
         self._decision: str | None = None  # "approved" | "rejected"
+        self._budget_resumed_by: str | None = None  # Task 92 resume signal
         self._decision_by: str | None = None
         self._reject_reason: str | None = None
         self._edit_request: dict[str, str] | None = None
@@ -82,6 +86,11 @@ class RunWorkflow:
             self._edit_request = {"instruction": instruction, "user_id": user_id}
 
     # ---- Main ------------------------------------------------------------
+
+    @workflow.signal
+    async def resume_budget(self, user_id: str = "") -> None:
+        """Task 92: maintainer raised the budget cap; continue the run."""
+        self._budget_resumed_by = user_id or None
 
     @workflow.run
     async def run(self, input: RunWorkflowInput | dict[str, Any]) -> dict[str, Any]:
@@ -270,25 +279,84 @@ class RunWorkflow:
                     start_to_close_timeout=timedelta(minutes=1),
                     retry_policy=DEFAULT_RETRY,
                 )
-                agent_result = await workflow.execute_activity(
-                    execute_agent_loop_activity,
-                    args=[
-                        input.run_id,
-                        input.repo_id,
-                        input.org_id,
-                        plan_result.get("plan") or {},
-                        input.triggered_by_user_id,
-                    ],
-                    start_to_close_timeout=timedelta(minutes=30),
-                    heartbeat_timeout=timedelta(minutes=2),
-                    # ponytail: upstream LLM 429s are routine — ride them out
-                    retry_policy=RetryPolicy(
-                        initial_interval=timedelta(seconds=15),
-                        backoff_coefficient=2.0,
-                        maximum_interval=timedelta(minutes=2),
-                        maximum_attempts=4,
-                    ),
-                )
+                # Stage 8 (Tasks 91/92): a budget rejection pauses the run;
+                # /resume-budget signals resume_budget and execution continues
+                # from the completed-step count (no spend restart).
+                completed_steps = 0
+                while True:
+                    try:
+                        agent_result = await workflow.execute_activity(
+                            execute_agent_loop_activity,
+                            args=[
+                                input.run_id,
+                                input.repo_id,
+                                input.org_id,
+                                plan_result.get("plan") or {},
+                                input.triggered_by_user_id,
+                                completed_steps,
+                            ],
+                            start_to_close_timeout=timedelta(minutes=30),
+                            heartbeat_timeout=timedelta(minutes=2),
+                            # ponytail: upstream LLM 429s are routine — ride them out
+                            retry_policy=RetryPolicy(
+                                initial_interval=timedelta(seconds=15),
+                                backoff_coefficient=2.0,
+                                maximum_interval=timedelta(minutes=2),
+                                maximum_attempts=4,
+                            ),
+                        )
+                        break
+                    except Exception as exc:
+                        # temporalio wraps activity failures in ActivityError
+                        # whose __cause__ is the typed ApplicationError raised
+                        # inside the activity — unwrap before dispatching.
+                        err: BaseException | None = exc
+                        app_err = None
+                        while err is not None:
+                            if isinstance(err, ApplicationError) and err.type:
+                                app_err = err
+                                break
+                            err = err.__cause__
+                        if app_err is None:
+                            raise
+                        ea = app_err
+                        if ea.type == "SandboxCommandTimeout":
+                            # Task 93: fatal — tear down, then mark cancelled.
+                            await workflow.execute_activity(
+                                teardown_sandbox_activity,
+                                args=[input.run_id],
+                                start_to_close_timeout=timedelta(minutes=5),
+                                retry_policy=DEFAULT_RETRY,
+                            )
+                            reason = f"Auto-killed: {ea.message}"
+                            await workflow.execute_activity(
+                                update_run_status_activity,
+                                args=[input.run_id, "cancelled", f"Auto-killed: {ea.message}"],
+                                start_to_close_timeout=timedelta(minutes=1),
+                                retry_policy=DEFAULT_RETRY,
+                            )
+                            return {
+                                "status": "cancelled",
+                                "run_id": input.run_id,
+                                "rejection_reason": reason,
+                            }
+                        if ea.type != "BudgetLimitExceeded" or self._decision != "approved":
+                            raise
+                        steps_done = int(str(ea.message).split("=")[1])
+                        await workflow.execute_activity(
+                            update_run_status_activity,
+                            args=[input.run_id, "paused_budget_exceeded"],
+                            start_to_close_timeout=timedelta(minutes=1),
+                            retry_policy=DEFAULT_RETRY,
+                        )
+                        await workflow.wait_condition(lambda: self._budget_resumed_by is not None)
+                        completed_steps = steps_done
+                        await workflow.execute_activity(
+                            update_run_status_activity,
+                            args=[input.run_id, "executing"],
+                            start_to_close_timeout=timedelta(minutes=1),
+                            retry_policy=DEFAULT_RETRY,
+                        )
 
                 # Stage 7 (Tasks 87-90): Gate B — deterministic check of the
                 # ACTUAL executed diff, not the plan.
@@ -379,6 +447,26 @@ class RunWorkflow:
             if self._decision == "approved":
                 result["agent_summary"] = agent_result.get("summary")
             return result
+        except (asyncio.CancelledError, TemporalCancelledError):
+            # Task 94: cooperative cancellation — persist state and tear the
+            # sandbox down before letting the workflow die.
+            try:
+                await workflow.execute_activity(
+                    update_run_status_activity,
+                    args=[input.run_id, "cancelled", "Cancelled by user"],
+                    start_to_close_timeout=timedelta(minutes=1),
+                )
+            except Exception:  # noqa: BLE001 - best-effort during cancellation
+                pass
+            try:
+                await workflow.execute_activity(
+                    teardown_sandbox_activity,
+                    args=[input.run_id],
+                    start_to_close_timeout=timedelta(minutes=5),
+                )
+            except Exception:  # noqa: BLE001 - best-effort during cancellation
+                pass
+            raise
         except Exception as exc:
             logger.error("RunWorkflow failed for run %s: %s", input.run_id, exc, exc_info=True)
             raise ApplicationError(f"RunWorkflow failed: {exc}") from exc

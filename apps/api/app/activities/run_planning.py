@@ -107,17 +107,25 @@ async def _persist_plan(
 
 
 @activity.defn(name="update_run_status_activity")
-async def update_run_status_activity(run_id: str, status: str) -> dict[str, Any]:
-    """Transition runs.status; raises ApplicationError if the run row vanished."""
+async def update_run_status_activity(
+    run_id: str,
+    status: str,
+    rejection_reason: str | None = None,
+) -> dict[str, Any]:
+    """Transition runs.status (and optionally record why); raises if row vanished."""
     pool = await get_db_pool()
     async with pool.acquire() as conn:
         result = await conn.execute(
             """
-            UPDATE runs SET status = $2, updated_at = now()
-            WHERE id = $1::uuid
+            UPDATE runs
+               SET status = $2,
+                   rejection_reason = COALESCE($3, rejection_reason),
+                   updated_at = now()
+             WHERE id = $1::uuid
             """,
             normalize_uuid(run_id),
             status,
+            rejection_reason,
         )
     if result == "UPDATE 0":
         raise ApplicationError(f"Run {run_id} not found", non_retryable=True)

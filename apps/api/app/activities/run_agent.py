@@ -12,10 +12,15 @@ import uuid
 from typing import Any
 
 from temporalio import activity
+from temporalio.exceptions import ApplicationError
 
 from app.core.config import settings
 from app.core.database import get_db_pool
-from app.services.agent_loop import run_agent_loop
+from app.services.agent_loop import (
+    AgentBudgetExceededError,
+    SandboxCommandTimeoutError,
+    run_agent_loop,
+)
 from app.services.sandbox.base import SandboxHandle, get_sandbox_provider
 
 logger = logging.getLogger(__name__)
@@ -99,6 +104,7 @@ async def execute_agent_loop_activity(
     org_id: str,
     plan_payload: dict[str, Any],
     triggered_by_user_id: str | None,
+    completed_steps: int = 0,
 ) -> dict[str, Any]:
     pool = await get_db_pool()
     conn = await pool.acquire()
@@ -117,7 +123,7 @@ async def execute_agent_loop_activity(
         user_id=triggered_by_user_id or "",
     )
 
-    step_counter = {"n": 0}
+    step_counter = {"n": completed_steps}
 
     async def on_step(idx: int, action: dict[str, Any], observation: str) -> None:
         n = step_counter["n"]
@@ -134,6 +140,24 @@ async def execute_agent_loop_activity(
         )
         activity.heartbeat()
 
-    result = await run_agent_loop(provider, handle, plan_payload, on_step=on_step)
+    try:
+        result = await run_agent_loop(
+            provider,
+            handle,
+            plan_payload,
+            on_step=on_step,
+            completed_steps=completed_steps,
+        )
+    except AgentBudgetExceededError:
+        # Task 91: surface as typed non-retryable so the workflow can pause
+        # and later resume from the completed-step count (Task 92).
+        raise ApplicationError(
+            f"steps_completed={step_counter['n']}",
+            non_retryable=True,
+            type="BudgetLimitExceeded",
+        ) from None
+    except SandboxCommandTimeoutError as exc:
+        # Task 93: per-command timeout is fatal — the workflow tears down.
+        raise ApplicationError(str(exc), non_retryable=True, type="SandboxCommandTimeout") from exc
     await _publish_progress(run_id, {"type": "loop_finished", **result})
     return result

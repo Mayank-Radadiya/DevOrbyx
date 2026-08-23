@@ -21,10 +21,20 @@ logger = logging.getLogger(__name__)
 
 MAX_STEPS = 8
 
+
+class AgentBudgetExceededError(RuntimeError):
+    """LLM spend was rejected by the LiteLLM budget pre-hook (Epic 6)."""
+
+
+class SandboxCommandTimeoutError(RuntimeError):
+    """A sandbox command exceeded its per-command timeout (Task 93)."""
+
+
 # ponytail: RUN_AGENT_LLM_STUB is a documented test hook — when set it must be a
 # JSON array of scripted agent actions returned in order (used to verify gates
 # deterministically when the LLM quota is exhausted).
 _STUB_STATE: dict[str, object] = {"sig": None, "i": 0}
+_BUDGET_SIM: dict[str, bool] = {"fired": False}
 
 TOOL_NAMES = (
     "read_file",
@@ -55,6 +65,13 @@ Work through the plan step by step; keep changes minimal and focused."""
 
 async def _default_llm(messages: list[dict[str, str]]) -> str:
     """Chat completion via the LiteLLM proxy (same transport as plan_generator)."""
+    if getattr(settings, "RUN_SIMULATE_BUDGET_EXCEEDED", ""):
+        # Deterministic trigger for the Stage 8 pause/resume verification.
+        # Fires once per worker process so the resumed attempt can proceed.
+        if not _BUDGET_SIM["fired"]:
+            _BUDGET_SIM["fired"] = True
+            raise AgentBudgetExceededError("simulated budget rejection")
+
     if settings.RUN_AGENT_LLM_STUB:
         if _STUB_STATE["sig"] != settings.RUN_AGENT_LLM_STUB:
             # Reset when the scripted payload changes so consecutive runs replay it.
@@ -82,6 +99,9 @@ async def _default_llm(messages: list[dict[str, str]]) -> str:
                         "temperature": 0.1,
                     },
                 )
+                if res.status_code != 200 and "budget" in res.text.lower():
+                    # The Epic 6 LiteLLM pre-hook rejected the spend.
+                    raise AgentBudgetExceededError(res.text[:300])
                 res.raise_for_status()
                 return res.json()["choices"][0]["message"]["content"]
         except (httpx.HTTPStatusError, httpx.TransportError) as exc:
@@ -114,6 +134,11 @@ async def _execute_tool(
         res = await tools.run_command(
             provider, handle, args["command"], timeout_s=int(args.get("timeout_s", 120))
         )
+        if res.timed_out:
+            # Task 93: a hung command is fatal — the workflow tears the sandbox down.
+            raise SandboxCommandTimeoutError(
+                f"Command exceeded {args.get('timeout_s', 120)}s: {args['command'][:100]}"
+            )
         return f"exit={res.exit_code}\n{res.stdout[:1500]}{res.stderr[:500]}"
     if name == "search_codebase":
         return (await tools.search_codebase(provider, handle, args["query"]))[:2000]
@@ -132,6 +157,7 @@ async def run_agent_loop(
     plan_payload: dict[str, Any],
     *,
     max_steps: int = MAX_STEPS,
+    completed_steps: int = 0,
     llm_fn: Callable[[list[dict[str, str]]], Awaitable[str]] | None = None,
     on_step: Callable[[int, dict[str, Any], str], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
@@ -139,6 +165,8 @@ async def run_agent_loop(
 
     Returns {"steps": n, "summary": str}. `on_step(step_idx, action, observation)`
     fires after every executed action (used for events/snapshots/publish).
+    `completed_steps` supports budget-pause resume (Task 92): the loop continues
+    from that count instead of restarting its allowance.
     """
     llm = llm_fn or _default_llm
     steps_text = "\n".join(f"- {s.get('description', '')}" for s in plan_payload.get("steps", []))
@@ -148,11 +176,13 @@ async def run_agent_loop(
             "role": "user",
             "content": f"Plan summary: {plan_payload.get('summary', '')}\nSteps:\n{steps_text}",
         },
+        # ponytail: fresh context per invocation — cross-pause message history is
+        # future work; step accounting still continues via completed_steps.
     ]
 
-    executed = 0
+    executed = completed_steps
     final_summary = ""
-    for idx in range(max_steps):
+    for idx in range(completed_steps, max_steps):
         raw = await llm(messages)
         try:
             action = _parse_action(raw)
@@ -175,6 +205,8 @@ async def run_agent_loop(
         messages.append({"role": "assistant", "content": json.dumps(action)})
         try:
             observation = await _execute_tool(provider, handle, tool_name, tool_args)
+        except SandboxCommandTimeoutError:
+            raise  # Task 93: a timed-out command kills the run, not just the step.
         except Exception as exc:  # noqa: BLE001 — feed failure back to the model
             observation = f"ERROR: {exc}"
         executed += 1
