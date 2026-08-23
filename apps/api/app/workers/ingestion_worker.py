@@ -45,6 +45,7 @@ from app.activities.run_planning import (
     regenerate_work_plan_activity,
     update_run_status_activity,
 )
+from app.activities.run_publish import create_pr_activity
 from app.activities.run_testing import run_tests_activity
 from app.core.config import settings
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
@@ -85,6 +86,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     persist_gate_b_rejection_activity,
     rogue_agent_rollback_activity,
     run_tests_activity,
+    create_pr_activity,
 ]
 
 

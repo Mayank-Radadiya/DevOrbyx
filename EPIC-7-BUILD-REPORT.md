@@ -185,3 +185,53 @@ Live verification:
 
 1. Fail path — configured `testCommand="exit 1"`; approved run f372087c reached **test_failed** with `rejection_reason='test command failed (exit=1, timed_out=False): exit 1'`.
 2. Retry path — reconfigured `testCommand="true"`; POST /retry-tests → run f372087c resumed the same workflow and finished **completed**; second `tests_run` event recorded; sandbox_id NULLed; container removed.
+
+---
+
+## Stage 10 — PR creation & teardown, full assembly (Tasks 99–101)
+
+**Built**
+
+| Layer              | Files                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Internal web route | `apps/web/src/app/api/internal/repos/[repoId]/create-pr/route.ts` [new] — X-Internal-Secret gated (`verifyInternalApiSecret`); body `{runId,branchName,title,body?,files:[{path,content}]}`; 404 unknown repo; `{skipped:true,reason:'no GitHub App installation'}` when `orgs.githubInstallationId` null; success path reuses existing installation Octokit (`getInstallationOctokit`, github.ts:93): git.getRef base sha → ensure branch (createRef on miss) → createBlob per file (cap 200) → createTree → createCommit with `Co-authored-by: DevOrbyx Agent <noreply@devorbyx.dev>` trailer → updateRef → pulls.create → `{prUrl,prNumber}`; errors 502 |
+| Python activity    | `apps/api/app/activities/run_publish.py` [new] — `create_pr_activity(run_id, repo_id)`: collects changed files from sandbox diff script, reads file contents via provider.read_file, POSTs to internal route w/ X-Internal-Secret; skipped → `pr_skipped` event; success → persists `pr_url`/`pr_number` + `pr_created` event; failures non-fatal by design (module-level stdlib logger — activity.context logger raises outside worker)                                                                                                                                                                                                                    |
+| Workflow           | `run_workflow.py`: `pr_opening` status → create_pr_activity (10min, non-fatal except) → falls through to teardown→completed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Worker             | `ingestion_worker.py` registers activity (28 total)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+
+**Bugs found+fixed live**: (1) leftover `r.title_hint` column in SELECT → UndefinedColumnError → run e5289abb completed sans pr_skipped; removed. (2) web route parsed `pathname.split('/')[5]` = 'create-pr' instead of `[4]` = repoId uuid → Postgres 22P02 → HTTP 500 → run 11ea88c4 same symptom; fixed to index 4.
+
+**Live verification (Task 101 full assembly)** — run d62adc45: queued→plan_generating→awaiting_approval→approve→…→completed. Event sequence: plan_generated, sandbox_provisioned, agent_step, **pr_skipped** ('no GitHub App installation'), sandbox_teardown. Sandbox NULLed, container gone.
+
+**Teardown matrix (Task 100)** — every terminal path verified with evidence:
+
+- completed: b2b3ba5a, d62adc45 (sandbox NULL + container gone)
+- cancelled (manual): c41ed21c via host-side internal teardown route
+- auto_rejected: Gate A fires pre-provisioning — no container ever created
+- test_failed: f372087c (sandbox NULL + container gone)
+- paused_rogue_agent_rollback: 65b4a1d5 + 319696a0 (rollback tears down first)
+- budget-pause→resumed→completed: 8e248557
+- timeout→cancelled: 3e18333d
+- Final sweep: `docker ps -a --filter name=devorbyx-run-` → **0 stray containers**
+
+**Honest limitation**: PR creation is implemented, unit-tested (3 tests incl skip/success/non-fatal), and live-proven up to the Octokit boundary. Real-GitHub E2E was not provable — fixture org has no GitHub App installation; graceful skip verified at the boundary.
+
+## Final Summary
+
+| Stage                     | Tasks          | Commit                      | Live verification highlights                                                                                                           |
+| ------------------------- | -------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Part A cleanup            | audit findings | 9122476 (+d4ff5a8 addendum) | −3,126 lines; 4 exception investigations resolved w/ evidence                                                                          |
+| S1 plan gen & approval    | 67–71          | 4af7c64                     | real LLM plan (gemini), steer regeneration, approve flow                                                                               |
+| S2 guardrail CRUD/UI      | 72–74          | c5bdcc6 (+a8c11ab report)   | zones/blast-radius CRUD live; dup 409; bad glob 400                                                                                    |
+| S3 Gate A                 | 75–78          | cc210f2                     | zone `**` → auto_rejected w/ 5 violations; approve blocked 409; recovery path green                                                    |
+| S4 approval wait + notify | 79–81          | bbbebb7                     | durable wait proven via temporal history (no polling timers); approval_requested notification row                                      |
+| S5 sandbox providers      | 82–83          | 7d0cecf                     | docker provider: identity required, egress blocked (HTTP+DNS), timeout kill 3s, roundtrip, teardown                                    |
+| S6 agent loop             | 84–86          | 4ced55c                     | 8 real LLM steps executed live (b2b3ba5a); events/snapshots/pubsub proven                                                              |
+| S7 Gate B + rollback      | 87–90          | 177752c                     | plan-vs-diff distinction proven live; secrets.txt caught post-Gate-A-pass; paused_rogue_agent_rollback + notification + container gone |
+| S8 budget/timeout/cancel  | 91–94          | 6e91d55                     | budget pause→resume continuity; timeout auto-kill 4s w/ persisted reason; cancel v4 host-side teardown                                 |
+| S9 testing guardrail      | 95–98          | ed456f8                     | testCommand exit 1 → test_failed w/ output; retry after fix → completed                                                                |
+| S10 PR + assembly         | 99–101         | (this commit)               | full happy path end-to-end; PR-skip boundary; zero stray containers                                                                    |
+
+**Final unit state**: pytest 377 passed · ruff clean · web typecheck clean · bun tests green (2 known user-WIP sign-in failures documented in CLEANUP-REPORT addendum).
+
+**Limitations**: real-GitHub PR E2E unproven (no installation); gemini free-tier quota exhausted mid-day → fallback plans + documented `RUN_AGENT_LLM_STUB` / `RUN_SIMULATE_BUDGET_EXCEEDED` test hooks used for deterministic verification of later stages; real-LLM loop was fully proven live in Stage 6.

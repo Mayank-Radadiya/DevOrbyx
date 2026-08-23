@@ -38,6 +38,7 @@ with workflow.unsafe.imports_passed_through():
         run_workflow_input_from_dict,
         update_run_status_activity,
     )
+    from app.activities.run_publish import create_pr_activity
     from app.activities.run_testing import run_tests_activity
     from app.core.config import settings
     from app.schemas.run import RunWorkflowInput
@@ -460,6 +461,26 @@ class RunWorkflow:
                             start_to_close_timeout=timedelta(minutes=1),
                             retry_policy=DEFAULT_RETRY,
                         )
+
+                # Stage 10 (Task 99): open the PR. Non-fatal on failure.
+                await workflow.execute_activity(
+                    update_run_status_activity,
+                    args=[input.run_id, "pr_opening"],
+                    start_to_close_timeout=timedelta(minutes=1),
+                    retry_policy=DEFAULT_RETRY,
+                )
+                try:
+                    await workflow.execute_activity(
+                        create_pr_activity,
+                        args=[input.run_id, input.repo_id],
+                        start_to_close_timeout=timedelta(minutes=10),
+                        retry_policy=DEFAULT_RETRY,
+                    )
+                except Exception:  # noqa: BLE001 - a PR failure must not kill a finished run
+                    workflow.logger.warning(
+                        "PR creation failed for run %s; completing without a PR.",
+                        input.run_id,
+                    )
 
                 # Stage 5/10: sandbox teardown on completion path.
                 await workflow.execute_activity(
