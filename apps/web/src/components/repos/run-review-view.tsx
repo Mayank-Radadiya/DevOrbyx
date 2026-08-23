@@ -18,6 +18,15 @@ export interface RunPlanStep {
   status?: string;
 }
 
+export interface GateAViolation {
+  code: string;
+  message: string;
+  pattern?: string;
+  file_path?: string;
+  estimated?: number;
+  limit?: number;
+}
+
 export interface RunDetail {
   id: string;
   status: string;
@@ -28,6 +37,7 @@ export interface RunDetail {
     estimatedTotalFiles?: number;
     estimatedTotalLines?: number;
     confidence?: number;
+    gateAViolations?: GateAViolation[];
   } | null;
   planEditHistory: Array<{
     timestamp: string;
@@ -124,15 +134,50 @@ export function RunReviewView({ orgId, repoId, runId, initialRun, userRole }: Ru
     }
   }, [orgId, repoId, runId, steerInstruction, refresh]);
 
+  const regenerate = useCallback(async () => {
+    setBusy("regen");
+    try {
+      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/runs/${runId}/plan/regenerate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toastManager.add({
+          title: "Regeneration failed",
+          description: data.error,
+          type: "error",
+        });
+        return;
+      }
+      toastManager.add({
+        title: "Regenerating plan",
+        description: "The agent is rewriting the plan; Gate A will re-check it.",
+        type: "success",
+      });
+      setTimeout(() => void refresh(), 4000);
+    } finally {
+      setBusy(null);
+    }
+  }, [orgId, repoId, runId, refresh]);
+
   const awaiting = run.status === "awaiting_approval";
+  const autoRejected = run.status === "auto_rejected";
   const canDecide = awaiting && DECIDER_ROLES.has(userRole);
-  const canSteer = awaiting && ACTIVE_ROLES.has(userRole);
+  const canSteer = (awaiting || autoRejected) && ACTIVE_ROLES.has(userRole);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
         <Badge
-          variant={run.status === "rejected" ? "destructive" : awaiting ? "secondary" : "outline"}
+          variant={
+            run.status === "rejected" || autoRejected
+              ? "destructive"
+              : awaiting
+                ? "secondary"
+                : "outline"
+          }
           className="font-mono"
         >
           {run.status}
@@ -150,6 +195,20 @@ export function RunReviewView({ orgId, repoId, runId, initialRun, userRole }: Ru
           <X className="size-4" />
           <AlertTitle>Plan rejected</AlertTitle>
           <AlertDescription>{run.rejectionReason}</AlertDescription>
+        </Alert>
+      )}
+
+      {autoRejected && (run.plan?.gateAViolations?.length ?? 0) > 0 && (
+        <Alert variant="destructive">
+          <X className="size-4" />
+          <AlertTitle>Auto-rejected by Gate A</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc pl-4">
+              {run.plan!.gateAViolations!.map((v, i) => (
+                <li key={i}>{v.message}</li>
+              ))}
+            </ul>
+          </AlertDescription>
         </Alert>
       )}
 
@@ -223,6 +282,17 @@ export function RunReviewView({ orgId, repoId, runId, initialRun, userRole }: Ru
             </Button>
           </CardContent>
         </Card>
+      )}
+
+      {autoRejected && ACTIVE_ROLES.has(userRole) && (
+        <Button onClick={() => void regenerate()} disabled={busy !== null}>
+          {busy === "regen" ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <RefreshCw className="size-4" />
+          )}
+          <span>Regenerate Plan</span>
+        </Button>
       )}
 
       {canDecide && (

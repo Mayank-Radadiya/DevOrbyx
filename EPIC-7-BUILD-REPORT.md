@@ -64,3 +64,22 @@ Run `487a7320-b3c4-48df-a2c9-192f8fbaccdc`:
 **Bug found & fixed live:** drizzle-orm wraps driver errors so constraint name sits on `err.cause`; original single-level message check missed it and `withRole`'s blanket catch converted it into a misleading 403. Catch now walks the cause chain before rethrowing.
 
 **Note:** glob validation is a sanity check only (balanced/empty-alt syntax), not full POSIX semantics — Gate A's Python matcher re-validates patterns at plan-check time (Stage 3). No new deps added for this.
+
+## Stage 3 — Gate A deterministic checker + auto-reject (Tasks 75–78)
+
+**Built**
+
+| Layer        | Files                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pure checker | `apps/api/app/services/gate_a.py` — `evaluate_gate_a(plan_payload, no_go_zones, max_files_changed, max_lines_changed)`: no LLM, no I/O; glob matching (`**`, `*` within-segment, `?`, `{a,b}` braces, `./` normalize), fail-closed on invalid patterns; checks zones-vs-planned-files + estimatedTotalFiles/estimatedTotalLines limits (at-limit passes); overlapping violations all reported |
+| Activities   | `run_planning.py`: `get_gate_inputs_activity(repo_id)` (zones + blast-radius limits), `persist_gate_a_rejection_activity(run_id, violations)` (rejection_reason + plan.gateAViolations jsonb + agent_event_logs `gate_a_rejected`)                                                                                                                                                            |
+| Workflow     | `run_workflow.py` gate-first loop: every generated/regenerated plan re-runs Gate A → fail = `auto_rejected` + persist, never reaches `awaiting_approval`; steering regenerates and re-gates before approval allowed                                                                                                                                                                           |
+| Worker       | both activities registered in `ingestion_worker.py`                                                                                                                                                                                                                                                                                                                                           |
+| Tests        | `tests/test_gate_a.py` (22: nested/single-star/exact/?/dot-slash globs, string+dict zones, at-limit vs over-limit, zero-file plans, overlapping violations) · `tests/test_run_workflow.py` gate-fail→steering-recovery scenario (9 total) — **31 passed**                                                                                                                                     |
+| Web          | `plan/regenerate/route.ts` (contributor+, 409 unless auto_rejected/awaiting_approval, signals `edit_plan`) · review UI: destructive badge, violations list, Regenerate Plan button                                                                                                                                                                                                            |
+
+**Live verification** (real LLM plan, fixture repo):
+
+1. No-go zone `**` set → new run → status `auto_rejected`; `rejection_reason='Plan auto-rejected by Gate A: 5 violation(s).'`; `plan.gateAViolations` = 5 entries w/ code/pattern/file_path from the real gemini plan.
+2. Approve attempt during `auto_rejected` → **409** "Run is not awaiting approval (current status: auto_rejected)" — override impossible.
+3. Zone deleted → `POST plan/regenerate` (202) → plan_generating → Gate A re-passed → `awaiting_approval` → approve → `approved` (approved_by recorded). Full recovery path verified.

@@ -95,6 +95,28 @@ def _mock_generate():
     return fn
 
 
+def _mock_gate_inputs(no_go_zones=None):
+    @activity.defn(name="get_gate_inputs_activity")
+    async def _inner(repo_id: str) -> dict:
+        return {
+            "no_go_zones": no_go_zones if no_go_zones is not None else [],
+            "max_files_changed": None,
+            "max_lines_changed": None,
+        }
+
+    return _inner
+
+
+def _mock_persist_rejection(track: list | None = None):
+    @activity.defn(name="persist_gate_a_rejection_activity")
+    async def _inner(run_id: str, violations: list) -> dict:
+        if track is not None:
+            track.append(violations)
+        return {"run_id": run_id, "persisted": len(violations)}
+
+    return _inner
+
+
 def _mock_regen_never():
     """Regeneration that must never be called in single-decision flows."""
 
@@ -201,7 +223,13 @@ async def test_workflow_approve_happy_path():
             env.client,
             task_queue=task_queue,
             workflows=[RunWorkflow],
-            activities=[_mock_update(), _mock_generate(), _mock_regen()],
+            activities=[
+                _mock_update(),
+                _mock_generate(),
+                _mock_regen(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+            ],
         ):
             handle = await start_run_workflow(
                 env.client,
@@ -234,6 +262,8 @@ async def test_workflow_reject_path_records_reason():
                 _mock_update(),
                 _mock_generate(),
                 _mock_regen_never(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
             ],
         ):
             handle = await start_run_workflow(
@@ -270,6 +300,8 @@ async def test_workflow_steering_regenerates_before_decision():
                 _mock_update(),
                 _mock_generate(),
                 _mock_regen(regen_calls),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
             ],
         ):
             handle = await start_run_workflow(
@@ -314,6 +346,8 @@ async def test_workflow_first_signal_wins():
                 _mock_update(),
                 _mock_generate(),
                 _mock_regen(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
             ],
         ):
             handle = await start_run_workflow(
@@ -348,6 +382,8 @@ async def test_workflow_missing_run_fails_with_application_error():
                 _mock_update(fail_on_status="awaiting_approval"),
                 _mock_generate(),
                 _mock_regen(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
             ],
         ):
             with pytest.raises(WorkflowFailureError) as exc_info:
@@ -388,3 +424,81 @@ def test_input_coercion_accepts_camel_and_snake():
     assert snake.run_id == "r2" and snake.title == ""
 
     assert json.dumps(camel.__dict__, default=str)
+
+
+@pytest.mark.asyncio
+async def test_workflow_gate_a_auto_reject_then_steering_recovery():
+    """Task 75/76 — violating plan auto-rejects; steering re-gates before approval."""
+    gate_config = {"zones": ["**"], "max_files": None, "max_lines": None}
+    persisted: list[list] = []
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        @activity.defn(name="get_gate_inputs_activity")
+        async def mock_gate_inputs(repo_id: str) -> dict:
+            return {
+                "no_go_zones": gate_config["zones"],
+                "max_files_changed": gate_config["max_files"],
+                "max_lines_changed": gate_config["max_lines"],
+            }
+
+        @activity.defn(name="persist_gate_a_rejection_activity")
+        async def mock_persist(run_id: str, violations: list) -> dict:
+            persisted.append(violations)
+            return {"run_id": run_id, "persisted": len(violations)}
+
+        statuses: list[str] = []
+
+        @activity.defn(name="update_run_status_activity")
+        async def mock_update(run_id: str, status: str):
+            statuses.append(status)
+            return {"run_id": run_id, "status": status}
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                mock_update,
+                _mock_generate(),
+                _mock_regen(),
+                mock_gate_inputs,
+                mock_persist,
+            ],
+        ):
+            handle = await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="t",
+                body="b",
+                triggered_by_user_id=None,
+                task_queue=task_queue,
+            )
+
+            # Wait for the auto-rejection to land.
+            for _ in range(100):
+                if "auto_rejected" in statuses:
+                    break
+                await asyncio.sleep(0.05)
+            assert "auto_rejected" in statuses
+            assert "awaiting_approval" not in statuses
+            assert len(persisted) == 1
+            codes = {v["code"] for v in persisted[0]}
+            assert "no_go_zone" in codes
+
+            # Steering regenerates; zone removed → gate passes → approval opens.
+            gate_config["zones"] = []
+            await handle.signal("edit_plan", args=["Drop the broad file edits.", "u1"])
+
+            for _ in range(100):
+                if "awaiting_approval" in statuses:
+                    break
+                await asyncio.sleep(0.05)
+            assert "awaiting_approval" in statuses
+
+            await handle.signal("approve", args=["user-owner"])
+            result = await handle.result()
+            assert result["status"] == "approved"

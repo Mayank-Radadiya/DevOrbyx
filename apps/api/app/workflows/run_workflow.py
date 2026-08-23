@@ -16,12 +16,15 @@ from temporalio.exceptions import ApplicationError, WorkflowAlreadyStartedError
 with workflow.unsafe.imports_passed_through():
     from app.activities.run_planning import (
         generate_work_plan_activity,
+        get_gate_inputs_activity,
+        persist_gate_a_rejection_activity,
         regenerate_work_plan_activity,
         run_workflow_input_from_dict,
         update_run_status_activity,
     )
     from app.core.config import settings
     from app.schemas.run import RunWorkflowInput
+    from app.services.gate_a import evaluate_gate_a
 
 logger = logging.getLogger("devorbyx.workflows.run")
 
@@ -100,16 +103,75 @@ class RunWorkflow:
                 retry_policy=DEFAULT_RETRY,
             )
 
-            # Gate A lands here in Stage 3 (auto-reject before awaiting approval).
-            await workflow.execute_activity(
-                update_run_status_activity,
-                args=[input.run_id, "awaiting_approval"],
-                start_to_close_timeout=timedelta(minutes=1),
-                retry_policy=DEFAULT_RETRY,
-            )
-            # approval_requested notification lands here in Stage 4 (Task 81).
-
+            # Stage 3 (Tasks 75/76): deterministic Gate A — no LLM call.
+            # A failing plan is auto-rejected and never reaches awaiting_approval;
+            # steering regenerates and every regeneration re-runs the gate.
             while True:
+                gate_inputs = await workflow.execute_activity(
+                    get_gate_inputs_activity,
+                    args=[input.repo_id],
+                    start_to_close_timeout=timedelta(seconds=30),
+                    retry_policy=DEFAULT_RETRY,
+                )
+                gate = evaluate_gate_a(
+                    plan_result.get("plan") or {},
+                    gate_inputs.get("no_go_zones") or [],
+                    gate_inputs.get("max_files_changed"),
+                    gate_inputs.get("max_lines_changed"),
+                )
+
+                if not gate.passed:
+                    await workflow.execute_activity(
+                        update_run_status_activity,
+                        args=[input.run_id, "auto_rejected"],
+                        start_to_close_timeout=timedelta(minutes=1),
+                        retry_policy=DEFAULT_RETRY,
+                    )
+                    await workflow.execute_activity(
+                        persist_gate_a_rejection_activity,
+                        args=[input.run_id, [v.as_dict() for v in gate.violations]],
+                        start_to_close_timeout=timedelta(minutes=1),
+                        retry_policy=DEFAULT_RETRY,
+                    )
+                    # Approve/reject endpoints 409 on auto_rejected runs; only
+                    # steering (or a manual decision) moves us forward.
+                    await workflow.wait_condition(
+                        lambda: self._edit_request is not None or self._decision is not None
+                    )
+                    if self._decision is not None:
+                        break
+                    req, self._edit_request = self._edit_request, None
+                    assert req is not None
+                    await workflow.execute_activity(
+                        update_run_status_activity,
+                        args=[input.run_id, "plan_generating"],
+                        start_to_close_timeout=timedelta(minutes=1),
+                        retry_policy=DEFAULT_RETRY,
+                    )
+                    plan_result = await workflow.execute_activity(
+                        regenerate_work_plan_activity,
+                        args=[
+                            input.run_id,
+                            input.repo_id,
+                            input.org_id,
+                            input.title,
+                            input.body,
+                            req["instruction"],
+                            req["user_id"],
+                        ],
+                        start_to_close_timeout=timedelta(minutes=5),
+                        retry_policy=DEFAULT_RETRY,
+                    )
+                    continue  # re-run Gate A on the regenerated plan
+
+                await workflow.execute_activity(
+                    update_run_status_activity,
+                    args=[input.run_id, "awaiting_approval"],
+                    start_to_close_timeout=timedelta(minutes=1),
+                    retry_policy=DEFAULT_RETRY,
+                )
+                # approval_requested notification lands here in Stage 4 (Task 81).
+
                 await workflow.wait_condition(
                     lambda: self._edit_request is not None or self._decision is not None
                 )
@@ -117,6 +179,12 @@ class RunWorkflow:
                     break
                 req, self._edit_request = self._edit_request, None
                 assert req is not None
+                await workflow.execute_activity(
+                    update_run_status_activity,
+                    args=[input.run_id, "plan_generating"],
+                    start_to_close_timeout=timedelta(minutes=1),
+                    retry_policy=DEFAULT_RETRY,
+                )
                 plan_result = await workflow.execute_activity(
                     regenerate_work_plan_activity,
                     args=[
@@ -131,8 +199,7 @@ class RunWorkflow:
                     start_to_close_timeout=timedelta(minutes=5),
                     retry_policy=DEFAULT_RETRY,
                 )
-                # Loop back to waiting for approval / further steering.
-                # Status remains awaiting_approval.
+                # Loop back: Gate A re-runs on the regenerated plan.
 
             if self._decision == "approved":
                 await workflow.execute_activity(

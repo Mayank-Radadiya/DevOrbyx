@@ -233,6 +233,72 @@ async def regenerate_work_plan_activity(
     return out
 
 
+@activity.defn(name="get_gate_inputs_activity")
+async def get_gate_inputs_activity(repo_id: str) -> dict[str, Any]:
+    """Load No-Go Zone patterns + Blast Radius limits for a repo (Task 75 inputs)."""
+    pool = await get_db_pool()
+    async with pool.acquire() as conn:
+        zone_rows = await conn.fetch(
+            """
+            SELECT file_pattern FROM no_go_zones
+            WHERE repo_id = $1::uuid
+            ORDER BY created_at ASC
+            """,
+            normalize_uuid(repo_id),
+        )
+        rule = await conn.fetchrow(
+            """
+            SELECT max_files_changed, max_lines_changed FROM blast_radius_rules
+            WHERE repo_id = $1::uuid
+            """,
+            normalize_uuid(repo_id),
+        )
+    return {
+        "no_go_zones": [r["file_pattern"] for r in zone_rows],
+        "max_files_changed": rule["max_files_changed"] if rule else None,
+        "max_lines_changed": rule["max_lines_changed"] if rule else None,
+    }
+
+
+@activity.defn(name="persist_gate_a_rejection_activity")
+async def persist_gate_a_rejection_activity(
+    run_id: str, violations: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Persist an auto-rejection: rejection_reason summary + plan.gateAViolations + event."""
+    summary = f"Plan auto-rejected by Gate A: {len(violations)} violation(s)."
+    pool = await get_db_pool()
+    async with pool.acquire() as conn:
+        row = await conn.fetchrow(
+            "SELECT plan FROM runs WHERE id = $1::uuid", normalize_uuid(run_id)
+        )
+        raw_plan = (row or {}).get("plan")
+        plan_payload: dict[str, Any] = (
+            json.loads(raw_plan) if isinstance(raw_plan, str) else (raw_plan or {})
+        )
+        plan_payload["gateAViolations"] = violations
+        await conn.execute(
+            """
+            UPDATE runs
+            SET rejection_reason = $2,
+                plan = $3::jsonb,
+                updated_at = now()
+            WHERE id = $1::uuid
+            """,
+            normalize_uuid(run_id),
+            summary,
+            json.dumps(plan_payload),
+        )
+        await conn.execute(
+            """
+            INSERT INTO agent_event_logs (run_id, event_type, summary_text, actor_id)
+            VALUES ($1::uuid, 'gate_a_rejected', $2, NULL)
+            """,
+            normalize_uuid(run_id),
+            "; ".join(str(v.get("message", "")) for v in violations)[:500],
+        )
+    return {"run_id": run_id, "violations": violations}
+
+
 def run_workflow_input_from_dict(raw: dict[str, Any]) -> RunWorkflowInput:
     """Tolerant converter for workflow payloads crossing the TS/Python boundary."""
     return RunWorkflowInput(

@@ -30,6 +30,8 @@ from app.activities.pr_review import (
 )
 from app.activities.run_planning import (
     generate_work_plan_activity,
+    get_gate_inputs_activity,
+    persist_gate_a_rejection_activity,
     regenerate_work_plan_activity,
     update_run_status_activity,
 )
@@ -63,6 +65,8 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     generate_work_plan_activity,
     regenerate_work_plan_activity,
     update_run_status_activity,
+    get_gate_inputs_activity,
+    persist_gate_a_rejection_activity,
 ]
 
 
