@@ -38,6 +38,7 @@ with workflow.unsafe.imports_passed_through():
         run_workflow_input_from_dict,
         update_run_status_activity,
     )
+    from app.activities.run_testing import run_tests_activity
     from app.core.config import settings
     from app.schemas.run import RunWorkflowInput
     from app.services.gate_a import evaluate_gate_a
@@ -60,6 +61,7 @@ class RunWorkflow:
     def __init__(self) -> None:
         self._decision: str | None = None  # "approved" | "rejected"
         self._budget_resumed_by: str | None = None  # Task 92 resume signal
+        self._retry_tests_requested = False
         self._decision_by: str | None = None
         self._reject_reason: str | None = None
         self._edit_request: dict[str, str] | None = None
@@ -91,6 +93,11 @@ class RunWorkflow:
     async def resume_budget(self, user_id: str = "") -> None:
         """Task 92: maintainer raised the budget cap; continue the run."""
         self._budget_resumed_by = user_id or None
+
+    @workflow.signal
+    async def retry_tests(self) -> None:
+        """Task 98: maintainer fixed the commands; run tests again."""
+        self._retry_tests_requested = True
 
     @workflow.run
     async def run(self, input: RunWorkflowInput | dict[str, Any]) -> dict[str, Any]:
@@ -409,6 +416,50 @@ class RunWorkflow:
                         "run_id": input.run_id,
                         "gate_b_violations": [v.as_dict() for v in gb.violations],
                     }
+
+                # Stage 9 (Tasks 95-98): testing guardrail - run the repo's
+                # configured test/lint commands in the sandbox; a failure pauses
+                # the run at test_failed until a retry_tests signal arrives.
+                await workflow.execute_activity(
+                    update_run_status_activity,
+                    args=[input.run_id, "testing"],
+                    start_to_close_timeout=timedelta(minutes=1),
+                    retry_policy=DEFAULT_RETRY,
+                )
+                while True:
+                    try:
+                        await workflow.execute_activity(
+                            run_tests_activity,
+                            args=[input.run_id],
+                            start_to_close_timeout=timedelta(minutes=25),
+                            retry_policy=DEFAULT_RETRY,
+                        )
+                        break
+                    except Exception as exc:  # noqa: BLE001 - unwrap activity chain
+                        err: BaseException | None = exc
+                        app_err = None
+                        while err is not None:
+                            if isinstance(err, ApplicationError) and err.type:
+                                app_err = err
+                                break
+                            err = err.__cause__
+                        if app_err is None or app_err.type != "TestsFailed":
+                            raise
+                        await workflow.execute_activity(
+                            update_run_status_activity,
+                            args=[input.run_id, "test_failed", str(app_err.message)],
+                            start_to_close_timeout=timedelta(minutes=1),
+                            retry_policy=DEFAULT_RETRY,
+                        )
+                        # Recoverable only by a maintainer-driven retry.
+                        await workflow.wait_condition(lambda: self._retry_tests_requested)
+                        self._retry_tests_requested = False
+                        await workflow.execute_activity(
+                            update_run_status_activity,
+                            args=[input.run_id, "testing"],
+                            start_to_close_timeout=timedelta(minutes=1),
+                            retry_policy=DEFAULT_RETRY,
+                        )
 
                 # Stage 5/10: sandbox teardown on completion path.
                 await workflow.execute_activity(

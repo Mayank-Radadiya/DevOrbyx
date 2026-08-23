@@ -1,0 +1,76 @@
+"""Unit tests for run_tests_activity: skip, fail, and pass paths."""
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from temporalio.exceptions import ApplicationError
+
+RUN_ID = "11111111-1111-1111-1111-111111111111"
+
+
+def _mock_pool(row):
+    conn = AsyncMock()
+    conn.fetchrow.return_value = row
+    ctx = MagicMock()
+    ctx.__aenter__ = AsyncMock(return_value=conn)
+    ctx.__aexit__ = AsyncMock(return_value=False)
+    pool = MagicMock()
+    pool.acquire.return_value = ctx
+    return pool
+
+
+@pytest.mark.asyncio
+async def test_skips_when_no_commands_configured():
+    from app.activities.run_testing import run_tests_activity
+
+    row = {"sandbox_id": "devorbyx-run-x", "test_command": None, "lint_command": None}
+    with (
+        patch("app.activities.run_testing.get_db_pool") as gp,
+        patch("app.activities.run_testing.DockerSandboxProvider"),
+    ):
+        gp.return_value = _mock_pool(row)
+        out = await run_tests_activity(RUN_ID)
+    assert out == {"skipped": True, "output": ""}
+
+
+@pytest.mark.asyncio
+async def test_failing_command_raises_tests_failed():
+    from app.activities.run_testing import run_tests_activity
+    from app.services.sandbox.base import ExecResult
+
+    row = {
+        "sandbox_id": "devorbyx-run-x",
+        "test_command": "exit 1",
+        "lint_command": None,
+    }
+    provider = MagicMock()
+    provider.exec = AsyncMock(return_value=ExecResult(exit_code=1, stdout="", stderr="boom"))
+    with (
+        patch("app.activities.run_testing.get_db_pool") as gp,
+        patch("app.activities.run_testing.DockerSandboxProvider", return_value=provider),
+    ):
+        gp.return_value = _mock_pool(row)
+        with pytest.raises(ApplicationError) as exc_info:
+            await run_tests_activity(RUN_ID)
+    assert exc_info.value.type == "TestsFailed"
+
+
+@pytest.mark.asyncio
+async def test_passing_commands_succeed():
+    from app.activities.run_testing import run_tests_activity
+    from app.services.sandbox.base import ExecResult
+
+    row = {
+        "sandbox_id": "devorbyx-run-x",
+        "test_command": "true",
+        "lint_command": "true",
+    }
+    provider = MagicMock()
+    provider.exec = AsyncMock(return_value=ExecResult(exit_code=0, stdout="ok", stderr=""))
+    with (
+        patch("app.activities.run_testing.get_db_pool") as gp,
+        patch("app.activities.run_testing.DockerSandboxProvider", return_value=provider),
+    ):
+        gp.return_value = _mock_pool(row)
+        out = await run_tests_activity(RUN_ID)
+    assert out["passed"] is True

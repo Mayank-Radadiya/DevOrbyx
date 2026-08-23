@@ -7,6 +7,7 @@ import { db, orgs, orgMemberships, repos, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
 import { RepoAISettingsView } from "@/components/repos/repo-ai-settings-view";
+import { TestingConfigView } from "@/components/repos/testing-config-view";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +66,8 @@ export default async function RepoAISettingsPage({ params }: RepoAISettingsPageP
       isActive: repos.isActive,
       aiIssueTriageEnabled: repos.aiIssueTriageEnabled,
       aiPrReviewEnabled: repos.aiPrReviewEnabled,
+      testCommand: repos.testCommand,
+      lintCommand: repos.lintCommand,
     })
     .from(repos)
     .where(and(eq(repos.id, repoId), eq(repos.orgId, org.id)))
@@ -115,6 +118,14 @@ export default async function RepoAISettingsPage({ params }: RepoAISettingsPageP
           canManage={canManage}
           aiIssueTriageEnabled={repo.aiIssueTriageEnabled}
           aiPrReviewEnabled={repo.aiPrReviewEnabled}
+        />
+
+        <TestingConfigView
+          orgId={org.id}
+          repoId={repo.id}
+          initialTestCommand={repo.testCommand}
+          initialLintCommand={repo.lintCommand}
+          canEdit={canManage}
         />
       </div>
     </div>

@@ -166,6 +166,27 @@ export function RunReviewView({ orgId, repoId, runId, initialRun, userRole }: Ru
   const autoRejected = run.status === "auto_rejected";
   const canDecide = awaiting && DECIDER_ROLES.has(userRole);
   const canSteer = (awaiting || autoRejected) && ACTIVE_ROLES.has(userRole);
+  const testFailed = run.status === "test_failed";
+
+  const retryTests = useCallback(async () => {
+    setBusy("retry");
+    try {
+      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/runs/${runId}/retry-tests`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toastManager.add({ title: "Retry failed", description: data.error, type: "error" });
+        return;
+      }
+      toastManager.add({ title: "Re-running tests", type: "success" });
+      setTimeout(() => void refresh(), 4000);
+    } finally {
+      setBusy(null);
+    }
+  }, [orgId, repoId, runId, refresh]);
 
   return (
     <div className="space-y-6">
@@ -256,6 +277,18 @@ export function RunReviewView({ orgId, repoId, runId, initialRun, userRole }: Ru
         </CardContent>
       </Card>
 
+      {testFailed && run.rejectionReason && (
+        <Alert variant="destructive">
+          <X className="size-4" />
+          <AlertTitle>Tests failed</AlertTitle>
+          <AlertDescription>
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-xs">
+              {run.rejectionReason}
+            </pre>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {awaiting && (
         <Card>
           <CardHeader>
@@ -292,6 +325,17 @@ export function RunReviewView({ orgId, repoId, runId, initialRun, userRole }: Ru
             <RefreshCw className="size-4" />
           )}
           <span>Regenerate Plan</span>
+        </Button>
+      )}
+
+      {testFailed && ACTIVE_ROLES.has(userRole) && (
+        <Button onClick={() => void retryTests()} disabled={busy !== null}>
+          {busy === "retry" ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <RefreshCw className="size-4" />
+          )}
+          <span>Retry tests</span>
         </Button>
       )}
 

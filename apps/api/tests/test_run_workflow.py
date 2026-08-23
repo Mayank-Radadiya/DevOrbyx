@@ -229,6 +229,14 @@ def _mock_rollback(track: list | None = None):
     return inner
 
 
+def _mock_tests():
+    @activity.defn(name="run_tests_activity")
+    async def fn(run_id: str):
+        return {"passed": True, "output": "ok"}
+
+    return fn
+
+
 def _mock_regen_never():
     """Regeneration that must never be called in single-decision flows."""
 
@@ -345,6 +353,7 @@ async def test_workflow_approve_happy_path():
                 _mock_collect_diff(),
                 _mock_persist_gb(),
                 _mock_rollback(),
+                _mock_tests(),
                 _mock_regen(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -387,6 +396,7 @@ async def test_workflow_reject_path_records_reason():
                 _mock_collect_diff(),
                 _mock_persist_gb(),
                 _mock_rollback(),
+                _mock_tests(),
                 _mock_regen_never(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -432,6 +442,7 @@ async def test_workflow_steering_regenerates_before_decision():
                 _mock_collect_diff(),
                 _mock_persist_gb(),
                 _mock_rollback(),
+                _mock_tests(),
                 _mock_regen(regen_calls),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -485,6 +496,7 @@ async def test_workflow_first_signal_wins():
                 _mock_collect_diff(),
                 _mock_persist_gb(),
                 _mock_rollback(),
+                _mock_tests(),
                 _mock_regen(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -528,6 +540,7 @@ async def test_workflow_missing_run_fails_with_application_error():
                 _mock_collect_diff(),
                 _mock_persist_gb(),
                 _mock_rollback(),
+                _mock_tests(),
                 _mock_regen(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -616,6 +629,7 @@ async def test_workflow_gate_a_auto_reject_then_steering_recovery():
                 _mock_collect_diff(),
                 _mock_persist_gb(),
                 _mock_rollback(),
+                _mock_tests(),
                 _mock_regen(),
                 mock_gate_inputs,
                 mock_persist,
@@ -724,6 +738,7 @@ async def test_workflow_budget_pause_then_resume():
                 _mock_collect_diff(),
                 _mock_persist_gb(),
                 _mock_rollback(),
+                _mock_tests(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
                 _mock_regen_never(),
@@ -780,6 +795,7 @@ async def test_workflow_command_timeout_kills_run():
                 _mock_collect_diff(),
                 _mock_persist_gb(),
                 _mock_rollback(),
+                _mock_tests(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
                 _mock_regen_never(),
