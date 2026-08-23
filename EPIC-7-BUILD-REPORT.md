@@ -83,3 +83,18 @@ Run `487a7320-b3c4-48df-a2c9-192f8fbaccdc`:
 1. No-go zone `**` set → new run → status `auto_rejected`; `rejection_reason='Plan auto-rejected by Gate A: 5 violation(s).'`; `plan.gateAViolations` = 5 entries w/ code/pattern/file_path from the real gemini plan.
 2. Approve attempt during `auto_rejected` → **409** "Run is not awaiting approval (current status: auto_rejected)" — override impossible.
 3. Zone deleted → `POST plan/regenerate` (202) → plan_generating → Gate A re-passed → `awaiting_approval` → approve → `approved` (approved_by recorded). Full recovery path verified.
+
+## Stage 4 — Durable approval wait & signaling (Tasks 79–81)
+
+**Built**
+
+- `apps/api/app/workflows/run_workflow.py`: durable server-side wait on `approve`/`reject`/`edit_plan` signals via `workflow.wait_condition` (no polling timers); `approval_requested` in-app notification fired on `awaiting_approval` transition through the existing pipeline (`send_in_app_notification_activity` → internal notifications route), wrapped best-effort so a notification failure logs a warning instead of killing the run.
+- `packages/db`: custom migration `0038_approval-requested-type.sql` (`ALTER TYPE notification_type ADD VALUE IF NOT EXISTS 'approval_requested'`) + rollback; `notificationTypeEnum` and web route Zod enum extended.
+- Signals: existing `signalRunWorkflow` endpoints verified resuming paused workflows.
+
+**Live verification (run 32555079-55f8-4871-9372-71571ab08214)**
+
+- Real LLM plan → `awaiting_approval`; `notifications` row landed: type=`approval_requested`, title="Plan awaiting your approval", action_url=/runs/<runId>.
+- Temporal history (`temporal workflow show`): event gap between `WorkflowTaskCompleted` (#34, post-notify) and `WorkflowExecutionSignaled` (#35, approve) — a genuine durable wait, no polling timers. Signal → final activity → `WorkflowExecutionCompleted` #45.
+- Resilience proven earlier: with stale route enum (pre-migration deploy), notify 400'd after 3 retries and the workflow survived to `awaiting_approval` (warning logged), then completed normally after fixes.
+- Unit: pytest suite green (test_run_workflow.py 10 tests incl notify mock assertions).

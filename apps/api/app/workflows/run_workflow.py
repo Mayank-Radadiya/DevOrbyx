@@ -14,6 +14,7 @@ from temporalio.common import RetryPolicy, WorkflowIDReusePolicy
 from temporalio.exceptions import ApplicationError, WorkflowAlreadyStartedError
 
 with workflow.unsafe.imports_passed_through():
+    from app.activities.notifications import send_in_app_notification_activity
     from app.activities.run_planning import (
         generate_work_plan_activity,
         get_gate_inputs_activity,
@@ -170,7 +171,34 @@ class RunWorkflow:
                     start_to_close_timeout=timedelta(minutes=1),
                     retry_policy=DEFAULT_RETRY,
                 )
-                # approval_requested notification lands here in Stage 4 (Task 81).
+                # Task 81: notify the requester through the existing pipeline.
+                # Best-effort side effect — a notification failure must not
+                # kill the run.
+                try:
+                    await workflow.execute_activity(
+                        send_in_app_notification_activity,
+                        args=[
+                            {
+                                "user_id": input.triggered_by_user_id,
+                                "org_id": input.org_id,
+                                "type": "approval_requested",
+                                "title": "Plan awaiting your approval",
+                                "message": (
+                                    f'The agent drafted a work plan for "{input.title}" '
+                                    "and needs a maintainer decision."
+                                ),
+                                "action_url": f"/runs/{input.run_id}",
+                            }
+                        ],
+                        start_to_close_timeout=timedelta(seconds=30),
+                        retry_policy=DEFAULT_RETRY,
+                    )
+                except Exception as notify_exc:
+                    workflow.logger.warning(
+                        "approval_requested notification failed for run %s: %s",
+                        input.run_id,
+                        notify_exc,
+                    )
 
                 await workflow.wait_condition(
                     lambda: self._edit_request is not None or self._decision is not None

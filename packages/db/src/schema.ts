@@ -645,6 +645,7 @@ export const notificationTypeEnum = pgEnum("notification_type", [
   "info",
   "warning",
   "error",
+  "approval_requested",
 ]);
 
 /**

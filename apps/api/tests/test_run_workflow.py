@@ -117,6 +117,16 @@ def _mock_persist_rejection(track: list | None = None):
     return _inner
 
 
+def _mock_notify(track: list | None = None):
+    @activity.defn(name="send_in_app_notification_activity")
+    async def inner(payload: dict):
+        if track is not None:
+            track.append(payload)
+        return {"success": True}
+
+    return inner
+
+
 def _mock_regen_never():
     """Regeneration that must never be called in single-decision flows."""
 
@@ -226,6 +236,7 @@ async def test_workflow_approve_happy_path():
             activities=[
                 _mock_update(),
                 _mock_generate(),
+                _mock_notify(),
                 _mock_regen(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -261,6 +272,7 @@ async def test_workflow_reject_path_records_reason():
             activities=[
                 _mock_update(),
                 _mock_generate(),
+                _mock_notify(),
                 _mock_regen_never(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -299,6 +311,7 @@ async def test_workflow_steering_regenerates_before_decision():
             activities=[
                 _mock_update(),
                 _mock_generate(),
+                _mock_notify(),
                 _mock_regen(regen_calls),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -345,6 +358,7 @@ async def test_workflow_first_signal_wins():
             activities=[
                 _mock_update(),
                 _mock_generate(),
+                _mock_notify(),
                 _mock_regen(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -381,6 +395,7 @@ async def test_workflow_missing_run_fails_with_application_error():
             activities=[
                 _mock_update(fail_on_status="awaiting_approval"),
                 _mock_generate(),
+                _mock_notify(),
                 _mock_regen(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -462,6 +477,7 @@ async def test_workflow_gate_a_auto_reject_then_steering_recovery():
             activities=[
                 mock_update,
                 _mock_generate(),
+                _mock_notify(),
                 _mock_regen(),
                 mock_gate_inputs,
                 mock_persist,
