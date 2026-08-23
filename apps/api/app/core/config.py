@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     TEMPORAL_NAMESPACE: str = "default"
     TEMPORAL_TASK_QUEUE: str = "devorbyx-ingestion-queue"
     SANDBOX_PROVIDER: str = "docker"  # 'docker' | 'e2b'
+    # Test hook: JSON array of scripted agent actions (see agent_loop._default_llm)
+    RUN_AGENT_LLM_STUB: str = ""
     SANDBOX_IMAGE: str = "python:3.12"  # must include git for the commit tool
 
     # Secrets Management (Vault & Doppler)

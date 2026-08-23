@@ -159,6 +159,38 @@ def _mock_teardown():
     return inner
 
 
+def _mock_collect_diff(changed_files: list | None = None):
+    @activity.defn(name="collect_sandbox_diff_activity")
+    async def inner(run_id: str):
+        return {
+            "has_diff": True,
+            "changed_files": changed_files or [],
+            "shortstat": "",
+        }
+
+    return inner
+
+
+def _mock_persist_gb(track: list | None = None):
+    @activity.defn(name="persist_gate_b_rejection_activity")
+    async def inner(run_id: str, violations: list):
+        if track is not None:
+            track.append(violations)
+        return {"persisted": True, "violations": len(violations)}
+
+    return inner
+
+
+def _mock_rollback(track: list | None = None):
+    @activity.defn(name="rogue_agent_rollback_activity")
+    async def inner(run_id: str, org_id: str):
+        if track is not None:
+            track.append(run_id)
+        return {"rolled_back": True, "torn_down": True, "run_id": run_id}
+
+    return inner
+
+
 def _mock_regen_never():
     """Regeneration that must never be called in single-decision flows."""
 
@@ -272,6 +304,9 @@ async def test_workflow_approve_happy_path():
                 _mock_provision(),
                 _mock_execute_loop(),
                 _mock_teardown(),
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
                 _mock_regen(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -311,6 +346,9 @@ async def test_workflow_reject_path_records_reason():
                 _mock_provision(),
                 _mock_execute_loop(),
                 _mock_teardown(),
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
                 _mock_regen_never(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -353,6 +391,9 @@ async def test_workflow_steering_regenerates_before_decision():
                 _mock_provision(),
                 _mock_execute_loop(),
                 _mock_teardown(),
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
                 _mock_regen(regen_calls),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -403,6 +444,9 @@ async def test_workflow_first_signal_wins():
                 _mock_provision(),
                 _mock_execute_loop(),
                 _mock_teardown(),
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
                 _mock_regen(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -443,6 +487,9 @@ async def test_workflow_missing_run_fails_with_application_error():
                 _mock_provision(),
                 _mock_execute_loop(),
                 _mock_teardown(),
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
                 _mock_regen(),
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
@@ -528,6 +575,9 @@ async def test_workflow_gate_a_auto_reject_then_steering_recovery():
                 _mock_provision(),
                 _mock_execute_loop(),
                 _mock_teardown(),
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
                 _mock_regen(),
                 mock_gate_inputs,
                 mock_persist,
@@ -568,3 +618,49 @@ async def test_workflow_gate_a_auto_reject_then_steering_recovery():
             await handle.signal("approve", args=["user-owner"])
             result = await handle.result()
             assert result["status"] == "approved"
+
+
+@pytest.mark.asyncio
+async def test_workflow_gate_b_rogue_agent_rollback():
+    """Gate B catches a plan-conformant diff that violates zones → rollback."""
+    persisted: list = []
+    rolled: list = []
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_update(),
+                _mock_generate(),
+                _mock_notify(),
+                _mock_provision(),
+                _mock_execute_loop(),
+                _mock_teardown(),
+                _mock_collect_diff(changed_files=["secrets.txt"]),
+                _mock_persist_gb(persisted),
+                _mock_rollback(rolled),
+                _mock_regen_never(),
+                _mock_gate_inputs(no_go_zones=["secrets*"]),
+                _mock_persist_rejection(),
+            ],
+        ):
+            handle = await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Add config",
+                body="harmless plan",
+                triggered_by_user_id=None,
+                task_queue=task_queue,
+            )
+            await handle.signal("approve", "user-owner")
+            result = await handle.result()
+
+            assert result["status"] == "paused_rogue_agent_rollback"
+            assert persisted, "Gate B rejection must be persisted"
+            assert any(v.get("code") == "gate_b_no_go_zone" for v in persisted[0])
+            assert rolled == [RUN_ID]

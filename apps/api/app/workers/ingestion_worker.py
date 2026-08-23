@@ -33,6 +33,11 @@ from app.activities.run_execution import (
     provision_sandbox_activity,
     teardown_sandbox_activity,
 )
+from app.activities.run_gate_b import (
+    collect_sandbox_diff_activity,
+    persist_gate_b_rejection_activity,
+    rogue_agent_rollback_activity,
+)
 from app.activities.run_planning import (
     generate_work_plan_activity,
     get_gate_inputs_activity,
@@ -75,6 +80,9 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     provision_sandbox_activity,
     teardown_sandbox_activity,
     execute_agent_loop_activity,
+    collect_sandbox_diff_activity,
+    persist_gate_b_rejection_activity,
+    rogue_agent_rollback_activity,
 ]
 
 

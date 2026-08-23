@@ -21,6 +21,11 @@ logger = logging.getLogger(__name__)
 
 MAX_STEPS = 8
 
+# ponytail: RUN_AGENT_LLM_STUB is a documented test hook — when set it must be a
+# JSON array of scripted agent actions returned in order (used to verify gates
+# deterministically when the LLM quota is exhausted).
+_STUB_STATE: dict[str, object] = {"sig": None, "i": 0}
+
 TOOL_NAMES = (
     "read_file",
     "write_file",
@@ -50,12 +55,22 @@ Work through the plan step by step; keep changes minimal and focused."""
 
 async def _default_llm(messages: list[dict[str, str]]) -> str:
     """Chat completion via the LiteLLM proxy (same transport as plan_generator)."""
+    if settings.RUN_AGENT_LLM_STUB:
+        if _STUB_STATE["sig"] != settings.RUN_AGENT_LLM_STUB:
+            # Reset when the scripted payload changes so consecutive runs replay it.
+            _STUB_STATE["sig"] = settings.RUN_AGENT_LLM_STUB
+            _STUB_STATE["i"] = 0
+        actions = json.loads(settings.RUN_AGENT_LLM_STUB)
+        idx = _STUB_STATE["i"]
+        _STUB_STATE["i"] = idx + 1
+        return json.dumps(actions[min(idx, len(actions) - 1)])
+
     base = settings.LITELLM_PROXY_URL or "http://localhost:4000"
     # ponytail: fixed 3-try backoff; swap to tenacity if retry policy grows
     last_exc: Exception | None = None
-    for attempt in range(3):
+    for attempt in range(5):
         if attempt:
-            await asyncio.sleep(5 * attempt)
+            await asyncio.sleep(min(30, 10 * attempt))
         try:
             async with httpx.AsyncClient(timeout=60) as client:
                 res = await client.post(

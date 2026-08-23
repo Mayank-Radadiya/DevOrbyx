@@ -14,11 +14,18 @@ from temporalio.common import RetryPolicy, WorkflowIDReusePolicy
 from temporalio.exceptions import ApplicationError, WorkflowAlreadyStartedError
 
 with workflow.unsafe.imports_passed_through():
+    from temporalio.common import RetryPolicy
+
     from app.activities.notifications import send_in_app_notification_activity
     from app.activities.run_agent import execute_agent_loop_activity
     from app.activities.run_execution import (
         provision_sandbox_activity,
         teardown_sandbox_activity,
+    )
+    from app.activities.run_gate_b import (
+        collect_sandbox_diff_activity,
+        persist_gate_b_rejection_activity,
+        rogue_agent_rollback_activity,
     )
     from app.activities.run_planning import (
         generate_work_plan_activity,
@@ -31,6 +38,7 @@ with workflow.unsafe.imports_passed_through():
     from app.core.config import settings
     from app.schemas.run import RunWorkflowInput
     from app.services.gate_a import evaluate_gate_a
+    from app.services.gate_b import evaluate_gate_b
 
 logger = logging.getLogger("devorbyx.workflows.run")
 
@@ -273,10 +281,66 @@ class RunWorkflow:
                     ],
                     start_to_close_timeout=timedelta(minutes=30),
                     heartbeat_timeout=timedelta(minutes=2),
-                    retry_policy=DEFAULT_RETRY,
+                    # ponytail: upstream LLM 429s are routine — ride them out
+                    retry_policy=RetryPolicy(
+                        initial_interval=timedelta(seconds=15),
+                        backoff_coefficient=2.0,
+                        maximum_interval=timedelta(minutes=2),
+                        maximum_attempts=4,
+                    ),
                 )
 
-                # Stage 7 (Tasks 87-90): Gate B lands here.
+                # Stage 7 (Tasks 87-90): Gate B — deterministic check of the
+                # ACTUAL executed diff, not the plan.
+                await workflow.execute_activity(
+                    update_run_status_activity,
+                    args=[input.run_id, "gate_b_checking"],
+                    start_to_close_timeout=timedelta(minutes=1),
+                    retry_policy=DEFAULT_RETRY,
+                )
+                diff = await workflow.execute_activity(
+                    collect_sandbox_diff_activity,
+                    args=[input.run_id],
+                    start_to_close_timeout=timedelta(seconds=60),
+                    retry_policy=DEFAULT_RETRY,
+                )
+                gate_inputs = await workflow.execute_activity(
+                    get_gate_inputs_activity,
+                    args=[input.repo_id],
+                    start_to_close_timeout=timedelta(seconds=30),
+                    retry_policy=DEFAULT_RETRY,
+                )
+                gb = evaluate_gate_b(
+                    "\n".join(diff.get("changed_files") or []),
+                    diff.get("shortstat", ""),
+                    gate_inputs.get("no_go_zones") or [],
+                    gate_inputs.get("max_files_changed"),
+                    gate_inputs.get("max_lines_changed"),
+                )
+                if not gb.passed:
+                    await workflow.execute_activity(
+                        persist_gate_b_rejection_activity,
+                        args=[input.run_id, [v.as_dict() for v in gb.violations]],
+                        start_to_close_timeout=timedelta(minutes=1),
+                        retry_policy=DEFAULT_RETRY,
+                    )
+                    await workflow.execute_activity(
+                        update_run_status_activity,
+                        args=[input.run_id, "paused_rogue_agent_rollback"],
+                        start_to_close_timeout=timedelta(minutes=1),
+                        retry_policy=DEFAULT_RETRY,
+                    )
+                    await workflow.execute_activity(
+                        rogue_agent_rollback_activity,
+                        args=[input.run_id, input.org_id],
+                        start_to_close_timeout=timedelta(minutes=2),
+                        retry_policy=DEFAULT_RETRY,
+                    )
+                    return {
+                        "status": "paused_rogue_agent_rollback",
+                        "run_id": input.run_id,
+                        "gate_b_violations": [v.as_dict() for v in gb.violations],
+                    }
 
                 # Stage 5/10: sandbox teardown on completion path.
                 await workflow.execute_activity(
