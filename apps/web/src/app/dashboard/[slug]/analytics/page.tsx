@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect, notFound } from "next/navigation";
 import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { BarChart3, Building2 } from "lucide-react";
-import { db, orgs, orgMemberships, repoMetrics, repos, type OrgRole } from "@/db";
+import { db, readDb, orgs, orgMemberships, repoMetrics, repos, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
 import { AnalyticsDashboardView } from "@/components/analytics/analytics-dashboard-view";
@@ -88,7 +88,7 @@ export default async function OrgAnalyticsPage({ params }: AnalyticsPageProps) {
   startDate.setUTCHours(0, 0, 0, 0);
 
   // Fetch initial 30-day rollup time-series
-  const metricRows = await db
+  const metricRows = await readDb
     .select({
       date: repoMetrics.date,
       totalPrReviews: sql<number>`COALESCE(SUM(${repoMetrics.totalPrReviews}), 0)::int`,
@@ -145,7 +145,7 @@ export default async function OrgAnalyticsPage({ params }: AnalyticsPageProps) {
   };
 
   // Fetch initial top repositories
-  const repoRows = await db
+  const repoRows = await readDb
     .select({
       repoId: repos.id,
       fullName: repos.fullName,

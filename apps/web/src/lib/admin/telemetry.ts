@@ -1,5 +1,5 @@
 import { count, desc, eq, ilike, or } from "drizzle-orm";
-import { db, orgs, users, repos, aiActions, orgMemberships } from "@/db";
+import { readDb, orgs, users, repos, aiActions, orgMemberships } from "@/db";
 import { getRedisClient } from "@/lib/rate-limit";
 import { getTemporalClient, INGESTION_TASK_QUEUE } from "@/lib/temporal";
 
@@ -119,13 +119,16 @@ async function fetchRawKpiMetrics(): Promise<PlatformKpiMetrics> {
     prReviewsCountRes,
     issueTriagesCountRes,
   ] = await Promise.all([
-    db.select({ count: count() }).from(users),
-    db.select({ count: count() }).from(orgs),
-    db.select({ count: count() }).from(repos),
-    db.select({ count: count() }).from(repos).where(eq(repos.isActive, true)),
-    db.select({ count: count() }).from(aiActions),
-    db.select({ count: count() }).from(aiActions).where(eq(aiActions.actionType, "pr_review")),
-    db.select({ count: count() }).from(aiActions).where(eq(aiActions.actionType, "issue_triage")),
+    readDb.select({ count: count() }).from(users),
+    readDb.select({ count: count() }).from(orgs),
+    readDb.select({ count: count() }).from(repos),
+    readDb.select({ count: count() }).from(repos).where(eq(repos.isActive, true)),
+    readDb.select({ count: count() }).from(aiActions),
+    readDb.select({ count: count() }).from(aiActions).where(eq(aiActions.actionType, "pr_review")),
+    readDb
+      .select({ count: count() })
+      .from(aiActions)
+      .where(eq(aiActions.actionType, "issue_triage")),
   ]);
 
   const totalUsers = Number(userCountRes[0]?.count ?? 0);
@@ -249,7 +252,7 @@ export async function getRecentPlatformActivity(limit = 50): Promise<PlatformAct
   try {
     const [recentOrgs, recentUsers] = await withQueryTimeout(
       Promise.all([
-        db
+        readDb
           .select({
             id: orgs.id,
             name: orgs.name,
@@ -261,7 +264,7 @@ export async function getRecentPlatformActivity(limit = 50): Promise<PlatformAct
           .from(orgs)
           .orderBy(desc(orgs.createdAt))
           .limit(limit),
-        db
+        readDb
           .select({
             id: users.id,
             githubUsername: users.githubUsername,
@@ -486,7 +489,7 @@ export async function searchOrganizations(
   }
 
   try {
-    const matchedOrgs = await db
+    const matchedOrgs = await readDb
       .select({
         id: orgs.id,
         name: orgs.name,
@@ -511,12 +514,12 @@ export async function searchOrganizations(
     const results = await Promise.all(
       matchedOrgs.map(async (org) => {
         const [repoCountRes, memberCountRes, aiActionsCountRes] = await Promise.all([
-          db.select({ count: count() }).from(repos).where(eq(repos.orgId, org.id)),
-          db
+          readDb.select({ count: count() }).from(repos).where(eq(repos.orgId, org.id)),
+          readDb
             .select({ count: count() })
             .from(orgMemberships)
             .where(eq(orgMemberships.orgId, org.id)),
-          db.select({ count: count() }).from(aiActions).where(eq(aiActions.orgId, org.id)),
+          readDb.select({ count: count() }).from(aiActions).where(eq(aiActions.orgId, org.id)),
         ]);
 
         return {

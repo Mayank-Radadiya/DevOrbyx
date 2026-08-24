@@ -20,7 +20,7 @@ import {
   searchOrganizationsAction,
 } from "../src/app/admin/overview/actions";
 import { proxy } from "../src/proxy";
-import { db, users, orgs, repos, aiActions, orgMemberships } from "@/db";
+import { db, readDb, users, orgs, repos, aiActions, orgMemberships } from "@/db";
 import { resetMaintenanceModeCache } from "../src/lib/maintenance";
 
 type MockDbClient = {
@@ -28,6 +28,7 @@ type MockDbClient = {
   insert: (table?: unknown) => unknown;
 };
 const dbMock = db as unknown as MockDbClient;
+const readDbMock = readDb as unknown as MockDbClient;
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -220,7 +221,7 @@ describe("Task 101: Super-Admin Telemetry & System Health Dashboard", () => {
 
   describe("Platform KPI Aggregation & Caching", () => {
     it("aggregates platform metrics via Drizzle count queries", async () => {
-      const selectSpy = spyOn(dbMock, "select").mockImplementation(() => ({
+      const selectSpy = spyOn(readDbMock, "select").mockImplementation(() => ({
         from: (table: unknown) => {
           let rowCount = 10;
           if (table === users) rowCount = 142;
@@ -249,7 +250,7 @@ describe("Task 101: Super-Admin Telemetry & System Health Dashboard", () => {
 
     it("caches KPI metrics within 5-minute TTL without re-querying the database", async () => {
       let callCount = 0;
-      const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
+      const selectSpy = spyOn(readDbMock, "select").mockImplementation(() => {
         callCount++;
         return {
           from: () => ({
@@ -274,7 +275,7 @@ describe("Task 101: Super-Admin Telemetry & System Health Dashboard", () => {
     });
 
     it("falls back gracefully when database fails or times out", async () => {
-      const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
+      const selectSpy = spyOn(readDbMock, "select").mockImplementation(() => {
         throw new Error("PostgreSQL connection timeout");
       });
       activeSpies.push(selectSpy);
@@ -319,7 +320,7 @@ describe("Task 101: Super-Admin Telemetry & System Health Dashboard", () => {
         },
       ];
 
-      const selectSpy = spyOn(dbMock, "select").mockImplementation(() => ({
+      const selectSpy = spyOn(readDbMock, "select").mockImplementation(() => ({
         from: (table: unknown) => ({
           orderBy: () => ({
             limit: () => Promise.resolve(table === orgs ? mockOrgs : mockUsers),
@@ -485,7 +486,7 @@ describe("Task 101: Super-Admin Telemetry & System Health Dashboard", () => {
         updatedAt: new Date(),
       };
 
-      const selectSpy = spyOn(dbMock, "select").mockImplementation(() => ({
+      const selectSpy = spyOn(readDbMock, "select").mockImplementation(() => ({
         from: (table: unknown) => {
           if (table === orgs) {
             return {

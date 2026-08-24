@@ -3,7 +3,7 @@ import * as navigation from "next/navigation";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { auth } from "../src/lib/auth";
-import { db } from "../src/db";
+import { db, readDb } from "../src/db";
 import OrgAnalyticsPage, { generateMetadata } from "../src/app/dashboard/[slug]/analytics/page";
 import { OrgKpis } from "../src/components/analytics/org-kpis";
 import { MacroCharts } from "../src/components/analytics/macro-charts";
@@ -34,6 +34,7 @@ type MockDbClient = {
   select: (fields?: unknown) => Record<string, unknown>;
 };
 const dbMock = db as unknown as MockDbClient;
+const readDbMock = readDb as unknown as MockDbClient;
 
 const testUserId = "u1111111-1111-1111-1111-111111111111";
 const testOrgId = "o1111111-1111-1111-1111-111111111111";
@@ -246,15 +247,17 @@ describe("Task 104: Organization Analytics Dashboard UI", () => {
       activeSpies.push(authSpy);
 
       let selectCallCount = 0;
-      const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
+      const selectImpl = () => {
         selectCallCount++;
         if (selectCallCount === 1) {
           return makeChain([{ id: testOrgId, name: "Acme", slug: "acme" }]);
         }
         // membership role -> viewer
         return makeChain([{ role: "viewer" }]);
-      });
-      activeSpies.push(dbSpy);
+      };
+      const dbSpy = spyOn(dbMock, "select").mockImplementation(selectImpl);
+      const readDbSpy = spyOn(readDbMock, "select").mockImplementation(selectImpl);
+      activeSpies.push(dbSpy, readDbSpy);
 
       const element = await OrgAnalyticsPage({
         params: Promise.resolve({ slug: "acme" }),
@@ -272,7 +275,7 @@ describe("Task 104: Organization Analytics Dashboard UI", () => {
       activeSpies.push(authSpy);
 
       let selectCallCount = 0;
-      const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
+      const selectImpl = () => {
         selectCallCount++;
         if (selectCallCount === 1) {
           return makeChain([{ id: testOrgId, name: "Acme Corp", slug: "acme" }]);
@@ -305,8 +308,10 @@ describe("Task 104: Organization Analytics Dashboard UI", () => {
             criticalViolations: 1,
           },
         ]);
-      });
-      activeSpies.push(dbSpy);
+      };
+      const dbSpy = spyOn(dbMock, "select").mockImplementation(selectImpl);
+      const readDbSpy = spyOn(readDbMock, "select").mockImplementation(selectImpl);
+      activeSpies.push(dbSpy, readDbSpy);
 
       const element = await OrgAnalyticsPage({
         params: Promise.resolve({ slug: "acme" }),

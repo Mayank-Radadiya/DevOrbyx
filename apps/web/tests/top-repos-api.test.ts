@@ -8,7 +8,7 @@ process.env.STRIPE_WEBHOOK_SECRET =
 
 import { GET as topReposGet } from "../src/app/api/orgs/[orgId]/metrics/top-repos/route";
 import { auth } from "../src/lib/auth";
-import { db } from "../src/db";
+import { db, readDb } from "../src/db";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -26,6 +26,7 @@ type MockDbClient = {
   select: (fields?: unknown) => MockDbChain;
 };
 const dbMock = db as unknown as MockDbClient;
+const readDbMock = readDb as unknown as MockDbClient;
 
 const testUserId = "a1111111-1111-1111-1111-111111111111";
 const testOrgId = "b2222222-2222-2222-2222-222222222222";
@@ -56,7 +57,7 @@ let activeSpies: Array<{ mockRestore: () => void }> = [];
 
 function stubRoleAndTopReposQueries(opts: { role?: string | null; rows?: unknown[] }) {
   let selectCallCount = 0;
-  const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
+  const selectImpl = (): MockDbChain => {
     selectCallCount++;
     if (selectCallCount === 1) {
       // Role lookup in org_memberships
@@ -80,8 +81,10 @@ function stubRoleAndTopReposQueries(opts: { role?: string | null; rows?: unknown
         }),
       }),
     } as unknown as MockDbChain;
-  });
-  activeSpies.push(dbSpy);
+  };
+  const dbSpy = spyOn(dbMock, "select").mockImplementation(selectImpl);
+  const readDbSpy = spyOn(readDbMock, "select").mockImplementation(selectImpl);
+  activeSpies.push(dbSpy, readDbSpy);
 }
 
 describe("Task 104: Top Repositories API (/api/orgs/[orgId]/metrics/top-repos)", () => {

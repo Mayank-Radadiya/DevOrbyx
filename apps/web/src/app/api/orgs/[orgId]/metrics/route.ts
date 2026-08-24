@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db, repoMetrics, repos } from "@/db";
+import { readDb, repoMetrics, repos } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 
 export const dynamic = "force-dynamic";
@@ -57,7 +57,7 @@ export const GET = withRole("maintainer", async (req: NextRequest, { orgId }) =>
   startDate.setUTCHours(0, 0, 0, 0);
 
   try {
-    const rows = await db
+    const rows = await readDb
       .select({
         date: repoMetrics.date,
         totalPrReviews: sql<number>`COALESCE(SUM(${repoMetrics.totalPrReviews}), 0)::int`,

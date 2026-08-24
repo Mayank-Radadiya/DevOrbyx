@@ -21,7 +21,7 @@ function makeFakeRedis(): CacheRedisClient & {
   const store = new Map<string, string>();
   const commands: string[] = [];
   const failNext = { get: false, set: false, del: false, scan: false };
-  const guard = async (cmd: keyof typeof failNext, value: () => unknown) => {
+  const guard = async <T>(cmd: keyof typeof failNext, value: () => T): Promise<T> => {
     commands.push(cmd.toUpperCase());
     if (failNext[cmd]) throw new Error(`Connection timeout on ${cmd}`);
     return value();
