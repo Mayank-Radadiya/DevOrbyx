@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { getMaintenanceMode, isMaintenanceExemptPath } from "@/lib/maintenance";
 import { rateLimit } from "@/lib/rate-limit";
+import { isNetworkDenied } from "@/lib/ip-allowlist";
 
 /**
  * Route Protection & Request Interceptor Proxy
@@ -16,6 +17,11 @@ import { rateLimit } from "@/lib/rate-limit";
  * 2. Maintenance interceptor (Task 90):
  *    While maintenance mode is active, redirects traffic to /status except exempt paths.
  *    Flag lookup is DB-backed with an in-memory TTL cache and fails open.
+ *
+ * 2.5 Network restrictions (Task 119):
+ *    Enforces organization IP allowlists on tenant routes (/dashboard/{slug}*,
+ *    /api/orgs/{orgId}*). Denied API calls get a 403 JSON error; denied page
+ *    navigations are rewritten to /network-denied with 403 status. Fails open.
  *
  * 3. Route protection (Task 34/35):
  *    Unauthenticated requests to /dashboard/* are redirected to /sign-in with callbackUrl.
@@ -68,6 +74,24 @@ export async function proxy(request: NextRequest) {
   // 2. Maintenance Interceptor (Task 90)
   if (!isMaintenanceExemptPath(pathname) && (await getMaintenanceMode())) {
     return NextResponse.redirect(new URL("/status", request.url), 307);
+  }
+
+  // 2.5 Network Restrictions (Task 119)
+  // Enforces organization IP allowlists on tenant routes (/dashboard/{slug}/*,
+  // /api/orgs/{orgId}/*). Non-tenant paths are unaffected. Fail-open.
+  if (await isNetworkDenied(request)) {
+    const acceptHeader = request.headers.get("accept") || "";
+    const isJsonRequest =
+      pathname.startsWith("/api/") ||
+      (acceptHeader.includes("application/json") && !acceptHeader.includes("text/html"));
+
+    if (isJsonRequest) {
+      return NextResponse.json(
+        { error: "Forbidden: Network access denied for this organization" },
+        { status: 403 }
+      );
+    }
+    return NextResponse.rewrite(new URL("/network-denied", request.url), { status: 403 });
   }
 
   // 3. Route Protection & Auth Redirection

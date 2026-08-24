@@ -24,7 +24,7 @@ function makeFakeRedis(store: Map<string, string>): CacheRedisClient {
       keys.forEach((k) => store.delete(k));
       return keys.length;
     },
-    async scan(): [string | number, string[]] {
+    async scan(): Promise<[string | number, string[]]> {
       return ["0", [...store.keys()]];
     },
   };

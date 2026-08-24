@@ -1,7 +1,9 @@
 import { eq } from "drizzle-orm";
+import type { NextRequest } from "next/server";
 import { db, ipAllowlists, orgs } from "@/db";
 import { getCache, invalidateCache, setCache } from "./redis-cache";
-import { isIpInAllowlist } from "./network-utils";
+import { extractApiOrgId, extractDashboardSlug, isIpInAllowlist } from "./network-utils";
+import { extractClientIp } from "./rate-limit";
 
 const IP_ALLOWLIST_TTL_SECONDS = 300;
 const ORG_ID_BY_SLUG_TTL_SECONDS = 300;
@@ -63,4 +65,33 @@ export function selfLockoutError(
   if (existingRuleCount > 0) return null;
   if (isIpInAllowlist(clientIp, [newCidr])) return null;
   return `Your current IP address (${clientIp}) is outside ${newCidr}. Saving this rule first would lock you out of this organization.`;
+}
+
+/**
+ * Proxy-layer enforcement (Task 119). True when the request targets a tenant
+ * route (/dashboard/{slug}/* or /api/orgs/{orgId}/*) whose organization has
+ * IP allowlist rules and the caller's address is outside all of them.
+ *
+ * Fail-open by design: infrastructure errors never brick tenant access.
+ */
+export async function isNetworkDenied(req: NextRequest): Promise<boolean> {
+  try {
+    const { pathname } = req.nextUrl;
+    const directOrgId = extractApiOrgId(pathname);
+    let orgId: string | null = directOrgId;
+
+    if (!orgId) {
+      const slug = extractDashboardSlug(pathname);
+      if (!slug) return false; // non-tenant path — unaffected by org rules
+      orgId = await getOrgIdBySlug(slug);
+    }
+    if (!orgId || !isValidUuid(orgId)) return false;
+
+    const cidrs = await getCachedIpAllowlist(orgId);
+    if (cidrs.length === 0) return false; // empty list = no restriction
+
+    return !isIpInAllowlist(extractClientIp(req), cidrs);
+  } catch {
+    return false;
+  }
 }
