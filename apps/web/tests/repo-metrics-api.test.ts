@@ -92,10 +92,16 @@ function stubSelectQueries(opts: {
   const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
     selectCallCount++;
     if (selectCallCount === 1) {
-      // Role lookup via getUserMemberships (awaited directly, no .limit()).
+      // Role lookup via getUserMemberships. Chain-tolerant: the thenable
+      // resolves whether the caller awaits it directly at `.where()` or
+      // terminates the chain with `.limit(n)`.
+      const memberships = opts.role ? [{ orgId: testOrgId, role: opts.role }] : [];
       return {
         from: () => ({
-          where: async () => (opts.role ? [{ orgId: testOrgId, role: opts.role }] : []),
+          where: () => ({
+            then: (resolve: (value: unknown[]) => void) => resolve(memberships),
+            limit: async () => memberships,
+          }),
         }),
       } as unknown as MockDbChain;
     }
@@ -411,9 +417,14 @@ describe("Task 102/104: Repo Metrics API (/api/orgs/[orgId]/repos/[repoId]/metri
         spyOn(dbMock, "select").mockImplementation(() => {
           selectCallCount++;
           if (selectCallCount === 1) {
+            // Chain-tolerant role lookup (see stubSelectQueries).
+            const memberships = [{ orgId: testOrgId, role: "viewer" }];
             return {
               from: () => ({
-                where: async () => [{ orgId: testOrgId, role: "viewer" }],
+                where: () => ({
+                  then: (resolve: (value: unknown[]) => void) => resolve(memberships),
+                  limit: async () => memberships,
+                }),
               }),
             } as unknown as MockDbChain;
           }
