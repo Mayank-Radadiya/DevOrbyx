@@ -525,13 +525,9 @@ export default function HomePage() {
                   <div className="flex items-center justify-between rounded-lg bg-muted/40 p-3 border border-border/50">
                     <div className="flex items-center gap-2.5">
                       <GitBranch className="size-4 text-primary" />
-<<<<<<< HEAD
-                      <span className="text-foreground font-semibold">1. GitHub Webhook Ingest</span>
-=======
                       <span className="text-foreground font-semibold">
                         1. GitHub Webhook Ingest
                       </span>
->>>>>>> 403f1a1 (feat(compliance): implement legal pages & GDPR cookie consent UI (Task 109))
                     </div>
                     <span className="text-muted-foreground">pull_request.opened</span>
                   </div>
@@ -539,13 +535,9 @@ export default function HomePage() {
                   <div className="flex items-center justify-between rounded-lg bg-muted/40 p-3 border border-border/50">
                     <div className="flex items-center gap-2.5">
                       <Workflow className="size-4 text-chart-1" />
-<<<<<<< HEAD
-                      <span className="text-foreground font-semibold">2. Temporal Orchestrator</span>
-=======
                       <span className="text-foreground font-semibold">
                         2. Temporal Orchestrator
                       </span>
->>>>>>> 403f1a1 (feat(compliance): implement legal pages & GDPR cookie consent UI (Task 109))
                     </div>
                     <span className="text-muted-foreground">ReviewWorkflow()</span>
                   </div>
@@ -553,13 +545,9 @@ export default function HomePage() {
                   <div className="flex items-center justify-between rounded-lg bg-muted/40 p-3 border border-border/50">
                     <div className="flex items-center gap-2.5">
                       <ShieldCheck className="size-4 text-emerald-500" />
-<<<<<<< HEAD
-                      <span className="text-foreground font-semibold">3. Deterministic Guardrail</span>
-=======
                       <span className="text-foreground font-semibold">
                         3. Deterministic Guardrail
                       </span>
->>>>>>> 403f1a1 (feat(compliance): implement legal pages & GDPR cookie consent UI (Task 109))
                     </div>
                     <span className="text-emerald-500">AST Policy PASS</span>
                   </div>
@@ -567,13 +555,9 @@ export default function HomePage() {
                   <div className="flex items-center justify-between rounded-lg bg-muted/40 p-3 border border-border/50">
                     <div className="flex items-center gap-2.5">
                       <Bot className="size-4 text-indigo-500" />
-<<<<<<< HEAD
-                      <span className="text-foreground font-semibold">4. Multi-Agent AI Review</span>
-=======
                       <span className="text-foreground font-semibold">
                         4. Multi-Agent AI Review
                       </span>
->>>>>>> 403f1a1 (feat(compliance): implement legal pages & GDPR cookie consent UI (Task 109))
                     </div>
                     <span className="text-indigo-400">DeepDiff Analysis</span>
                   </div>
@@ -581,13 +565,9 @@ export default function HomePage() {
                   <div className="flex items-center justify-between rounded-lg bg-muted/40 p-3 border border-border/50">
                     <div className="flex items-center gap-2.5">
                       <Activity className="size-4 text-sky-500" />
-<<<<<<< HEAD
-                      <span className="text-foreground font-semibold">5. Live SSE Stream Relay</span>
-=======
                       <span className="text-foreground font-semibold">
                         5. Live SSE Stream Relay
                       </span>
->>>>>>> 403f1a1 (feat(compliance): implement legal pages & GDPR cookie consent UI (Task 109))
                     </div>
                     <span className="text-sky-400">Port 4001 Push</span>
                   </div>
@@ -617,13 +597,8 @@ export default function HomePage() {
               <Card className="border-border/60 bg-card/60 p-6 space-y-4">
                 <p className="text-sm text-muted-foreground leading-relaxed italic">
                   &ldquo;DevOrbit has cut our pull request review turnaround by over 70%. The AST
-<<<<<<< HEAD
-                  guardrails catch subtle security issues and secret leaks that standard linters miss
-                  completely.&rdquo;
-=======
                   guardrails catch subtle security issues and secret leaks that standard linters
                   miss completely.&rdquo;
->>>>>>> 403f1a1 (feat(compliance): implement legal pages & GDPR cookie consent UI (Task 109))
                 </p>
                 <div className="flex items-center gap-3 pt-2 border-t border-border/40">
                   <div className="size-9 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-xs">
@@ -631,13 +606,9 @@ export default function HomePage() {
                   </div>
                   <div>
                     <div className="text-xs font-semibold text-foreground">Alex Kravitz</div>
-<<<<<<< HEAD
-                    <div className="text-[11px] text-muted-foreground">VP of Engineering, ScaleCloud</div>
-=======
                     <div className="text-[11px] text-muted-foreground">
                       VP of Engineering, ScaleCloud
                     </div>
->>>>>>> 403f1a1 (feat(compliance): implement legal pages & GDPR cookie consent UI (Task 109))
                   </div>
                 </div>
               </Card>
@@ -653,13 +624,9 @@ export default function HomePage() {
                   </div>
                   <div>
                     <div className="text-xs font-semibold text-foreground">Sarah Miller</div>
-<<<<<<< HEAD
-                    <div className="text-[11px] text-muted-foreground">Head of AppSec, FinSecure</div>
-=======
                     <div className="text-[11px] text-muted-foreground">
                       Head of AppSec, FinSecure
                     </div>
->>>>>>> 403f1a1 (feat(compliance): implement legal pages & GDPR cookie consent UI (Task 109))
                   </div>
                 </div>
               </Card>
@@ -675,13 +642,9 @@ export default function HomePage() {
                   </div>
                   <div>
                     <div className="text-xs font-semibold text-foreground">David Liu</div>
-<<<<<<< HEAD
-                    <div className="text-[11px] text-muted-foreground">Staff Architect, DataFlow</div>
-=======
                     <div className="text-[11px] text-muted-foreground">
                       Staff Architect, DataFlow
                     </div>
->>>>>>> 403f1a1 (feat(compliance): implement legal pages & GDPR cookie consent UI (Task 109))
                   </div>
                 </div>
               </Card>
