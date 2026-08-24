@@ -1,0 +1,40 @@
+import controllers, { type SAMLJackson } from "@boxyhq/saml-jackson";
+
+const PRODUCT = "devorbit";
+
+let cached: Promise<SAMLJackson> | null = null;
+
+export const getSsoProduct = () => PRODUCT;
+
+export function getAppBaseUrl(): string {
+  return process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+}
+
+export function getSsoCallbackPath(): string {
+  return "/api/auth/sso/callback";
+}
+
+export function getSsoCallbackUrl(): string {
+  return `${getAppBaseUrl()}${getSsoCallbackPath()}`;
+}
+
+/**
+ * Singleton Jackson service instance. Backed by Redis for its transient
+ * stores (auth sessions, codes); durable connection records live in our
+ * own `sso_connections` table and are passed through per-request.
+ */
+export function getJacksonService(): Promise<SAMLJackson> {
+  if (!cached) {
+    cached = controllers({
+      externalUrl: getAppBaseUrl(),
+      samlPath: getSsoCallbackPath(),
+      oidcPath: getSsoCallbackPath(),
+      db: {
+        engine: "redis",
+        url: process.env.REDIS_URL || "redis://localhost:6379",
+      },
+      noAnalytics: true,
+    });
+  }
+  return cached;
+}

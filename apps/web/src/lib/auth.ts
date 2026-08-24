@@ -1,6 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { db, users, sessions, accounts, verifications } from "@/db";
+import { assertSsoNotEnforced } from "@/lib/sso/enforcement";
 
 /**
  * Better Auth Core Configuration
@@ -49,6 +50,9 @@ export const auth = betterAuth({
         // GitHub users can hide public emails; fallback to verified/noreply format
         const email =
           profile.email || `${profile.id}+${profile.login || "user"}@users.noreply.github.com`;
+
+        // Domain enforcement: block GitHub logins for orgs that require SSO
+        await assertSsoNotEnforced(email);
 
         return {
           email,
