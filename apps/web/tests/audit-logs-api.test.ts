@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, spyOn, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 
 // Provide fake keys so the lazy Stripe singleton can initialize in unit tests
@@ -70,10 +70,22 @@ const mockAuthSession = {
   userAgent: "Audit-Tester/1.0",
 };
 
+const activeSpies: Array<ReturnType<typeof spyOn>> = [];
+
+function trackSpy<T extends ReturnType<typeof spyOn>>(spy: T): T {
+  activeSpies.push(spy);
+  return spy;
+}
+
 describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
+  afterEach(() => {
+    while (activeSpies.length > 0) {
+      activeSpies.pop()?.mockRestore();
+    }
+  });
   describe("GET /api/orgs/[orgId]/audit-logs — Authentication & RBAC", () => {
     it("returns 401 Unauthorized if caller is unauthenticated", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue(null as never);
+      trackSpy(spyOn(authApi, "getSession")).mockResolvedValue(null as never);
 
       const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/audit-logs`, {
         method: "GET",
@@ -89,13 +101,13 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
     });
 
     it("returns 403 Forbidden if caller has viewer role", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue({
+      trackSpy(spyOn(authApi, "getSession")).mockResolvedValue({
         user: mockAuthUser,
         session: mockAuthSession,
       } as never);
 
       // Caller has 'viewer' role in orgMemberships
-      spyOn(dbMock, "select").mockReturnValue({
+      trackSpy(spyOn(dbMock, "select")).mockReturnValue({
         from: () => ({
           where: () => ({
             limit: async () => [{ orgId: testOrgId, role: "viewer" }],
@@ -117,12 +129,12 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
     });
 
     it("returns 403 Forbidden if caller has contributor role", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue({
+      trackSpy(spyOn(authApi, "getSession")).mockResolvedValue({
         user: mockAuthUser,
         session: mockAuthSession,
       } as never);
 
-      spyOn(dbMock, "select").mockReturnValue({
+      trackSpy(spyOn(dbMock, "select")).mockReturnValue({
         from: () => ({
           where: () => ({
             limit: async () => [{ orgId: testOrgId, role: "contributor" }],
@@ -142,13 +154,13 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
     });
 
     it("allows maintainer and owner roles to view audit logs (200 OK)", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue({
+      trackSpy(spyOn(authApi, "getSession")).mockResolvedValue({
         user: mockAuthUser,
         session: mockAuthSession,
       } as never);
 
       let selectCallCount = 0;
-      spyOn(dbMock, "select").mockImplementation(() => {
+      trackSpy(spyOn(dbMock, "select")).mockImplementation(() => {
         selectCallCount++;
         if (selectCallCount === 1) {
           // Role lookup via getUserOrgRole
@@ -234,13 +246,13 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
 
   describe("GET /api/orgs/[orgId]/audit-logs — System Actors & Edge Cases", () => {
     it("System Actor Handling: gracefully formats actor as null when actor_id is null (e.g. Stripe Webhooks)", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue({
+      trackSpy(spyOn(authApi, "getSession")).mockResolvedValue({
         user: mockAuthUser,
         session: mockAuthSession,
       } as never);
 
       let selectCallCount = 0;
-      spyOn(dbMock, "select").mockImplementation(() => {
+      trackSpy(spyOn(dbMock, "select")).mockImplementation(() => {
         selectCallCount++;
         if (selectCallCount === 1) {
           return {
@@ -303,13 +315,13 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
     });
 
     it("Pagination: respects limit and page query parameters", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue({
+      trackSpy(spyOn(authApi, "getSession")).mockResolvedValue({
         user: mockAuthUser,
         session: mockAuthSession,
       } as never);
 
       let selectCallCount = 0;
-      spyOn(dbMock, "select").mockImplementation(() => {
+      trackSpy(spyOn(dbMock, "select")).mockImplementation(() => {
         selectCallCount++;
         if (selectCallCount === 1) {
           return {
@@ -379,12 +391,12 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
     });
 
     it("rejects invalid query parameters with 400 Bad Request", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue({
+      trackSpy(spyOn(authApi, "getSession")).mockResolvedValue({
         user: mockAuthUser,
         session: mockAuthSession,
       } as never);
 
-      spyOn(dbMock, "select").mockReturnValue({
+      trackSpy(spyOn(dbMock, "select")).mockReturnValue({
         from: () => ({
           where: () => ({
             limit: async () => [{ orgId: testOrgId, role: "owner" }],
@@ -409,14 +421,14 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
 
   describe("Mutation Route Integration — Behind-the-Scenes Audit Writing", () => {
     it("Changing a team member's role (Task 71) successfully writes a 'member.role_updated' event", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue({
+      trackSpy(spyOn(authApi, "getSession")).mockResolvedValue({
         user: mockAuthUser,
         session: mockAuthSession,
       } as never);
 
       // Mock user role verification
       let selectCount = 0;
-      spyOn(dbMock, "select").mockImplementation(() => {
+      trackSpy(spyOn(dbMock, "select")).mockImplementation(() => {
         selectCount++;
         if (selectCount === 1) {
           // Caller role
@@ -445,7 +457,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
         } as unknown as MockDbChain;
       });
 
-      spyOn(dbMock, "update").mockReturnValue({
+      trackSpy(spyOn(dbMock, "update")).mockReturnValue({
         set: () => ({
           where: () => ({
             returning: async () => [
@@ -462,7 +474,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
       } as unknown as MockDbChain);
 
       let auditValues: any = null;
-      spyOn(dbMock, "insert").mockReturnValue({
+      trackSpy(spyOn(dbMock, "insert")).mockReturnValue({
         values: (vals: unknown) => {
           auditValues = vals as Record<string, unknown>;
           return {
@@ -499,13 +511,13 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
     });
 
     it("Activating a repository (Task 47) writes 'repo.activated' audit log", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue({
+      trackSpy(spyOn(authApi, "getSession")).mockResolvedValue({
         user: mockAuthUser,
         session: mockAuthSession,
       } as never);
 
       let selectCount = 0;
-      spyOn(dbMock, "select").mockImplementation(() => {
+      trackSpy(spyOn(dbMock, "select")).mockImplementation(() => {
         selectCount++;
         if (selectCount === 1) {
           // Caller role
@@ -554,7 +566,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
         } as unknown as MockDbChain;
       });
 
-      spyOn(githubModule, "getInstallationOctokit").mockReturnValue({
+      trackSpy(spyOn(githubModule, "getInstallationOctokit")).mockReturnValue({
         paginate: async () => [{ id: "998877", full_name: "devorbit/repo-test" }],
         rest: {
           apps: { listReposAccessibleToInstallation: {} },
@@ -564,7 +576,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
       let insertedAuditAction: any = null;
       let insertedAuditTarget: any = null;
 
-      spyOn(dbMock, "insert").mockImplementation((_table?: unknown) => {
+      trackSpy(spyOn(dbMock, "insert")).mockImplementation((_table?: unknown) => {
         return {
           values: (vals: unknown) => {
             const row = vals as Record<string, unknown>;
@@ -609,12 +621,12 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
     });
 
     it("Creating a guardrail (Task 60) writes 'guardrail.created' audit log", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue({
+      trackSpy(spyOn(authApi, "getSession")).mockResolvedValue({
         user: mockAuthUser,
         session: mockAuthSession,
       } as never);
 
-      spyOn(dbMock, "select").mockReturnValue({
+      trackSpy(spyOn(dbMock, "select")).mockReturnValue({
         from: () => ({
           where: () => ({
             limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
@@ -625,7 +637,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
       let capturedAction: any = null;
       let capturedTargetType: any = null;
 
-      spyOn(dbMock, "insert").mockImplementation(() => {
+      trackSpy(spyOn(dbMock, "insert")).mockImplementation(() => {
         return {
           values: (vals: unknown) => {
             const row = vals as Record<string, unknown>;
@@ -672,7 +684,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
       process.env.STRIPE_WEBHOOK_SECRET = "whsec_audit_test_secret";
       const stripe = getStripeClient();
 
-      spyOn(dbMock, "select").mockReturnValue({
+      trackSpy(spyOn(dbMock, "select")).mockReturnValue({
         from: () => ({
           where: () => ({
             limit: async () => [{ id: testOrgId }],
@@ -680,14 +692,14 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
         }),
       } as unknown as MockDbChain);
 
-      spyOn(dbMock, "update").mockReturnValue({
+      trackSpy(spyOn(dbMock, "update")).mockReturnValue({
         set: () => ({
           where: async () => [],
         }),
       } as unknown as MockDbChain);
 
       let capturedAuditValues: any = null;
-      spyOn(dbMock, "insert").mockReturnValue({
+      trackSpy(spyOn(dbMock, "insert")).mockReturnValue({
         values: (vals: unknown) => {
           capturedAuditValues = vals as Record<string, unknown>;
           return {

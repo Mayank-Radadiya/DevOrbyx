@@ -25,6 +25,7 @@ const testGuardrailId = "d1111111-1111-1111-1111-111111111111";
 
 describe("Task 94: Security Guardrail Logger Suite", () => {
   let logAuditActionSpy: ReturnType<typeof spyOn>;
+  let insertSpy: ReturnType<typeof spyOn> | null = null;
 
   beforeEach(() => {
     logAuditActionSpy = spyOn(auditLoggerModule, "logAuditAction").mockResolvedValue({
@@ -35,6 +36,8 @@ describe("Task 94: Security Guardrail Logger Suite", () => {
 
   afterEach(() => {
     logAuditActionSpy.mockRestore();
+    insertSpy?.mockRestore();
+    insertSpy = null;
   });
 
   describe("PII & Secret Redaction (redactSensitivePatterns)", () => {
@@ -95,7 +98,7 @@ describe("Task 94: Security Guardrail Logger Suite", () => {
     it("successfully inserts guardrail log and triggers audit action event", async () => {
       let capturedInsertValues: any = null;
 
-      spyOn(dbMock, "insert").mockReturnValue({
+      insertSpy = spyOn(dbMock, "insert").mockReturnValue({
         values: (vals: unknown) => {
           capturedInsertValues = vals;
           return {
@@ -152,7 +155,7 @@ describe("Task 94: Security Guardrail Logger Suite", () => {
     it("The Silent Failure Test: handles database errors gracefully without throwing", async () => {
       const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
 
-      spyOn(dbMock, "insert").mockImplementation(() => {
+      insertSpy = spyOn(dbMock, "insert").mockImplementation(() => {
         throw new Error("DB connection failure during guardrail log insert");
       });
 
@@ -186,7 +189,7 @@ describe("Task 94: Security Guardrail Logger Suite", () => {
     it("handles 50+ violations efficiently in chunked batches", async () => {
       const capturedChunks: any[] = [];
 
-      spyOn(dbMock, "insert").mockImplementation(
+      insertSpy = spyOn(dbMock, "insert").mockImplementation(
         () =>
           ({
             values: (vals: unknown[]) => {

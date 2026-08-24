@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, spyOn, afterEach } from "bun:test";
 import { db } from "../src/db";
 import { logAuditAction, sanitizeAuditMetadata } from "../src/lib/audit-logger";
 
@@ -107,10 +107,17 @@ describe("Task 79: Organization Audit Logger Utility Suite", () => {
   });
 
   describe("Audit Action Logging (logAuditAction)", () => {
+    let insertSpy: ReturnType<typeof spyOn> | null = null;
+
+    afterEach(() => {
+      insertSpy?.mockRestore();
+      insertSpy = null;
+    });
+
     it("The Silent Failure Test: gracefully catches database errors, logs to console, and resolves without throwing", async () => {
       const consoleErrorSpy = spyOn(console, "error").mockImplementation(() => {});
 
-      spyOn(dbMock, "insert").mockImplementation(() => {
+      insertSpy = spyOn(dbMock, "insert").mockImplementation(() => {
         throw new Error("FATAL: database connection deadlocked or table locked");
       });
 
@@ -143,7 +150,7 @@ describe("Task 79: Organization Audit Logger Utility Suite", () => {
     it("successfully inserts audit log row with sanitized metadata and user actor", async () => {
       let capturedValues: any = null;
 
-      spyOn(dbMock, "insert").mockReturnValue({
+      insertSpy = spyOn(dbMock, "insert").mockReturnValue({
         values: (vals: unknown) => {
           capturedValues = vals as Record<string, unknown>;
           return {
@@ -184,7 +191,7 @@ describe("Task 79: Organization Audit Logger Utility Suite", () => {
     it("handles system actors with null actorId seamlessly", async () => {
       let capturedValues: any = null;
 
-      spyOn(dbMock, "insert").mockReturnValue({
+      insertSpy = spyOn(dbMock, "insert").mockReturnValue({
         values: (vals: unknown) => {
           capturedValues = vals as Record<string, unknown>;
           return {

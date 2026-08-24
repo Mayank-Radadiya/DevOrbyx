@@ -5,7 +5,18 @@ from typing import Any
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+from app.activities.audit_streaming import (
+    deactivate_audit_destination_activity,
+    stream_audit_log_activity,
+)
 from app.activities.commit_summary import generate_commit_summary_activity
+from app.activities.github_git_activities import (
+    commit_fix_activity,
+    create_fix_pr_activity,
+    fetch_violation_context_activity,
+    generate_fix_activity,
+    mark_remediation_failed_activity,
+)
 from app.activities.incremental import (
     delete_file_embeddings_activity,
     fetch_specific_files_activity,
@@ -59,6 +70,7 @@ from app.activities.run_planning import (
 from app.activities.run_publish import create_pr_activity
 from app.activities.run_testing import run_tests_activity
 from app.core.config import settings
+from app.workflows.audit_streaming_workflow import AuditStreamingWorkflow
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
 from app.workflows.issue_triage import IssueTriageWorkflow
@@ -68,6 +80,7 @@ from app.workflows.metrics_workflow import (
     ensure_daily_metrics_schedule,
 )
 from app.workflows.pr_review import PRReviewWorkflow
+from app.workflows.remediation_workflow import AutoFixWorkflow
 from app.workflows.retention_workflow import (
     SCHEDULE_ID as RETENTION_SCHEDULE_ID,
 )
@@ -117,6 +130,13 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     prune_old_logs_activity,
     delete_expired_tokens_activity,
     hard_delete_expired_accounts_activity,
+    fetch_violation_context_activity,
+    generate_fix_activity,
+    commit_fix_activity,
+    create_fix_pr_activity,
+    mark_remediation_failed_activity,
+    stream_audit_log_activity,
+    deactivate_audit_destination_activity,
 ]
 
 
@@ -126,8 +146,10 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     IssueTriageWorkflow,
     PRReviewWorkflow,
     RunWorkflow,
+    AutoFixWorkflow,
     DailyMetricsWorkflow,
     DataRetentionWorkflow,
+    AuditStreamingWorkflow,
 ]
 
 

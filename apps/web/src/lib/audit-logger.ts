@@ -1,4 +1,6 @@
-import { db, auditLogs } from "@/db";
+import { and, eq } from "drizzle-orm";
+import { db, readDb, auditLogs, auditDestinations } from "@/db";
+import { startAuditStreamingWorkflow } from "./temporal";
 
 export interface LogAuditActionParams {
   orgId: string;
@@ -68,6 +70,7 @@ export function sanitizeAuditMetadata(
  * 2. System Actor Support: When actorId is null or omitted, records the event as a system action.
  * 3. Data Sanitization: Strips secrets and sensitive tokens from metadata payloads.
  * 4. Immutability: Inserts append-only records with current timestamp.
+ * 5. SIEM Forwarding: Asynchronously dispatches Temporal streaming workflows to active audit destinations.
  */
 export async function logAuditAction({
   orgId,
@@ -79,6 +82,7 @@ export async function logAuditAction({
 }: LogAuditActionParams): Promise<{ success: boolean; id?: string; error?: unknown }> {
   try {
     const sanitizedMeta = metadata ? sanitizeAuditMetadata(metadata) : null;
+    const now = new Date();
 
     const queryResult = db.insert(auditLogs).values({
       orgId,
@@ -87,7 +91,7 @@ export async function logAuditAction({
       targetType,
       targetId: targetId ? String(targetId) : null,
       metadata: sanitizedMeta,
-      createdAt: new Date(),
+      createdAt: now,
     });
 
     let res: Array<{ id: string }> | unknown;
@@ -100,6 +104,45 @@ export async function logAuditAction({
     }
 
     const inserted = Array.isArray(res) ? res[0] : null;
+    const logId = inserted?.id || `simulated-${Date.now()}`;
+
+    // Check for active SIEM audit destinations and trigger asynchronous streaming workflows
+    try {
+      const activeDestinations = await (readDb || db)
+        .select({ id: auditDestinations.id })
+        .from(auditDestinations)
+        .where(and(eq(auditDestinations.orgId, orgId), eq(auditDestinations.isActive, true)));
+
+      if (activeDestinations && activeDestinations.length > 0) {
+        for (const dest of activeDestinations) {
+          try {
+            await startAuditStreamingWorkflow({
+              orgId,
+              destinationId: dest.id,
+              logId,
+              action,
+              targetType,
+              targetId: targetId ? String(targetId) : null,
+              actorId: actorId || null,
+              metadata: sanitizedMeta,
+              createdAt: now,
+            });
+          } catch (streamErr) {
+            console.error(
+              `[Audit Logger] Failed to dispatch streaming workflow for destination ${dest.id}:`,
+              streamErr
+            );
+          }
+        }
+      }
+    } catch (destQueryErr) {
+      // Fail-safe: log error but do not disrupt main response flow
+      console.error(
+        "[Audit Logger] Error querying audit destinations for streaming:",
+        destQueryErr
+      );
+    }
+
     return { success: true, id: inserted?.id };
   } catch (error) {
     // Silent Failure: Log natively to server console, never crash user flow
