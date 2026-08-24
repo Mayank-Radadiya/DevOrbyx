@@ -95,7 +95,17 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
       expect(urls.some((u) => u.includes("/sign-in"))).toBe(true);
 
       // Verify priorities and change frequencies
+<<<<<<< HEAD
       const homeEntry = sitemapEntries.find((e) => !e.url.includes("/pricing") && !e.url.includes("/developers") && !e.url.includes("/status") && !e.url.includes("/sign-in"));
+=======
+      const homeEntry = sitemapEntries.find(
+        (e) =>
+          !e.url.includes("/pricing") &&
+          !e.url.includes("/developers") &&
+          !e.url.includes("/status") &&
+          !e.url.includes("/sign-in")
+      );
+>>>>>>> 403f1a1 (feat(compliance): implement legal pages & GDPR cookie consent UI (Task 109))
       expect(homeEntry?.priority).toBe(1.0);
       expect(homeEntry?.changeFrequency).toBe("daily");
 

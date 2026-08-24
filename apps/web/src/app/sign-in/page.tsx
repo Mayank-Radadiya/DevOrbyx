@@ -223,19 +223,19 @@ function SignInContent() {
       {/* Quiet Legal Footnote */}
       <p className="mt-6 text-center font-sans text-xs text-zinc-500 dark:text-zinc-400">
         By signing in, you agree to our{" "}
-        <a
-          href="#"
+        <Link
+          href="/legal/terms"
           className="text-zinc-700 underline underline-offset-4 decoration-zinc-300 transition-colors hover:text-zinc-950 hover:decoration-zinc-500 dark:text-zinc-300 dark:decoration-zinc-600 dark:hover:text-white dark:hover:decoration-zinc-300"
         >
           Terms of Service
-        </a>{" "}
+        </Link>{" "}
         and{" "}
-        <a
-          href="#"
+        <Link
+          href="/legal/privacy"
           className="text-zinc-700 underline underline-offset-4 decoration-zinc-300 transition-colors hover:text-zinc-950 hover:decoration-zinc-500 dark:text-zinc-300 dark:decoration-zinc-600 dark:hover:text-white dark:hover:decoration-zinc-300"
         >
           Privacy Policy
-        </a>
+        </Link>
         .
       </p>
 

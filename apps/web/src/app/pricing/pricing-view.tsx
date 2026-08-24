@@ -5,8 +5,22 @@ import Link from "next/link";
 import { Check, Sparkles, HelpCircle, ArrowRight, Zap, ShieldCheck, Building2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
 type BillingInterval = "monthly" | "yearly";
@@ -231,11 +245,15 @@ export function PricingView() {
                 <ul className="space-y-2.5 text-sm text-muted-foreground">
                   <li className="flex items-start gap-2.5">
                     <Check className="size-4 shrink-0 text-primary translate-y-0.5" />
-                    <span><strong>Unlimited</strong> active repositories</span>
+                    <span>
+                      <strong>Unlimited</strong> active repositories
+                    </span>
                   </li>
                   <li className="flex items-start gap-2.5">
                     <Check className="size-4 shrink-0 text-primary translate-y-0.5" />
-                    <span><strong>Unlimited</strong> PR reviews & chat</span>
+                    <span>
+                      <strong>Unlimited</strong> PR reviews & chat
+                    </span>
                   </li>
                   <li className="flex items-start gap-2.5">
                     <Check className="size-4 shrink-0 text-primary translate-y-0.5" />
@@ -292,43 +310,65 @@ export function PricingView() {
               <TableRow>
                 <TableCell className="font-medium">Active Repositories</TableCell>
                 <TableCell className="text-center font-mono text-xs">1</TableCell>
-                <TableCell className="text-center font-mono text-xs text-primary font-bold">100</TableCell>
+                <TableCell className="text-center font-mono text-xs text-primary font-bold">
+                  100
+                </TableCell>
                 <TableCell className="text-center font-mono text-xs">Unlimited</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="font-medium">Monthly PR Reviews</TableCell>
                 <TableCell className="text-center font-mono text-xs">10</TableCell>
-                <TableCell className="text-center font-mono text-xs text-primary font-bold">500</TableCell>
+                <TableCell className="text-center font-mono text-xs text-primary font-bold">
+                  500
+                </TableCell>
                 <TableCell className="text-center font-mono text-xs">Unlimited</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="font-medium">Project Brain Chat Queries</TableCell>
                 <TableCell className="text-center font-mono text-xs">50</TableCell>
-                <TableCell className="text-center font-mono text-xs text-primary font-bold">2,000</TableCell>
+                <TableCell className="text-center font-mono text-xs text-primary font-bold">
+                  2,000
+                </TableCell>
                 <TableCell className="text-center font-mono text-xs">Unlimited</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="font-medium">Deterministic Security Guardrails</TableCell>
                 <TableCell className="text-center text-xs">Standard</TableCell>
-                <TableCell className="text-center text-xs text-primary font-bold">Custom Rules</TableCell>
+                <TableCell className="text-center text-xs text-primary font-bold">
+                  Custom Rules
+                </TableCell>
                 <TableCell className="text-center text-xs">Custom + On-Prem</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="font-medium">Real-Time SSE Telemetry</TableCell>
                 <TableCell className="text-center text-xs text-muted-foreground">—</TableCell>
-                <TableCell className="text-center text-xs text-emerald-500 font-bold">✓ Included</TableCell>
-                <TableCell className="text-center text-xs text-emerald-500 font-bold">✓ Included</TableCell>
+                <TableCell className="text-center text-xs text-emerald-500 font-bold">
+                  ✓ Included
+                </TableCell>
+                <TableCell className="text-center text-xs text-emerald-500 font-bold">
+                  ✓ Included
+                </TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="font-medium">Personal Access Tokens (PAT)</TableCell>
-                <TableCell className="text-center text-xs text-emerald-500 font-bold">✓ Included</TableCell>
-                <TableCell className="text-center text-xs text-emerald-500 font-bold">✓ Included</TableCell>
-                <TableCell className="text-center text-xs text-emerald-500 font-bold">✓ Included</TableCell>
+                <TableCell className="text-center text-xs text-emerald-500 font-bold">
+                  ✓ Included
+                </TableCell>
+                <TableCell className="text-center text-xs text-emerald-500 font-bold">
+                  ✓ Included
+                </TableCell>
+                <TableCell className="text-center text-xs text-emerald-500 font-bold">
+                  ✓ Included
+                </TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="font-medium">Support Level</TableCell>
-                <TableCell className="text-center text-xs text-muted-foreground">Community</TableCell>
-                <TableCell className="text-center text-xs text-primary font-bold">Priority Email & Discord</TableCell>
+                <TableCell className="text-center text-xs text-muted-foreground">
+                  Community
+                </TableCell>
+                <TableCell className="text-center text-xs text-primary font-bold">
+                  Priority Email & Discord
+                </TableCell>
                 <TableCell className="text-center text-xs">24/7 Dedicated SLA</TableCell>
               </TableRow>
             </TableBody>
@@ -355,7 +395,8 @@ export function PricingView() {
             </h3>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed pl-6">
               Yes. You can upgrade from Free to Pro or switch between billing intervals at any time
-              directly in your Organization Settings. Prorated credits are automatically applied by Stripe.
+              directly in your Organization Settings. Prorated credits are automatically applied by
+              Stripe.
             </p>
           </Card>
 
@@ -365,9 +406,9 @@ export function PricingView() {
               <span>Do you train AI models on our proprietary code?</span>
             </h3>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed pl-6">
-              Never. DevOrbit maintains a strict zero-retention code privacy policy. Code snippets are
-              processed in ephemeral memory for the duration of the review and never stored or used
-              for model retraining.
+              Never. DevOrbit maintains a strict zero-retention code privacy policy. Code snippets
+              are processed in ephemeral memory for the duration of the review and never stored or
+              used for model retraining.
             </p>
           </Card>
 
@@ -378,7 +419,8 @@ export function PricingView() {
             </h3>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed pl-6">
               If you reach your plan quota, you will receive an in-app alert. You can upgrade to Pro
-              or contact us for temporary limit increases. Existing code reviews are never interrupted.
+              or contact us for temporary limit increases. Existing code reviews are never
+              interrupted.
             </p>
           </Card>
 
@@ -388,8 +430,9 @@ export function PricingView() {
               <span>How does GitHub App integration work?</span>
             </h3>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed pl-6">
-              DevOrbit connects via standard GitHub Webhooks. When a pull request is opened or updated,
-              our deterministic guardrails and AI agents automatically analyze the diff and leave comments.
+              DevOrbit connects via standard GitHub Webhooks. When a pull request is opened or
+              updated, our deterministic guardrails and AI agents automatically analyze the diff and
+              leave comments.
             </p>
           </Card>
         </div>
