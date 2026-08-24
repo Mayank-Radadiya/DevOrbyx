@@ -410,9 +410,9 @@ export const agentEventLogs = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`gen_random_uuid()`),
-    runId: uuid("run_id")
-      .notNull()
-      .references(() => runs.id, { onDelete: "cascade" }),
+    runId: uuid("run_id").references(() => runs.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id").references(() => orgs.id, { onDelete: "set null" }),
+    repoId: uuid("repo_id").references(() => repos.id, { onDelete: "set null" }),
     timestamp: timestamp("timestamp", { withTimezone: true, mode: "date" })
       .default(sql`clock_timestamp()`)
       .notNull(),
@@ -421,7 +421,10 @@ export const agentEventLogs = pgTable(
     actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
     costDelta: numeric("cost_delta", { precision: 10, scale: 6 }).default("0.000000").notNull(),
   },
-  (t) => [index("agent_event_logs_run_id_timestamp_idx").on(t.runId, t.timestamp)]
+  (t) => [
+    index("agent_event_logs_run_id_timestamp_idx").on(t.runId, t.timestamp),
+    index("agent_event_logs_org_timestamp_idx").on(t.orgId, t.timestamp.desc()),
+  ]
 );
 
 export type AgentEventLog = InferSelectModel<typeof agentEventLogs>;

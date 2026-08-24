@@ -13,7 +13,8 @@
   "dependencies": {
     "@devorbyx/configs": "*",
     "@devorbyx/shared-types": "*",
-    "ioredis": "^5.4.1"
+    "ioredis": "^5.4.1",
+    "jose": "6.2.2"
   },
   "devDependencies": {
     "@types/bun": "latest",

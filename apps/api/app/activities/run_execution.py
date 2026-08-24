@@ -7,6 +7,7 @@ from temporalio import activity
 
 from app.core.config import settings
 from app.core.database import get_db_pool
+from app.core.events import emit_event
 from app.services.sandbox.base import (
     SandboxHandle,
     SandboxSpec,
@@ -30,21 +31,18 @@ async def provision_sandbox_activity(run_id: str, repo_id: str, user_id: str) ->
             handle.name,
             run_id,
         )
-        event_id = await conn.fetchval(
-            """
-            INSERT INTO agent_event_logs (run_id, event_type, summary_text, actor_id, cost_delta)
-            VALUES ($1, 'sandbox_provisioned', $2, $3, 0.0)
-            RETURNING id
-            """,
-            run_id,
-            f"Sandbox provisioned via {provider.name}: {handle.name}",
-            user_id,
+        event_payload = await emit_event(
+            conn,
+            event_type="sandbox_provisioned",
+            summary_text=f"Sandbox provisioned via {provider.name}: {handle.name}",
+            actor_id=user_id,
+            run_id=run_id,
         )
 
     return {
         "sandbox_id": handle.name,
         "provider": handle.provider,
-        "event_id": str(event_id) if event_id else None,
+        "event_id": event_payload.get("id"),
     }
 
 
@@ -74,13 +72,11 @@ async def teardown_sandbox_activity(run_id: str) -> dict:
         await provider.teardown(handle)
 
         await conn.execute("UPDATE runs SET sandbox_id = NULL WHERE id = $1", run_id)
-        await conn.execute(
-            """
-            INSERT INTO agent_event_logs (run_id, event_type, summary_text, cost_delta)
-            VALUES ($1, 'sandbox_teardown', $2, 0.0)
-            """,
-            run_id,
-            json.dumps({"sandbox_id": sandbox_id})[:500],
+        await emit_event(
+            conn,
+            event_type="sandbox_teardown",
+            summary_text=json.dumps({"sandbox_id": sandbox_id})[:500],
+            run_id=run_id,
         )
 
     return {"torn_down": True, "sandbox_id": sandbox_id}

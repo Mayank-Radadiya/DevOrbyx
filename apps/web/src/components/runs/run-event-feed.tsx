@@ -1,0 +1,92 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import type { RunEvent } from "@/lib/hooks/use-run-events";
+
+const EVENT_COLORS: Record<string, string> = {
+  LLM_CALL: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  agent_step: "bg-blue-500/15 text-blue-700 dark:text-blue-400",
+  agent_loop_completed: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+  plan_generated: "bg-violet-500/15 text-violet-700 dark:text-violet-400",
+  gate_a_rejected: "bg-red-500/15 text-red-700 dark:text-red-400",
+  gate_b_rejected: "bg-red-500/15 text-red-700 dark:text-red-400",
+  sandbox_provisioned: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-400",
+  sandbox_teardown: "bg-slate-500/15 text-slate-700 dark:text-slate-400",
+  tests_run: "bg-teal-500/15 text-teal-700 dark:text-teal-400",
+  pr_created: "bg-green-500/15 text-green-700 dark:text-green-400",
+  pr_skipped: "bg-slate-500/15 text-slate-700 dark:text-slate-400",
+};
+
+function eventColor(type: string): string {
+  return EVENT_COLORS[type] || "bg-muted text-muted-foreground";
+}
+
+interface RunEventFeedProps {
+  events: RunEvent[];
+  connected: boolean;
+  className?: string;
+}
+
+export function RunEventFeed({ events, connected, className }: RunEventFeedProps) {
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [pinned, setPinned] = useState(true);
+
+  useEffect(() => {
+    if (pinned) {
+      bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+  }, [events.length, pinned]);
+
+  const totalCost = events.reduce((sum, e) => sum + (e.cost_delta || 0), 0);
+
+  return (
+    <div className={cn("flex min-h-0 flex-col rounded-md border", className)}>
+      <div className="flex items-center justify-between border-b px-3 py-2">
+        <div className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className={cn(
+              "inline-block size-2 rounded-full",
+              connected ? "animate-pulse bg-emerald-500" : "bg-muted-foreground"
+            )}
+          />
+          <span className="text-sm font-medium">Live activity</span>
+        </div>
+        <Badge variant="outline" className="font-mono">
+          ${totalCost.toFixed(6)}
+        </Badge>
+      </div>
+      <div
+        ref={scrollRef}
+        onScroll={() => {
+          const el = scrollRef.current;
+          if (!el) return;
+          setPinned(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
+        }}
+        className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-3"
+      >
+        {events.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">No events yet.</p>
+        ) : (
+          events.map((e) => (
+            <div key={e.id} className="flex items-start gap-2 text-sm">
+              <Badge
+                variant="outline"
+                className={cn("shrink-0 font-mono text-[11px]", eventColor(e.event_type))}
+              >
+                {e.event_type}
+              </Badge>
+              <span className="min-w-0 flex-1 break-words text-muted-foreground">
+                {e.summary_text}
+              </span>
+            </div>
+          ))
+        )}
+        <div ref={bottomRef} />
+      </div>
+    </div>
+  );
+}

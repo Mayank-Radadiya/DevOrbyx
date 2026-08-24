@@ -6,6 +6,8 @@ import { Check, Loader2, RefreshCw, X } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { RunStatusBadge } from "@/components/runs/run-status-badge";
+import { RunEventFeed } from "@/components/runs/run-event-feed";
+import { useRunEvents } from "@/lib/hooks/use-run-events";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { toastManager } from "@/components/ui/toast";
@@ -68,6 +70,7 @@ const DECIDER_ROLES = new Set(["owner", "maintainer"]);
  * active member steer the plan in natural language (Task 69).
  */
 export function RunReviewView({ orgId, repoId, runId, initialRun, userRole }: RunReviewViewProps) {
+  const { events, connected } = useRunEvents(orgId, repoId, runId);
   const router = useRouter();
   const [run, setRun] = useState<RunDetail>(initialRun);
   const [busy, setBusy] = useState<string | null>(null);
@@ -221,6 +224,8 @@ export function RunReviewView({ orgId, repoId, runId, initialRun, userRole }: Ru
           </AlertDescription>
         </Alert>
       )}
+
+      <RunEventFeed events={events} connected={connected} className="max-h-96" />
 
       <Card>
         <CardHeader>

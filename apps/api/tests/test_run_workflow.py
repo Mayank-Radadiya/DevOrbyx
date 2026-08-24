@@ -3,6 +3,7 @@
 import asyncio
 import json
 import uuid
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -291,13 +292,30 @@ async def test_update_run_status_missing_row_raises():
 async def test_generate_work_plan_activity_persists_and_backfills_testing_strategy():
     """Task 67: plan persisted to runs + event log; testingStrategy always populated."""
     mock_conn = AsyncMock()
-    mock_conn.fetchrow.return_value = {
-        "full_name": "devorbyx/sample",
-        "default_branch": "main",
-        "description": None,
+    event_row = {
+        "id": uuid.uuid4(),
+        "run_id": uuid.UUID(RUN_ID),
+        "org_id": uuid.UUID(ORG_ID),
+        "repo_id": uuid.UUID(REPO_ID),
+        "timestamp": datetime.now(UTC),
+        "event_type": "plan_generated",
+        "summary_text": "plan",
+        "actor_id": None,
+        "cost_delta": 0,
     }
+    mock_conn.fetchrow.side_effect = [
+        {  # repo lookup
+            "full_name": "devorbyx/sample",
+            "default_branch": "main",
+            "description": None,
+        },
+        {  # emit_event scope resolution
+            "repo_id": uuid.UUID(REPO_ID),
+            "org_id": uuid.UUID(ORG_ID),
+        },
+        event_row,  # emit_event INSERT ... RETURNING
+    ]
     mock_conn.execute.return_value = "UPDATE 1"
-    mock_conn.fetchval.return_value = uuid.uuid4()
     mock_pool = _mock_db(mock_conn)
 
     fallback_plan = _make_plan()
@@ -325,7 +343,12 @@ async def test_generate_work_plan_activity_persists_and_backfills_testing_strate
     assert out["plan"]["testingStrategy"] != ""
     # runs UPDATE + agent_event_logs INSERT + run_snapshots INSERT all hit DB
     assert mock_conn.execute.await_count >= 2
-    assert mock_conn.fetchval.await_count == 1
+    # snapshot insert receives the event id returned by emit_event
+    snapshot_calls = [
+        c for c in mock_conn.execute.await_args_list if "run_snapshots" in str(c.args[0])
+    ]
+    assert snapshot_calls, "run_snapshots INSERT missing"
+    assert snapshot_calls[0].args[1] == str(event_row["id"])
 
 
 # =============================================================================

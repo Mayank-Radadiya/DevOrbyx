@@ -4,6 +4,7 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from app.core.database import get_db_pool
+from app.core.events import emit_event
 from app.services.sandbox.base import SandboxHandle
 from app.services.sandbox.docker_provider import DockerSandboxProvider
 
@@ -50,14 +51,11 @@ async def run_tests_activity(run_id: str) -> dict:
             res = await provider.exec(handle, f"cd /workspace && {command}", timeout_s=timeout_s)
             summary = f"[{kind}] exit={res.exit_code} timed_out={res.timed_out}"
             output_parts.append(summary)
-            await conn.execute(
-                """
-                INSERT INTO agent_event_logs (run_id, event_type, summary_text, actor_id,
-                                              cost_delta)
-                VALUES ($1::uuid, 'tests_run', $2, NULL, 0.0)
-                """,
-                run_id,
-                f"{summary}\n{(res.stdout or '')[:400]}{(res.stderr or '')[:400]}",
+            await emit_event(
+                conn,
+                event_type="tests_run",
+                summary_text=f"{summary}\n{(res.stdout or '')[:400]}{(res.stderr or '')[:400]}",
+                run_id=run_id,
             )
             if res.timed_out or res.exit_code != 0:
                 detail = (

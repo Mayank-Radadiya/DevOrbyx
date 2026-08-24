@@ -1,13 +1,42 @@
 import Redis from "ioredis";
+import { jwtVerify } from "jose";
 import type { HealthResponse } from "@devorbyx/shared-types";
 
 const port = Number(process.env.PORT || 4001);
 const REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
+const SSE_TOKEN_SECRET = process.env.SSE_TOKEN_SECRET || "";
+const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || "http://localhost:3000";
+const HEARTBEAT_MS = 15_000;
 
-const redis = new Redis(REDIS_URL, {
-  lazyConnect: true,
-  maxRetriesPerRequest: 1,
-});
+const secretKey = SSE_TOKEN_SECRET ? new TextEncoder().encode(SSE_TOKEN_SECRET) : null;
+
+// Dedicated connection for pub/sub (a conn in subscriber mode can't run commands).
+const sub = new Redis(REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: null });
+const cmd = new Redis(REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 });
+
+interface Client {
+  runId: string;
+  write: (chunk: string) => void;
+  close: () => void;
+}
+
+const clients = new Map<Client, string>(); // client -> channel
+
+async function start() {
+  await sub.connect();
+  await sub.psubscribe("run:*:events");
+  sub.on("pmessage", (_pattern, channel, message) => {
+    for (const [client, ch] of clients) {
+      if (ch === channel) {
+        try {
+          client.write(`data: ${message}\n\n`);
+        } catch {
+          clients.delete(client);
+        }
+      }
+    }
+  });
+}
 
 const server = Bun.serve({
   port,
@@ -25,9 +54,8 @@ const server = Bun.serve({
 
     if (url.pathname === "/health/redis") {
       try {
-        await redis.connect();
-        const pong = await redis.ping();
-        redis.disconnect();
+        await cmd.connect();
+        const pong = await cmd.ping();
         const response: HealthResponse = {
           status: "ok",
           service: "sse-relay",
@@ -44,19 +72,81 @@ const server = Bun.serve({
       }
     }
 
-    // Placeholder for SSE subscription endpoint (to be implemented in Task 102)
     if (url.pathname === "/events") {
-      return new Response(
-        "SSE Relay Service Active. Event streams will be available in Task 102.",
-        {
-          status: 200,
-          headers: { "Content-Type": "text/plain" },
+      const runId = url.searchParams.get("runId") || "";
+      const token = url.searchParams.get("token") || "";
+
+      if (!runId || !/^[0-9a-f-]{36}$/i.test(runId)) {
+        return Response.json({ error: "invalid runId" }, { status: 400 });
+      }
+      if (!secretKey) {
+        return Response.json({ error: "relay not configured" }, { status: 503 });
+      }
+      try {
+        const { payload } = await jwtVerify(token, secretKey);
+        if (payload.runId !== runId) {
+          return Response.json({ error: "token/run mismatch" }, { status: 403 });
         }
-      );
+      } catch {
+        return Response.json({ error: "invalid or expired token" }, { status: 401 });
+      }
+
+      const channel = `run:${runId}:events`;
+      let heartbeat: ReturnType<typeof setInterval> | undefined;
+
+      const stream = new ReadableStream({
+        start(controller) {
+          const encoder = new TextEncoder();
+          const client: Client = {
+            runId,
+            write: (chunk) => controller.enqueue(encoder.encode(chunk)),
+            close: () => {
+              clearInterval(heartbeat);
+              clients.delete(client);
+              try {
+                controller.close();
+              } catch {
+                /* already closed */
+              }
+            },
+          };
+          clients.set(client, channel);
+          controller.enqueue(
+            encoder.encode(`retry: 3000\n\n: connected ${new Date().toISOString()}\n\n`)
+          );
+          heartbeat = setInterval(() => {
+            try {
+              client.write(`: heartbeat ${Date.now()}\n\n`);
+            } catch {
+              client.close();
+            }
+          }, HEARTBEAT_MS);
+        },
+        cancel() {
+          for (const [client, ch] of clients) {
+            if (ch === channel && client.runId === runId) client.close();
+          }
+        },
+      });
+
+      return new Response(stream, {
+        headers: {
+          "Content-Type": "text/event-stream",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+          "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
+          "X-Accel-Buffering": "no",
+        },
+      });
     }
 
     return new Response("Not Found", { status: 404 });
   },
+});
+
+start().catch((err) => {
+  console.error("[sse-relay] failed to subscribe:", err);
+  process.exit(1);
 });
 
 console.log(`[sse-relay] listening on http://localhost:${server.port}`);

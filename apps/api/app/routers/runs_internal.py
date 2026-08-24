@@ -4,6 +4,7 @@ import uuid
 from fastapi import APIRouter, Depends
 
 from app.core.database import get_db_pool
+from app.core.events import emit_event
 from app.security.internal_auth import verify_internal_api_secret
 from app.services.sandbox.base import SandboxHandle
 from app.services.sandbox.docker_provider import DockerSandboxProvider
@@ -55,11 +56,11 @@ async def teardown_run_sandbox(run_id: str) -> dict:
             "UPDATE runs SET sandbox_id = NULL, updated_at = now() WHERE id = $1::uuid",
             uuid.UUID(run_id),
         )
-        await conn.execute(
-            "INSERT INTO agent_event_logs (run_id, event_type, summary_text, actor_id)"
-            " VALUES ($1::uuid, 'sandbox_teardown', $2, NULL)",
-            uuid.UUID(run_id),
-            f"host-side cancel teardown: {sandbox_id}"[:500],
+        await emit_event(
+            conn,
+            event_type="sandbox_teardown",
+            summary_text=f"host-side cancel teardown: {sandbox_id}"[:500],
+            run_id=run_id,
         )
 
     return {"torn_down": torn_down, "sandbox_id": sandbox_id}

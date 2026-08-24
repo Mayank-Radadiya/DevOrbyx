@@ -9,6 +9,7 @@ from temporalio import activity
 from app.activities.run_gate_b import _DIFF_SCRIPT
 from app.core.config import settings
 from app.core.database import get_db_pool
+from app.core.events import emit_event
 from app.services.sandbox.base import SandboxHandle
 from app.services.sandbox.docker_provider import DockerSandboxProvider
 
@@ -79,13 +80,11 @@ async def create_pr_activity(run_id: str, repo_id: str) -> dict:
     async with pool.acquire() as conn:
         if res.status_code == 200 and data.get("skipped"):
             reason = data.get("reason", "skipped")
-            await conn.execute(
-                """
-                INSERT INTO agent_event_logs (run_id, event_type, summary_text)
-                VALUES ($1::uuid, 'pr_skipped', $2)
-                """,
-                run_id,
-                f"PR skipped: {reason}"[:500],
+            await emit_event(
+                conn,
+                event_type="pr_skipped",
+                summary_text=f"PR skipped: {reason}"[:500],
+                run_id=run_id,
             )
             return {"skipped": True, "reason": reason}
         if res.status_code == 200 and data.get("prUrl"):
@@ -95,13 +94,11 @@ async def create_pr_activity(run_id: str, repo_id: str) -> dict:
                 data["prUrl"],
                 int(data.get("prNumber") or 0),
             )
-            await conn.execute(
-                """
-                INSERT INTO agent_event_logs (run_id, event_type, summary_text)
-                VALUES ($1::uuid, 'pr_created', $2)
-                """,
-                run_id,
-                json.dumps(data)[:500],
+            await emit_event(
+                conn,
+                event_type="pr_created",
+                summary_text=json.dumps(data)[:500],
+                run_id=run_id,
             )
             return {"pr_url": data["prUrl"], "pr_number": data.get("prNumber")}
         detail = str(data.get("error", res.text))[:300]

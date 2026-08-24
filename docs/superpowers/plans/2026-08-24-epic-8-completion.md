@@ -81,8 +81,8 @@ Apply appendix findings except #4 (keep sse-relay stub until P2 rebuild) and #17
 
 ## Phase 2 — Observability pipeline (Tasks 102–106)
 
-- [ ] **2.1 Migration**: `agent_event_logs` ADD `org_id uuid NULL REFERENCES orgs`, `repo_id uuid NULL REFERENCES repos`, indexes `(run_id)`, `(org_id, timestamp DESC)`. Regenerate drizzle types.
-- [ ] **2.2 Shared plumbing**: `apps/api/app/core/redis_pool.py` (lazy module-level `redis.asyncio.from_url(settings.REDIS_URL)`, shared decode_responses=True client); `apps/api/app/core/events.py`:
+- [x] **2.1 Migration**: `agent_event_logs` ADD `org_id uuid NULL REFERENCES orgs`, `repo_id uuid NULL REFERENCES repos`, indexes `(run_id)`, `(org_id, timestamp DESC)`. Regenerate drizzle types.
+- [x] **2.2 Shared plumbing**: `apps/api/app/core/redis_pool.py` (lazy module-level `redis.asyncio.from_url(settings.REDIS_URL)`, shared decode_responses=True client); `apps/api/app/core/events.py`:
   ```python
   async def emit_event(conn, *, event_type, summary_text, actor_id=None,
                        run_id=None, org_id=None, repo_id=None,
@@ -91,15 +91,15 @@ Apply appendix findings except #4 (keep sse-relay stub until P2 rebuild) and #17
       # f"run:{run_id}:events" best-effort (never raises into caller)
   ```
   Payload shape = exact DB row (camelCase? NO — snake_case keys matching GET route output; decide once and use everywhere).
-- [ ] **2.3 Swap all 11 sites** (audit table pins): run_planning.py:69-81,299-306 · run_gate_b.py:112-119 · run_execution.py:33-42,77-84 · run_testing.py:53-61 · run_publish.py:82-89,98-105 · run_agent.py:56-62 (**delete `_publish_progress` entirely**) · routers/runs_internal.py:58-63. Each site passes run/org/repo ids already in scope.
-- [ ] **2.4 litellm_hooks.py** (separate process, cannot import core): extend `record_agent_event_log_db` (:284-302) to also lazy-publish row JSON to `run:{id}:events` via module-level aioredis (best-effort try/except). Insert now ALWAYS fires when org metadata present (org_id column makes non-run costs storable); include org_id/repo_id columns.
-- [ ] **2.5 Relay rewrite** `services/sse-relay/src/index.ts`: ioredis duplicate conn `psubscribe run:*:events`; channel regex → runId; `/events?runId=&token=` validates HS256 token (jose, `SSE_TOKEN_SECRET` env) claims {runId, orgId} match query; headers text/event-stream + CORS origin localhost:3000; heartbeat comment line 15s; cleanup on close. Add Dockerfile + persistent service in infra/docker-compose.yml (port 4001, REDIS_URL + SSE_TOKEN_SECRET env).
-- [ ] **2.6 Token mint**: `lib/sse-token.ts` (sign/verify, jose HS256, 300s exp) + Next route `api/orgs/[orgId]/repos/[repoId]/runs/[runId]/events/token/route.ts` (session-auth + org membership, verify run belongs to repo/org before signing).
-- [ ] **2.7 Task 106 replay API**: `GET .../runs/[runId]/events/route.ts` — drizzle select where runId order timestamp asc limit 500, snake_case payload identical to publish shape.
-- [ ] **2.8 Task 104 hook**: `apps/web/src/lib/hooks/use-run-events.ts(runId)` — fetch backfill on mount → EventSource(token URL), dedupe by id, exponential reconnect (1s..30s cap), expose {events, connected, totalCost}.
-- [ ] **2.9 Task 105 component**: `components/runs/run-event-feed.tsx` — color per event_type map, auto-scroll (ref bottom unless user scrolled up), running Σcost_delta footer.
-- [ ] **2.10 E2E VERIFY (the bar)**: start relay (`bun run dev:sse` + compose) → trigger real run OR synthetic emit_event script → watch event appear in DB → redis (redis-cli PSUBSCRIBE) → curl -N relay SSE → rendered feed in UI. Kill relay mid-stream → restart → hook reconnects. Record evidence.
-- [ ] **2.11** Commit: `feat(observability): emit_event pipeline, SSE relay, useRunEvents, run feed (102-106)`
+- [x] **2.3 Swap all 11 sites** (audit table pins): run_planning.py:69-81,299-306 · run_gate_b.py:112-119 · run_execution.py:33-42,77-84 · run_testing.py:53-61 · run_publish.py:82-89,98-105 · run_agent.py:56-62 (**delete `_publish_progress` entirely**) · routers/runs_internal.py:58-63. Each site passes run/org/repo ids already in scope.
+- [x] **2.4 litellm_hooks.py** (separate process, cannot import core): extend `record_agent_event_log_db` (:284-302) to also lazy-publish row JSON to `run:{id}:events` via module-level aioredis (best-effort try/except). Insert now ALWAYS fires when org metadata present (org_id column makes non-run costs storable); include org_id/repo_id columns.
+- [x] **2.5 Relay rewrite** `services/sse-relay/src/index.ts`: ioredis duplicate conn `psubscribe run:*:events`; channel regex → runId; `/events?runId=&token=` validates HS256 token (jose, `SSE_TOKEN_SECRET` env) claims {runId, orgId} match query; headers text/event-stream + CORS origin localhost:3000; heartbeat comment line 15s; cleanup on close. Add Dockerfile + persistent service in infra/docker-compose.yml (port 4001, REDIS_URL + SSE_TOKEN_SECRET env).
+- [x] **2.6 Token mint**: `lib/sse-token.ts` (sign/verify, jose HS256, 300s exp) + Next route `api/orgs/[orgId]/repos/[repoId]/runs/[runId]/events/token/route.ts` (session-auth + org membership, verify run belongs to repo/org before signing).
+- [x] **2.7 Task 106 replay API**: `GET .../runs/[runId]/events/route.ts` — drizzle select where runId order timestamp asc limit 500, snake_case payload identical to publish shape.
+- [x] **2.8 Task 104 hook**: `apps/web/src/lib/hooks/use-run-events.ts(runId)` — fetch backfill on mount → EventSource(token URL), dedupe by id, exponential reconnect (1s..30s cap), expose {events, connected, totalCost}.
+- [x] **2.9 Task 105 component**: `components/runs/run-event-feed.tsx` — color per event_type map, auto-scroll (ref bottom unless user scrolled up), running Σcost_delta footer.
+- [x] **2.10 E2E VERIFY (the bar)**: start relay (`bun run dev:sse` + compose) → trigger real run OR synthetic emit_event script → watch event appear in DB → redis (redis-cli PSUBSCRIBE) → curl -N relay SSE → rendered feed in UI. Kill relay mid-stream → restart → hook reconnects. Record evidence.
+- [x] **2.11** Commit: `feat(observability): emit_event pipeline, SSE relay, useRunEvents, run feed (102-106)`
 
 ## Phase 3 — Snapshots fidelity + viewer (107–108)
 

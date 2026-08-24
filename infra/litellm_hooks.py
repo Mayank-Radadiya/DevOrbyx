@@ -253,33 +253,74 @@ async def close_db_pool() -> None:
         _db_pool = None
 
 
+_redis_client: Any = None
+
+
+async def _get_redis() -> Any:
+    """Lazy shared Redis client for best-effort SSE event publishing."""
+    global _redis_client
+    if _redis_client is None:
+        import redis.asyncio as aioredis
+
+        _redis_client = aioredis.from_url(
+            os.environ.get("REDIS_URL", "redis://localhost:6379"),
+            decode_responses=True,
+        )
+    return _redis_client
+
+
+async def _publish_event(payload: dict[str, Any]) -> None:
+    """Best-effort publish of an agent_event_logs row to its run's SSE channel."""
+    run_id = payload.get("run_id")
+    if not run_id:
+        return
+    try:
+        import json as json_pkg
+
+        await (await _get_redis()).publish(
+            f"run:{run_id}:events", json_pkg.dumps(payload, default=str)
+        )
+    except Exception:  # noqa: BLE001 — publish must never break cost tracking
+        logger.debug("SSE publish failed for run %s", run_id)
+
+
 async def record_agent_event_log_db(
-    run_id: str,
+    run_id: str | None,
     event_type: str,
     summary_text: str,
     cost_delta: float,
     actor_id: str | None = None,
+    org_id: str | None = None,
+    repo_id: str | None = None,
 ) -> bool:
     """Asynchronously inserts an audit row into agent_event_logs in PostgreSQL.
 
+    Accepts events scoped by run_id OR just org_id (non-run LLM spend).
+    Publishes the persisted row to ``run:{id}:events`` for SSE consumers.
     Fail-safe: Returns False on any validation/DB error and never raises exceptions to callers.
     """
-    if not run_id:
+    if not run_id and not org_id:
         return False
 
-    # Validate UUID format for run_id
-    try:
-        run_uuid = uuid_pkg.UUID(str(run_id))
-    except (ValueError, TypeError, AttributeError):
-        logger.debug("Skipping agent_event_logs write for non-UUID run_id: %s", run_id)
-        return False
-
-    actor_uuid = None
-    if actor_id:
+    def _uuid(val: str | None) -> Any:
+        if not val:
+            return None
         try:
-            actor_uuid = uuid_pkg.UUID(str(actor_id))
+            return uuid_pkg.UUID(str(val))
         except (ValueError, TypeError, AttributeError):
-            actor_uuid = None
+            return None
+
+    run_uuid = _uuid(run_id)
+    org_uuid = _uuid(org_id)
+    repo_uuid = _uuid(repo_id)
+    actor_uuid = _uuid(actor_id)
+
+    if run_uuid is None and org_uuid is None:
+        logger.debug(
+            "Skipping agent_event_logs write: no valid run_id/org_id (run_id=%s)",
+            run_id,
+        )
+        return False
 
     pool = await get_db_pool()
     if pool is None:
@@ -291,22 +332,42 @@ async def record_agent_event_log_db(
 
     try:
         async with pool.acquire() as conn:
-            await conn.execute(
+            row = await conn.fetchrow(
                 """
                 INSERT INTO agent_event_logs (
                     run_id,
+                    org_id,
+                    repo_id,
                     event_type,
                     summary_text,
                     actor_id,
                     cost_delta,
                     timestamp
-                ) VALUES ($1, $2, $3, $4, $5, clock_timestamp())
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, clock_timestamp())
+                RETURNING id, run_id, org_id, repo_id, timestamp, event_type,
+                          summary_text, actor_id, cost_delta
                 """,
                 run_uuid,
+                org_uuid,
+                repo_uuid,
                 event_type,
                 summary_text,
                 actor_uuid,
                 Decimal(f"{cost_delta:.6f}"),
+            )
+        if row:
+            await _publish_event(
+                {
+                    "id": str(row["id"]),
+                    "run_id": str(row["run_id"]) if row["run_id"] else None,
+                    "org_id": str(row["org_id"]) if row["org_id"] else None,
+                    "repo_id": str(row["repo_id"]) if row["repo_id"] else None,
+                    "timestamp": row["timestamp"].isoformat(),
+                    "event_type": row["event_type"],
+                    "summary_text": row["summary_text"],
+                    "actor_id": str(row["actor_id"]) if row["actor_id"] else None,
+                    "cost_delta": float(row["cost_delta"]),
+                }
             )
         return True
     except Exception:
@@ -733,9 +794,12 @@ class SecretRedactionHook(CustomLogger):
             )
 
             # Un-stubbed: Persist LLM_CALL audit log into agent_event_logs table
-            run_id = metadata.get("run_id") if isinstance(metadata, dict) else None
-            actor_id = metadata.get("actor_id") if isinstance(metadata, dict) else None
-            if run_id:
+            md = metadata if isinstance(metadata, dict) else {}
+            run_id = md.get("run_id")
+            actor_id = md.get("actor_id")
+            org_id = md.get("org_id")
+            repo_id = md.get("repo_id")
+            if run_id or org_id:
                 prompt_tokens = usage.get("prompt_tokens", 0)
                 completion_tokens = usage.get("completion_tokens", 0)
                 summary_text = (
@@ -743,11 +807,13 @@ class SecretRedactionHook(CustomLogger):
                     f"{completion_tokens} completion tokens, cost ${cost_delta:.6f}"
                 )
                 await record_agent_event_log_db(
-                    run_id=str(run_id),
+                    run_id=str(run_id) if run_id else None,
                     event_type="LLM_CALL",
                     summary_text=summary_text,
                     cost_delta=cost_delta,
                     actor_id=str(actor_id) if actor_id else None,
+                    org_id=str(org_id) if org_id else None,
+                    repo_id=str(repo_id) if repo_id else None,
                 )
 
             # Task 15: increment live spend counters (budget_caps, runs).

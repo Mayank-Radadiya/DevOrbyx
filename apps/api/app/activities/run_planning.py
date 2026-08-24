@@ -9,6 +9,7 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from app.core.database import get_db_pool
+from app.core.events import emit_event
 from app.ingestion.embedder import normalize_uuid
 from app.schemas.run import RunWorkflowInput
 from app.services.plan_generator import PLAN_SYSTEM_PROMPT, generate_work_plan
@@ -66,19 +67,15 @@ async def _persist_plan(
                 model_name[:64],
             )
 
-            event_id = await conn.fetchval(
-                """
-                INSERT INTO agent_event_logs
-                    (run_id, event_type, summary_text, actor_id, cost_delta)
-                VALUES ($1::uuid, $2, $3, $4::uuid, $5::numeric)
-                RETURNING id
-                """,
-                normalize_uuid(run_id),
-                event_type,
-                f"{plan_payload.get('summary', '')[:500]}",
-                normalize_uuid(actor_user_id) if actor_user_id else None,
-                cost_delta,
+            event_payload = await emit_event(
+                conn,
+                event_type=event_type,
+                summary_text=f"{plan_payload.get('summary', '')[:500]}",
+                actor_id=actor_user_id,
+                run_id=run_id,
+                cost_delta=cost_delta,
             )
+            event_id = event_payload.get("id")
 
             await conn.execute(
                 """
@@ -296,13 +293,11 @@ async def persist_gate_a_rejection_activity(
             summary,
             json.dumps(plan_payload),
         )
-        await conn.execute(
-            """
-            INSERT INTO agent_event_logs (run_id, event_type, summary_text, actor_id)
-            VALUES ($1::uuid, 'gate_a_rejected', $2, NULL)
-            """,
-            normalize_uuid(run_id),
-            "; ".join(str(v.get("message", "")) for v in violations)[:500],
+        await emit_event(
+            conn,
+            event_type="gate_a_rejected",
+            summary_text="; ".join(str(v.get("message", "")) for v in violations)[:500],
+            run_id=run_id,
         )
     return {"run_id": run_id, "violations": violations}
 

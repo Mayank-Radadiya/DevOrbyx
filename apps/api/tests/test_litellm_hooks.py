@@ -570,8 +570,22 @@ async def test_record_agent_event_log_db_mock_success(monkeypatch):
     executed_calls = []
 
     class MockConn:
-        async def execute(self, query, *args):
+        async def fetchrow(self, query, *args):
             executed_calls.append({"query": query, "args": args})
+            row = {
+                "id": uuid.uuid4(),
+                "run_id": uuid.UUID(test_run_id),
+                "org_id": None,
+                "repo_id": None,
+                "timestamp": __import__("datetime").datetime.now(
+                    __import__("datetime").timezone.utc
+                ),
+                "event_type": "LLM_CALL",
+                "summary_text": "LLM call gpt-4o: 100 tokens, cost $0.002500",
+                "actor_id": uuid.UUID(test_actor_id),
+                "cost_delta": 0.0025,
+            }
+            return {k: row[k] for k in row}
 
     class MockPoolAcquireContext:
         async def __aenter__(self):
@@ -601,9 +615,11 @@ async def test_record_agent_event_log_db_mock_success(monkeypatch):
     assert len(executed_calls) == 1
     assert "INSERT INTO agent_event_logs" in executed_calls[0]["query"]
     assert executed_calls[0]["args"][0] == uuid.UUID(test_run_id)
-    assert executed_calls[0]["args"][1] == "LLM_CALL"
-    assert executed_calls[0]["args"][2] == "LLM call gpt-4o: 100 tokens, cost $0.002500"
-    assert executed_calls[0]["args"][3] == uuid.UUID(test_actor_id)
+    assert executed_calls[0]["args"][1] is None  # org_id
+    assert executed_calls[0]["args"][2] is None  # repo_id
+    assert executed_calls[0]["args"][3] == "LLM_CALL"
+    assert executed_calls[0]["args"][4] == "LLM call gpt-4o: 100 tokens, cost $0.002500"
+    assert executed_calls[0]["args"][5] == uuid.UUID(test_actor_id)
 
 
 @pytest.mark.asyncio
@@ -615,7 +631,9 @@ async def test_async_success_hook_invokes_db_persistence(monkeypatch):
     test_actor_id = str(uuid.uuid4())
     db_calls = []
 
-    async def mock_record_db(run_id, event_type, summary_text, cost_delta, actor_id=None):
+    async def mock_record_db(
+        run_id, event_type, summary_text, cost_delta, actor_id=None, org_id=None, repo_id=None
+    ):
         db_calls.append(
             {
                 "run_id": run_id,
@@ -623,6 +641,8 @@ async def test_async_success_hook_invokes_db_persistence(monkeypatch):
                 "summary_text": summary_text,
                 "cost_delta": cost_delta,
                 "actor_id": actor_id,
+                "org_id": org_id,
+                "repo_id": repo_id,
             }
         )
         return True

@@ -10,6 +10,7 @@ from temporalio import activity
 
 from app.activities.run_execution import teardown_sandbox_activity
 from app.core.database import get_db_pool
+from app.core.events import emit_event
 from app.services.sandbox.base import SandboxHandle
 from app.services.sandbox.docker_provider import DockerSandboxProvider
 
@@ -109,13 +110,11 @@ async def persist_gate_b_rejection_activity(run_id: str, violations: list[dict])
                 summary,
                 json.dumps(plan),
             )
-            await conn.execute(
-                """
-                INSERT INTO agent_event_logs (run_id, event_type, summary_text, actor_id)
-                VALUES ($1, 'gate_b_rejected', $2, NULL)
-                """,
-                run_id,
-                messages,
+            await emit_event(
+                conn,
+                event_type="gate_b_rejected",
+                summary_text=messages,
+                run_id=run_id,
             )
     return {"persisted": True, "violations": len(violations)}
 
