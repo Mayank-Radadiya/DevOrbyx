@@ -19,6 +19,7 @@ import httpx
 from pydantic import BaseModel
 
 from app.core.config import settings
+from app.core.secrets import secrets_manager
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +41,29 @@ def _strip_json_fences(raw: str) -> str:
     if clean.endswith("```"):
         clean = clean[:-3]
     return clean.strip()
+
+
+def provider_from_model(model_name: str) -> str | None:
+    """Map a LiteLLM model id to its BYOK provider (Task 114)."""
+    if model_name.startswith("anthropic/"):
+        return "anthropic"
+    if model_name.startswith(("openai/", "gpt-", "o1", "o3", "text-embedding")):
+        return "openai"
+    return None
+
+
+async def resolve_byok_api_key(
+    org_id: str | None, model_name: str, override: str | None
+) -> str | None:
+    """BYOK routing (Task 112-114): tenant key wins over the platform key."""
+    if override or not org_id:
+        return override
+    provider = provider_from_model(model_name)
+    if not provider:
+        return None
+    data = await secrets_manager.get_byok_key(org_id, provider)
+    key = data.get("api_key")
+    return str(key) if key else None
 
 
 async def call_litellm_json[T: BaseModel](
@@ -67,7 +91,8 @@ async def call_litellm_json[T: BaseModel](
     base_url = (settings.LITELLM_PROXY_URL or "http://localhost:4000").rstrip("/")
     endpoint = f"{base_url}/chat/completions"
     resolved_model = model or settings.RUN_PLAN_MODEL
-    auth_token = api_key_override or settings.LITELLM_MASTER_KEY
+    byok_key = await resolve_byok_api_key(org_id, resolved_model, api_key_override)
+    auth_token = byok_key or settings.LITELLM_MASTER_KEY
     headers = {"Content-Type": "application/json"}
     if auth_token:
         headers["Authorization"] = f"Bearer {auth_token}"

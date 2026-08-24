@@ -141,6 +141,43 @@ class SecretsManager:
 
         return cleaned
 
+    async def set_secret_dict(self, path: str, data: dict[str, Any]) -> bool:
+        """Write key-value secrets to a KV-v2 path (Task 112 BYOK)."""
+        clean_path = path.removeprefix("secret/").removeprefix("data/")
+        try:
+            async with httpx.AsyncClient(timeout=4.0) as client:
+                res = await client.post(
+                    f"{self.vault_addr}/v1/secret/data/{clean_path}",
+                    headers={"X-Vault-Token": self.vault_token},
+                    json={"data": data},
+                )
+                if res.status_code in (200, 204):
+                    self._cache[f"kv:{clean_path}"] = {
+                        "data": data,
+                        "expires_at": time.time() + self.cache_ttl,
+                    }
+                    return True
+                logger.warning(f"Vault HTTP {res.status_code} writing path '{clean_path}'.")
+                return False
+        except Exception as e:
+            logger.warning(f"Failed to write Vault secret path '{clean_path}': {e}")
+            return False
+
+    async def delete_secret(self, path: str) -> bool:
+        """Soft-delete a KV-v2 secret path (versioned; recoverable via undelete)."""
+        clean_path = path.removeprefix("secret/").removeprefix("data/")
+        self._cache.pop(f"kv:{clean_path}", None)
+        try:
+            async with httpx.AsyncClient(timeout=4.0) as client:
+                res = await client.delete(
+                    f"{self.vault_addr}/v1/secret/data/{clean_path}",
+                    headers={"X-Vault-Token": self.vault_token},
+                )
+                return res.status_code in (200, 204, 404)
+        except Exception as e:
+            logger.warning(f"Failed to delete Vault secret path '{clean_path}': {e}")
+            return False
+
     async def get_byok_key(self, org_id: str, provider: str) -> dict[str, Any]:
         """Resolve tenant BYOK (Bring Your Own Key) secret for LLM execution (Task 30)."""
         return await self.get_secret_dict(f"devorbyx/byok/{org_id}/{provider}")

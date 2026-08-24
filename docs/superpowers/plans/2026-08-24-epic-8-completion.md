@@ -118,7 +118,7 @@ Apply appendix findings except #4 (keep sse-relay stub until P2 rebuild) and #17
 
 ## Phase 6 — BYOK (112–114)
 
-- [ ] **6.1** Vault write method on SecretsManager (`set_secret_dict(path, data)`); routes `api/orgs/[orgId]/byok/route.ts` GET (providers configured — path refs only, never key material) + PUT (provider+key → vault write + upsert byok_keys row storing vault path) + DELETE `[provider]`. All withRole owner. Zod validation.
+- [x] **6.1** Vault write method on SecretsManager (`set_secret_dict(path, data)`); routes `api/orgs/[orgId]/byok/route.ts` GET (providers configured — path refs only, never key material) + PUT (provider+key → vault write + upsert byok_keys row storing vault path) + DELETE `[provider]`. All withRole owner. Zod validation.
 - [ ] **6.2 UI** `dashboard/[slug]/settings/keys/page.tsx` owner-gated: provider select (anthropic/openai), write-only key input, configured-provider list, delete confirm dialog.
 - [ ] **6.3 Routing**: `core/litellm.py` resolves provider from model prefix (anthropic/_, openai/_) → `secrets_manager.get_byok_key(org_id, provider)` → non-empty ⇒ body.api_key override. TS sites: internal GET endpoint on FastAPI `api/internal/byok/{org_id}/{provider}` (verify_internal_api_secret) fetched+cached 300s by web lib, passed as apiKey to createOpenAI/embed client. Fix misleading comment `litellm_config.yaml:38`. VERIFY: seed real test-org key (init-vault.sh pattern) → trigger triage + chat → confirm upstream calls authenticated via BYOK (proxy logs / platform-key revocation probe), both sites.
 

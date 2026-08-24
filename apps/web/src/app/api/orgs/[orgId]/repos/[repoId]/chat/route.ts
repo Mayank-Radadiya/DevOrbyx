@@ -10,6 +10,7 @@ import { chatRequestSchema } from "@/lib/validations/chat";
 import { buildChatSystemPrompt, type CodebaseChunk } from "@/lib/chat/prompt";
 import { fetchRagContext } from "@/lib/chat/rag";
 import { findRelevantCode } from "@/lib/ai/vector-search";
+import { getByokKey } from "@/lib/byok-client";
 import { checkAndIncrementUsage, UsageLimitExceededError } from "@/lib/billing/usage";
 
 export const dynamic = "force-dynamic";
@@ -135,7 +136,7 @@ export const POST = withRole("viewer", async (req, { user, orgId, params }) => {
   // 5. Retrieve RAG chunks: try direct pgvector similarity search, fallback to FastAPI if needed
   let ragChunks: CodebaseChunk[] = [];
   try {
-    ragChunks = await findRelevantCode(searchQuery, targetRepoId, 5);
+    ragChunks = await findRelevantCode(searchQuery, targetRepoId, 5, orgId);
   } catch (error) {
     console.warn(`[Project Brain Chat] findRelevantCode error: ${(error as Error).message}`);
   }
@@ -166,13 +167,17 @@ export const POST = withRole("viewer", async (req, { user, orgId, params }) => {
   const litellmApiKey =
     process.env.LITELLM_MASTER_KEY || process.env.OPENAI_API_KEY || "devorbyx_litellm_proxy_key";
 
-  const openai = createOpenAI({
-    baseURL,
-    apiKey: litellmApiKey,
-  });
-
   const selectedModel =
     requestedModel || process.env.AI_CHAT_MODEL || process.env.AI_CONTEXT_MODEL || "gpt-4o";
+
+  // BYOK (Task 114): tenant key wins when configured for the selected model's provider.
+  const chatProvider = selectedModel.startsWith("anthropic/") ? "anthropic" : "openai";
+  const byokKey = await getByokKey(orgId, chatProvider);
+
+  const openai = createOpenAI({
+    baseURL,
+    apiKey: byokKey || litellmApiKey,
+  });
 
   const coreMessages: CoreMessage[] = messages.map((m) => ({
     role: m.role as "user" | "assistant" | "system",

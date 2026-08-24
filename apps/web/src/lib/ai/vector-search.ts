@@ -3,6 +3,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { cosineDistance, eq, and, sql, asc } from "drizzle-orm";
 import { db, repoDocuments } from "@/db";
 import { isValidUuid } from "@/lib/rbac";
+import { getByokKey } from "@/lib/byok-client";
 
 export interface RelevantCodeChunk {
   id: string;
@@ -20,27 +21,33 @@ export interface FindRelevantCodeOptions {
 
 /**
  * Creates a configured OpenAI-compatible client for embedding generation via LiteLLM proxy or direct provider.
+ * Uses the org's BYOK OpenAI key when configured (Task 114).
  */
-function getEmbeddingsClient() {
+async function getEmbeddingsClient(orgId?: string) {
   const litellmProxyUrl = process.env.LITELLM_PROXY_URL || "http://localhost:4000";
   const baseURL = litellmProxyUrl.endsWith("/v1")
     ? litellmProxyUrl
     : `${litellmProxyUrl.replace(/\/+$/, "")}/v1`;
 
-  const litellmApiKey =
+  let apiKey =
     process.env.LITELLM_MASTER_KEY || process.env.OPENAI_API_KEY || "devorbyx_litellm_proxy_key";
+
+  if (orgId) {
+    const byok = await getByokKey(orgId, "openai");
+    if (byok) apiKey = byok;
+  }
 
   return createOpenAI({
     baseURL,
-    apiKey: litellmApiKey,
+    apiKey,
   });
 }
 
 /**
  * Generates a 1536-dimensional search vector for the given query text.
  */
-export async function generateQueryEmbedding(query: string): Promise<number[]> {
-  const openai = getEmbeddingsClient();
+export async function generateQueryEmbedding(query: string, orgId?: string): Promise<number[]> {
+  const openai = await getEmbeddingsClient(orgId);
   const modelName = process.env.AI_EMBEDDING_MODEL || "text-embedding-3-small";
 
   const { embedding } = await embed({
@@ -68,7 +75,8 @@ export async function generateQueryEmbedding(query: string): Promise<number[]> {
 export async function findRelevantCode(
   query: string,
   repoId: string,
-  limit = 5
+  limit = 5,
+  orgId?: string
 ): Promise<RelevantCodeChunk[]> {
   const cleanQuery = query?.trim();
   if (!cleanQuery) {
@@ -82,7 +90,7 @@ export async function findRelevantCode(
   const safeLimit = Math.max(1, Math.min(limit || 5, 50));
 
   try {
-    const queryVector = await generateQueryEmbedding(cleanQuery);
+    const queryVector = await generateQueryEmbedding(cleanQuery, orgId);
 
     // Compute cosine similarity: 1 - cosine_distance
     const similarityExpr = sql<number>`round((1 - (${cosineDistance(repoDocuments.embedding, queryVector)}))::numeric, 4)::float`;

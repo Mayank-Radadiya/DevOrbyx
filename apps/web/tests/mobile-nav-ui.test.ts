@@ -43,6 +43,7 @@ describe("Task 89: Responsive workspace navigation (sidebar + mobile sheet)", ()
         `${base}/settings/billing`,
         `${base}/settings/costs`,
         `${base}/settings/budgets`,
+        `${base}/settings/keys`,
         `${base}/settings/guardrails`,
         `${base}/settings/audit-logs`,
       ]);

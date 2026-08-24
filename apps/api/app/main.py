@@ -4,6 +4,7 @@ from fastapi import FastAPI, HTTPException
 from app.core.config import settings
 from app.core.secrets import SecretsManager, secrets_manager
 from app.core.sentry import init_sentry
+from app.routers.byok import router as byok_router
 from app.routers.chunk import router as chunk_router
 from app.routers.embed import router as embed_router
 from app.routers.repos import router as repos_router
@@ -18,6 +19,7 @@ app.include_router(chunk_router)
 app.include_router(embed_router)
 app.include_router(search_router)
 app.include_router(runs_internal_router)
+app.include_router(byok_router)
 
 
 @app.get("/health")
