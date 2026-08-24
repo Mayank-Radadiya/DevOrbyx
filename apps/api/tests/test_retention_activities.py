@@ -144,11 +144,20 @@ async def test_delete_expired_tokens_activity_deletes_expired_only():
 async def test_hard_delete_expired_accounts_deletes_only_past_grace():
     """Fetches soft-deleted ids past the grace cutoff and hard-deletes them."""
     user_a = str(uuid.uuid4())
-    user_b = str(uuid.uuid4())  # still inside grace window; must not be touched
+    user_b = str(uuid.uuid4())  # deleted_at NULL; must never be purged
 
     async def fake_fetch(sql, *args):
         if "FROM users" in sql:
-            return [{"id": user_a}]
+            # Insurance against a regression dropping the WHERE predicates:
+            # without them this SELECT would match EVERY user (mass purge).
+            assert "deleted_at IS NOT NULL" in sql
+            assert "deleted_at < $1" in sql
+            rows = [
+                {"id": user_a, "deleted_at": datetime.now(UTC) - timedelta(days=40)},
+                {"id": user_b, "deleted_at": None},
+            ]
+            cutoff = args[0]
+            return [r for r in rows if r["deleted_at"] is not None and r["deleted_at"] < cutoff]
         return []
 
     conn = _db_conn(execute_results=["DELETE 1"])
