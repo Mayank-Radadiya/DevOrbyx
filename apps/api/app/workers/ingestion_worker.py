@@ -9,6 +9,7 @@ from app.activities.audit_streaming import (
     deactivate_audit_destination_activity,
     stream_audit_log_activity,
 )
+from app.activities.budget_activities import rotate_budget_periods_activity
 from app.activities.commit_summary import generate_commit_summary_activity
 from app.activities.data_export import (
     aggregate_user_data_activity,
@@ -83,6 +84,13 @@ from app.activities.webhook_activities import (
 from app.core.config import settings
 from app.core.sentry import SentryInterceptor, init_sentry
 from app.workflows.audit_streaming_workflow import AuditStreamingWorkflow
+from app.workflows.budget_rotation_workflow import (
+    SCHEDULE_ID as BUDGET_ROTATION_SCHEDULE_ID,
+)
+from app.workflows.budget_rotation_workflow import (
+    BudgetRotationWorkflow,
+    ensure_budget_rotation_schedule,
+)
 from app.workflows.data_export_workflow import DataExportWorkflow
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
@@ -158,6 +166,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     aggregate_user_data_activity,
     generate_and_upload_export_file_activity,
     notify_user_data_export_activity,
+    rotate_budget_periods_activity,
 ]
 
 
@@ -173,6 +182,7 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     AuditStreamingWorkflow,
     WebhookDispatchWorkflow,
     DataExportWorkflow,
+    BudgetRotationWorkflow,
 ]
 
 
@@ -224,6 +234,15 @@ async def run_ingestion_worker(
     except Exception as sched_err:
         logger.warning(
             "Failed to ensure data-retention schedule; continuing without it: %s",
+            sched_err,
+        )
+
+    try:
+        await ensure_budget_rotation_schedule(client, task_queue=tq)
+        logger.info("Budget-rotation cron schedule ensured ('%s')", BUDGET_ROTATION_SCHEDULE_ID)
+    except Exception as sched_err:
+        logger.warning(
+            "Failed to ensure budget-rotation schedule; continuing without it: %s",
             sched_err,
         )
 

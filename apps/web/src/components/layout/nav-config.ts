@@ -3,12 +3,14 @@ import {
   Activity,
   BarChart3,
   CreditCard,
+  DollarSign,
   GitBranch,
   LayoutDashboard,
   ScrollText,
   Settings,
   Shield,
   Users,
+  Wallet,
 } from "lucide-react";
 
 /**
@@ -44,6 +46,8 @@ export function buildOrgNav(orgSlug: string): OrgNav {
       { label: "Settings", href: `${base}/settings`, icon: Settings, exact: true },
       { label: "Team", href: `${base}/settings/team`, icon: Users },
       { label: "Billing", href: `${base}/settings/billing`, icon: CreditCard },
+      { label: "Costs", href: `${base}/settings/costs`, icon: DollarSign },
+      { label: "Budgets", href: `${base}/settings/budgets`, icon: Wallet },
       { label: "Guardrails", href: `${base}/settings/guardrails`, icon: Shield },
       { label: "Audit Logs", href: `${base}/settings/audit-logs`, icon: ScrollText },
     ],

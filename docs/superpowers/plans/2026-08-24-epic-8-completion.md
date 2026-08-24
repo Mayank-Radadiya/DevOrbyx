@@ -112,9 +112,9 @@ Apply appendix findings except #4 (keep sse-relay stub until P2 rebuild) and #17
 
 ## Phase 5 — Costs & budgets UI (110–111)
 
-- [ ] **5.1** Rotation: Temporal schedule `budget-period-rotation` daily (registered alongside worker in ingestion_worker.py) — resets current_spend=0, period_start=now for caps whose monthly boundary passed.
-- [ ] **5.2 Dashboard** `dashboard/[slug]/settings/costs/page.tsx` + view: spend per repo/run (SQL agg over agent_event_logs.cost_delta via org_id/repo_id cols), remaining-vs-cap bars, 30-day series as CSS bars (no chart lib). Nav entry. VERIFY: trigger several instrumented LLM calls → chart shows nonzero data.
-- [ ] **5.3 Caps UI** `dashboard/[slug]/settings/budgets/page.tsx` Owner-gated (server redirect non-owner + prove 403 via API as non-owner member): forms for three cap types (per_issue w/ issue picker), progress bars vs current_spend, warn ≥80%, edit/delete existing. VERIFY with real spend accrual.
+- [x] **5.1** Rotation: Temporal schedule `budget-period-rotation` daily (registered alongside worker in ingestion_worker.py) — resets current_spend=0, period_start=now for caps whose monthly boundary passed.
+- [x] **5.2 Dashboard** `dashboard/[slug]/settings/costs/page.tsx` + view: spend per repo/run (SQL agg over agent_event_logs.cost_delta via org_id/repo_id cols), remaining-vs-cap bars, 30-day series as CSS bars (no chart lib). Nav entry. VERIFY: trigger several instrumented LLM calls → chart shows nonzero data.
+- [x] **5.3 Caps UI** `dashboard/[slug]/settings/budgets/page.tsx` Owner-gated (server redirect non-owner + prove 403 via API as non-owner member): forms for three cap types (per_issue w/ issue picker), progress bars vs current_spend, warn ≥80%, edit/delete existing. VERIFY with real spend accrual.
 
 ## Phase 6 — BYOK (112–114)
 
