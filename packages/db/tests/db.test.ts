@@ -76,6 +76,10 @@ import {
   orgsRelations,
   personalAccessTokens,
   personalAccessTokensRelations,
+  remediationTasks,
+  remediationTasksRelations,
+  remediationTaskStatusEnum,
+  remediationTaskStatusZodSchema,
   repoIngestionStatusEnum,
   repoIngestionStatusZodSchema,
   repoMetrics,
@@ -105,6 +109,8 @@ import {
   selectOrgSchema,
   selectOrgUsageSchema,
   selectPersonalAccessTokenSchema,
+  selectRemediationTaskSchema,
+  insertRemediationTaskSchema,
   selectRepoMetricSchema,
   selectRepoSchema,
   selectRunSchema,
@@ -649,7 +655,10 @@ describe("@devorbyx/web db schema suite", () => {
       ...uniqueConstraints.map((u) => ({ name: u.name, columns: u.columns.map((c) => c.name) })),
       ...indexes
         .filter((i) => i.config.unique)
-        .map((i) => ({ name: i.config.name, columns: i.config.columns.map((c) => (c as { name: string }).name) })),
+        .map((i) => ({
+          name: i.config.name,
+          columns: i.config.columns.map((c) => (c as { name: string }).name),
+        })),
     ];
     const repoDateUq = uniques.find((u) => u.name === "repo_metrics_repo_id_date_unique");
     expect(repoDateUq).toBeDefined();
@@ -665,7 +674,9 @@ describe("@devorbyx/web db schema suite", () => {
   it("declares guardrail_logs composite index on (repo_id, created_at)", () => {
     const { indexes } = getTableConfig(guardrailLogs);
 
-    const composite = indexes.find((i) => i.config.name === "guardrail_logs_repo_id_created_at_idx");
+    const composite = indexes.find(
+      (i) => i.config.name === "guardrail_logs_repo_id_created_at_idx"
+    );
     expect(composite).toBeDefined();
     expect(composite!.config.columns.map((c) => (c as { name: string }).name)).toEqual([
       "repo_id",
@@ -939,6 +950,47 @@ describe("@devorbyx/web db schema suite", () => {
     expect(guardrailLogsRelations).toBeDefined();
     expect(insertGuardrailLogSchema).toBeDefined();
     expect(selectGuardrailLogSchema).toBeDefined();
+  });
+
+  it("defines remediation_tasks table with expected columns, types, defaults, and relations", () => {
+    const columns = getTableColumns(remediationTasks);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.repoId).toBeDefined();
+    expect(columns.guardrailLogId).toBeDefined();
+    expect(columns.status).toBeDefined();
+    expect(columns.prUrl).toBeDefined();
+    expect(columns.prNumber).toBeDefined();
+    expect(columns.errorMessage).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.repoId.notNull).toBe(true);
+    expect(columns.guardrailLogId.notNull).toBe(true);
+    expect(columns.status.notNull).toBe(true);
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
+
+    expect(remediationTaskStatusEnum.enumValues).toEqual([
+      "pending",
+      "generating",
+      "committed",
+      "failed",
+    ]);
+    expect(remediationTaskStatusZodSchema).toBeDefined();
+    expect(remediationTasksRelations).toBeDefined();
+    expect(insertRemediationTaskSchema).toBeDefined();
+    expect(selectRemediationTaskSchema).toBeDefined();
+
+    const { indexes } = getTableConfig(remediationTasks);
+    const indexNames = indexes.map((i) => i.config.name);
+    expect(indexNames).toContain("remediation_tasks_org_id_idx");
+    expect(indexNames).toContain("remediation_tasks_repo_id_created_at_idx");
+    expect(indexNames).toContain("remediation_tasks_guardrail_log_id_idx");
+    expect(indexNames).toContain("remediation_tasks_guardrail_log_id_unique");
   });
 
   it("defines personal_access_tokens table with expected columns, types, defaults, and relations", () => {

@@ -687,6 +687,13 @@ export type Embedding = InferSelectModel<typeof embeddings>;
 export type NewEmbedding = InferInsertModel<typeof embeddings>;
 
 /**
+ * Task 111 / 112: repoDocuments alias mapping to embeddings table for pgvector RAG
+ */
+export const repoDocuments = embeddings;
+export type RepoDocument = Embedding;
+export type NewRepoDocument = NewEmbedding;
+
+/**
  * Notification Type ENUM — Severity classifications for in-app system alerts
  * (Task 77: 'success' | 'info' | 'warning' | 'error').
  */
@@ -1041,6 +1048,54 @@ export type GuardrailLog = InferSelectModel<typeof guardrailLogs>;
 export type NewGuardrailLog = InferInsertModel<typeof guardrailLogs>;
 
 /**
+ * Remediation Task Status ENUM — Lifecycle state for AI-driven code auto-fixes.
+ */
+export const remediationTaskStatusEnum = pgEnum("remediation_task_status", [
+  "pending",
+  "generating",
+  "committed",
+  "failed",
+]);
+
+/**
+ * Remediation Tasks table — Tracks asynchronous agentic background auto-fixes triggered
+ * for guardrail and security violations, linking directly to AI-generated GitHub Pull Requests.
+ */
+export const remediationTasks = pgTable(
+  "remediation_tasks",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    guardrailLogId: uuid("guardrail_log_id")
+      .notNull()
+      .references(() => guardrailLogs.id, { onDelete: "cascade" }),
+    status: remediationTaskStatusEnum("status").default("pending").notNull(),
+    prUrl: varchar("pr_url", { length: 2048 }),
+    prNumber: integer("pr_number"),
+    errorMessage: text("error_message"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("remediation_tasks_org_id_idx").on(t.orgId),
+    index("remediation_tasks_repo_id_created_at_idx").on(t.repoId, t.createdAt),
+    index("remediation_tasks_guardrail_log_id_idx").on(t.guardrailLogId),
+    uniqueIndex("remediation_tasks_guardrail_log_id_unique").on(t.guardrailLogId),
+  ]
+);
+
+export type RemediationTaskStatus = (typeof remediationTaskStatusEnum.enumValues)[number];
+export type RemediationTask = InferSelectModel<typeof remediationTasks>;
+export type NewRemediationTask = InferInsertModel<typeof remediationTasks>;
+
+/**
  * Outbound Webhooks table — User-registered HTTP endpoints that DevOrbit pushes
  * real-time event payloads to (e.g. Slack, Discord, internal CI/CD pipelines).
  * Each webhook carries an HMAC signing secret used to authenticate deliveries.
@@ -1127,6 +1182,7 @@ export const orgsRelations = relations(orgs, ({ one, many }) => ({
   usage: one(orgUsage),
   aiActions: many(aiActions),
   guardrailLogs: many(guardrailLogs),
+  remediationTasks: many(remediationTasks),
 }));
 
 export const orgUsageRelations = relations(orgUsage, ({ one }) => ({
@@ -1206,6 +1262,7 @@ export const reposRelations = relations(repos, ({ one, many }) => ({
   guardrails: many(guardrails),
   aiActions: many(aiActions),
   guardrailLogs: many(guardrailLogs),
+  remediationTasks: many(remediationTasks),
   metrics: many(repoMetrics),
 }));
 
@@ -1360,7 +1417,7 @@ export const guardrailsRelations = relations(guardrails, ({ one, many }) => ({
   logs: many(guardrailLogs),
 }));
 
-export const guardrailLogsRelations = relations(guardrailLogs, ({ one }) => ({
+export const guardrailLogsRelations = relations(guardrailLogs, ({ one, many }) => ({
   org: one(orgs, {
     fields: [guardrailLogs.orgId],
     references: [orgs.id],
@@ -1372,6 +1429,22 @@ export const guardrailLogsRelations = relations(guardrailLogs, ({ one }) => ({
   guardrail: one(guardrails, {
     fields: [guardrailLogs.guardrailId],
     references: [guardrails.id],
+  }),
+  remediationTasks: many(remediationTasks),
+}));
+
+export const remediationTasksRelations = relations(remediationTasks, ({ one }) => ({
+  org: one(orgs, {
+    fields: [remediationTasks.orgId],
+    references: [orgs.id],
+  }),
+  repo: one(repos, {
+    fields: [remediationTasks.repoId],
+    references: [repos.id],
+  }),
+  guardrailLog: one(guardrailLogs, {
+    fields: [remediationTasks.guardrailLogId],
+    references: [guardrailLogs.id],
   }),
 }));
 
@@ -1410,6 +1483,7 @@ export const modelProviderZodSchema = z.enum(modelProviderEnum.enumValues);
 export const chunkTypeZodSchema = z.enum(chunkTypeEnum.enumValues);
 export const notificationTypeZodSchema = z.enum(notificationTypeEnum.enumValues);
 export const guardrailSeverityZodSchema = z.enum(guardrailSeverityEnum.enumValues);
+export const remediationTaskStatusZodSchema = z.enum(remediationTaskStatusEnum.enumValues);
 
 // Orgs
 export const insertOrgSchema = createInsertSchema(orgs);
@@ -1593,3 +1667,9 @@ export const insertRepoMetricSchema = createInsertSchema(repoMetrics);
 export const selectRepoMetricSchema = createSelectSchema(repoMetrics);
 export type InsertRepoMetric = InferInsertModel<typeof repoMetrics>;
 export type SelectRepoMetric = InferSelectModel<typeof repoMetrics>;
+
+// Remediation Tasks
+export const insertRemediationTaskSchema = createInsertSchema(remediationTasks);
+export const selectRemediationTaskSchema = createSelectSchema(remediationTasks);
+export type InsertRemediationTask = InferInsertModel<typeof remediationTasks>;
+export type SelectRemediationTask = InferSelectModel<typeof remediationTasks>;

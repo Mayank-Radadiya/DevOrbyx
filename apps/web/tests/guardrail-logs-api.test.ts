@@ -113,23 +113,22 @@ function stubSelectQueries(opts: {
 
     // Paginated joined rows query
     const rows = opts.rows ?? [];
-    return {
-      from: () => ({
-        leftJoin: () => ({
-          leftJoin: () => ({
-            where: () => ({
-              orderBy: () => ({
-                limit: (lim: number) => ({
-                  offset: async (off: number) => {
-                    opts.onLimitOffset?.(lim, off);
-                    return rows;
-                  },
-                }),
-              }),
-            }),
+    const createJoinChain = (): any => ({
+      leftJoin: () => createJoinChain(),
+      where: () => ({
+        orderBy: () => ({
+          limit: (lim: number) => ({
+            offset: async (off: number) => {
+              opts.onLimitOffset?.(lim, off);
+              return rows;
+            },
           }),
         }),
       }),
+    });
+
+    return {
+      from: () => createJoinChain(),
     } as unknown as MockDbChain;
   });
   activeSpies.push(dbSpy);

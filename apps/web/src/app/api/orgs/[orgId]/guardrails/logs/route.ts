@@ -1,6 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { db, guardrailLogs, guardrails, repos, type GuardrailLogSeverity } from "@/db";
+import {
+  db,
+  guardrailLogs,
+  guardrails,
+  remediationTasks,
+  repos,
+  type GuardrailLogSeverity,
+} from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { guardrailLogsQuerySchema, type GuardrailLogItem } from "@/lib/validations/guardrail";
 
@@ -87,7 +94,7 @@ export const GET = withRole("viewer", async (req: NextRequest, { orgId }) => {
 
     const total = Number(countResult?.count ?? 0);
 
-    // 2. Fetch paginated guardrail logs with joined guardrail and repository names
+    // 2. Fetch paginated guardrail logs with joined guardrail, repository, and remediation task
     const rows = await db
       .select({
         id: guardrailLogs.id,
@@ -108,10 +115,17 @@ export const GET = withRole("viewer", async (req: NextRequest, { orgId }) => {
           name: guardrails.name,
           severity: guardrails.severity,
         },
+        remediationTask: {
+          id: remediationTasks.id,
+          status: remediationTasks.status,
+          prUrl: remediationTasks.prUrl,
+          prNumber: remediationTasks.prNumber,
+        },
       })
       .from(guardrailLogs)
       .leftJoin(guardrails, eq(guardrailLogs.guardrailId, guardrails.id))
       .leftJoin(repos, eq(guardrailLogs.repoId, repos.id))
+      .leftJoin(remediationTasks, eq(guardrailLogs.id, remediationTasks.guardrailLogId))
       .where(whereClause)
       .orderBy(desc(guardrailLogs.createdAt))
       .limit(limit)
@@ -129,6 +143,7 @@ export const GET = withRole("viewer", async (req: NextRequest, { orgId }) => {
       createdAt: r.createdAt instanceof Date ? r.createdAt.toISOString() : r.createdAt,
       repo: r.repo?.id ? r.repo : null,
       guardrail: r.guardrail?.id ? r.guardrail : null,
+      remediationTask: r.remediationTask?.id ? r.remediationTask : null,
     }));
 
     return NextResponse.json({

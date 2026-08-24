@@ -15,6 +15,12 @@ export interface GuardrailViolationLog {
   prNumber?: number | null;
   prUrl?: string | null;
   createdAt: string;
+  remediationTask?: {
+    id: string;
+    status: string;
+    prUrl?: string | null;
+    prNumber?: number | null;
+  } | null;
 }
 
 export interface NoisyRepoStat {

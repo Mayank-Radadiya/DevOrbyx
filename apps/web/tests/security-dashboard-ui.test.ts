@@ -274,16 +274,14 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
             };
           } else {
             // guardrail logs
-            return {
-              from: () => ({
-                leftJoin: () => ({
-                  leftJoin: () => ({
-                    where: () => ({
-                      orderBy: async () => [],
-                    }),
-                  }),
-                }),
+            const createJoinChain = (): any => ({
+              leftJoin: () => createJoinChain(),
+              where: () => ({
+                orderBy: async () => [],
               }),
+            });
+            return {
+              from: () => createJoinChain(),
             };
           }
         })
@@ -348,16 +346,14 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
               }),
             };
           } else {
-            return {
-              from: () => ({
-                leftJoin: () => ({
-                  leftJoin: () => ({
-                    where: () => ({
-                      orderBy: async () => [],
-                    }),
-                  }),
-                }),
+            const createJoinChain = (): any => ({
+              leftJoin: () => createJoinChain(),
+              where: () => ({
+                orderBy: async () => [],
               }),
+            });
+            return {
+              from: () => createJoinChain(),
             };
           }
         })

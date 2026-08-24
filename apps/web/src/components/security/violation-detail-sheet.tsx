@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   Sheet,
   SheetContent,
@@ -21,24 +22,85 @@ import {
   GitBranch,
   Copy,
   Check,
+  Sparkles,
+  Loader2,
+  CheckCircle2,
 } from "lucide-react";
 import { formatAuditTimestamp } from "@/lib/date-utils";
+import { toastManager } from "@/components/ui/toast";
 import type { GuardrailViolationLog } from "@/lib/security";
 
 interface ViolationDetailSheetProps {
   violation: GuardrailViolationLog | null;
+  orgSlug?: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
-export function ViolationDetailContent({ violation }: { violation: GuardrailViolationLog }) {
+export function ViolationDetailContent({
+  violation,
+  orgSlug,
+}: {
+  violation: GuardrailViolationLog;
+  orgSlug?: string;
+}) {
   const [copied, setCopied] = useState(false);
+  const [isFixing, setIsFixing] = useState(false);
+  const [fixStatus, setFixStatus] = useState<string | null>(
+    violation.remediationTask?.status || null
+  );
+  const [fixPrUrl, setFixPrUrl] = useState<string | null>(violation.remediationTask?.prUrl || null);
 
   const handleCopyCode = () => {
     if (violation.codeSnippet) {
       navigator.clipboard.writeText(violation.codeSnippet);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    }
+  };
+
+  const handleFixWithAi = async () => {
+    if (!violation.repoId || !violation.orgId) return;
+    setIsFixing(true);
+    try {
+      const res = await fetch(
+        `/api/orgs/${violation.orgId}/repos/${violation.repoId}/remediations`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ guardrailLogId: violation.id }),
+        }
+      );
+      const data = (await res.json()) as {
+        success?: boolean;
+        error?: string;
+        task?: { status: string; prUrl?: string | null };
+        status?: string;
+      };
+
+      if (res.status === 201 || res.status === 200 || res.status === 409) {
+        setFixStatus(data.task?.status || data.status || "generating");
+        if (data.task?.prUrl) setFixPrUrl(data.task.prUrl);
+        toastManager.add({
+          title: "Auto-Remediation Triggered",
+          description: "AI agent is analyzing the violation and generating a pull request.",
+          type: "success",
+        });
+      } else {
+        toastManager.add({
+          title: "Could not trigger fix",
+          description: data.error || "Permission denied or internal error.",
+          type: "error",
+        });
+      }
+    } catch {
+      toastManager.add({
+        title: "Network error",
+        description: "Failed to connect to auto-remediation service.",
+        type: "error",
+      });
+    } finally {
+      setIsFixing(false);
     }
   };
 
@@ -81,6 +143,11 @@ export function ViolationDetailContent({ violation }: { violation: GuardrailViol
           violation.lineNumber ? `R${violation.lineNumber}` : ""
         }`
       : violation.prUrl || null;
+
+  const targetSlug = orgSlug || violation.orgId;
+  const remediationsDashboardUrl = violation.repoId
+    ? `/dashboard/${targetSlug}/repos/${violation.repoId}/remediations`
+    : null;
 
   return (
     <div className="space-y-6" data-testid="violation-detail-content">
@@ -199,11 +266,94 @@ export function ViolationDetailContent({ violation }: { violation: GuardrailViol
         </div>
       )}
 
-      {/* GitHub Direct Link Button */}
-      {violation.prUrl && (
-        <div className="pt-2">
+      {/* Auto-Remediation & Action Section */}
+      <div className="space-y-3 pt-2">
+        {/* Fix with AI Action */}
+        {violation.repoId && (
+          <div>
+            {fixStatus === "generating" || fixStatus === "pending" ? (
+              <div
+                className="flex flex-col gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 p-3.5 text-xs text-blue-700 dark:text-blue-300"
+                data-testid="remediation-generating-banner"
+              >
+                <div className="flex items-center gap-2 font-semibold">
+                  <Loader2 className="size-4 animate-spin text-blue-600 dark:text-blue-400" />
+                  <span>AI Auto-Remediation In Progress</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  The agent is preparing a fix branch and generating a GitHub Pull Request.
+                </p>
+                {remediationsDashboardUrl && (
+                  <Link
+                    href={remediationsDashboardUrl}
+                    className="inline-flex items-center gap-1 font-medium text-primary hover:underline pt-1 text-xs"
+                    data-testid="view-remediations-link"
+                  >
+                    <span>Track on Remediations Dashboard</span>
+                    <ExternalLink className="size-3" />
+                  </Link>
+                )}
+              </div>
+            ) : fixStatus === "committed" ? (
+              <div
+                className="flex flex-col gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-700 dark:text-emerald-300"
+                data-testid="remediation-committed-banner"
+              >
+                <div className="flex items-center gap-2 font-semibold">
+                  <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>Fix Committed via Pull Request</span>
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  {fixPrUrl && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      render={<a href={fixPrUrl} target="_blank" rel="noopener noreferrer" />}
+                      className="h-8 text-xs font-medium border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
+                    >
+                      <GitPullRequest className="size-3.5 mr-1" />
+                      View Fix PR
+                      <ExternalLink className="size-3 ml-1" />
+                    </Button>
+                  )}
+                  {remediationsDashboardUrl && (
+                    <Link
+                      href={remediationsDashboardUrl}
+                      className="text-xs text-muted-foreground hover:text-foreground font-medium underline ml-2"
+                    >
+                      Remediations
+                    </Link>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <Button
+                variant="default"
+                className="w-full"
+                disabled={isFixing}
+                onClick={handleFixWithAi}
+                data-testid={`fix-with-ai-btn-${violation.id}`}
+              >
+                {isFixing ? (
+                  <>
+                    <Loader2 className="size-4 mr-2 animate-spin" />
+                    <span>Triggering Auto-Fix Agent...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="size-4 mr-2 text-yellow-300" />
+                    <span>Fix with AI</span>
+                  </>
+                )}
+              </Button>
+            )}
+          </div>
+        )}
+
+        {/* GitHub Direct Link Button */}
+        {violation.prUrl && (
           <Button
-            variant="default"
+            variant="outline"
             className="w-full"
             render={<a href={violation.prUrl} target="_blank" rel="noopener noreferrer" />}
           >
@@ -211,13 +361,18 @@ export function ViolationDetailContent({ violation }: { violation: GuardrailViol
             View Pull Request on GitHub
             <ExternalLink className="size-3.5 ml-1.5" />
           </Button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }
 
-export function ViolationDetailSheet({ violation, open, onOpenChange }: ViolationDetailSheetProps) {
+export function ViolationDetailSheet({
+  violation,
+  orgSlug,
+  open,
+  onOpenChange,
+}: ViolationDetailSheetProps) {
   if (!violation) return null;
 
   return (
@@ -231,7 +386,7 @@ export function ViolationDetailSheet({ violation, open, onOpenChange }: Violatio
           <SheetTitle>{violation.guardrailName}</SheetTitle>
           <SheetDescription>Violation detail sheet</SheetDescription>
         </SheetHeader>
-        <ViolationDetailContent violation={violation} />
+        <ViolationDetailContent violation={violation} orgSlug={orgSlug} />
       </SheetContent>
     </Sheet>
   );

@@ -4,7 +4,16 @@ import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { and, asc, desc, eq } from "drizzle-orm";
 import { Shield, Building2, SlidersHorizontal, ShieldAlert } from "lucide-react";
-import { db, orgs, orgMemberships, repos, guardrails, guardrailLogs, type OrgRole } from "@/db";
+import {
+  db,
+  orgs,
+  orgMemberships,
+  repos,
+  guardrails,
+  guardrailLogs,
+  remediationTasks,
+  type OrgRole,
+} from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
 import {
@@ -135,10 +144,17 @@ export default async function SecurityInsightsPage({ params, searchParams }: Sec
         id: guardrails.id,
         name: guardrails.name,
       },
+      remediationTask: {
+        id: remediationTasks.id,
+        status: remediationTasks.status,
+        prUrl: remediationTasks.prUrl,
+        prNumber: remediationTasks.prNumber,
+      },
     })
     .from(guardrailLogs)
     .leftJoin(repos, eq(guardrailLogs.repoId, repos.id))
     .leftJoin(guardrails, eq(guardrailLogs.guardrailId, guardrails.id))
+    .leftJoin(remediationTasks, eq(guardrailLogs.id, remediationTasks.guardrailLogId))
     .where(eq(guardrailLogs.orgId, org.id))
     .orderBy(desc(guardrailLogs.createdAt));
 
@@ -164,6 +180,7 @@ export default async function SecurityInsightsPage({ params, searchParams }: Sec
       createdAt: new Date(r.createdAt).toISOString(),
       repo: r.repo,
       guardrail: r.guardrail,
+      remediationTask: r.remediationTask?.id ? r.remediationTask : null,
     };
   });
 

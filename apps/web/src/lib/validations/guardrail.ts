@@ -136,4 +136,10 @@ export interface GuardrailLogItem {
     name: string;
     severity: string;
   } | null;
+  remediationTask?: {
+    id: string;
+    status: string;
+    prUrl?: string | null;
+    prNumber?: number | null;
+  } | null;
 }

@@ -478,6 +478,7 @@ export function ViolationTable({
       {/* Side Sheet Detail View */}
       <ViolationDetailSheet
         violation={selectedViolation}
+        orgSlug={orgSlug}
         open={sheetOpen}
         onOpenChange={setSheetOpen}
       />
