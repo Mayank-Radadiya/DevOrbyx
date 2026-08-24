@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { Building2, ChevronRight, GitBranch } from "lucide-react";
-import { db, orgs, orgMemberships, repos, runs } from "@/db";
+import { db, orgs, orgMemberships, repos, runs, runSnapshots } from "@/db";
+import { asc } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
 import { RunReviewView, type RunDetail } from "@/components/repos/run-review-view";
@@ -88,6 +89,21 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
     notFound();
   }
 
+  const snapshotRows = await db
+    .select({
+      stepNumber: runSnapshots.stepNumber,
+      repoCommitSha: runSnapshots.repoCommitSha,
+      fullSystemPrompt: runSnapshots.fullSystemPrompt,
+      fullUserPrompt: runSnapshots.fullUserPrompt,
+      retrievedRagChunks: runSnapshots.retrievedRagChunks,
+      modelName: runSnapshots.modelName,
+      modelParameters: runSnapshots.modelParameters,
+      rawLlmResponse: runSnapshots.rawLlmResponse,
+    })
+    .from(runSnapshots)
+    .where(eq(runSnapshots.runId, run.id))
+    .orderBy(asc(runSnapshots.stepNumber));
+
   const runDetail: RunDetail = {
     id: run.id,
     status: run.status,
@@ -146,6 +162,8 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
           runId={run.id}
           initialRun={runDetail}
           userRole={userMembership.role}
+          repoFullName={repo.fullName}
+          snapshots={snapshotRows}
         />
       </div>
     </div>

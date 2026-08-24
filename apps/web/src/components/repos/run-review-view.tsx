@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { RunStatusBadge } from "@/components/runs/run-status-badge";
 import { RunEventFeed } from "@/components/runs/run-event-feed";
+import { ContextSnapshots, type SnapshotView } from "@/components/runs/context-snapshots";
 import { useRunEvents } from "@/lib/hooks/use-run-events";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
@@ -59,6 +60,8 @@ interface RunReviewViewProps {
   initialRun: RunDetail;
   /** Org role of the viewing user; gates action visibility (server still enforces). */
   userRole: "owner" | "maintainer" | "contributor" | "viewer";
+  repoFullName?: string;
+  snapshots?: SnapshotView[];
 }
 
 const ACTIVE_ROLES = new Set(["owner", "maintainer", "contributor"]);
@@ -69,7 +72,15 @@ const DECIDER_ROLES = new Set(["owner", "maintainer"]);
  * `awaiting_approval` and lets Maintainers approve/reject (Task 70) or any
  * active member steer the plan in natural language (Task 69).
  */
-export function RunReviewView({ orgId, repoId, runId, initialRun, userRole }: RunReviewViewProps) {
+export function RunReviewView({
+  orgId,
+  repoId,
+  runId,
+  initialRun,
+  userRole,
+  repoFullName = "",
+  snapshots = [],
+}: RunReviewViewProps) {
   const { events, connected } = useRunEvents(orgId, repoId, runId);
   const router = useRouter();
   const [run, setRun] = useState<RunDetail>(initialRun);
@@ -226,6 +237,7 @@ export function RunReviewView({ orgId, repoId, runId, initialRun, userRole }: Ru
       )}
 
       <RunEventFeed events={events} connected={connected} className="max-h-96" />
+      <ContextSnapshots snapshots={snapshots} repoFullName={repoFullName} />
 
       <Card>
         <CardHeader>

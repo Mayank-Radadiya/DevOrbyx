@@ -159,26 +159,28 @@ async def run_agent_loop(
     max_steps: int = MAX_STEPS,
     completed_steps: int = 0,
     llm_fn: Callable[[list[dict[str, str]]], Awaitable[str]] | None = None,
-    on_step: Callable[[int, dict[str, Any], str], Awaitable[None]] | None = None,
+    on_step: Callable[[int, dict[str, Any], str, dict[str, Any]], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
     """Drive tool-selection rounds until the model signals done or cap hits.
 
-    Returns {"steps": n, "summary": str}. `on_step(step_idx, action, observation)`
-    fires after every executed action (used for events/snapshots/publish).
+    Returns {"steps": n, "summary": str}. `on_step(step_idx, action, observation,
+    context)` fires after every executed action (used for events/snapshots/publish);
+    context carries system_prompt/user_prompt/messages/rag_chunks/raw_response.
     `completed_steps` supports budget-pause resume (Task 92): the loop continues
     from that count instead of restarting its allowance.
     """
     llm = llm_fn or _default_llm
     steps_text = "\n".join(f"- {s.get('description', '')}" for s in plan_payload.get("steps", []))
+    user_prompt = f"Plan summary: {plan_payload.get('summary', '')}\nSteps:\n{steps_text}"
     messages: list[dict[str, str]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
-        {
-            "role": "user",
-            "content": f"Plan summary: {plan_payload.get('summary', '')}\nSteps:\n{steps_text}",
-        },
+        {"role": "user", "content": user_prompt},
         # ponytail: fresh context per invocation — cross-pause message history is
         # future work; step accounting still continues via completed_steps.
     ]
+    # Snapshot fidelity (Task 107): per-step context threaded to on_step so
+    # snapshots store the real prompts/conversation/RAG excerpts, not placeholders.
+    rag_chunks: list[dict[str, str]] = []
 
     executed = completed_steps
     final_summary = ""
@@ -197,7 +199,18 @@ async def run_agent_loop(
         if action.get("done"):
             final_summary = str(action.get("summary", ""))
             if on_step is not None:
-                await on_step(idx, {"done": True, "summary": final_summary}, "")
+                await on_step(
+                    idx,
+                    {"done": True, "summary": final_summary},
+                    "",
+                    {
+                        "system_prompt": SYSTEM_PROMPT,
+                        "user_prompt": user_prompt,
+                        "messages": list(messages),
+                        "rag_chunks": rag_chunks,
+                        "raw_response": raw,
+                    },
+                )
             break
 
         tool_name = str(action.get("tool", ""))
@@ -209,9 +222,24 @@ async def run_agent_loop(
             raise  # Task 93: a timed-out command kills the run, not just the step.
         except Exception as exc:  # noqa: BLE001 — feed failure back to the model
             observation = f"ERROR: {exc}"
+        if tool_name == "search_codebase":
+            rag_chunks.append(
+                {"query": str(tool_args.get("query", "")), "excerpt": observation[:2000]}
+            )
         executed += 1
         if on_step is not None:
-            await on_step(idx, action, observation[:500])
+            await on_step(
+                idx,
+                action,
+                observation[:500],
+                {
+                    "system_prompt": SYSTEM_PROMPT,
+                    "user_prompt": user_prompt,
+                    "messages": list(messages),
+                    "rag_chunks": rag_chunks,
+                    "raw_response": raw,
+                },
+            )
         messages.append({"role": "user", "content": f"Observation:\n{observation}"})
     else:
         final_summary = f"Stopped at max_steps ({max_steps})"

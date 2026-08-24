@@ -103,8 +103,8 @@ Apply appendix findings except #4 (keep sse-relay stub until P2 rebuild) and #17
 
 ## Phase 3 — Snapshots fidelity + viewer (107–108)
 
-- [ ] **3.1** `run_agent.py` snapshot: thread actual system prompt/user prompt/RAG chunks from `agent_loop._default_llm` call through activity return/context so `_record_step` stores real content + resolved model (match run_planning.py:85 fidelity). Update affected unit tests.
-- [ ] **3.2 Viewer**: server-side snapshots query added to run detail page + `components/runs/context-snapshots.tsx` (expandable per step_number: system prompt pre, user prompt, chunk list w/ file paths linked, model, truncated rawLlmResponse w/ expand). VERIFY against 102 live rows incl. new-fidelity rows from a fresh triggered run.
+- [x] **3.1** `run_agent.py` snapshot: thread actual system prompt/user prompt/RAG chunks from `agent_loop._default_llm` call through activity return/context so `_record_step` stores real content + resolved model (match run_planning.py:85 fidelity). Update affected unit tests.
+- [x] **3.2 Viewer**: server-side snapshots query added to run detail page + `components/runs/context-snapshots.tsx` (expandable per step_number: system prompt pre, user prompt, chunk list w/ file paths linked, model, truncated rawLlmResponse w/ expand). VERIFY against 102 live rows incl. new-fidelity rows from a fresh triggered run.
 
 ## Phase 4 — Rerun (109)
 

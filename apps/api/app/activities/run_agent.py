@@ -34,7 +34,7 @@ async def _record_step(
     step_number: int,
     action: dict[str, Any],
     observation: str,
-    raw_response: str,
+    context: dict[str, Any],
 ) -> None:
     conn = await pool.acquire()
     try:
@@ -62,6 +62,9 @@ async def _record_step(
                 if res.exit_code == 0 and res.stdout.strip():
                     sha = res.stdout.strip()[:40]
 
+            # Task 107 fidelity: store the real system/user prompts, conversation,
+            # RAG excerpts, resolved model and raw LLM output (planning-phase parity).
+            model_name = settings.RUN_PLAN_MODEL
             await conn.execute(
                 "INSERT INTO run_snapshots (event_id, run_id, step_number,"
                 " repo_commit_sha, full_system_prompt, full_user_prompt,"
@@ -72,12 +75,12 @@ async def _record_step(
                 uuid.UUID(run_id),
                 step_number,
                 sha,
-                "agent-loop tool selection",
-                json.dumps(action)[:100000],
-                settings.RUN_PLAN_MODEL,
-                json.dumps([]),
-                json.dumps({"model": settings.RUN_PLAN_MODEL}),
-                raw_response[:100000],
+                context.get("system_prompt") or "agent-loop tool selection",
+                json.dumps(context.get("messages", []))[:100000],
+                model_name[:64],
+                json.dumps(context.get("rag_chunks", [])),
+                json.dumps({"model": model_name, "temperature": 0.1}),
+                (context.get("raw_response") or json.dumps(action))[:100000],
             )
     finally:
         await pool.release(conn)
@@ -111,10 +114,12 @@ async def execute_agent_loop_activity(
 
     step_counter = {"n": completed_steps}
 
-    async def on_step(idx: int, action: dict[str, Any], observation: str) -> None:
+    async def on_step(
+        idx: int, action: dict[str, Any], observation: str, context: dict[str, Any]
+    ) -> None:
         n = step_counter["n"]
         step_counter["n"] += 1
-        await _record_step(pool, run_id, n, action, observation, json.dumps(action))
+        await _record_step(pool, run_id, n, action, observation, context)
         activity.heartbeat()
 
     try:

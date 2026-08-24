@@ -51,7 +51,7 @@ async def test_loop_dispatches_tools_then_done(handle):
     provider = FakeProvider()
     seen_steps: list[tuple] = []
 
-    async def on_step(step_idx, action, observation):
+    async def on_step(step_idx, action, observation, context=None):
         seen_steps.append((step_idx, action.get("tool"), observation))
 
     result = await run_agent_loop(
@@ -106,7 +106,7 @@ async def test_tool_error_feeds_error_observation(handle):
 
     observations: list[str] = []
 
-    async def on_step(step_idx, action, observation):
+    async def on_step(step_idx, action, observation, context=None):
         observations.append(observation)
 
     await run_agent_loop(
@@ -154,3 +154,32 @@ async def test_git_commit_returns_sha_observation(handle):
     assert result["steps"] == 1
     commit_cmd = next(c for c in provider.commands if "commit" in c)
     assert "Co-authored-by: DevOrbyx Agent" in commit_cmd
+
+
+@pytest.mark.asyncio
+async def test_step_context_carries_fidelity(handle):
+    """Task 107: on_step context exposes real prompts, RAG excerpts and raw output."""
+    provider = FakeProvider()
+    contexts: list[dict] = []
+
+    async def on_step(step_idx, action, observation, context=None):  # noqa: ARG001
+        contexts.append(context)
+
+    await run_agent_loop(
+        provider,
+        handle,
+        PLAN,
+        max_steps=2,
+        llm_fn=_llm_script(
+            [
+                json.dumps({"tool": "search_codebase", "args": {"query": "config"}}),
+                json.dumps({"done": True, "summary": "ok"}),
+            ]
+        ),
+        on_step=on_step,
+    )
+
+    assert contexts[0]["system_prompt"].startswith("You are DevOrbyx")
+    assert "Plan summary" in contexts[0]["user_prompt"]
+    assert contexts[0]["rag_chunks"][0]["query"] == "config"
+    assert json.loads(contexts[0]["raw_response"])["tool"] == "search_codebase"
