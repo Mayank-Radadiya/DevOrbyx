@@ -7,11 +7,14 @@ import { isValidUuid } from "@/lib/rbac";
 export const dynamic = "force-dynamic";
 
 /**
- * Resolves and validates repoId from route params (UUID fail-closed).
+ * Resolves and validates a route param (UUID fail-closed).
  */
-function resolveRepoId(params?: Record<string, string | string[] | undefined>): string | null {
-  const rawId = Array.isArray(params?.repoId) ? params?.repoId?.[0] : params?.repoId;
-  return rawId && isValidUuid(rawId) ? rawId : null;
+function resolveUuidParam(
+  params?: Record<string, string | string[] | undefined>,
+  key: "repoId" | "sessionId" = "repoId"
+): string | null {
+  const raw = Array.isArray(params?.[key]) ? params?.[key]?.[0] : params?.[key];
+  return raw && isValidUuid(raw) ? raw : null;
 }
 
 /**
@@ -22,7 +25,7 @@ async function findActiveRepoInOrg(repoId: string, orgId: string) {
   const [existingRepo] = await db
     .select({ id: repos.id })
     .from(repos)
-    .where(and(eq(repos.id, repoId), eq(repos.orgId, orgId)))
+    .where(and(eq(repos.id, repoId), eq(repos.orgId, orgId), eq(repos.isActive, true)))
     .limit(1);
   return existingRepo ?? null;
 }
@@ -35,7 +38,7 @@ async function findActiveRepoInOrg(repoId: string, orgId: string) {
  * is indistinguishable from missing (404).
  */
 export const GET = withRole("viewer", async (_req, { user, orgId, params }) => {
-  const repoId = resolveRepoId(params);
+  const repoId = resolveUuidParam(params);
   if (!repoId) {
     return NextResponse.json({ error: "Invalid repository ID format" }, { status: 400 });
   }
@@ -63,7 +66,7 @@ export const GET = withRole("viewer", async (_req, { user, orgId, params }) => {
  * Creates a new chat session owned by the caller for this repo.
  */
 export const POST = withRole("viewer", async (_req, { user, orgId, params }) => {
-  const repoId = resolveRepoId(params);
+  const repoId = resolveUuidParam(params);
   if (!repoId) {
     return NextResponse.json({ error: "Invalid repository ID format" }, { status: 400 });
   }

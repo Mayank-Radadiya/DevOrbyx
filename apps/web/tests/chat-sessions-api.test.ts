@@ -223,8 +223,6 @@ describe("Task 2: Chat Sessions CRUD API Suite", () => {
       })(sessionWhere);
       expect(boundValues.has(testUserId)).toBe(true);
 
-      const orderByNames = new Set(capturedOrderBy.flat().map((a) => [...collectNames(a)])).size;
-      expect(orderByNames).toBeGreaterThan(0);
       expect(capturedOrderBy.some((args) => collectNames(args).has("updated_at"))).toBe(true);
     });
 
@@ -242,6 +240,24 @@ describe("Task 2: Chat Sessions CRUD API Suite", () => {
       expect(res.status).toBe(404);
       const data = await res.json();
       expect(data.error).toBeDefined();
+    });
+
+    it("returns 404 when repository is inactive (guard filters isActive = true)", async () => {
+      const capturedWhere: unknown[][] = [];
+      // DB applies eq(repos.isActive, true); simulate by yielding no row and
+      // assert the guard query actually filters on the is_active column.
+      selectSpy = createSelectMock("contributor", { repo: () => [] }, capturedWhere);
+
+      const req = new NextRequest(
+        `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}/chat/sessions`,
+        { method: "GET" }
+      );
+      const res = await listSessions(req, {
+        params: Promise.resolve({ orgId: testOrgId, repoId: testRepoId }),
+      });
+
+      expect(res.status).toBe(404);
+      expect(capturedWhere.some((args) => collectNames(args).has("is_active"))).toBe(true);
     });
   });
 
@@ -352,7 +368,9 @@ describe("Task 2: Chat Sessions CRUD API Suite", () => {
         repo: () => [{ id: testRepoId, isActive: true }],
         session: () => [session],
       });
-      deleteSpy = spyOn(dbClient, "delete").mockImplementation((() => {
+      let deletedTable: unknown = null;
+      deleteSpy = spyOn(dbClient, "delete").mockImplementation(((table?: unknown) => {
+        deletedTable = table;
         deleteCallCount += 1;
         return { where: () => Promise.resolve([]) };
       }) as any as never);
@@ -369,6 +387,7 @@ describe("Task 2: Chat Sessions CRUD API Suite", () => {
       const data = await res.json();
       expect(data.success).toBe(true);
       expect(deleteCallCount).toBe(1);
+      expect(deletedTable).toBe(chatSessions);
       expect(auditSpy).toHaveBeenCalledTimes(1);
     });
 
@@ -377,7 +396,9 @@ describe("Task 2: Chat Sessions CRUD API Suite", () => {
         repo: () => [{ id: testRepoId, isActive: true }],
         session: () => [],
       });
-      deleteSpy = spyOn(dbClient, "delete").mockImplementation((() => {
+      let notOwnedDeletedTable: unknown = null;
+      deleteSpy = spyOn(dbClient, "delete").mockImplementation(((table?: unknown) => {
+        notOwnedDeletedTable = table;
         deleteCallCount += 1;
         return { where: () => Promise.resolve([]) };
       }) as any as never);
@@ -392,6 +413,7 @@ describe("Task 2: Chat Sessions CRUD API Suite", () => {
 
       expect(res.status).toBe(404);
       expect(deleteCallCount).toBe(0);
+      expect(notOwnedDeletedTable).toBeNull();
       expect(auditSpy).not.toHaveBeenCalled();
     });
   });

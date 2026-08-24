@@ -11,10 +11,10 @@ export const dynamic = "force-dynamic";
  * Resolves and validates a route param (UUID fail-closed).
  */
 function resolveUuidParam(
-  params: Record<string, string | string[] | undefined>,
-  key: "repoId" | "sessionId"
+  params?: Record<string, string | string[] | undefined>,
+  key: "repoId" | "sessionId" = "repoId"
 ): string | null {
-  const raw = Array.isArray(params[key]) ? params[key]?.[0] : params[key];
+  const raw = Array.isArray(params?.[key]) ? params?.[key]?.[0] : params?.[key];
   return raw && isValidUuid(raw) ? raw : null;
 }
 
@@ -26,7 +26,7 @@ async function findActiveRepoInOrg(repoId: string, orgId: string) {
   const [existingRepo] = await db
     .select({ id: repos.id })
     .from(repos)
-    .where(and(eq(repos.id, repoId), eq(repos.orgId, orgId)))
+    .where(and(eq(repos.id, repoId), eq(repos.orgId, orgId), eq(repos.isActive, true)))
     .limit(1);
   return existingRepo ?? null;
 }
