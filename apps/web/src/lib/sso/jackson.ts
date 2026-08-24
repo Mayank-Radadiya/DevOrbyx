@@ -29,10 +29,14 @@ export function getJacksonService(): Promise<SAMLJackson> {
       externalUrl: getAppBaseUrl(),
       samlPath: getSsoCallbackPath(),
       oidcPath: getSsoCallbackPath(),
-      db: {
-        engine: "redis",
-        url: process.env.REDIS_URL || "redis://localhost:6379",
-      },
+      db:
+        process.env.JACKSON_DB_ENGINE === "mem"
+          ? // ponytail: in-memory store for E2E; swap to redis/sql in prod via JACKSON_DB_ENGINE
+            { engine: "mem" }
+          : {
+              engine: "redis",
+              url: process.env.REDIS_URL || "redis://localhost:6379",
+            },
       noAnalytics: true,
     });
   }

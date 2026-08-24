@@ -44,13 +44,20 @@ const nextConfig: NextConfig = {
       "base-uri 'self'",
       "form-action 'self'",
       "frame-ancestors 'self'",
-      "upgrade-insecure-requests",
+      // WebKit honors this directive even on plain http://localhost, upgrading
+      // every _next/* subresource to https and killing dev/E2E hydration.
+      ...(isDev ? [] : ["upgrade-insecure-requests"]),
     ].join("; ");
 
     return [
       {
         source: "/(.*)",
-        headers: [...securityHeaders, { key: "Content-Security-Policy", value: csp }],
+        headers: [
+          // Same localhost problem as above: WebKit applies HSTS received over
+          // http and then refuses to load http subresources.
+          ...securityHeaders.filter((h) => !(isDev && h.key === "Strict-Transport-Security")),
+          { key: "Content-Security-Policy", value: csp },
+        ],
       },
     ];
   },

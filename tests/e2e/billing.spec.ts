@@ -1,0 +1,64 @@
+import { expect, test } from "@playwright/test";
+import { mockExternalApis } from "./helpers/mocks";
+
+const billingState = "tests/e2e/.auth/billing.json";
+const ssoEnterpriseState = "tests/e2e/.auth/sso.json";
+const MOCK_CHECKOUT_URL = "https://checkout.stripe.com/c/pay/e2e-mock";
+
+test.describe("billing (free plan org)", () => {
+  test.use({ storageState: billingState });
+
+  test.beforeEach(({ page }) => mockExternalApis(page));
+
+  test("shows the current Free plan and Pro upsell", async ({ page }) => {
+    await page.goto("/dashboard/billing-org/settings/billing");
+
+    await expect(page.getByRole("heading", { name: /Billing & Subscription/ })).toBeVisible();
+    await expect(
+      page.locator('[data-slot="card-title"]').filter({ hasText: "Current Plan" })
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Upgrade to Pro" })).toBeVisible();
+    // Free card is marked as the current plan.
+    const freeCard = page.locator('[data-slot="badge"]').filter({ hasText: /^Free$/ });
+    await expect(freeCard).toBeVisible();
+  });
+
+  test("upgrade redirects to Stripe checkout (mocked)", async ({ page }) => {
+    await page.route("**/api/orgs/*/billing/checkout", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ url: MOCK_CHECKOUT_URL }),
+      })
+    );
+
+    await page.goto("/dashboard/billing-org/settings/billing");
+    await page.getByRole("button", { name: "Upgrade to Pro" }).click();
+
+    await expect(page).toHaveURL(MOCK_CHECKOUT_URL);
+  });
+
+  test("free-plan org sees the SSO enterprise paywall", async ({ page }) => {
+    await page.goto("/dashboard/billing-org/settings/sso");
+
+    const paywall = page.getByTestId("sso-upgrade-paywall");
+    await expect(paywall).toBeVisible();
+
+    const upgradeLink = page.getByTestId("upgrade-billing-link");
+    await expect(upgradeLink).toHaveAttribute("href", "/dashboard/billing-org/settings/billing");
+    await expect(upgradeLink).toContainText("Upgrade to Enterprise");
+  });
+});
+
+test.describe("billing (enterprise plan org)", () => {
+  test.use({ storageState: ssoEnterpriseState });
+
+  test.beforeEach(({ page }) => mockExternalApis(page));
+
+  test("enterprise org gets SSO configuration instead of a paywall", async ({ page }) => {
+    await page.goto("/dashboard/sso-enterprise/settings/sso");
+
+    await expect(page.getByTestId("sso-settings-page")).toBeVisible();
+    await expect(page.getByTestId("sso-upgrade-paywall")).toHaveCount(0);
+  });
+});

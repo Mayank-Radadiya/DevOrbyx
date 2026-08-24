@@ -75,4 +75,16 @@ describe("security headers config", () => {
     // Both branches keep the inline scripts Next.js prerendered HTML needs.
     expect(directiveValue(devCsp, "script-src")).toContain("'unsafe-inline'");
   });
+
+  it("keeps HSTS and upgrade-insecure-requests out of development", async () => {
+    // WebKit enforces both directives over plain http://localhost, which
+    // upgrades dev-server subresources to https and breaks hydration.
+    const prod = await getHeaderMap("production");
+    const dev = await getHeaderMap("development");
+
+    expect(prod.get("Strict-Transport-Security")).toBeDefined();
+    expect(dev.get("Strict-Transport-Security")).toBeUndefined();
+    expect(prod.get("Content-Security-Policy")).toContain("upgrade-insecure-requests");
+    expect(dev.get("Content-Security-Policy")).not.toContain("upgrade-insecure-requests");
+  });
 });
