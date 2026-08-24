@@ -102,6 +102,8 @@ describe("Task 86: Suspense boundaries & loading skeletons", () => {
       repoId: "repo_1",
       repoFullName: "acme/widgets",
       userRole: "maintainer",
+      sessionId: "11111111-1111-1111-1111-111111111111",
+      initialMessages: [],
     };
 
     it("shows pulsing chat bubbles while context boots with no messages", () => {

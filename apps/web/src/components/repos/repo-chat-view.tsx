@@ -9,7 +9,6 @@ import {
   Sparkles,
   Square,
   RefreshCw,
-  Info,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +16,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { MessageBubble } from "@/components/chat/message-bubble";
 import { cn } from "@/lib/utils";
+import type { Message } from "ai/react";
 
 const SUGGESTED_QUERIES = [
   "Where is the authentication logic implemented?",
@@ -30,20 +30,22 @@ export interface RepoChatViewProps {
   repoId: string;
   repoFullName: string;
   userRole?: string;
-  ingestionStatus?: "pending" | "indexing" | "ready" | "error";
+  sessionId: string;
+  initialMessages: Message[];
 }
 
 /**
  * Task 112: Project Brain conversational RAG chat UI.
  * Streams answers from POST /api/orgs/[orgId]/repos/[repoId]/chat using Vercel AI SDK.
- * Renders grounded answers with markdown, copyable code blocks, and context citation badges.
+ * Every exchange is scoped to a persisted chat session via the request body.
  */
 export function RepoChatView({
   orgId,
   repoId,
   repoFullName,
   userRole,
-  ingestionStatus = "ready",
+  sessionId,
+  initialMessages,
 }: RepoChatViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottomRef = useRef(true);
@@ -61,9 +63,9 @@ export function RepoChatView({
     reload,
   } = useChat({
     api: `/api/orgs/${orgId}/repos/${repoId}/chat`,
+    initialMessages,
+    body: { sessionId },
   });
-
-  const isUnindexed = ingestionStatus === "pending" || ingestionStatus === "error";
 
   // Auto-scroll to the newest chunk unless the user scrolled up to inspect previous answers.
   useEffect(() => {
@@ -115,24 +117,6 @@ export function RepoChatView({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {ingestionStatus && (
-            <Badge
-              variant={
-                ingestionStatus === "ready"
-                  ? "secondary"
-                  : ingestionStatus === "indexing"
-                    ? "default"
-                    : "outline"
-              }
-              className="text-[10px] capitalize"
-            >
-              {ingestionStatus === "ready"
-                ? "Indexed"
-                : ingestionStatus === "indexing"
-                  ? "Indexing..."
-                  : "Unindexed"}
-            </Badge>
-          )}
           {userRole && (
             <Badge variant="secondary" className="text-[10px] capitalize">
               {userRole}
@@ -140,20 +124,6 @@ export function RepoChatView({
           )}
         </div>
       </div>
-
-      {/* Unindexed repository notice banner */}
-      {isUnindexed && messages.length === 0 && (
-        <div className="flex items-start gap-2.5 border-b border-amber-500/20 bg-amber-500/10 px-4 py-3 text-amber-600 dark:text-amber-400 text-xs">
-          <Info className="mt-0.5 size-4 shrink-0" />
-          <div className="flex-1">
-            <p className="font-medium">Repository Not Yet Fully Indexed</p>
-            <p className="opacity-90">
-              This repository has not been indexed yet. Please run the indexing workflow to enable
-              full Project Brain semantic code search.
-            </p>
-          </div>
-        </div>
-      )}
 
       {/* Message history scroll area */}
       <div

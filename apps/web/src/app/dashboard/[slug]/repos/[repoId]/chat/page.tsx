@@ -2,11 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { Building2, BrainCircuit, ChevronRight } from "lucide-react";
+import { Building2, BrainCircuit, ChevronRight, MessagesSquare } from "lucide-react";
 import { db, orgs, orgMemberships, repos } from "@/db";
 import { getServerSession } from "@/lib/auth";
-import { Badge } from "@/components/ui/badge";
-import { RepoChatView } from "@/components/repos/repo-chat-view";
+import { NewChatButton } from "@/components/repos/new-chat-button";
 
 export const dynamic = "force-dynamic";
 
@@ -26,8 +25,9 @@ export async function generateMetadata({ params }: RepoChatPageProps): Promise<M
 }
 
 /**
- * Task 67 — Project Brain chat page. Any org member can open the view;
- * the chat API route enforces contributor+ for actual completions.
+ * Chat welcome page. All conversations are forced through sessions — pick a
+ * previous chat in the sidebar or start a new one here; there is no
+ * sessionless chat input on this page.
  */
 export default async function RepoChatPage({ params }: RepoChatPageProps) {
   const { slug, repoId } = await params;
@@ -62,7 +62,6 @@ export default async function RepoChatPage({ params }: RepoChatPageProps) {
       id: repos.id,
       fullName: repos.fullName,
       isActive: repos.isActive,
-      ingestionStatus: repos.ingestionStatus,
     })
     .from(repos)
     .where(and(eq(repos.id, repoId), eq(repos.orgId, org.id)))
@@ -73,47 +72,39 @@ export default async function RepoChatPage({ params }: RepoChatPageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
-            <Link
-              href={`/dashboard/${org.slug}`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <span className="font-mono">{repo.fullName}</span>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <BrainCircuit className="size-4" />
-              <span>Project Brain</span>
-            </span>
-          </div>
+    <div className="flex h-full min-h-screen flex-col bg-background">
+      <div className="border-border/60 flex items-center gap-2 border-b px-4 py-2.5 text-muted-foreground text-sm">
+        <Link
+          href={`/dashboard/${org.slug}`}
+          className="hover:text-foreground flex items-center gap-1.5 transition-colors"
+        >
+          <Building2 className="size-4" />
+          <span>{org.name}</span>
+        </Link>
+        <ChevronRight className="text-muted-foreground/60 size-3.5" />
+        <span className="font-mono">{repo.fullName}</span>
+      </div>
 
-          <div>
-            <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-bold tracking-tight text-foreground">
-              <span>Project Brain</span>
-              <Badge variant="secondary" className="font-mono text-xs font-normal">
-                {repo.fullName}
-              </Badge>
-              {!repo.isActive && <Badge variant="destructive">Inactive</Badge>}
+      <div className="flex flex-1 items-center justify-center p-6">
+        <div className="border-border/60 bg-card/60 shadow-xs w-full max-w-md space-y-4 rounded-2xl border p-8 text-center backdrop-blur-xs">
+          <div className="bg-primary/10 text-primary border-primary/20 mx-auto flex size-14 items-center justify-center rounded-2xl border shadow-xs">
+            <BrainCircuit className="size-7" />
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">
+              {repo.fullName || "Chat"}
             </h1>
-            <p className="text-muted-foreground max-w-2xl text-sm">
-              Conversational answers grounded in this repository's indexed codebase context.
+            <p className="text-muted-foreground text-sm leading-relaxed">
+              Start a conversation grounded in this repository&apos;s indexed codebase — or pick up
+              a previous chat from the sidebar.
             </p>
           </div>
+          <div className="text-muted-foreground/70 flex items-center justify-center gap-1.5 text-[11px]">
+            <MessagesSquare className="size-3.5" />
+            <span>Every conversation is saved to your chat history</span>
+          </div>
+          <NewChatButton orgId={org.id} repoId={repo.id} size="default" className="w-full" />
         </div>
-
-        <RepoChatView
-          orgId={org.id}
-          repoId={repo.id}
-          repoFullName={repo.fullName}
-          userRole={userMembership.role}
-          ingestionStatus={repo.ingestionStatus}
-        />
       </div>
     </div>
   );
