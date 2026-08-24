@@ -2,7 +2,7 @@ import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { POST as chatPost } from "../src/app/api/orgs/[orgId]/repos/[repoId]/chat/route";
 import { auth } from "../src/lib/auth";
-import { db, runs as runsTable } from "../src/db";
+import { db, runs as runsTable, chatSessions, agentEventLogs } from "../src/db";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -12,6 +12,23 @@ const authApi = auth.api as unknown as MockAuthApi;
 const testUserId = "a4444444-4444-4444-4444-444444444444";
 const testOrgId = "b1111111-1111-1111-1111-111111111111";
 const testRepoId = "c1111111-1111-1111-1111-111111111111";
+const testSessionId = "d4444444-4444-4444-4444-444444444444";
+
+const mockOwnedSession = {
+  id: testSessionId,
+  repoId: testRepoId,
+  userId: testUserId,
+  title: "Audit Test Session",
+  createdAt: new Date("2026-08-24T10:00:00Z"),
+  updatedAt: new Date("2026-08-24T10:00:00Z"),
+};
+
+const mockActiveRepo = {
+  id: testRepoId,
+  orgId: testOrgId,
+  fullName: "acme/web",
+  isActive: true,
+};
 
 const mockAuthUser = {
   id: testUserId,
@@ -104,36 +121,45 @@ describe("Task 61/Phase 7: Chat Audit Trail (agent_event_logs)", () => {
   it("writes runs + agent_event_logs audit row without leaking raw query text", async () => {
     const secretQuery = SECRET_QUERY;
 
-    let selectCount = 0;
-    const selectSpy = spyOn(db, "select").mockImplementation((() => ({
-      from: () => ({
-        where: () => ({
-          limit: () => {
-            selectCount++;
-            if (selectCount === 1) {
-              return Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]);
-            }
-            return Promise.resolve([
-              { id: testRepoId, orgId: testOrgId, fullName: "acme/web", isActive: true },
-            ]);
-          },
-        }),
-      }),
-    })) as any);
-
     let insertedRun: Record<string, unknown> | null = null;
     let insertedEvent: Record<string, unknown> | null = null;
-    const insertSpy = spyOn(db, "insert").mockImplementation(((table: unknown) => {
-      const isRunsTable = table === runsTable;
+
+    const selectSpy = spyOn(db, "select").mockImplementation(((fields?: any) => {
+      if (fields && fields.role) {
+        return {
+          from: () => ({
+            where: () => ({
+              limit: () => Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]),
+            }),
+          }),
+        };
+      }
       return {
-        values: (vals: Record<string, unknown>) => {
-          if (isRunsTable) {
+        from: (table: unknown) => ({
+          where: () => ({
+            limit: () =>
+              Promise.resolve(table === chatSessions ? [mockOwnedSession] : [mockActiveRepo]),
+          }),
+        }),
+      };
+    }) as any);
+
+    const insertSpy = spyOn(db, "insert").mockImplementation(((table: unknown) => {
+      if (table === runsTable) {
+        return {
+          values: (vals: Record<string, unknown>) => {
             insertedRun = vals;
             return {
               returning: () => Promise.resolve([{ id: "e1111111-1111-1111-1111-111111111111" }]),
             };
+          },
+        };
+      }
+      return {
+        values: (vals: Record<string, unknown>) => {
+          if (table === agentEventLogs) {
+            insertedEvent = vals;
           }
-          insertedEvent = vals;
           return Promise.resolve();
         },
       };
@@ -160,6 +186,7 @@ describe("Task 61/Phase 7: Chat Audit Trail (agent_event_logs)", () => {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            sessionId: testSessionId,
             messages: [{ orgId: testOrgId, role: "user", content: secretQuery }],
           }),
         }
@@ -190,26 +217,34 @@ describe("Task 61/Phase 7: Chat Audit Trail (agent_event_logs)", () => {
   });
 
   it("chat still succeeds when the audit write fails (non-fatal)", async () => {
-    let selectCount = 0;
-    const selectSpy = spyOn(db, "select").mockImplementation((() => ({
-      from: () => ({
-        where: () => ({
-          limit: () => {
-            selectCount++;
-            if (selectCount === 1) {
-              return Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]);
-            }
-            return Promise.resolve([
-              { id: testRepoId, orgId: testOrgId, fullName: "acme/web", isActive: true },
-            ]);
-          },
+    const selectSpy = spyOn(db, "select").mockImplementation(((fields?: any) => {
+      if (fields && fields.role) {
+        return {
+          from: () => ({
+            where: () => ({
+              limit: () => Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]),
+            }),
+          }),
+        };
+      }
+      return {
+        from: (table: unknown) => ({
+          where: () => ({
+            limit: () =>
+              Promise.resolve(table === chatSessions ? [mockOwnedSession] : [mockActiveRepo]),
+          }),
         }),
-      }),
-    })) as any);
+      };
+    }) as any);
 
-    const insertSpy = spyOn(db, "insert").mockImplementation((() => ({
+    // Audit tables fail; chatMessages writes must still succeed (route
+    // persists the user message outside the audit try/catch).
+    const insertSpy = spyOn(db, "insert").mockImplementation(((table: unknown) => ({
       values: () => {
-        throw new Error("audit db down");
+        if (table === runsTable || table === agentEventLogs) {
+          throw new Error("audit db down");
+        }
+        return Promise.resolve();
       },
     })) as any);
 
@@ -224,6 +259,7 @@ describe("Task 61/Phase 7: Chat Audit Trail (agent_event_logs)", () => {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            sessionId: testSessionId,
             messages: [{ orgId: testOrgId, role: "user", content: "hello" }],
           }),
         }

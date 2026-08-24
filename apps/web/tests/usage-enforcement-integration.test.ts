@@ -8,7 +8,7 @@ import {
   type GitHubPullRequestPayload,
 } from "../src/lib/webhooks/pull_request";
 import { auth } from "../src/lib/auth";
-import { db, orgUsage } from "../src/db";
+import { db, orgUsage, chatSessions } from "../src/db";
 import * as githubLib from "../src/lib/github";
 import * as usageModule from "../src/lib/billing/usage";
 import { UsageLimitExceededError } from "../src/lib/billing/usage";
@@ -16,6 +16,16 @@ import { UsageLimitExceededError } from "../src/lib/billing/usage";
 const testUserId = "a1111111-1111-1111-1111-111111111111";
 const testOrgId = "b1111111-1111-1111-1111-111111111111";
 const testRepoId = "c1111111-1111-1111-1111-111111111111";
+const testSessionId = "d1111111-1111-1111-1111-111111111112";
+
+const mockOwnedSession = {
+  id: testSessionId,
+  repoId: testRepoId,
+  userId: testUserId,
+  title: "Usage Test Session",
+  createdAt: new Date("2026-08-24T10:00:00Z"),
+  updatedAt: new Date("2026-08-24T10:00:00Z"),
+};
 
 const mockAuthUser = {
   id: testUserId,
@@ -204,7 +214,8 @@ describe("Task 75: Plan Enforcement & Integration Suite", () => {
 
   describe("Chat API (Task 66 Integration)", () => {
     it("Acceptance Criteria 2: Making 51 chat queries on free plan correctly blocks the 51st query and returns upgrade message", async () => {
-      // Mock RBAC and active repo
+      // Mock RBAC, active repo, and owned session (one lookup per request;
+      // quota check throws before the session lookup is reached)
       const selectSpy = spyOn(db, "select").mockImplementation(((fields?: any) => {
         if (fields && fields.role) {
           return {
@@ -216,17 +227,21 @@ describe("Task 75: Plan Enforcement & Integration Suite", () => {
           };
         }
         return {
-          from: () => ({
+          from: (table: unknown) => ({
             where: () => ({
               limit: () =>
-                Promise.resolve([
-                  {
-                    id: testRepoId,
-                    orgId: testOrgId,
-                    fullName: "acme/devorbit-engine",
-                    isActive: true,
-                  },
-                ]),
+                Promise.resolve(
+                  table === chatSessions
+                    ? [mockOwnedSession]
+                    : [
+                        {
+                          id: testRepoId,
+                          orgId: testOrgId,
+                          fullName: "acme/devorbit-engine",
+                          isActive: true,
+                        },
+                      ]
+                ),
             }),
           }),
         };
@@ -250,6 +265,7 @@ describe("Task 75: Plan Enforcement & Integration Suite", () => {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
+              sessionId: testSessionId,
               messages: [
                 { orgId: testOrgId, role: "user", content: "Explain the authentication flow." },
               ],
