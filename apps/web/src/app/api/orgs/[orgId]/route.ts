@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db, orgs } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { updateOrgSchema } from "@/lib/validations/org";
 import { hasRequiredRole } from "@/lib/rbac";
 import { logAuditAction } from "@/lib/audit-logger";
+import { getStripeClient } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
 
@@ -140,6 +141,84 @@ export const PATCH = withRole("viewer", async (req: NextRequest, { user, orgId, 
     return NextResponse.json(
       {
         error: "Failed to update organization",
+        details: err?.message || "Internal database error",
+      },
+      { status: 500 }
+    );
+  }
+});
+
+/**
+ * DELETE /api/orgs/[orgId]
+ *
+ * GDPR/data-retention soft delete (owner only): instantly cancels any live
+ * Stripe subscription first (billing must never outlive deletion), then stamps
+ * deleted_at, downgrades plan to free, and clears the subscription reference.
+ * On Stripe failure the org is left untouched so the caller can retry.
+ */
+export const DELETE = withRole("owner", async (_req: NextRequest, { user, orgId }) => {
+  try {
+    const [org] = await db
+      .select({
+        stripeSubscriptionId: orgs.stripeSubscriptionId,
+        stripeCustomerId: orgs.stripeCustomerId,
+        deletedAt: orgs.deletedAt,
+      })
+      .from(orgs)
+      .where(eq(orgs.id, orgId))
+      .limit(1);
+
+    if (!org) {
+      return NextResponse.json({ error: "Organization not found" }, { status: 404 });
+    }
+
+    if (org.deletedAt) {
+      return NextResponse.json(
+        { error: "Organization already scheduled for deletion" },
+        { status: 409 }
+      );
+    }
+
+    if (org.stripeSubscriptionId) {
+      try {
+        await getStripeClient().subscriptions.cancel(org.stripeSubscriptionId);
+      } catch (error: unknown) {
+        const err = error as { message?: string };
+        return NextResponse.json(
+          {
+            error:
+              "Failed to cancel Stripe subscription. Organization deletion aborted; please retry.",
+            details: err?.message || "Stripe API error",
+          },
+          { status: 502 }
+        );
+      }
+    }
+
+    await db
+      .update(orgs)
+      .set({
+        deletedAt: new Date(),
+        plan: "free",
+        stripeSubscriptionId: null,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(orgs.id, orgId), isNull(orgs.deletedAt)));
+
+    await logAuditAction({
+      orgId,
+      actorId: user.id,
+      action: "org.deleted",
+      targetType: "org",
+      targetId: orgId,
+    });
+
+    return NextResponse.json({ success: true, graceDays: 30 }, { status: 200 });
+  } catch (error: unknown) {
+    const err = error as { message?: string };
+    return NextResponse.json(
+      {
+        error: "Failed to delete organization",
         details: err?.message || "Internal database error",
       },
       { status: 500 }
