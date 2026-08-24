@@ -1,0 +1,1 @@
+CREATE INDEX "guardrail_logs_repo_id_created_at_idx" ON "guardrail_logs" USING btree ("repo_id","created_at");

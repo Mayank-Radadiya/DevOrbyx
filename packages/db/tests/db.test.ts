@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { asc, eq, getTableColumns, sql } from "drizzle-orm";
+import { getTableConfig } from "drizzle-orm/pg-core";
 import { PlanPayloadSchema } from "@devorbyx/shared-types";
 import { db, schema } from "../src";
 import {
@@ -637,6 +638,40 @@ describe("@devorbyx/web db schema suite", () => {
     expect(repoMetricsRelations).toBeDefined();
     expect(insertRepoMetricSchema).toBeDefined();
     expect(selectRepoMetricSchema).toBeDefined();
+  });
+
+  it("declares repo_metrics unique constraint on (repo_id, date) and its indexes", () => {
+    const { indexes, uniqueConstraints } = getTableConfig(repoMetrics);
+
+    // Unique constraint on (repo_id, date) — declared via unique(), so it lands in
+    // uniqueConstraints; also accept a unique index form in case of future refactor.
+    const uniques = [
+      ...uniqueConstraints.map((u) => ({ name: u.name, columns: u.columns.map((c) => c.name) })),
+      ...indexes
+        .filter((i) => i.config.unique)
+        .map((i) => ({ name: i.config.name, columns: i.config.columns.map((c) => (c as { name: string }).name) })),
+    ];
+    const repoDateUq = uniques.find((u) => u.name === "repo_metrics_repo_id_date_unique");
+    expect(repoDateUq).toBeDefined();
+    expect(repoDateUq!.columns).toEqual(["repo_id", "date"]);
+
+    const indexNames = indexes.map((i) => i.config.name);
+    expect(indexNames).toContain("repo_metrics_repo_id_idx");
+    expect(indexNames).toContain("repo_metrics_date_idx");
+
+    expect(getTableColumns(repoMetrics).date.getSQLType()).toBe("timestamp with time zone");
+  });
+
+  it("declares guardrail_logs composite index on (repo_id, created_at)", () => {
+    const { indexes } = getTableConfig(guardrailLogs);
+
+    const composite = indexes.find((i) => i.config.name === "guardrail_logs_repo_id_created_at_idx");
+    expect(composite).toBeDefined();
+    expect(composite!.config.columns.map((c) => (c as { name: string }).name)).toEqual([
+      "repo_id",
+      "created_at",
+    ]);
+    expect(composite!.config.unique).toBe(false);
   });
 
   it("defines runs table with expected columns and configuration", () => {
