@@ -32,6 +32,38 @@ UPDATE_REPO_STATUS_SQL = """
     WHERE id = $2::uuid
 """
 
+CLEAR_REPO_EMBEDDINGS_SQL = """
+    DELETE FROM embeddings
+    WHERE repo_id = $1::uuid
+"""
+
+
+@activity.defn(name="clear_repo_embeddings_activity")
+async def clear_repo_embeddings_activity(repo_id: str) -> dict[str, Any]:
+    """Deletes ALL embedding rows for a repository so a full re-index never duplicates vectors.
+
+    Mirrors the per-file delete precedent from the incremental ingestion flow,
+    but scoped to the whole repo for full re-index runs.
+    """
+    try:
+        activity.heartbeat(f"Clearing existing embeddings for repo {repo_id}")
+    except Exception:
+        pass
+
+    repo_uuid = normalize_uuid(repo_id)
+    pool = await get_db_pool()
+    async with pool.acquire() as conn:
+        result = await conn.execute(CLEAR_REPO_EMBEDDINGS_SQL, repo_uuid)
+
+    # asyncpg returns a status string like 'DELETE 12'
+    deleted = int(result.split()[-1]) if result and result.split() else 0
+    logger.info("Cleared %d existing embedding row(s) for repo %s", deleted, repo_id)
+
+    return {
+        "repo_id": str(repo_id),
+        "deleted": deleted,
+    }
+
 
 @activity.defn(name="update_repo_status")
 async def update_repo_status(

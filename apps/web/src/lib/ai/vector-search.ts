@@ -1,0 +1,117 @@
+import { embed } from "ai";
+import { createOpenAI } from "@ai-sdk/openai";
+import { cosineDistance, eq, and, sql, asc } from "drizzle-orm";
+import { db, repoDocuments } from "@/db";
+import { isValidUuid } from "@/lib/rbac";
+
+export interface RelevantCodeChunk {
+  id: string;
+  filePath: string | null;
+  codeChunk: string;
+  similarity: number | null;
+  chunkType: string;
+  metadata?: Record<string, unknown> | null;
+}
+
+export interface FindRelevantCodeOptions {
+  limit?: number;
+  minSimilarity?: number;
+}
+
+/**
+ * Creates a configured OpenAI-compatible client for embedding generation via LiteLLM proxy or direct provider.
+ */
+function getEmbeddingsClient() {
+  const litellmProxyUrl = process.env.LITELLM_PROXY_URL || "http://localhost:4000";
+  const baseURL = litellmProxyUrl.endsWith("/v1")
+    ? litellmProxyUrl
+    : `${litellmProxyUrl.replace(/\/+$/, "")}/v1`;
+
+  const litellmApiKey =
+    process.env.LITELLM_MASTER_KEY || process.env.OPENAI_API_KEY || "devorbyx_litellm_proxy_key";
+
+  return createOpenAI({
+    baseURL,
+    apiKey: litellmApiKey,
+  });
+}
+
+/**
+ * Generates a 1536-dimensional search vector for the given query text.
+ */
+export async function generateQueryEmbedding(query: string): Promise<number[]> {
+  const openai = getEmbeddingsClient();
+  const modelName = process.env.AI_EMBEDDING_MODEL || "text-embedding-3-small";
+
+  const { embedding } = await embed({
+    model: openai.embedding(modelName),
+    value: query.trim(),
+  });
+
+  return embedding;
+}
+
+/**
+ * Task 112: Similarity Search Utility for "Project Brain" RAG.
+ *
+ * Finds the top relevant codebase and documentation chunks for a user query.
+ *
+ * TENANT ISOLATION (Critical):
+ * - Guarantees strict repository isolation by enforcing `WHERE repo_id = repoId`.
+ * - Prevents cross-organization or cross-repository data leakage.
+ *
+ * @param query - User's search query / question
+ * @param repoId - Target repository UUID (strictly tenant-isolated)
+ * @param limit - Maximum number of relevant code chunks to return (default 5)
+ * @returns Array of RelevantCodeChunk with file paths, code snippets, and similarity scores
+ */
+export async function findRelevantCode(
+  query: string,
+  repoId: string,
+  limit = 5
+): Promise<RelevantCodeChunk[]> {
+  const cleanQuery = query?.trim();
+  if (!cleanQuery) {
+    return [];
+  }
+
+  if (!repoId || !isValidUuid(repoId)) {
+    return [];
+  }
+
+  const safeLimit = Math.max(1, Math.min(limit || 5, 50));
+
+  try {
+    const queryVector = await generateQueryEmbedding(cleanQuery);
+
+    // Compute cosine similarity: 1 - cosine_distance
+    const similarityExpr = sql<number>`round((1 - (${cosineDistance(repoDocuments.embedding, queryVector)}))::numeric, 4)::float`;
+
+    const rows = await db
+      .select({
+        id: repoDocuments.id,
+        filePath: repoDocuments.filePath,
+        chunkText: repoDocuments.chunkText,
+        chunkType: repoDocuments.chunkType,
+        metadata: repoDocuments.metadata,
+        similarity: similarityExpr,
+      })
+      .from(repoDocuments)
+      .where(and(eq(repoDocuments.repoId, repoId)))
+      .orderBy(asc(cosineDistance(repoDocuments.embedding, queryVector)))
+      .limit(safeLimit);
+
+    return rows.map((row) => ({
+      id: row.id,
+      filePath: row.filePath,
+      codeChunk: row.chunkText,
+      similarity: typeof row.similarity === "number" ? row.similarity : null,
+      chunkType: row.chunkType,
+      metadata: row.metadata as Record<string, unknown> | null,
+    }));
+  } catch (error: unknown) {
+    const err = error as Error;
+    console.warn(`[Project Brain RAG] Vector search failed for repo ${repoId}: ${err.message}`);
+    return [];
+  }
+}

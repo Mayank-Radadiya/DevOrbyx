@@ -13,6 +13,7 @@ from app.activities.incremental import (
 from app.activities.ingestion import (
     chunk_repo_activity,
     cleanup_clone_activity,
+    clear_repo_embeddings_activity,
     clone_repo_activity,
     embed_and_store_activity,
     extract_and_embed_docs,
@@ -87,6 +88,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     embed_and_store_activity,
     extract_and_embed_docs,
     cleanup_clone_activity,
+    clear_repo_embeddings_activity,
     delete_file_embeddings_activity,
     fetch_specific_files_activity,
     generate_issue_triage_activity,

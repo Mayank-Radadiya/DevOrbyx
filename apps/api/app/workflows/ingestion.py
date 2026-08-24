@@ -14,6 +14,7 @@ with workflow.unsafe.imports_passed_through():
     from app.activities.ingestion import (
         chunk_repo_activity,
         cleanup_clone_activity,
+        clear_repo_embeddings_activity,
         clone_repo_activity,
         embed_and_store_activity,
         extract_and_embed_docs,
@@ -96,6 +97,16 @@ class RepoIngestionWorkflow:
                 retry_policy=RetryPolicy(maximum_attempts=2),
             )
             workflow.logger.info(f"Extracted {len(chunks)} code chunks")
+
+            # Step 3b: Clear stale embeddings so re-index never duplicates vectors.
+            # Placed after clone+chunk succeed: an early failure keeps the previous
+            # index intact and chat-capable.
+            await workflow.execute_activity(
+                clear_repo_embeddings_activity,
+                args=[input.repo_id],
+                start_to_close_timeout=timedelta(minutes=2),
+                retry_policy=RetryPolicy(maximum_attempts=3),
+            )
 
             # Step 4: Generate embeddings and persist code chunks to pgvector
             workflow.logger.info(f"Executing embed_and_store_activity for {len(chunks)} chunks")

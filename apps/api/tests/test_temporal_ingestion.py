@@ -3,7 +3,7 @@ import shutil
 import tempfile
 import uuid
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from temporalio import activity
@@ -16,6 +16,7 @@ from app.activities.ingestion import (
     VALID_INGESTION_STATUSES,
     chunk_repo_activity,
     cleanup_clone_activity,
+    clear_repo_embeddings_activity,
     clone_repo_activity,
     embed_and_store_activity,
     update_repo_status,
@@ -158,6 +159,28 @@ async def test_embed_and_store_activity_mocked():
 
 
 @pytest.mark.asyncio
+async def test_clear_repo_embeddings_activity_mock_pool():
+    """Verify clear_repo_embeddings_activity deletes all rows for a repo via pooled connection."""
+    repo_id = str(uuid.uuid4())
+
+    mock_conn = AsyncMock()
+    mock_conn.execute.return_value = "DELETE 12"
+
+    mock_pool = MagicMock()
+    mock_pool.acquire.return_value.__aenter__ = AsyncMock(return_value=mock_conn)
+    mock_pool.acquire.return_value.__aexit__ = AsyncMock(return_value=None)
+
+    with patch(
+        "app.activities.ingestion.get_db_pool", AsyncMock(return_value=mock_pool)
+    ) as mock_gp:
+        res = await clear_repo_embeddings_activity(repo_id)
+
+    assert res == {"repo_id": repo_id, "deleted": 12}
+    mock_gp.assert_awaited_once()
+    assert "DELETE FROM embeddings" in mock_conn.execute.await_args.args[0]
+
+
+@pytest.mark.asyncio
 async def test_cleanup_clone_activity(temp_repo_dir):
     """Verify cleanup_clone_activity deletes directories and handles missing paths."""
     assert os.path.exists(temp_repo_dir)
@@ -228,6 +251,13 @@ async def test_workflow_happy_path(temp_repo_dir):
         cleanup_called = True
         return {"status": "deleted", "clone_path": clone_path}
 
+    cleared_repos: list[str] = []
+
+    @activity.defn(name="clear_repo_embeddings_activity")
+    async def mock_clear(repo_id: str):
+        cleared_repos.append(repo_id)
+        return {"repo_id": repo_id, "deleted": 0}
+
     async with await WorkflowEnvironment.start_time_skipping() as env:
         task_queue = f"test-tq-{uuid.uuid4()}"
         async with Worker(
@@ -238,6 +268,7 @@ async def test_workflow_happy_path(temp_repo_dir):
                 mock_update_status,
                 mock_clone,
                 mock_chunk,
+                mock_clear,
                 mock_embed,
                 mock_extract_docs,
                 mock_cleanup,
@@ -265,6 +296,8 @@ async def test_workflow_happy_path(temp_repo_dir):
             assert result["chunks_count"] == 1
             assert status_updates == ["indexing", "ready"]
             assert cleanup_called is True
+            # Stale embeddings cleared before re-embedding
+            assert cleared_repos == [repo_id]
 
 
 @pytest.mark.asyncio
@@ -302,6 +335,10 @@ async def test_resilience_and_cleanup_on_embed_failure(temp_repo_dir):
     async def mock_embed_failing(repo_id: str, commit_sha: str, chunks: list):
         raise ApplicationError("Simulated LiteLLM proxy network outage (HTTP 503)")
 
+    @activity.defn(name="clear_repo_embeddings_activity")
+    async def mock_clear(repo_id: str):
+        return {"repo_id": repo_id, "deleted": 0}
+
     @activity.defn(name="cleanup_clone_activity")
     async def mock_cleanup(clone_path: str, repo_id: str | None = None):
         nonlocal cleaned_up_path
@@ -320,6 +357,7 @@ async def test_resilience_and_cleanup_on_embed_failure(temp_repo_dir):
                 mock_update_status,
                 mock_clone,
                 mock_chunk,
+                mock_clear,
                 mock_embed_failing,
                 mock_cleanup,
             ],
@@ -384,6 +422,10 @@ async def test_workflow_chunking_failure_cleanup(temp_repo_dir):
     async def mock_embed(repo_id: str, commit_sha: str, chunks: list):
         return {}
 
+    @activity.defn(name="clear_repo_embeddings_activity")
+    async def mock_clear(repo_id: str):
+        return {"repo_id": repo_id, "deleted": 0}
+
     @activity.defn(name="cleanup_clone_activity")
     async def mock_cleanup(clone_path: str, repo_id: str | None = None):
         nonlocal cleaned_up_path
@@ -402,6 +444,7 @@ async def test_workflow_chunking_failure_cleanup(temp_repo_dir):
                 mock_update_status,
                 mock_clone,
                 mock_chunk_failing,
+                mock_clear,
                 mock_embed,
                 mock_cleanup,
             ],
@@ -457,6 +500,10 @@ async def test_workflow_clone_failure():
     async def mock_embed(repo_id: str, commit_sha: str, chunks: list):
         return {}
 
+    @activity.defn(name="clear_repo_embeddings_activity")
+    async def mock_clear(repo_id: str):
+        return {"repo_id": repo_id, "deleted": 0}
+
     @activity.defn(name="cleanup_clone_activity")
     async def mock_cleanup(clone_path: str, repo_id: str | None = None):
         return {"status": "deleted"}
@@ -471,6 +518,7 @@ async def test_workflow_clone_failure():
                 mock_update_status,
                 mock_clone_failing,
                 mock_chunk,
+                mock_clear,
                 mock_embed,
                 mock_cleanup,
             ],

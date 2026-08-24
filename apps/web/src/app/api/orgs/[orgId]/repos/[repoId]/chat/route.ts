@@ -7,8 +7,9 @@ import { db, agentEventLogs, repos, runs } from "@/db";
 import { withRole, type RouteParams } from "@/lib/api-middlewares";
 import { isValidUuid } from "@/lib/rbac";
 import { chatRequestSchema } from "@/lib/validations/chat";
-import { buildChatSystemPrompt } from "@/lib/chat/prompt";
+import { buildChatSystemPrompt, type CodebaseChunk } from "@/lib/chat/prompt";
 import { fetchRagContext } from "@/lib/chat/rag";
+import { findRelevantCode } from "@/lib/ai/vector-search";
 import { checkAndIncrementUsage, UsageLimitExceededError } from "@/lib/billing/usage";
 
 export const dynamic = "force-dynamic";
@@ -28,20 +29,20 @@ async function resolveTargetRepoId(params?: RouteParams): Promise<string | null>
  * POST /api/orgs/[orgId]/repos/[repoId]/chat
  *
  * Interactive "Project Brain" conversational chat API route.
- * Protected with `withRole('contributor')` (contributors, maintainers, and owners).
+ * Protected with `withRole('viewer')` (viewers, contributors, maintainers, and owners).
  *
  * Execution flow:
- * 1. Validates caller authentication and organization role (>= contributor).
+ * 1. Validates caller authentication and organization role (>= viewer).
  * 2. Resolves repoId from params and validates UUID format (400 if invalid).
  * 3. Verifies repository belongs to orgId and isActive = true (404 if not found or inactive).
  * 4. Parses and validates messages array in request body (400 on invalid input).
- * 5. Extracts the last user message content as the semantic RAG query.
- * 6. Fetches top codebase chunks from internal FastAPI vector search with timeout and X-Internal-Secret.
+ * 5. Extracts the latest user message content as the semantic RAG query.
+ * 6. Fetches top codebase chunks using pgvector similarity search (findRelevantCode), strictly scoped to repoId.
  * 7. Formats retrieved chunks into <CodebaseContext> and builds strict anti-hallucination system prompt.
  * 8. Writes an audit trail (runs + agent_event_logs) with a SHA-256 query fingerprint — never raw text.
- * 9. Streams LLM completion via LiteLLM proxy using Vercel AI SDK (toDataStreamResponse).
+ * 9. Streams LLM completion via LiteLLM proxy / OpenAI using Vercel AI SDK (toDataStreamResponse).
  */
-export const POST = withRole("contributor", async (req, { user, orgId, params }) => {
+export const POST = withRole("viewer", async (req, { user, orgId, params }) => {
   const targetRepoId = await resolveTargetRepoId(params);
   if (!targetRepoId) {
     return NextResponse.json({ error: "Invalid repository ID format" }, { status: 400 });
@@ -54,6 +55,7 @@ export const POST = withRole("contributor", async (req, { user, orgId, params })
       orgId: repos.orgId,
       fullName: repos.fullName,
       isActive: repos.isActive,
+      ingestionStatus: repos.ingestionStatus,
     })
     .from(repos)
     .where(and(eq(repos.id, targetRepoId), eq(repos.orgId, orgId)))
@@ -109,13 +111,32 @@ export const POST = withRole("contributor", async (req, { user, orgId, params })
   const lastUserMessage = userMessages[userMessages.length - 1];
   const searchQuery = lastUserMessage?.content || "";
 
-  // 4. Retrieve RAG chunks from FastAPI search engine (fails safely to empty array on timeout or error)
-  const ragChunks = await fetchRagContext(targetRepoId, searchQuery);
+  // 5. Retrieve RAG chunks: try direct pgvector similarity search, fallback to FastAPI if needed
+  let ragChunks: CodebaseChunk[] = [];
+  try {
+    ragChunks = await findRelevantCode(searchQuery, targetRepoId, 5);
+  } catch (error) {
+    console.warn(`[Project Brain Chat] findRelevantCode error: ${(error as Error).message}`);
+  }
 
-  // 5. Assemble system prompt with strict <CodebaseContext> instructions
-  const systemPrompt = buildChatSystemPrompt(existingRepo.fullName, ragChunks);
+  if (ragChunks.length === 0) {
+    try {
+      const fastApiChunks = await fetchRagContext(targetRepoId, searchQuery);
+      if (fastApiChunks.length > 0) {
+        ragChunks = fastApiChunks;
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
 
-  // 6. Configure LiteLLM proxy via AI SDK
+  const isUnindexed =
+    existingRepo.ingestionStatus === "pending" || existingRepo.ingestionStatus === "error";
+
+  // 6. Assemble system prompt with strict <CodebaseContext> instructions and injection protection
+  const systemPrompt = buildChatSystemPrompt(existingRepo.fullName, ragChunks, { isUnindexed });
+
+  // 7. Configure LiteLLM proxy via AI SDK
   const litellmProxyUrl = process.env.LITELLM_PROXY_URL || "http://localhost:4000";
   const baseURL = litellmProxyUrl.endsWith("/v1")
     ? litellmProxyUrl
@@ -137,7 +158,7 @@ export const POST = withRole("contributor", async (req, { user, orgId, params })
     content: m.content,
   }));
 
-  // 7. Write audit trail (runs + agent_event_logs). Never logs raw query text —
+  // 8. Write audit trail (runs + agent_event_logs). Never logs raw query text —
   // only a SHA-256 fingerprint and length. Audit failure is non-fatal.
   try {
     const queryFingerprint = createHash("sha256").update(searchQuery).digest("hex").slice(0, 12);
@@ -174,7 +195,8 @@ export const POST = withRole("contributor", async (req, { user, orgId, params })
     const sources = ragChunks
       .map((c) => {
         const filePath =
-          c.file_path ||
+          c.filePath ||
+          ("file_path" in c ? c.file_path : null) ||
           (c.metadata?.filePath as string | undefined) ||
           (c.metadata?.file_path as string | undefined);
         if (!filePath) return null;
@@ -190,7 +212,11 @@ export const POST = withRole("contributor", async (req, { user, orgId, params })
             : typeof c.metadata?.endLine === "number"
               ? c.metadata.endLine
               : null;
-        const snippet = c.chunk_text ? c.chunk_text.slice(0, 300) : null;
+        const chunkText =
+          ("codeChunk" in c && typeof c.codeChunk === "string" ? c.codeChunk : undefined) ??
+          ("chunk_text" in c && typeof c.chunk_text === "string" ? c.chunk_text : undefined) ??
+          "";
+        const snippet = chunkText ? chunkText.slice(0, 300) : null;
         const citationLabel = startLine
           ? `${filePath}:${startLine}${endLine && endLine !== startLine ? `-${endLine}` : ""}`
           : filePath;
@@ -199,7 +225,9 @@ export const POST = withRole("contributor", async (req, { user, orgId, params })
           filePath,
           startLine,
           endLine,
-          chunkType: c.chunk_type,
+          chunkType: (c.chunkType ||
+            ("chunk_type" in c ? c.chunk_type : undefined) ||
+            "code") as string,
           similarity:
             typeof c.similarity === "number" ? Math.round(c.similarity * 100) / 100 : null,
           citationLabel,

@@ -22,14 +22,40 @@ import { cn } from "@/lib/utils";
 type Side = "top" | "right" | "bottom" | "left";
 
 export interface TooltipProps {
-  content: ReactNode;
-  children: ReactElement;
+  content?: ReactNode;
+  children?: ReactNode;
   side?: Side;
   /** Delay before showing (ms). Default 120. */
   delay?: number;
   className?: string;
   /** Classes for the outer wrapper span. Use to fix baseline / fill parent. */
   wrapperClassName?: string;
+}
+
+export function TooltipProvider({ children }: { children?: ReactNode }) {
+  return <>{children}</>;
+}
+
+export function TooltipTrigger({
+  children,
+  asChild: _asChild,
+}: {
+  children?: ReactNode;
+  asChild?: boolean;
+}) {
+  return <>{children}</>;
+}
+
+export function TooltipContent({
+  children,
+  className,
+  side: _side,
+}: {
+  children?: ReactNode;
+  className?: string;
+  side?: Side;
+}) {
+  return <div className={className}>{children}</div>;
 }
 
 // Gap between trigger and tooltip, in px.
@@ -107,7 +133,7 @@ const WARM_WINDOW_MS = 300;
 let lastHiddenAt = 0;
 
 export function Tooltip({
-  content,
+  content: directContent,
   children,
   side = "top",
   delay = 120,
@@ -121,6 +147,28 @@ export function Tooltip({
   const anchorRef = useRef<HTMLSpanElement>(null);
   const reduce = useReducedMotion();
   const canHover = useHoverCapable();
+
+  let resolvedContent = directContent;
+  let resolvedTriggerElement: ReactElement<Record<string, unknown>> | null = null;
+
+  if (Array.isArray(children)) {
+    for (const child of children) {
+      if (isValidElement(child)) {
+        if (child.type === TooltipContent || (child.props as any)?.side !== undefined) {
+          resolvedContent = (child.props as any)?.children;
+        } else if (child.type === TooltipTrigger) {
+          const triggerChild = (child.props as any)?.children;
+          if (isValidElement(triggerChild)) {
+            resolvedTriggerElement = triggerChild as ReactElement<Record<string, unknown>>;
+          }
+        } else {
+          resolvedTriggerElement = child as ReactElement<Record<string, unknown>>;
+        }
+      }
+    }
+  } else if (isValidElement(children)) {
+    resolvedTriggerElement = children as ReactElement<Record<string, unknown>>;
+  }
 
   // Anchor point in viewport coords, on the edge of the trigger facing `side`.
   // Position:fixed means these viewport coords place the tooltip directly, so
@@ -177,9 +225,9 @@ export function Tooltip({
 
   const variants = useMemo(() => (reduce ? REDUCED_VARIANTS : buildVariants(side)), [reduce, side]);
 
-  if (!isValidElement(children)) return children;
+  if (!resolvedTriggerElement) return children ? <>{children}</> : null;
 
-  const trigger = cloneElement(children as ReactElement<Record<string, unknown>>, {
+  const trigger = cloneElement(resolvedTriggerElement, {
     onMouseEnter: show,
     onMouseLeave: hide,
     onFocus: show,
@@ -218,7 +266,7 @@ export function Tooltip({
                       className
                     )}
                   >
-                    {content}
+                    {resolvedContent}
                   </motion.span>
                 </span>
               ) : null}

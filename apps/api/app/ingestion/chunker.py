@@ -58,6 +58,21 @@ IGNORED_FILE_NAMES = {
     "Thumbs.db",
 }
 
+# Secret/credential files must never be embedded into the shared vector store.
+SECRET_FILE_NAMES = {
+    ".env",
+    "secrets.yml",
+    "secrets.yaml",
+    "credentials.json",
+    "gcloud-credentials.json",
+    "id_rsa",
+    "id_dsa",
+    "id_ecdsa",
+    "id_ed25519",
+}
+
+SECRET_NAME_PREFIXES = (".env.",)
+
 IGNORED_EXTENSIONS = {
     # Images & Media
     ".png",
@@ -147,8 +162,13 @@ def should_skip_file(file_path: Path | str) -> bool:
     if name in IGNORED_FILE_NAMES:
         return True
 
-    # Check for minified bundles and sourcemaps
     name_lower = name.lower()
+
+    # Governance: never index secret/credential files into the vector store
+    if name_lower in SECRET_FILE_NAMES or name_lower.startswith(SECRET_NAME_PREFIXES):
+        return True
+
+    # Check for minified bundles and sourcemaps
     if (
         name_lower.endswith(".min.js")
         or name_lower.endswith(".min.css")

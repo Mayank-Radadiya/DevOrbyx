@@ -58,7 +58,12 @@ export default async function RepoChatPage({ params }: RepoChatPageProps) {
   }
 
   const [repo] = await db
-    .select({ id: repos.id, fullName: repos.fullName, isActive: repos.isActive })
+    .select({
+      id: repos.id,
+      fullName: repos.fullName,
+      isActive: repos.isActive,
+      ingestionStatus: repos.ingestionStatus,
+    })
     .from(repos)
     .where(and(eq(repos.id, repoId), eq(repos.orgId, org.id)))
     .limit(1);
@@ -107,6 +112,7 @@ export default async function RepoChatPage({ params }: RepoChatPageProps) {
           repoId={repo.id}
           repoFullName={repo.fullName}
           userRole={userMembership.role}
+          ingestionStatus={repo.ingestionStatus}
         />
       </div>
     </div>
