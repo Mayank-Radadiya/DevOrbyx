@@ -140,6 +140,44 @@ describe("Task 96: Outbound Webhook Dispatcher Suite", () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
 
+    it("matches wildcards '*' to any dispatched event type", async () => {
+      mockDbWithWebhooks([
+        makeWebhook({
+          id: "e3333333-3333-3333-3333-333333333333",
+          events: ["*"], // Wildcard subscription
+        }),
+      ]);
+
+      const result = await dispatchWebhookEvent({
+        orgId: testOrgId,
+        eventType: "custom.arbitrary_event",
+        payload: { test: 123 },
+      });
+
+      expect(result.matched).toBe(1);
+      expect(result.delivered).toBe(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("matches event aliases (e.g. guardrail.violated to guardrail.violation, pr.reviewed to pr_review.completed)", async () => {
+      mockDbWithWebhooks([
+        makeWebhook({
+          id: "e4444444-4444-4444-4444-444444444444",
+          events: ["guardrail.violation"],
+        }),
+      ]);
+
+      const result = await dispatchWebhookEvent({
+        orgId: testOrgId,
+        eventType: "guardrail.violated",
+        payload: { rule: "no-secrets" },
+      });
+
+      expect(result.matched).toBe(1);
+      expect(result.delivered).toBe(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
+
     it("does not call fetch when no webhooks match", async () => {
       mockDbWithWebhooks([]);
 

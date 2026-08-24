@@ -104,8 +104,8 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
   const targetIsActive = is_active ?? isActive ?? true;
 
   try {
-    // Generate a one-time HMAC signing secret for this webhook endpoint
-    const secret = randomBytes(24).toString("hex");
+    // Generate a secure 256-bit (32-byte / 64 hex characters) one-time HMAC signing secret
+    const secret = randomBytes(32).toString("hex");
 
     const [newWebhook] = await db
       .insert(webhooks)
@@ -136,6 +136,7 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
     return NextResponse.json(
       {
         ...toSafeWebhook(newWebhook),
+        endpoint_url: newWebhook.url,
         secret,
         supportedEvents: WEBHOOK_EVENT_TYPES,
       },

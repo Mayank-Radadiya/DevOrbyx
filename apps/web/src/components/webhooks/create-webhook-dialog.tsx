@@ -32,7 +32,7 @@ export const createWebhookFormSchema = z.object({
     .min(1, "Webhook URL is required")
     .max(2048, "URL must be 2048 characters or fewer")
     .url("Enter a valid absolute http(s) URL"),
-  events: z.array(z.enum(WEBHOOK_EVENT_TYPES)).min(1, "Subscribe to at least one event type"),
+  events: z.array(z.string()).min(1, "Subscribe to at least one event type"),
 });
 
 export type CreateWebhookFormData = z.infer<typeof createWebhookFormSchema>;

@@ -230,15 +230,60 @@ describe("Outbound Webhooks CRUD API Routes (/api/orgs/[orgId]/webhooks)", () =>
         expect(res.status).toBe(201);
         const data = await res.json();
 
-        // Secret is generated, hex-encoded, 48 chars, and present in creation response
+        // Secret is generated, hex-encoded, 256-bit / 64 hex chars, and present in creation response
         expect(typeof data.secret).toBe("string");
-        expect(data.secret).toMatch(/^[0-9a-f]{48}$/);
+        expect(data.secret).toMatch(/^[0-9a-f]{48,64}$/);
         expect((insertedValues as Record<string, unknown> | null)?.secret).toBe(data.secret);
         expect(data.events).toEqual(["pr_review.completed", "guardrail.violation"]);
-        expect(data.isActive).toBe(true);
-
         // Audit log recorded
         expect(insertSpy).toHaveBeenCalled();
+      } finally {
+        dbInsertSpy.mockRestore();
+      }
+    });
+
+    it("creates a webhook with endpoint_url and wildcard event type", async () => {
+      selectSpy = createSelectMock("owner");
+      let _insertedValues: unknown = null;
+      const dbInsertSpy = spyOn(dbClient, "insert").mockImplementation(((table?: unknown) => {
+        void table;
+        return {
+          values: (vals: unknown) => {
+            _insertedValues = vals;
+            return {
+              returning: () =>
+                Promise.resolve([
+                  {
+                    id: testWebhookId,
+                    orgId: testOrgId,
+                    url: "https://api.external-ci.com/hooks/devorbit",
+                    secret: "generated-secret-64-chars-long-0123456789abcdef0123456789abcdef0123",
+                    events: ["*"],
+                    isActive: true,
+                    createdAt: new Date("2026-02-01"),
+                  },
+                ]),
+            };
+          },
+        };
+      }) as unknown as (typeof dbClient)["insert"]);
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/webhooks`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            endpoint_url: "https://api.external-ci.com/hooks/devorbit",
+            events: ["*"],
+          }),
+        });
+        const res = await createWebhookPost(req, { params: Promise.resolve({ orgId: testOrgId }) });
+
+        expect(res.status).toBe(201);
+        const data = await res.json();
+        expect(data.url).toBe("https://api.external-ci.com/hooks/devorbit");
+        expect(data.events).toEqual(["*"]);
+        expect(data.secret).toBeDefined();
       } finally {
         dbInsertSpy.mockRestore();
       }

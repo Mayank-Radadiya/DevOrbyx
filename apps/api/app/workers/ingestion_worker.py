@@ -10,6 +10,11 @@ from app.activities.audit_streaming import (
     stream_audit_log_activity,
 )
 from app.activities.commit_summary import generate_commit_summary_activity
+from app.activities.data_export import (
+    aggregate_user_data_activity,
+    generate_and_upload_export_file_activity,
+    notify_user_data_export_activity,
+)
 from app.activities.github_git_activities import (
     commit_fix_activity,
     create_fix_pr_activity,
@@ -69,9 +74,16 @@ from app.activities.run_planning import (
 )
 from app.activities.run_publish import create_pr_activity
 from app.activities.run_testing import run_tests_activity
+from app.activities.webhook_activities import (
+    check_and_deactivate_webhook_activity,
+    deliver_webhook_activity,
+    log_webhook_delivery_activity,
+    sign_webhook_payload_activity,
+)
 from app.core.config import settings
 from app.core.sentry import SentryInterceptor, init_sentry
 from app.workflows.audit_streaming_workflow import AuditStreamingWorkflow
+from app.workflows.data_export_workflow import DataExportWorkflow
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
 from app.workflows.issue_triage import IssueTriageWorkflow
@@ -90,6 +102,7 @@ from app.workflows.retention_workflow import (
     ensure_retention_schedule,
 )
 from app.workflows.run_workflow import RunWorkflow
+from app.workflows.webhook_dispatch_workflow import WebhookDispatchWorkflow
 
 logger = logging.getLogger("devorbyx.workers.ingestion")
 
@@ -138,6 +151,13 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     mark_remediation_failed_activity,
     stream_audit_log_activity,
     deactivate_audit_destination_activity,
+    sign_webhook_payload_activity,
+    deliver_webhook_activity,
+    log_webhook_delivery_activity,
+    check_and_deactivate_webhook_activity,
+    aggregate_user_data_activity,
+    generate_and_upload_export_file_activity,
+    notify_user_data_export_activity,
 ]
 
 
@@ -151,6 +171,8 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     DailyMetricsWorkflow,
     DataRetentionWorkflow,
     AuditStreamingWorkflow,
+    WebhookDispatchWorkflow,
+    DataExportWorkflow,
 ]
 
 

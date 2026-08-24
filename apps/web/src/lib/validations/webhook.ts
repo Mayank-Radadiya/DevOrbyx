@@ -2,12 +2,31 @@ import { z } from "zod";
 
 /**
  * Canonical outbound webhook event types that DevOrbit can dispatch.
- * Consumers subscribe to a subset of these when registering a webhook.
+ * Consumers subscribe to a subset of these (or '*') when registering a webhook.
  */
-export const WEBHOOK_EVENT_TYPES = ["pr_review.completed", "guardrail.violation"] as const;
+export const WEBHOOK_EVENT_TYPES = [
+  "guardrail.violated",
+  "guardrail.violation",
+  "guardrail.failed",
+  "remediation.completed",
+  "remediation.complete",
+  "pr.reviewed",
+  "pr_review.completed",
+  "*",
+] as const;
 export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
 
-export const WebhookEventTypeSchema = z.enum(WEBHOOK_EVENT_TYPES);
+export const WebhookEventTypeSchema = z.string().min(1);
+
+/**
+ * Standard event types presented for selection in the settings UI.
+ */
+export const DISPLAY_WEBHOOK_EVENT_TYPES = [
+  "guardrail.violated",
+  "remediation.completed",
+  "pr.reviewed",
+  "*",
+] as const;
 
 /**
  * Maximum allowed serialized payload size for outbound webhook deliveries (1MB).
@@ -104,23 +123,53 @@ export function isAllowedWebhookUrl(rawUrl: string): boolean {
 /**
  * Zod validation schema for creating a new outbound webhook.
  */
-export const createWebhookSchema = z.object({
-  url: z
-    .string()
-    .trim()
-    .min(1, "Webhook URL is required")
-    .max(2048, "URL must be 2048 characters or fewer")
-    .refine((val) => isAllowedWebhookUrl(val), {
-      message:
-        "URL must be a public http(s) endpoint — localhost, private, and link-local addresses are not allowed",
-    }),
-  events: z
-    .array(WebhookEventTypeSchema)
-    .min(1, "Subscribe to at least one event type")
-    .max(WEBHOOK_EVENT_TYPES.length),
-  is_active: z.boolean().optional(),
-  isActive: z.boolean().optional(),
-});
+export const createWebhookSchema = z
+  .object({
+    url: z.string().trim().optional(),
+    endpoint_url: z.string().trim().optional(),
+    endpointUrl: z.string().trim().optional(),
+    events: z.array(z.string()).min(1, "Subscribe to at least one event type"),
+    is_active: z.boolean().optional(),
+    isActive: z.boolean().optional(),
+  })
+  .superRefine((data, ctx) => {
+    const rawUrl = data.url || data.endpoint_url || data.endpointUrl;
+    if (!rawUrl || rawUrl.trim().length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Webhook URL is required",
+        path: ["url"],
+      });
+      return;
+    }
+    if (rawUrl.length > 2048) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "URL must be 2048 characters or fewer",
+        path: ["url"],
+      });
+      return;
+    }
+    if (!isAllowedWebhookUrl(rawUrl)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          "URL must be a public http(s) endpoint — localhost, private, and link-local addresses are not allowed",
+        path: ["url"],
+      });
+    }
+  })
+  .transform((data) => {
+    const rawUrl = (data.url || data.endpoint_url || data.endpointUrl)!;
+    const active = data.is_active ?? data.isActive ?? true;
+    return {
+      url: rawUrl,
+      endpoint_url: rawUrl,
+      events: data.events,
+      isActive: active,
+      is_active: active,
+    };
+  });
 
 export type CreateWebhookInput = z.infer<typeof createWebhookSchema>;
 

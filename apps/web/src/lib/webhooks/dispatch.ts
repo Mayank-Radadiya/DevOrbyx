@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db, webhookDeliveries, webhooks, type Webhook } from "@/db";
+import { startWebhookDispatchWorkflow } from "@/lib/temporal";
 import { isAllowedWebhookUrl, MAX_WEBHOOK_PAYLOAD_BYTES } from "@/lib/validations/webhook";
 
 /**
@@ -11,14 +12,14 @@ import { isAllowedWebhookUrl, MAX_WEBHOOK_PAYLOAD_BYTES } from "@/lib/validation
  *
  * Guarantees:
  * 1. SSRF Protection: URLs pointing at localhost / private / link-local ranges are never fetched.
- * 2. Strict Timeout: Each delivery aborts after 5 seconds so a slow third-party
+ * 2. Strict Timeout: Each delivery aborts after 5 seconds (or 10s via Temporal) so a slow third-party
  *    endpoint can never hang the DevOrbit backend process.
  * 3. Observability: Every attempt (success or failure) is recorded in `webhook_deliveries`.
  * 4. Fail-Safe: Never throws — dispatch errors are logged and swallowed so callers
  *    (PR review pipeline, guardrail logger) remain unaffected.
  */
 
-/** Hard timeout for outbound webhook POST requests. */
+/** Hard timeout for outbound direct webhook POST requests. */
 const WEBHOOK_TIMEOUT_MS = 5_000;
 
 export const WEBHOOK_SIGNATURE_HEADER = "X-DevOrbit-Signature";
@@ -36,6 +37,28 @@ export interface DispatchResult {
 }
 
 /**
+ * Checks if a webhook subscription list matches an event type, including wildcard '*' and aliases.
+ */
+export function isSubscribedToEvent(subscribedEvents: string[], eventType: string): boolean {
+  if (!Array.isArray(subscribedEvents)) return false;
+  if (subscribedEvents.includes("*")) return true;
+  if (subscribedEvents.includes(eventType)) return true;
+
+  const aliasMap: Record<string, string[]> = {
+    "guardrail.violated": ["guardrail.violation", "guardrail.failed"],
+    "guardrail.violation": ["guardrail.violated", "guardrail.failed"],
+    "guardrail.failed": ["guardrail.violated", "guardrail.violation"],
+    "remediation.completed": ["remediation.complete", "auto_fix.completed"],
+    "remediation.complete": ["remediation.completed", "auto_fix.completed"],
+    "pr.reviewed": ["pr_review.completed"],
+    "pr_review.completed": ["pr.reviewed"],
+  };
+
+  const aliases = aliasMap[eventType] || [];
+  return aliases.some((alias) => subscribedEvents.includes(alias));
+}
+
+/**
  * Computes the hex-encoded HMAC-SHA256 signature of a serialized JSON body
  * using the webhook's signing secret.
  */
@@ -44,7 +67,7 @@ export function signPayload(secret: string, body: string): string {
 }
 
 /**
- * Queries the active webhooks in an org subscribed to the given event type
+ * Queries the active webhooks in an org subscribed to the given event type (or '*')
  * with a URL that passes SSRF validation.
  */
 async function findSubscribedWebhooks(orgId: string, eventType: string): Promise<Webhook[]> {
@@ -53,7 +76,7 @@ async function findSubscribedWebhooks(orgId: string, eventType: string): Promise
     .from(webhooks)
     .where(and(eq(webhooks.orgId, orgId), eq(webhooks.isActive, true)));
 
-  return rows.filter((w) => Array.isArray(w.events) && w.events.includes(eventType));
+  return rows.filter((w) => Array.isArray(w.events) && isSubscribedToEvent(w.events, eventType));
 }
 
 /**
@@ -134,6 +157,27 @@ export async function dispatchWebhookEvent(
         });
         result.failed += 1;
         continue;
+      }
+
+      // Asynchronous event-driven delivery via Temporal in production
+      if (process.env.NODE_ENV !== "test" && process.env.TEMPORAL_ADDRESS) {
+        try {
+          await startWebhookDispatchWorkflow({
+            webhookId: webhook.id,
+            orgId: input.orgId,
+            endpointUrl: webhook.url,
+            secret: webhook.secret,
+            eventType: input.eventType,
+            payload: input.payload,
+          });
+          result.delivered += 1;
+          continue;
+        } catch (temporalErr) {
+          console.warn(
+            `[Webhook Dispatcher] Temporal dispatch error for webhook ${webhook.id}, falling back to direct:`,
+            temporalErr
+          );
+        }
       }
 
       const signature = signPayload(webhook.secret, body);
