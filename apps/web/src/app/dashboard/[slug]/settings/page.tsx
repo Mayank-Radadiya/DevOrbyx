@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { Users, Settings, Building2, Shield, ScrollText, Webhook } from "lucide-react";
+import { Users, Settings, Building2, Shield, ScrollText, Webhook, Key, Radio } from "lucide-react";
 import { db, orgs, orgMemberships, users, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import type { MemberWithUser } from "@/lib/validations/org";
@@ -218,6 +218,62 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
                 className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-all hover:bg-primary/90 shadow-xs"
               >
                 <span>Manage Webhooks</span>
+                <span aria-hidden="true">&rarr;</span>
+              </Link>
+            </div>
+          </CardHeader>
+        </Card>
+
+        {/* SCIM 2.0 Directory Sync Navigation Card */}
+        <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
+          <CardHeader className="pb-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <Key className="size-4" />
+                  </span>
+                  <CardTitle className="text-lg font-semibold">Directory Sync (SCIM 2.0)</CardTitle>
+                </div>
+                <CardDescription>
+                  Connect Okta, Azure AD, or Google Workspace to automate employee provisioning and
+                  instant de-provisioning.
+                </CardDescription>
+              </div>
+              <Link
+                href={`/dashboard/${org.slug}/settings/scim`}
+                className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-all hover:bg-primary/90 shadow-xs"
+              >
+                <span>Configure SCIM</span>
+                <span aria-hidden="true">&rarr;</span>
+              </Link>
+            </div>
+          </CardHeader>
+        </Card>
+
+        {/* Audit Log Streaming (SIEM Integration) Navigation Card */}
+        <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
+          <CardHeader className="pb-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600">
+                    <Radio className="size-4" />
+                  </span>
+                  <CardTitle className="text-lg font-semibold">
+                    Audit Log Streaming (SIEM)
+                  </CardTitle>
+                </div>
+                <CardDescription>
+                  Forward security audit events in real-time to external SIEM platforms like
+                  Datadog, Splunk, or custom HTTPS webhooks.
+                </CardDescription>
+              </div>
+              <Link
+                href={`/dashboard/${org.slug}/settings/audit-streaming`}
+                className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-all hover:bg-primary/90 shadow-xs"
+              >
+                <span>Manage Streaming</span>
                 <span aria-hidden="true">&rarr;</span>
               </Link>
             </div>

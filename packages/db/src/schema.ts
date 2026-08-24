@@ -786,6 +786,31 @@ export type PersonalAccessToken = InferSelectModel<typeof personalAccessTokens>;
 export type NewPersonalAccessToken = InferInsertModel<typeof personalAccessTokens>;
 
 /**
+ * SCIM API Bearer Tokens table — Authentication tokens for Enterprise Identity Providers (Okta, Azure AD, etc.).
+ * Scoped strictly to directory sync and provisioning for an organization.
+ */
+export const scimTokens = pgTable(
+  "scim_tokens",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    tokenHash: varchar("token_hash", { length: 255 }).notNull().unique(),
+    prefix: varchar("prefix", { length: 32 }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("scim_tokens_org_id_idx").on(t.orgId)]
+);
+
+export type ScimToken = InferSelectModel<typeof scimTokens>;
+export type NewScimToken = InferInsertModel<typeof scimTokens>;
+
+/**
  * Sessions table — Active user session tokens managed by Better Auth.
  */
 export const sessions = pgTable(
@@ -898,6 +923,86 @@ export const auditLogs = pgTable(
 
 export type AuditLog = InferSelectModel<typeof auditLogs>;
 export type NewAuditLog = InferInsertModel<typeof auditLogs>;
+
+/**
+ * Audit Destination Provider ENUM — SIEM platforms and webhook protocols supported for audit log streaming.
+ */
+export const auditDestinationProviderEnum = pgEnum("audit_destination_provider", [
+  "datadog",
+  "splunk",
+  "custom_webhook",
+]);
+
+/**
+ * Audit Destinations table — Enterprise SIEM / HTTP streaming endpoints for real-time audit logs.
+ */
+export const auditDestinations = pgTable(
+  "audit_destinations",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    provider: auditDestinationProviderEnum("provider").notNull(),
+    endpointUrl: varchar("endpoint_url", { length: 2048 }).notNull(),
+    authToken: text("auth_token").notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("audit_destinations_org_id_idx").on(t.orgId),
+    index("audit_destinations_is_active_idx").on(t.isActive),
+  ]
+);
+
+export type AuditDestination = InferSelectModel<typeof auditDestinations>;
+export type NewAuditDestination = InferInsertModel<typeof auditDestinations>;
+
+/**
+ * SSO Provider ENUM — Identity federation protocols supported for Enterprise Single Sign-On.
+ */
+export const ssoProviderEnum = pgEnum("sso_provider", ["saml", "oidc"]);
+
+/**
+ * SSO Connection Status ENUM — Lifecycle state of an organization's identity provider connection.
+ */
+export const ssoStatusEnum = pgEnum("sso_status", ["active", "inactive"]);
+
+/**
+ * SSO Connections table — Enterprise Single Sign-On (SAML/OIDC) configurations per organization.
+ * One connection per (tenant, product); tenant is the customer's email domain.
+ */
+export const ssoConnections = pgTable(
+  "sso_connections",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    tenant: varchar("tenant", { length: 255 }).notNull(),
+    product: varchar("product", { length: 255 }).default("devorbit").notNull(),
+    provider: ssoProviderEnum("provider").notNull(),
+    metadataUrl: text("metadata_url"),
+    metadataXml: text("metadata_xml"),
+    clientId: varchar("client_id", { length: 255 }),
+    clientSecret: text("client_secret"),
+    enforceSso: boolean("enforce_sso").default(false).notNull(),
+    status: ssoStatusEnum("status").default("active").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique("sso_connections_tenant_product_unique").on(t.tenant, t.product),
+    index("sso_connections_org_id_idx").on(t.orgId),
+  ]
+);
+
+export type SsoConnection = InferSelectModel<typeof ssoConnections>;
+export type NewSsoConnection = InferInsertModel<typeof ssoConnections>;
 
 /**
  * AI Action Type ENUM — Kind of autonomous action the AI Project Brain published to GitHub.
@@ -1262,6 +1367,30 @@ export const orgsRelations = relations(orgs, ({ one, many }) => ({
   aiActions: many(aiActions),
   guardrailLogs: many(guardrailLogs),
   remediationTasks: many(remediationTasks),
+  scimTokens: many(scimTokens),
+  auditDestinations: many(auditDestinations),
+  ssoConnections: many(ssoConnections),
+}));
+
+export const auditDestinationsRelations = relations(auditDestinations, ({ one }) => ({
+  org: one(orgs, {
+    fields: [auditDestinations.orgId],
+    references: [orgs.id],
+  }),
+}));
+
+export const scimTokensRelations = relations(scimTokens, ({ one }) => ({
+  org: one(orgs, {
+    fields: [scimTokens.orgId],
+    references: [orgs.id],
+  }),
+}));
+
+export const ssoConnectionsRelations = relations(ssoConnections, ({ one }) => ({
+  org: one(orgs, {
+    fields: [ssoConnections.orgId],
+    references: [orgs.id],
+  }),
 }));
 
 export const orgUsageRelations = relations(orgUsage, ({ one }) => ({
@@ -1775,3 +1904,24 @@ export const selectChatSessionSchema = createSelectSchema(chatSessions);
 // Chat Messages
 export const insertChatMessageSchema = createInsertSchema(chatMessages);
 export const selectChatMessageSchema = createSelectSchema(chatMessages);
+
+// SCIM Tokens
+export const insertScimTokenSchema = createInsertSchema(scimTokens);
+export const selectScimTokenSchema = createSelectSchema(scimTokens);
+export type InsertScimToken = InferInsertModel<typeof scimTokens>;
+export type SelectScimToken = InferSelectModel<typeof scimTokens>;
+
+// Audit Destinations
+export const auditDestinationProviderZodSchema = z.enum(auditDestinationProviderEnum.enumValues);
+export const insertAuditDestinationSchema = createInsertSchema(auditDestinations);
+export const selectAuditDestinationSchema = createSelectSchema(auditDestinations);
+export type InsertAuditDestination = InferInsertModel<typeof auditDestinations>;
+export type SelectAuditDestination = InferSelectModel<typeof auditDestinations>;
+
+// SSO Connections
+export const ssoProviderZodSchema = z.enum(ssoProviderEnum.enumValues);
+export const ssoStatusZodSchema = z.enum(ssoStatusEnum.enumValues);
+export const insertSsoConnectionSchema = createInsertSchema(ssoConnections);
+export const selectSsoConnectionSchema = createSelectSchema(ssoConnections);
+export type InsertSsoConnection = InferInsertModel<typeof ssoConnections>;
+export type SelectSsoConnection = InferSelectModel<typeof ssoConnections>;

@@ -92,6 +92,10 @@ import {
   runStatusZodSchema,
   runs,
   runsRelations,
+  scimTokens,
+  scimTokensRelations,
+  insertScimTokenSchema,
+  selectScimTokenSchema,
   selectAgentEventLogSchema,
   selectAuditLogSchema,
   selectBlastRadiusRuleSchema,
@@ -1014,6 +1018,28 @@ describe("@devorbyx/web db schema suite", () => {
     expect(personalAccessTokensRelations).toBeDefined();
     expect(insertPersonalAccessTokenSchema).toBeDefined();
     expect(selectPersonalAccessTokenSchema).toBeDefined();
+  });
+
+  it("defines scim_tokens table with expected columns, types, defaults, and relations", () => {
+    const columns = getTableColumns(scimTokens);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.tokenHash).toBeDefined();
+    expect(columns.prefix).toBeDefined();
+    expect(columns.lastUsedAt).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.tokenHash.notNull).toBe(true);
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
+
+    expect(scimTokensRelations).toBeDefined();
+    expect(insertScimTokenSchema).toBeDefined();
+    expect(selectScimTokenSchema).toBeDefined();
   });
 
   it("enforces unique constraint on users.github_id in postgres", async () => {

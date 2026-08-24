@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, spyOn, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 
 // Provide fake keys so the lazy Stripe singleton can initialize in unit tests
@@ -77,6 +77,8 @@ function makeActionRow(overrides: Record<string, unknown> = {}) {
  * 2. Total count
  * 3. Paginated joined rows
  */
+let activeSpies: Array<{ mockRestore: () => void }> = [];
+
 function stubSelectQueries(opts: {
   role?: string;
   total?: number;
@@ -84,7 +86,7 @@ function stubSelectQueries(opts: {
   onLimitOffset?: (limit: number, offset: number) => void;
 }) {
   let selectCallCount = 0;
-  spyOn(dbMock, "select").mockImplementation(() => {
+  const spy = spyOn(dbMock, "select").mockImplementation(() => {
     selectCallCount++;
     if (selectCallCount === 1) {
       // Role lookup via getUserOrgRole
@@ -125,12 +127,19 @@ function stubSelectQueries(opts: {
       }),
     } as unknown as MockDbChain;
   });
+  activeSpies.push(spy);
+  return spy;
 }
 
 describe("Task 81: AI Action History List API (/api/orgs/[orgId]/ai-actions)", () => {
+  afterEach(() => {
+    activeSpies.forEach((s) => s.mockRestore());
+    activeSpies = [];
+  });
+
   describe("Authentication", () => {
     it("returns 401 Unauthorized if caller is unauthenticated", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue(null as never);
+      activeSpies.push(spyOn(authApi, "getSession").mockResolvedValue(null as never));
 
       const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/ai-actions`, {
         method: "GET",

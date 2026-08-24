@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn, afterEach } from "bun:test";
+import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import {
   PATCH as updateMemberRolePatch,
@@ -29,14 +29,6 @@ type MockDbClient = {
   insert: (table?: unknown) => MockDbChain;
 };
 const dbMock = db as unknown as MockDbClient;
-spyOn(dbMock, "insert").mockImplementation(
-  () =>
-    ({
-      values: () => ({
-        returning: async () => [{ id: "audit_mock_id" }],
-      }),
-    }) as unknown as MockDbChain
-);
 
 const testOwnerUserId = "11111111-1111-1111-1111-111111111111";
 const testMaintainerUserId = "22222222-2222-2222-2222-222222222222";
@@ -80,6 +72,18 @@ const mockAuthSession = {
 
 describe("Task 71: Active Member Role Management & Removal API Suite", () => {
   let activeSpies: Array<{ mockRestore: () => void }> = [];
+
+  beforeEach(() => {
+    const insertSpy = spyOn(dbMock, "insert").mockImplementation(
+      () =>
+        ({
+          values: () => ({
+            returning: async () => [{ id: "audit_mock_id" }],
+          }),
+        }) as unknown as MockDbChain
+    );
+    activeSpies.push(insertSpy);
+  });
 
   afterEach(() => {
     activeSpies.forEach((s) => s.mockRestore());

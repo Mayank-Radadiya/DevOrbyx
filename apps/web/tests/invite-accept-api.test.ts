@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { POST as acceptInvitePost } from "../src/app/api/invites/[token]/accept/route";
 import { auth } from "../src/lib/auth";
@@ -30,14 +30,6 @@ type MockDbClient = {
   transaction: <T>(cb: (tx: MockTx) => Promise<T>) => Promise<T>;
 };
 const dbMock = db as unknown as MockDbClient;
-spyOn(dbMock, "insert").mockImplementation(
-  () =>
-    ({
-      values: () => ({
-        returning: async () => [{ id: "audit_mock_id" }],
-      }),
-    }) as unknown as MockDbChain
-);
 
 const testUserId = "a1111111-1111-1111-1111-111111111111";
 const testOrgId = "b1111111-1111-1111-1111-111111111111";
@@ -66,6 +58,24 @@ const mockAuthSession = {
 };
 
 describe("Task 70: Invitation Acceptance API (POST /api/invites/[token]/accept)", () => {
+  let activeSpies: Array<{ mockRestore: () => void }> = [];
+
+  beforeEach(() => {
+    const insertSpy = spyOn(dbMock, "insert").mockImplementation(
+      () =>
+        ({
+          values: () => ({
+            returning: async () => [{ id: "audit_mock_id" }],
+          }),
+        }) as unknown as MockDbChain
+    );
+    activeSpies.push(insertSpy);
+  });
+
+  afterEach(() => {
+    activeSpies.forEach((s) => s.mockRestore());
+    activeSpies = [];
+  });
   it("returns 401 Unauthorized if caller is unauthenticated", async () => {
     const req = new NextRequest(`http://localhost:3000/api/invites/${testToken}/accept`, {
       method: "POST",
