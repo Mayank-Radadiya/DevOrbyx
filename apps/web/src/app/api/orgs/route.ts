@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, orgs, orgMemberships, orgUsage } from "@/db";
 import { withAuth } from "@/lib/auth";
 import { createOrgSchema } from "@/lib/validations/org";
+import { invalidateUserMembershipsCache } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,9 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
         role: "owner" as const,
       };
     });
+
+    // Refresh the creator's cached memberships so the new org appears instantly
+    await invalidateUserMembershipsCache(user.id);
 
     return NextResponse.json(result, { status: 201 });
   } catch (error: unknown) {

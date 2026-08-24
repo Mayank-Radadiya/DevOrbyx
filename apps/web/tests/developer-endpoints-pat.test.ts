@@ -85,7 +85,7 @@ describe("Task 100: Developer Core REST Endpoints Authenticated via Personal Acc
         if (table === orgMemberships || table?.name === "org_memberships") {
           return {
             where: () => ({
-              limit: async () => [{ role: "viewer" }],
+              limit: async () => [{ orgId: testOrgId, role: "viewer" }],
             }),
           };
         }
@@ -161,7 +161,7 @@ describe("Task 100: Developer Core REST Endpoints Authenticated via Personal Acc
         if (table === orgMemberships || table?.name === "org_memberships") {
           return {
             where: () => ({
-              limit: async () => [{ role: "maintainer" }],
+              limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
             }),
           };
         }
@@ -242,7 +242,7 @@ describe("Task 100: Developer Core REST Endpoints Authenticated via Personal Acc
         if (table === orgMemberships || table?.name === "org_memberships") {
           return {
             where: () => ({
-              limit: async () => [{ role: "viewer" }],
+              limit: async () => [{ orgId: testOrgId, role: "viewer" }],
             }),
           };
         }

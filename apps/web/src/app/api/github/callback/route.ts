@@ -3,7 +3,12 @@ import { eq } from "drizzle-orm";
 import { db, orgs, orgMemberships, orgUsage } from "@/db";
 import { getServerSession } from "@/lib/auth-utils";
 import { createForbiddenResponse } from "@/lib/api-middlewares";
-import { getUserOrgRole, hasRequiredRole, isValidUuid } from "@/lib/rbac";
+import {
+  getUserOrgRole,
+  hasRequiredRole,
+  isValidUuid,
+  invalidateUserMembershipsCache,
+} from "@/lib/rbac";
 import { slugify } from "@/lib/validations/org";
 
 export const dynamic = "force-dynamic";
@@ -170,6 +175,9 @@ export async function GET(req: NextRequest): Promise<Response> {
 
       return createdOrg;
     });
+
+    // Refresh the owner's cached memberships so the provisioned org appears instantly
+    await invalidateUserMembershipsCache(user.id);
 
     return NextResponse.redirect(new URL(`/dashboard/${newOrg.slug}/repos/connect`, req.url));
   } catch (error: unknown) {

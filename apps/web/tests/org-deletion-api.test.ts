@@ -60,7 +60,9 @@ function createSelectMock(userRole: string | null, orgRow?: Record<string, unkno
     if (fields && fields.role) {
       return {
         from: () => ({
-          where: () => Promise.resolve(userRole ? [{ orgId: testOrgId, role: userRole }] : []),
+          where: () => ({
+            limit: () => Promise.resolve(userRole ? [{ orgId: testOrgId, role: userRole }] : []),
+          }),
         }),
       };
     }

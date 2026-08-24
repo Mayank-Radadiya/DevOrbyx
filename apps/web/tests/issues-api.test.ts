@@ -54,7 +54,7 @@ describe("Task 66: Repository Issues Listing API Suite", () => {
     const selectSpy = spyOn(db, "select").mockImplementation((() => ({
       from: () => ({
         where: () => ({
-          limit: () => Promise.resolve([{ role: "viewer" }]),
+          limit: () => Promise.resolve([{ orgId: testOrgId, role: "viewer" }]),
         }),
       }),
     })) as any);
@@ -126,7 +126,7 @@ describe("Task 66: Repository Issues Listing API Suite", () => {
             selectCount++;
             if (selectCount === 1) {
               // RBAC role lookup
-              return Promise.resolve([{ role: "viewer" }]);
+              return Promise.resolve([{ orgId: testOrgId, role: "viewer" }]);
             }
             // Repo ownership check
             return Promise.resolve([{ id: testRepoId }]);
@@ -170,7 +170,7 @@ describe("Task 66: Repository Issues Listing API Suite", () => {
           limit: () => {
             selectCount++;
             if (selectCount === 1) {
-              return Promise.resolve([{ role: "viewer" }]);
+              return Promise.resolve([{ orgId: testOtherOrgId, role: "viewer" }]);
             }
             // Repo not found in this orgId
             return Promise.resolve([]);

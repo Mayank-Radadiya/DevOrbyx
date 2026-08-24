@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, orgInvites, orgMemberships, orgs } from "@/db";
 import { logAuditAction } from "@/lib/audit-logger";
 import { requireUser, UnauthorizedError } from "@/lib/auth";
+import { invalidateUserMembershipsCache } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 
@@ -130,6 +131,9 @@ export async function POST(req: NextRequest, routeProps: RouteParams) {
           email: user.email,
         },
       });
+
+      // Refresh the joiner's cached memberships so the new org appears instantly
+      await invalidateUserMembershipsCache(user.id);
     }
 
     return NextResponse.json(result, { status: 200 });

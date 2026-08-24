@@ -50,14 +50,18 @@ const mockActiveRepo = {
   isActive: true,
 };
 
-function createSelectMock(userRole: string | null, repoRecord: any = mockActiveRepo) {
+function createSelectMock(
+  userRole: string | null,
+  repoRecord: any = mockActiveRepo,
+  rbacOrgId: string = testOrgId
+) {
   return spyOn(db, "select").mockImplementation(((fields?: any) => {
-    // RBAC query from getUserOrgRole
+    // RBAC query from getUserMemberships
     if (fields && fields.role) {
       return {
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve(userRole ? [{ role: userRole }] : []),
+            limit: () => Promise.resolve(userRole ? [{ orgId: rbacOrgId, role: userRole }] : []),
           }),
         }),
       };
@@ -278,7 +282,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            messages: [{ role: "user", content: "Hello" }],
+            messages: [{ orgId: testOrgId, role: "user", content: "Hello" }],
           }),
         }
       );
@@ -302,7 +306,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              messages: [{ role: "user", content: "Hello" }],
+              messages: [{ orgId: testOrgId, role: "user", content: "Hello" }],
             }),
           }
         );
@@ -329,7 +333,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              messages: [{ role: "user", content: "Hello" }],
+              messages: [{ orgId: testOrgId, role: "user", content: "Hello" }],
             }),
           }
         );
@@ -347,7 +351,9 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
     });
 
     it("returns 404 Not Found if repository does not exist in target organization (Cross-Tenant Isolation)", async () => {
-      const selectSpy = createSelectMock("contributor", null);
+      // Caller holds a membership in the target org so RBAC passes and the
+      // repo tenancy check is what produces the 404.
+      const selectSpy = createSelectMock("contributor", null, testOtherOrgId);
 
       try {
         const req = new NextRequest(
@@ -356,7 +362,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              messages: [{ role: "user", content: "Hello" }],
+              messages: [{ orgId: testOrgId, role: "user", content: "Hello" }],
             }),
           }
         );
@@ -389,7 +395,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              messages: [{ role: "user", content: "Hello" }],
+              messages: [{ orgId: testOrgId, role: "user", content: "Hello" }],
             }),
           }
         );
@@ -502,7 +508,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              messages: [{ role: "user", content: "How does add work?" }],
+              messages: [{ orgId: testOrgId, role: "user", content: "How does add work?" }],
             }),
           }
         );
@@ -576,7 +582,9 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              messages: [{ role: "user", content: "Tell me about nonexistent module" }],
+              messages: [
+                { orgId: testOrgId, role: "user", content: "Tell me about nonexistent module" },
+              ],
             }),
           }
         );
@@ -621,7 +629,9 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              messages: [{ role: "user", content: "Query during FastAPI outage" }],
+              messages: [
+                { orgId: testOrgId, role: "user", content: "Query during FastAPI outage" },
+              ],
             }),
           }
         );
@@ -666,7 +676,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
               method: "POST",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({
-                messages: [{ role: "user", content: `Hello as ${role}` }],
+                messages: [{ orgId: testOrgId, role: "user", content: `Hello as ${role}` }],
               }),
             }
           );

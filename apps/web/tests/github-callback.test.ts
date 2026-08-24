@@ -192,7 +192,7 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
           ({
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "contributor" }],
+                limit: async () => [{ orgId: testOrgId, role: "contributor" }],
               }),
             }),
           }) as unknown as MockDbChain
@@ -228,7 +228,7 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "owner" }],
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -271,7 +271,7 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "owner" }],
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -334,7 +334,7 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "maintainer" }],
+                limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -387,7 +387,7 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "owner" }],
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
               }),
             }),
           } as unknown as MockDbChain;

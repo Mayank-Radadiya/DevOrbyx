@@ -133,7 +133,7 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
           const getRows = () => {
             // 1. Role query in RBAC check (getUserOrgRole / withRole)
             if ((fieldsObj && "role" in fieldsObj) || tableObj === orgMemberships) {
-              return [{ role: "owner" }];
+              return [{ orgId: testOrgId, role: "owner" }];
             }
             // 2. Issue lookup query
             if (

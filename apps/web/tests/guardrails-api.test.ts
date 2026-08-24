@@ -71,7 +71,7 @@ function createSelectMock(userRole: string | null, customQueryHandler?: () => an
       return {
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve(userRole ? [{ role: userRole }] : []),
+            limit: () => Promise.resolve(userRole ? [{ orgId: testOrgId, role: userRole }] : []),
           }),
         }),
       };

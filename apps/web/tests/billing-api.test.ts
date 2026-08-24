@@ -92,7 +92,7 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
           ({
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "maintainer" }],
+                limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
               }),
             }),
           }) as unknown as MockDbChain
@@ -129,7 +129,7 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
           ({
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "owner" }],
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
               }),
             }),
           }) as unknown as MockDbChain
@@ -169,7 +169,7 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
             ({
               from: () => ({
                 where: () => ({
-                  limit: async () => [{ role: "owner" }],
+                  limit: async () => [{ orgId: testOrgId, role: "owner" }],
                 }),
               }),
             }) as unknown as MockDbChain
@@ -236,7 +236,7 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
             ({
               from: () => ({
                 where: () => ({
-                  limit: async () => [{ role: "owner" }],
+                  limit: async () => [{ orgId: testOrgId, role: "owner" }],
                 }),
               }),
             }) as unknown as MockDbChain
@@ -295,7 +295,7 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
           ({
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "owner" }],
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
               }),
             }),
           }) as unknown as MockDbChain
@@ -335,7 +335,7 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
             ({
               from: () => ({
                 where: () => ({
-                  limit: async () => [{ role: "owner" }],
+                  limit: async () => [{ orgId: testOrgId, role: "owner" }],
                 }),
               }),
             }) as unknown as MockDbChain
@@ -384,7 +384,7 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
           ({
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "viewer" }],
+                limit: async () => [{ orgId: testOrgId, role: "viewer" }],
               }),
             }),
           }) as unknown as MockDbChain
@@ -417,7 +417,7 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
             ({
               from: () => ({
                 where: () => ({
-                  limit: async () => [{ role: "owner" }],
+                  limit: async () => [{ orgId: testOrgId, role: "owner" }],
                 }),
               }),
             }) as unknown as MockDbChain
@@ -463,7 +463,7 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
             ({
               from: () => ({
                 where: () => ({
-                  limit: async () => [{ role: "owner" }],
+                  limit: async () => [{ orgId: testOrgId, role: "owner" }],
                 }),
               }),
             }) as unknown as MockDbChain

@@ -4,6 +4,7 @@ import { and, eq, or } from "drizzle-orm";
 import { db, users, orgMemberships, type OrgRole } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
+import { invalidateUserMembershipsCache } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 
@@ -126,6 +127,10 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
         githubUsername: targetUser.githubUsername,
       },
     });
+
+    // 5. Invalidate the added user's cached memberships so access applies
+    // instantly (blocking: a failed invalidation fails the request)
+    await invalidateUserMembershipsCache(targetUser.id);
 
     return NextResponse.json(
       {

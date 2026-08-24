@@ -163,7 +163,7 @@ describe("Task 88: Getting Started Onboarding Flow Suite", () => {
           ({
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "owner" }],
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
               }),
             }),
           }) as unknown as MockDbChain
@@ -216,7 +216,7 @@ describe("Task 88: Getting Started Onboarding Flow Suite", () => {
             ({
               from: () => ({
                 where: () => ({
-                  limit: async () => [{ role: "viewer" }],
+                  limit: async () => [{ orgId: testOrgId, role: "viewer" }],
                 }),
               }),
             }) as unknown as MockDbChain
@@ -265,7 +265,7 @@ describe("Task 88: Getting Started Onboarding Flow Suite", () => {
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "viewer" }],
+                limit: async () => [{ orgId: testOrgId, role: "viewer" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -314,7 +314,7 @@ describe("Task 88: Getting Started Onboarding Flow Suite", () => {
           ({
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "viewer" }],
+                limit: async () => [{ orgId: testOrgId, role: "viewer" }],
               }),
             }),
           }) as unknown as MockDbChain
@@ -470,7 +470,7 @@ describe("Task 88: Getting Started Onboarding Flow Suite", () => {
         return {
           from: () => ({
             where: () => ({
-              limit: async () => [{ role: "owner" }],
+              limit: async () => [{ orgId: testOrgId, role: "owner" }],
             }),
           }),
         } as unknown as MockDbChain;
@@ -524,7 +524,7 @@ describe("Task 88: Getting Started Onboarding Flow Suite", () => {
         return {
           from: () => ({
             where: () => ({
-              limit: async () => [{ role: "owner" }],
+              limit: async () => [{ orgId: testOrgId, role: "owner" }],
             }),
           }),
         } as unknown as MockDbChain;

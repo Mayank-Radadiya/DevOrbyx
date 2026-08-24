@@ -65,7 +65,7 @@ function stubRoleAndMetricsQueries(opts: { role?: string | null; rows?: unknown[
       return {
         from: () => ({
           where: () => ({
-            limit: async () => (opts.role ? [{ role: opts.role }] : []),
+            limit: async () => (opts.role ? [{ orgId: testOrgId, role: opts.role }] : []),
           }),
         }),
       } as unknown as MockDbChain;

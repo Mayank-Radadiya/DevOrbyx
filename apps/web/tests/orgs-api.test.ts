@@ -272,7 +272,7 @@ describe("Task 2: Org Members List & Add API (/api/orgs/[orgId]/members)", () =>
           ({
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "contributor" }],
+                limit: async () => [{ orgId: testOrgId, role: "contributor" }],
               }),
             }),
           }) as unknown as MockDbChain
@@ -305,7 +305,7 @@ describe("Task 2: Org Members List & Add API (/api/orgs/[orgId]/members)", () =>
           ({
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "maintainer" }],
+                limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
               }),
             }),
           }) as unknown as MockDbChain
@@ -344,7 +344,7 @@ describe("Task 2: Org Members List & Add API (/api/orgs/[orgId]/members)", () =>
                   callCount++;
                   if (callCount === 1) {
                     // 1. RBAC check for caller -> owner
-                    return [{ role: "owner" }];
+                    return [{ orgId: testOrgId, role: "owner" }];
                   }
                   // 2. User lookup for target -> not found
                   return [];
@@ -392,7 +392,7 @@ describe("Task 2: Org Members List & Add API (/api/orgs/[orgId]/members)", () =>
               where: () => ({
                 limit: async () => {
                   callCount++;
-                  if (callCount === 1) return [{ role: "owner" }]; // RBAC check
+                  if (callCount === 1) return [{ orgId: testOrgId, role: "owner" }]; // RBAC check
                   if (callCount === 2) return [mockTargetUser]; // User lookup
                   return [{ id: "mem_existing_123" }]; // Existing membership check -> found!
                 },
@@ -439,7 +439,7 @@ describe("Task 2: Org Members List & Add API (/api/orgs/[orgId]/members)", () =>
               where: () => ({
                 limit: async () => {
                   selectCount++;
-                  if (selectCount === 1) return [{ role: "owner" }]; // RBAC
+                  if (selectCount === 1) return [{ orgId: testOrgId, role: "owner" }]; // RBAC
                   if (selectCount === 2) return [mockTargetUser]; // User lookup
                   return []; // Existing membership -> none
                 },
@@ -528,7 +528,7 @@ describe("Task 2: Org Members List & Add API (/api/orgs/[orgId]/members)", () =>
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "viewer" }],
+                limit: async () => [{ orgId: testOrgId, role: "viewer" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -575,7 +575,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
           ({
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "contributor" }],
+                limit: async () => [{ orgId: testOrgId, role: "contributor" }],
               }),
             }),
           }) as unknown as MockDbChain
@@ -615,7 +615,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "maintainer" }],
+                limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -666,7 +666,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "maintainer" }],
+                limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -717,7 +717,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "maintainer" }],
+                limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -788,7 +788,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "owner" }],
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -847,7 +847,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "owner" }],
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -928,7 +928,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "maintainer" }],
+                limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -977,7 +977,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "owner" }],
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -1034,7 +1034,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "owner" }],
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -1100,7 +1100,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "maintainer" }],
+                limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
               }),
             }),
           } as unknown as MockDbChain;

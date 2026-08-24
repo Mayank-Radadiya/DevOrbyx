@@ -91,7 +91,7 @@ function stubSelectQueries(opts: {
       return {
         from: () => ({
           where: () => ({
-            limit: async () => [{ role: opts.role ?? "viewer" }],
+            limit: async () => [{ orgId: testOrgId, role: opts.role ?? "viewer" }],
           }),
         }),
       } as unknown as MockDbChain;

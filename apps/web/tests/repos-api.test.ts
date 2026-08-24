@@ -88,7 +88,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve([{ role: "contributor" }]),
+            limit: () => Promise.resolve([{ orgId: testOrgId, role: "contributor" }]),
           }),
         }),
       })) as any);
@@ -116,7 +116,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
               callCount++;
               if (callCount === 1) {
                 // RBAC check
-                return Promise.resolve([{ role: "maintainer" }]);
+                return Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]);
               }
               // Org check: githubInstallationId is null
               return Promise.resolve([{ id: testOrgId, githubInstallationId: null }]);
@@ -147,7 +147,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
             limit: () => {
               callCount++;
               if (callCount === 1) {
-                return Promise.resolve([{ role: "owner" }]);
+                return Promise.resolve([{ orgId: testOrgId, role: "owner" }]);
               }
               return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
             },
@@ -209,7 +209,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve([{ role: "maintainer" }]),
+            limit: () => Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]),
           }),
         }),
       })) as any);
@@ -241,7 +241,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
             limit: () => {
               selectCount++;
               if (selectCount === 1) {
-                return Promise.resolve([{ role: "maintainer" }]);
+                return Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]);
               }
               return Promise.resolve([{ id: testOrgId, githubInstallationId: null }]);
             },
@@ -280,7 +280,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
             limit: () => {
               selectCount++;
               if (selectCount === 1) {
-                return Promise.resolve([{ role: "maintainer" }]);
+                return Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]);
               }
               return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
             },
@@ -329,7 +329,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
             limit: () => {
               selectCount++;
               if (selectCount === 1) {
-                return Promise.resolve([{ role: "maintainer" }]);
+                return Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]);
               }
               return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
             },
@@ -406,7 +406,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
             limit: () => {
               selectCount++;
               if (selectCount === 1) {
-                return Promise.resolve([{ role: "owner" }]);
+                return Promise.resolve([{ orgId: testOrgId, role: "owner" }]);
               }
               return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
             },
@@ -488,7 +488,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve([{ role: "viewer" }]),
+            limit: () => Promise.resolve([{ orgId: testOrgId, role: "viewer" }]),
             orderBy: () => Promise.resolve(activeRepoList),
           }),
         }),
@@ -516,7 +516,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve([{ role: "maintainer" }]),
+            limit: () => Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]),
           }),
         }),
       })) as any);
@@ -546,7 +546,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
             limit: () => {
               selectCount++;
               if (selectCount === 1) {
-                return Promise.resolve([{ role: "maintainer" }]);
+                return Promise.resolve([{ orgId: testOtherOrgId, role: "maintainer" }]);
               }
               // Repo not found in this orgId
               return Promise.resolve([]);
@@ -576,7 +576,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve([{ role: "contributor" }]),
+            limit: () => Promise.resolve([{ orgId: testOrgId, role: "contributor" }]),
           }),
         }),
       })) as any);
@@ -606,7 +606,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
             limit: () => {
               selectCount++;
               if (selectCount === 1) {
-                return Promise.resolve([{ role: "maintainer" }]);
+                return Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]);
               }
               return Promise.resolve([
                 {
@@ -666,7 +666,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve([{ role: "maintainer" }]),
+            limit: () => Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]),
           }),
         }),
       })) as any);
@@ -694,7 +694,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve([{ role: "contributor" }]),
+            limit: () => Promise.resolve([{ orgId: testOrgId, role: "contributor" }]),
           }),
         }),
       })) as any);
@@ -722,7 +722,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve([{ role: "maintainer" }]),
+            limit: () => Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]),
           }),
         }),
       })) as any);
@@ -752,7 +752,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve([{ role: "maintainer" }]),
+            limit: () => Promise.resolve([{ orgId: testOtherOrgId, role: "maintainer" }]),
           }),
         }),
       })) as any);
@@ -790,7 +790,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve([{ role: "maintainer" }]),
+            limit: () => Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]),
           }),
         }),
       })) as any);
@@ -834,7 +834,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve([{ role: "maintainer" }]),
+            limit: () => Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]),
           }),
         }),
       })) as any);
@@ -864,7 +864,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve([{ role: "maintainer" }]),
+            limit: () => Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]),
           }),
         }),
       })) as any);

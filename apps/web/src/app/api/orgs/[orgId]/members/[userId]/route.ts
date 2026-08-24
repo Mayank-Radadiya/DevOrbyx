@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { db, orgMemberships, type OrgRole } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
-import { isValidUuid } from "@/lib/rbac";
+import { isValidUuid, invalidateUserMembershipsCache } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 
@@ -141,6 +141,11 @@ export const PATCH = withRole(
         },
       });
 
+      // 7. Invalidate the member's cached memberships so the role change
+      // applies globally without waiting for the TTL (blocking: security-
+      // critical — stale permission data must not be served)
+      await invalidateUserMembershipsCache(targetUserId);
+
       return NextResponse.json(
         {
           id: updatedMembership.id,
@@ -243,6 +248,11 @@ export const DELETE = withRole(
           previousRole: targetMembership.role,
         },
       });
+
+      // 6. Invalidate the removed user's cached memberships so access is
+      // revoked globally without waiting for the TTL (blocking: security-
+      // critical — a kicked-out member must lose access immediately)
+      await invalidateUserMembershipsCache(targetUserId);
 
       return NextResponse.json(
         {

@@ -201,7 +201,7 @@ describe("RBAC API Middleware Utilities (api-middlewares.ts)", () => {
       const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(() => ({
         from: () => ({
           where: () => ({
-            limit: async () => [{ role: "contributor" }],
+            limit: async () => [{ orgId: testOrgId, role: "contributor" }],
           }),
         }),
       }));
@@ -235,7 +235,7 @@ describe("RBAC API Middleware Utilities (api-middlewares.ts)", () => {
       const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(() => ({
         from: () => ({
           where: () => ({
-            limit: async () => [{ role: "viewer" }],
+            limit: async () => [{ orgId: testOrgId, role: "viewer" }],
           }),
         }),
       }));
@@ -301,7 +301,7 @@ describe("RBAC API Middleware Utilities (api-middlewares.ts)", () => {
       const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(() => ({
         from: () => ({
           where: () => ({
-            limit: async () => [{ role: "maintainer" }],
+            limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
           }),
         }),
       }));
@@ -342,7 +342,7 @@ describe("RBAC API Middleware Utilities (api-middlewares.ts)", () => {
       const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(() => ({
         from: () => ({
           where: () => ({
-            limit: async () => [{ role: "owner" }],
+            limit: async () => [{ orgId: testOrgId, role: "owner" }],
           }),
         }),
       }));
@@ -417,7 +417,7 @@ describe("Protected Test API Route: GET /api/orgs/[orgId]/test-rbac", () => {
     const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(() => ({
       from: () => ({
         where: () => ({
-          limit: async () => [{ role: "contributor" }],
+          limit: async () => [{ orgId: testOrgId, role: "contributor" }],
         }),
       }),
     }));
@@ -446,7 +446,7 @@ describe("Protected Test API Route: GET /api/orgs/[orgId]/test-rbac", () => {
     const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(() => ({
       from: () => ({
         where: () => ({
-          limit: async () => [{ role: "viewer" }],
+          limit: async () => [{ orgId: testOrgId, role: "viewer" }],
         }),
       }),
     }));
@@ -475,7 +475,7 @@ describe("Protected Test API Route: GET /api/orgs/[orgId]/test-rbac", () => {
     const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(() => ({
       from: () => ({
         where: () => ({
-          limit: async () => [{ role: "maintainer" }],
+          limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
         }),
       }),
     }));
@@ -507,7 +507,7 @@ describe("Protected Test API Route: GET /api/orgs/[orgId]/test-rbac", () => {
     const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(() => ({
       from: () => ({
         where: () => ({
-          limit: async () => [{ role: "owner" }],
+          limit: async () => [{ orgId: testOrgId, role: "owner" }],
         }),
       }),
     }));

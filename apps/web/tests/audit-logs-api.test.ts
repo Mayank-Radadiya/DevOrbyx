@@ -98,7 +98,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
       spyOn(dbMock, "select").mockReturnValue({
         from: () => ({
           where: () => ({
-            limit: async () => [{ role: "viewer" }],
+            limit: async () => [{ orgId: testOrgId, role: "viewer" }],
           }),
         }),
       } as unknown as MockDbChain);
@@ -125,7 +125,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
       spyOn(dbMock, "select").mockReturnValue({
         from: () => ({
           where: () => ({
-            limit: async () => [{ role: "contributor" }],
+            limit: async () => [{ orgId: testOrgId, role: "contributor" }],
           }),
         }),
       } as unknown as MockDbChain);
@@ -155,7 +155,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "maintainer" }],
+                limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -246,7 +246,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "owner" }],
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -315,7 +315,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "owner" }],
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -387,7 +387,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
       spyOn(dbMock, "select").mockReturnValue({
         from: () => ({
           where: () => ({
-            limit: async () => [{ role: "owner" }],
+            limit: async () => [{ orgId: testOrgId, role: "owner" }],
           }),
         }),
       } as unknown as MockDbChain);
@@ -423,7 +423,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "owner" }],
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -512,7 +512,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
           return {
             from: () => ({
               where: () => ({
-                limit: async () => [{ role: "maintainer" }],
+                limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
               }),
             }),
           } as unknown as MockDbChain;
@@ -617,7 +617,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
       spyOn(dbMock, "select").mockReturnValue({
         from: () => ({
           where: () => ({
-            limit: async () => [{ role: "maintainer" }],
+            limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
           }),
         }),
       } as unknown as MockDbChain);

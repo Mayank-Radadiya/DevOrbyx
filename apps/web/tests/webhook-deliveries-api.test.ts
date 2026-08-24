@@ -63,7 +63,7 @@ describe("Webhook Delivery Logs API Route (/api/orgs/[orgId]/webhooks/[webhookId
         return {
           from: () => ({
             where: () => ({
-              limit: () => Promise.resolve([{ role: "contributor" }]),
+              limit: () => Promise.resolve([{ orgId: testOrgId, role: "contributor" }]),
             }),
           }),
         };
@@ -89,7 +89,7 @@ describe("Webhook Delivery Logs API Route (/api/orgs/[orgId]/webhooks/[webhookId
         return {
           from: () => ({
             where: () => ({
-              limit: () => Promise.resolve([{ role: "owner" }]),
+              limit: () => Promise.resolve([{ orgId: testOrgId, role: "owner" }]),
             }),
           }),
         };
@@ -116,7 +116,7 @@ describe("Webhook Delivery Logs API Route (/api/orgs/[orgId]/webhooks/[webhookId
         return {
           from: () => ({
             where: () => ({
-              limit: () => Promise.resolve([{ role: "owner" }]),
+              limit: () => Promise.resolve([{ orgId: testOrgId, role: "owner" }]),
             }),
           }),
         };
@@ -149,7 +149,7 @@ describe("Webhook Delivery Logs API Route (/api/orgs/[orgId]/webhooks/[webhookId
         return {
           from: () => ({
             where: () => ({
-              limit: () => Promise.resolve([{ role: "owner" }]),
+              limit: () => Promise.resolve([{ orgId: testOrgId, role: "owner" }]),
             }),
           }),
         };

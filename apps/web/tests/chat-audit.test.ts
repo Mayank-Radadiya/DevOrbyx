@@ -111,7 +111,7 @@ describe("Task 61/Phase 7: Chat Audit Trail (agent_event_logs)", () => {
           limit: () => {
             selectCount++;
             if (selectCount === 1) {
-              return Promise.resolve([{ role: "maintainer" }]);
+              return Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]);
             }
             return Promise.resolve([
               { id: testRepoId, orgId: testOrgId, fullName: "acme/web", isActive: true },
@@ -160,7 +160,7 @@ describe("Task 61/Phase 7: Chat Audit Trail (agent_event_logs)", () => {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            messages: [{ role: "user", content: secretQuery }],
+            messages: [{ orgId: testOrgId, role: "user", content: secretQuery }],
           }),
         }
       );
@@ -197,7 +197,7 @@ describe("Task 61/Phase 7: Chat Audit Trail (agent_event_logs)", () => {
           limit: () => {
             selectCount++;
             if (selectCount === 1) {
-              return Promise.resolve([{ role: "maintainer" }]);
+              return Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]);
             }
             return Promise.resolve([
               { id: testRepoId, orgId: testOrgId, fullName: "acme/web", isActive: true },
@@ -224,7 +224,7 @@ describe("Task 61/Phase 7: Chat Audit Trail (agent_event_logs)", () => {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            messages: [{ role: "user", content: "hello" }],
+            messages: [{ orgId: testOrgId, role: "user", content: "hello" }],
           }),
         }
       );

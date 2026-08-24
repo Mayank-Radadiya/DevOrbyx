@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "bun:test";
+import { describe, expect, it, beforeEach, afterEach } from "bun:test";
 import {
   getCache,
   setCache,
@@ -64,6 +64,12 @@ function makeFakeRedis(): CacheRedisClient & {
 
 describe("Task 106: Redis cache wrapper", () => {
   beforeEach(() => {
+    setCacheRedisClientForTesting(null);
+  });
+
+  // bun shares module state across files in one process — never leak a fake
+  // client into later test files
+  afterEach(() => {
     setCacheRedisClientForTesting(null);
   });
 

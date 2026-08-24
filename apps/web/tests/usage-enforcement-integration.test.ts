@@ -66,7 +66,7 @@ describe("Task 75: Plan Enforcement & Integration Suite", () => {
             selectCount++;
             if (selectCount === 1) {
               // RBAC role
-              return { limit: () => Promise.resolve([{ role: "maintainer" }]) };
+              return { limit: () => Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]) };
             }
             if (selectCount === 2) {
               // Target org
@@ -131,7 +131,7 @@ describe("Task 75: Plan Enforcement & Integration Suite", () => {
           where: () => {
             selectCount++;
             if (selectCount === 1) {
-              return { limit: () => Promise.resolve([{ role: "maintainer" }]) };
+              return { limit: () => Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]) };
             }
             if (selectCount === 2) {
               return {
@@ -210,7 +210,7 @@ describe("Task 75: Plan Enforcement & Integration Suite", () => {
           return {
             from: () => ({
               where: () => ({
-                limit: () => Promise.resolve([{ role: "contributor" }]),
+                limit: () => Promise.resolve([{ orgId: testOrgId, role: "contributor" }]),
               }),
             }),
           };
@@ -250,7 +250,9 @@ describe("Task 75: Plan Enforcement & Integration Suite", () => {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
-              messages: [{ role: "user", content: "Explain the authentication flow." }],
+              messages: [
+                { orgId: testOrgId, role: "user", content: "Explain the authentication flow." },
+              ],
             }),
           }
         );

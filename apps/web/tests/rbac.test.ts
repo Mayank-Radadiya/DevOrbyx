@@ -115,7 +115,7 @@ describe("Database Permission Evaluation (checkPermission & getUserOrgRole)", ()
         ({
           from: () => ({
             where: () => ({
-              limit: async () => [{ role: "owner" }],
+              limit: async () => [{ orgId: validOrgId, role: "owner" }],
             }),
           }),
         }) as any
@@ -135,7 +135,7 @@ describe("Database Permission Evaluation (checkPermission & getUserOrgRole)", ()
         ({
           from: () => ({
             where: () => ({
-              limit: async () => [{ role: "viewer" }],
+              limit: async () => [{ orgId: validOrgId, role: "viewer" }],
             }),
           }),
         }) as any
