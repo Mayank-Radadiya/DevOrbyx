@@ -22,6 +22,11 @@ from app.activities.issue_triage import (
     generate_issue_triage_activity,
     publish_issue_triage_activity,
 )
+from app.activities.metrics_activities import (
+    calculate_repo_metrics_activity,
+    fetch_active_repo_ids_activity,
+    upsert_repo_metrics_activity,
+)
 from app.activities.notifications import send_in_app_notification_activity
 from app.activities.pr_review import (
     fetch_pr_diff_activity,
@@ -51,6 +56,11 @@ from app.core.config import settings
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
 from app.workflows.issue_triage import IssueTriageWorkflow
+from app.workflows.metrics_workflow import (
+    DAILY_METRICS_SCHEDULE_ID,
+    DailyMetricsWorkflow,
+    ensure_daily_metrics_schedule,
+)
 from app.workflows.pr_review import PRReviewWorkflow
 from app.workflows.run_workflow import RunWorkflow
 
@@ -87,6 +97,9 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     rogue_agent_rollback_activity,
     run_tests_activity,
     create_pr_activity,
+    fetch_active_repo_ids_activity,
+    calculate_repo_metrics_activity,
+    upsert_repo_metrics_activity,
 ]
 
 
@@ -96,6 +109,7 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     IssueTriageWorkflow,
     PRReviewWorkflow,
     RunWorkflow,
+    DailyMetricsWorkflow,
 ]
 
 
@@ -129,6 +143,15 @@ async def run_ingestion_worker(
 
     worker = create_ingestion_worker(client, task_queue=tq)
     logger.info("Ingestion worker active and listening on task queue: '%s'", tq)
+
+    try:
+        await ensure_daily_metrics_schedule(client, task_queue=tq)
+        logger.info("Daily repo-metrics cron schedule ensured ('%s')", DAILY_METRICS_SCHEDULE_ID)
+    except Exception as sched_err:
+        logger.warning(
+            "Failed to ensure daily repo-metrics schedule; continuing without it: %s",
+            sched_err,
+        )
 
     await worker.run()
 
