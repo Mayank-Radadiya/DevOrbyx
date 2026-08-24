@@ -529,13 +529,88 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
       expect(data.success).toBe(true);
       expect(data.count).toBe(1);
     });
+
+    it("marks specific notifications as read via array of ids (Task 125)", async () => {
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: mockAuthUserA,
+        session: { id: "sess_a" },
+      });
+      activeSpies.push(authSpy);
+
+      const mockUpdated = [
+        { id: notificationAId, userId: userAId, isRead: true },
+        { id: "e6666666-6666-4666-8666-666666666666", userId: userAId, isRead: true },
+      ];
+
+      const chain: MockDbChain = {
+        from: () => chain,
+        where: () => chain,
+        orderBy: () => chain,
+        limit: (() => Promise.resolve([])) as unknown as (
+          n: number
+        ) => Promise<unknown[]> & MockDbChain,
+        offset: async () => [],
+        values: () => chain,
+        returning: async () => mockUpdated,
+        set: () => chain,
+      };
+
+      const updateSpy = spyOn(dbMock, "update").mockReturnValue(chain);
+      activeSpies.push(updateSpy);
+
+      const req = new NextRequest("http://localhost:3000/api/notifications", {
+        method: "PATCH",
+        body: JSON.stringify({
+          ids: [notificationAId, "e6666666-6666-4666-8666-666666666666"],
+        }),
+      });
+      const res = await patchNotifications(req);
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.count).toBe(2);
+      expect(data.notifications).toHaveLength(2);
+    });
+
+    it("marks all notifications as read via mark_all: true (snake_case) (Task 125)", async () => {
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: mockAuthUserA,
+        session: { id: "sess_a" },
+      });
+      activeSpies.push(authSpy);
+
+      const chain: MockDbChain = {
+        from: () => chain,
+        where: () => chain,
+        orderBy: () => chain,
+        limit: (() => Promise.resolve([])) as unknown as (
+          n: number
+        ) => Promise<unknown[]> & MockDbChain,
+        offset: async () => [],
+        values: () => chain,
+        returning: async () => [{ id: notificationAId, isRead: true }],
+        set: () => chain,
+      };
+
+      const updateSpy = spyOn(dbMock, "update").mockReturnValue(chain);
+      activeSpies.push(updateSpy);
+
+      const req = new NextRequest("http://localhost:3000/api/notifications", {
+        method: "PATCH",
+        body: JSON.stringify({ mark_all: true }),
+      });
+      const res = await patchNotifications(req);
+
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.count).toBe(1);
+    });
   });
 
   describe("The Mark-All-Read Test: User A bulk-read never touches User B", () => {
     it("marks only User A's 3 unread notifications read; User B's stays unread", async () => {
-      // Authenticated as User A who owns exactly 3 unread notifications.
-      // DB layer scopes by userId == userAId, so the update can only ever
-      // return User A's rows — assert both the count and ownership.
       const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
         user: mockAuthUserA,
         session: { id: "sess_a" },
@@ -564,7 +639,6 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
       const updateSpy = spyOn(dbMock, "update").mockReturnValue(chain);
       activeSpies.push(updateSpy);
 
-      // No notification_id -> mark-all-unread path, scoped to session user
       const req = new NextRequest("http://localhost:3000/api/notifications/mark-read", {
         method: "PATCH",
         body: JSON.stringify({}),
@@ -576,10 +650,58 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
       expect(data.success).toBe(true);
       expect(data.count).toBe(3);
 
-      // Every updated row belongs to User A; User B's row absent
       const returnedIds = userAUnread.map((n) => n.id);
       expect(returnedIds).not.toContain("b2222222-2222-4222-8222-222222222222");
       expect(userAUnread.every((n) => n.userId === userAId)).toBe(true);
+    });
+  });
+
+  describe("Task 125: Notification Triggers (Guardrails & Auto-Remediation)", () => {
+    it("createNotification supports new notification types: guardrail_alert, remediation_complete, pr_reviewed, system", async () => {
+      const types = ["guardrail_alert", "remediation_complete", "pr_reviewed", "system"] as const;
+
+      for (const t of types) {
+        const mockInserted = {
+          id: notificationAId,
+          userId: userAId,
+          orgId,
+          type: t,
+          title: `Test ${t}`,
+          message: `Message for ${t}`,
+          actionUrl: `/dashboard/repos/1`,
+          isRead: false,
+          relatedRunId: null,
+          createdAt: new Date(),
+        };
+
+        const chain: MockDbChain = {
+          from: () => chain,
+          where: () => chain,
+          orderBy: () => chain,
+          limit: (() => Promise.resolve([])) as unknown as (
+            n: number
+          ) => Promise<unknown[]> & MockDbChain,
+          offset: async () => [],
+          values: () => chain,
+          returning: async () => [mockInserted],
+          set: () => chain,
+        };
+
+        const insertSpy = spyOn(dbMock, "insert").mockReturnValue(chain);
+        activeSpies.push(insertSpy);
+
+        const result = await createNotification({
+          userId: userAId,
+          orgId,
+          type: t,
+          title: `Test ${t}`,
+          message: `Message for ${t}`,
+          actionUrl: `/dashboard/repos/1`,
+        });
+
+        expect(result.type).toBe(t);
+        expect(result.title).toBe(`Test ${t}`);
+      }
     });
   });
 });

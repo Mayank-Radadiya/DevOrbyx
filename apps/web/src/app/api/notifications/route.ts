@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, notifications } from "@/db";
 import { withAuth } from "@/lib/auth";
@@ -117,18 +117,28 @@ export const GET = withAuth(async (req: NextRequest, { user }) => {
 
 const patchSchema = z
   .object({
+    ids: z.array(z.string().uuid()).optional(),
     notification_id: z.string().uuid().optional(),
     id: z.string().uuid().optional(),
     markAll: z.boolean().optional(),
+    mark_all: z.boolean().optional(),
   })
   .optional();
 
 /**
  * PATCH /api/notifications
- * Marks a specific notification or all notifications as read for the authenticated user.
+ * Marks specific notification(s) or all notifications as read for the authenticated user.
  */
 export const PATCH = withAuth(async (req: NextRequest, { user }) => {
-  let body: { notification_id?: string; id?: string; markAll?: boolean } | undefined;
+  let body:
+    | {
+        ids?: string[];
+        notification_id?: string;
+        id?: string;
+        markAll?: boolean;
+        mark_all?: boolean;
+      }
+    | undefined;
 
   try {
     const text = await req.text();
@@ -147,9 +157,29 @@ export const PATCH = withAuth(async (req: NextRequest, { user }) => {
     );
   }
 
+  const ids = parseResult.data?.ids;
   const notificationId = parseResult.data?.notification_id || parseResult.data?.id;
 
   try {
+    // 1. Batch mark specific IDs
+    if (ids && ids.length > 0) {
+      const updatedList = await db
+        .update(notifications)
+        .set({ isRead: true })
+        .where(and(inArray(notifications.id, ids), eq(notifications.userId, user.id)))
+        .returning();
+
+      return NextResponse.json(
+        {
+          success: true,
+          count: updatedList.length,
+          notifications: updatedList,
+        },
+        { status: 200 }
+      );
+    }
+
+    // 2. Mark single specific notification
     if (notificationId) {
       const [updated] = await db
         .update(notifications)
@@ -168,21 +198,22 @@ export const PATCH = withAuth(async (req: NextRequest, { user }) => {
         },
         { status: 200 }
       );
-    } else {
-      const updatedList = await db
-        .update(notifications)
-        .set({ isRead: true })
-        .where(and(eq(notifications.userId, user.id), eq(notifications.isRead, false)))
-        .returning();
-
-      return NextResponse.json(
-        {
-          success: true,
-          count: updatedList.length,
-        },
-        { status: 200 }
-      );
     }
+
+    // 3. Mark all unread notifications for authenticated user
+    const updatedList = await db
+      .update(notifications)
+      .set({ isRead: true })
+      .where(and(eq(notifications.userId, user.id), eq(notifications.isRead, false)))
+      .returning();
+
+    return NextResponse.json(
+      {
+        success: true,
+        count: updatedList.length,
+      },
+      { status: 200 }
+    );
   } catch {
     return NextResponse.json(
       { error: "Failed to update notification(s) due to an internal error" },

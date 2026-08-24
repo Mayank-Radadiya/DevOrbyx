@@ -10,7 +10,17 @@ export const dynamic = "force-dynamic";
 const internalNotificationSchema = z.object({
   user_id: z.string().uuid("user_id must be a valid UUID"),
   org_id: z.string().uuid("org_id must be a valid UUID").optional().nullable(),
-  type: z.enum(["success", "info", "warning", "error", "approval_requested"]),
+  type: z.enum([
+    "success",
+    "info",
+    "warning",
+    "error",
+    "approval_requested",
+    "guardrail_alert",
+    "remediation_complete",
+    "pr_reviewed",
+    "system",
+  ]),
   category: z.enum(["pr_review", "issue_triage"]).optional(),
   title: z.string().trim().min(1).max(255),
   message: z.string().trim().optional().nullable(),

@@ -2,6 +2,7 @@ import { db, guardrailLogs, type GuardrailLogSeverity } from "@/db";
 import { logAuditAction, sanitizeAuditMetadata } from "@/lib/audit-logger";
 import { triggerAutoRemediation } from "@/lib/security/auto-remediation";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatch";
+import { notifyGuardrailViolation } from "@/lib/notifications";
 
 /**
  * Task 114: fire-and-forget auto-remediation for critical violations. Skipped under
@@ -183,6 +184,17 @@ export async function logGuardrailViolation(
       message: sanitizedMessage,
     });
 
+    if (severity === "critical") {
+      void notifyGuardrailViolation({
+        orgId: input.orgId,
+        repoId: input.repoId,
+        pullRequestNumber: input.pullRequestNumber,
+        count: 1,
+        violationMessage: sanitizedMessage,
+        filePath: sanitizedFilePath,
+      }).catch((err) => console.warn("[Guardrail Logger] Non-blocking notification error:", err));
+    }
+
     return { success: true, id: logId || undefined };
   } catch (error) {
     console.error("[Guardrail Logger Error] Failed to persist guardrail violation:", error);
@@ -284,6 +296,35 @@ export async function logGuardrailViolations(
         filePath: rowsToInsert[i].filePath,
         message: rowsToInsert[i].message,
       });
+    }
+
+    // Task 125: Spam Prevention / Debounced notification dispatch for critical violations
+    const criticalIndices = rowsToInsert
+      .map((row, idx) => ({ row, idx, input: inputs[idx] }))
+      .filter((item) => item.row.severity === "critical");
+
+    if (criticalIndices.length > 0) {
+      const groups = new Map<
+        string,
+        Array<{ row: (typeof rowsToInsert)[0]; input: LogGuardrailViolationInput }>
+      >();
+      for (const item of criticalIndices) {
+        const key = `${item.row.orgId}:${item.row.repoId}:${item.row.pullRequestNumber || 0}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key)!.push({ row: item.row, input: item.input });
+      }
+
+      for (const group of groups.values()) {
+        const first = group[0];
+        void notifyGuardrailViolation({
+          orgId: first.row.orgId,
+          repoId: first.row.repoId,
+          pullRequestNumber: first.row.pullRequestNumber,
+          count: group.length,
+          violationMessage: first.row.message,
+          filePath: first.row.filePath,
+        }).catch((err) => console.warn("[Guardrail Logger] Non-blocking notification error:", err));
+      }
     }
 
     return { success: true, count: insertedIds.length || inputs.length, ids: insertedIds };

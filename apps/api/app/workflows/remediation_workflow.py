@@ -26,6 +26,7 @@ with workflow.unsafe.imports_passed_through():
         generate_fix_activity,
         mark_remediation_failed_activity,
     )
+    from app.activities.notifications import send_in_app_notification_activity
 
 logger = logging.getLogger("devorbyx.workflows.remediation")
 
@@ -134,6 +135,34 @@ class AutoFixWorkflow:
                 input.task_id,
                 pr_res.get("pr_url"),
             )
+
+            # Task 125: Best-effort notification to the requester / PR initiator
+            try:
+                await workflow.execute_activity(
+                    send_in_app_notification_activity,
+                    args=[
+                        {
+                            "user_id": input.triggered_by_user_id,
+                            "org_id": input.org_id,
+                            "type": "remediation_complete",
+                            "title": "Auto-Remediation Fix Committed",
+                            "message": (
+                                f"Auto-fix PR #{pr_res.get('pr_number')} was created for "
+                                f"{ctx['file_path']}."
+                            ),
+                            "action_url": pr_res.get("pr_url"),
+                        }
+                    ],
+                    start_to_close_timeout=timedelta(seconds=30),
+                    retry_policy=_DEFAULT_RETRY,
+                )
+            except Exception as notify_exc:
+                workflow.logger.warning(
+                    "remediation_complete notification failed for task %s: %s",
+                    input.task_id,
+                    notify_exc,
+                )
+
             return {
                 "status": "committed",
                 "task_id": input.task_id,

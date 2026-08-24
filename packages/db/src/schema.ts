@@ -703,6 +703,10 @@ export const notificationTypeEnum = pgEnum("notification_type", [
   "warning",
   "error",
   "approval_requested",
+  "guardrail_alert",
+  "remediation_complete",
+  "pr_reviewed",
+  "system",
 ]);
 
 /**
@@ -728,6 +732,7 @@ export const notifications = pgTable(
   },
   (t) => [
     index("notifications_user_id_is_read_created_at_idx").on(t.userId, t.isRead, t.createdAt),
+    index("notifications_user_id_is_read_idx").on(t.userId, t.isRead),
     index("notifications_org_id_idx").on(t.orgId),
   ]
 );
@@ -1335,6 +1340,58 @@ export const ipAllowlists = pgTable(
 export type IpAllowlist = InferSelectModel<typeof ipAllowlists>;
 export type NewIpAllowlist = InferInsertModel<typeof ipAllowlists>;
 
+/**
+ * User Feedback Type ENUM — Classification for in-app user feedback.
+ */
+export const userFeedbackTypeEnum = pgEnum("user_feedback_type", [
+  "bug",
+  "feature_request",
+  "general",
+]);
+export const feedbackTypeEnum = userFeedbackTypeEnum;
+
+/**
+ * User Feedback Status ENUM — Processing lifecycle status for user feedback.
+ */
+export const userFeedbackStatusEnum = pgEnum("user_feedback_status", [
+  "new",
+  "in_progress",
+  "resolved",
+  "closed",
+]);
+export const feedbackStatusEnum = userFeedbackStatusEnum;
+
+/**
+ * User Feedback table — Persistent store for developer bug reports, feature requests, and general feedback.
+ */
+export const userFeedback = pgTable(
+  "user_feedback",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    orgId: uuid("org_id").references(() => orgs.id, { onDelete: "cascade" }),
+    type: userFeedbackTypeEnum("type").notNull(),
+    message: text("message").notNull(),
+    pageUrl: varchar("page_url", { length: 2048 }),
+    status: userFeedbackStatusEnum("status").default("new").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("user_feedback_user_id_idx").on(t.userId),
+    index("user_feedback_org_id_idx").on(t.orgId),
+    index("user_feedback_created_at_idx").on(t.createdAt),
+  ]
+);
+
+export type UserFeedbackType = (typeof userFeedbackTypeEnum.enumValues)[number];
+export type UserFeedbackStatus = (typeof userFeedbackStatusEnum.enumValues)[number];
+export type UserFeedback = InferSelectModel<typeof userFeedback>;
+export type NewUserFeedback = InferInsertModel<typeof userFeedback>;
+
 // ==============================================================================
 // Relational Graph Definitions (Relations API)
 // ==============================================================================
@@ -1370,6 +1427,7 @@ export const orgsRelations = relations(orgs, ({ one, many }) => ({
   scimTokens: many(scimTokens),
   auditDestinations: many(auditDestinations),
   ssoConnections: many(ssoConnections),
+  feedback: many(userFeedback),
 }));
 
 export const auditDestinationsRelations = relations(auditDestinations, ({ one }) => ({
@@ -1414,6 +1472,18 @@ export const usersRelations = relations(users, ({ many }) => ({
   createdByokKeys: many(byokKeys),
   notifications: many(notifications),
   auditLogs: many(auditLogs),
+  feedback: many(userFeedback),
+}));
+
+export const userFeedbackRelations = relations(userFeedback, ({ one }) => ({
+  user: one(users, {
+    fields: [userFeedback.userId],
+    references: [users.id],
+  }),
+  org: one(orgs, {
+    fields: [userFeedback.orgId],
+    references: [orgs.id],
+  }),
 }));
 
 export const personalAccessTokensRelations = relations(personalAccessTokens, ({ one }) => ({
@@ -1925,3 +1995,11 @@ export const insertSsoConnectionSchema = createInsertSchema(ssoConnections);
 export const selectSsoConnectionSchema = createSelectSchema(ssoConnections);
 export type InsertSsoConnection = InferInsertModel<typeof ssoConnections>;
 export type SelectSsoConnection = InferSelectModel<typeof ssoConnections>;
+
+// User Feedback
+export const userFeedbackTypeZodSchema = z.enum(userFeedbackTypeEnum.enumValues);
+export const userFeedbackStatusZodSchema = z.enum(userFeedbackStatusEnum.enumValues);
+export const insertUserFeedbackSchema = createInsertSchema(userFeedback);
+export const selectUserFeedbackSchema = createSelectSchema(userFeedback);
+export type InsertUserFeedback = InferInsertModel<typeof userFeedback>;
+export type SelectUserFeedback = InferSelectModel<typeof userFeedback>;

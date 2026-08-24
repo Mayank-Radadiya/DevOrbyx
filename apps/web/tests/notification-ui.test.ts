@@ -336,6 +336,57 @@ describe("Task 78: Notification Bell UI, Dropdown, and Security Suite", () => {
       expect(html).toContain("Loading alerts...");
     });
 
+    it("The Mark-As-Read Mutation Test: unread badge displays count 3 and clears after mark all as read", () => {
+      // 1. Initial State: 3 unread notifications
+      let unreadCountState = 3;
+      let notificationsState = [
+        { ...testNotificationUnread, id: "item-1", isRead: false },
+        { ...testNotificationUnread, id: "item-2", isRead: false },
+        { ...testNotificationUnread, id: "item-3", isRead: false },
+      ];
+
+      const markAllAsReadMock = async () => {
+        // Simulate mutation marking all read & revalidating
+        unreadCountState = 0;
+        notificationsState = notificationsState.map((n) => ({ ...n, isRead: true }));
+      };
+
+      const hookSpy = spyOn(useNotificationsHook, "useNotifications").mockImplementation(() => ({
+        notifications: notificationsState,
+        unreadCount: unreadCountState,
+        isLoading: false,
+        isRefreshing: false,
+        error: null,
+        fetchNotifications: async () => {},
+        markAsRead: async () => {},
+        markAllAsRead: markAllAsReadMock,
+      }));
+      activeSpies.push(hookSpy);
+
+      // 2. Render initial NotificationBell -> unread badge shows "3"
+      const initialHtml = renderToString(
+        React.createElement(NotificationBell, {
+          pollingIntervalMs: 30000,
+        })
+      );
+
+      expect(initialHtml).toContain("unread-badge");
+      expect(initialHtml).toContain("3");
+
+      // 3. Trigger mark-all-as-read mutation (simulating click handler)
+      markAllAsReadMock();
+
+      // 4. Re-render after state mutation & revalidation -> unread badge is removed
+      const afterMutationHtml = renderToString(
+        React.createElement(NotificationBell, {
+          pollingIntervalMs: 30000,
+        })
+      );
+
+      expect(afterMutationHtml).not.toContain("unread-badge");
+      expect(afterMutationHtml).toContain("notification-bell-button");
+    });
+
     it("renders layout alias and Header component correctly", () => {
       const hookSpy = spyOn(useNotificationsHook, "useNotifications").mockReturnValue({
         notifications: [],

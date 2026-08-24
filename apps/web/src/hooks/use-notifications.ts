@@ -170,23 +170,24 @@ export function useNotifications({
     );
     setUnreadCount((prev) => Math.max(0, prev - 1));
 
-    // 2. Call backend API (try mark-read endpoint, fallback to [id]/read)
+    // 2. Call backend API
     try {
-      const res = await fetch(`/api/notifications/mark-read`, {
+      const res = await fetch(`/api/notifications`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ notification_id: id }),
+        body: JSON.stringify({ ids: [id], id, notification_id: id }),
       });
 
       if (!res.ok) {
-        // Fallback to legacy route if needed
-        await fetch(`/api/notifications/${id}/read`, {
+        // Fallback to legacy endpoint if needed
+        await fetch(`/api/notifications/mark-read`, {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",
           },
+          body: JSON.stringify({ notification_id: id }),
         });
       }
     } catch {
@@ -200,19 +201,19 @@ export function useNotifications({
     setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true, is_read: true })));
     setUnreadCount(0);
 
-    // 2. Call backend mark-read API without ID to mark all
+    // 2. Call backend mark-all API
     try {
-      const res = await fetch(`/api/notifications/mark-read`, {
+      const res = await fetch(`/api/notifications`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ markAll: true }),
+        body: JSON.stringify({ mark_all: true, markAll: true }),
       });
 
       if (!res.ok) {
-        // Fallback to PATCH /api/notifications
-        await fetch(`/api/notifications`, {
+        // Fallback to mark-read route
+        await fetch(`/api/notifications/mark-read`, {
           method: "PATCH",
           headers: {
             "Content-Type": "application/json",

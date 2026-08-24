@@ -11,6 +11,10 @@ import {
   Info,
   Radio,
   ArrowUpRight,
+  ShieldAlert,
+  Wrench,
+  GitPullRequest,
+  Bell,
 } from "lucide-react";
 import type { NotificationItemData } from "@/hooks/use-notifications";
 import { formatRelativeTime } from "@/lib/utils/time";
@@ -33,6 +37,34 @@ function getNotificationTypeConfig(type: string): NotificationTypeConfig {
   const normalized = type.toLowerCase();
 
   switch (normalized) {
+    case "guardrail_alert":
+      return {
+        icon: ShieldAlert,
+        className: "text-destructive bg-destructive/10 border-destructive/20",
+        badgeLabel: "Guardrail",
+      };
+
+    case "remediation_complete":
+      return {
+        icon: Wrench,
+        className: "text-emerald-500 bg-emerald-500/10 border-emerald-500/20",
+        badgeLabel: "Remediation",
+      };
+
+    case "pr_reviewed":
+      return {
+        icon: GitPullRequest,
+        className: "text-indigo-400 bg-indigo-400/10 border-indigo-400/20",
+        badgeLabel: "PR Review",
+      };
+
+    case "system":
+      return {
+        icon: Bell,
+        className: "text-muted-foreground bg-muted/20 border-muted/40",
+        badgeLabel: "System",
+      };
+
     case "success":
     case "run_completed":
     case "indexing_completed":
