@@ -77,7 +77,7 @@ function makeMetricRow(overrides: Record<string, unknown> = {}) {
 
 /**
  * Select call order for this route:
- *   1. Role lookup via getUserOrgRole -> [{ role }]
+ *   1. Role lookup via getUserMemberships -> [{ orgId, role }]
  *   2. Tenancy check on repos       -> [{ id }] or []
  *   3. repoMetrics range query      -> rows
  */
@@ -92,12 +92,10 @@ function stubSelectQueries(opts: {
   const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
     selectCallCount++;
     if (selectCallCount === 1) {
-      // Role lookup via getUserOrgRole
+      // Role lookup via getUserMemberships (awaited directly, no .limit()).
       return {
         from: () => ({
-          where: () => ({
-            limit: async () => (opts.role ? [{ role: opts.role }] : []),
-          }),
+          where: async () => (opts.role ? [{ orgId: testOrgId, role: opts.role }] : []),
         }),
       } as unknown as MockDbChain;
     }
@@ -393,6 +391,69 @@ describe("Task 102/104: Repo Metrics API (/api/orgs/[orgId]/repos/[repoId]/metri
       expect(res.status).toBe(400);
       const body = await res.json();
       expect(body.error).toContain("Invalid query parameters");
+    });
+  });
+
+  describe("Internal Errors", () => {
+    it("returns 500 with fixed generic message and never leaks internal error text", async () => {
+      activeSpies.push(
+        spyOn(authApi, "getSession").mockResolvedValue({
+          user: mockAuthUser,
+          session: mockAuthSession,
+        } as never)
+      );
+      const errSpy = spyOn(console, "error").mockImplementation(() => {});
+      activeSpies.push(errSpy);
+
+      // Memberships lookup + tenancy check succeed; metrics query blows up with raw driver text.
+      let selectCallCount = 0;
+      activeSpies.push(
+        spyOn(dbMock, "select").mockImplementation(() => {
+          selectCallCount++;
+          if (selectCallCount === 1) {
+            return {
+              from: () => ({
+                where: async () => [{ orgId: testOrgId, role: "viewer" }],
+              }),
+            } as unknown as MockDbChain;
+          }
+          if (selectCallCount === 2) {
+            return {
+              from: () => ({
+                where: () => ({ limit: async () => [{ id: testRepoId }] }),
+              }),
+            } as unknown as MockDbChain;
+          }
+          return {
+            from: () => ({
+              where: () => ({
+                orderBy: async () => {
+                  throw new Error('relation "repo_metrix" does not exist at character 99');
+                },
+              }),
+            }),
+          } as unknown as MockDbChain;
+        })
+      );
+
+      const req = new NextRequest(
+        `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}/metrics`,
+        { method: "GET" }
+      );
+
+      const res = await getRepoMetrics(req, {
+        params: Promise.resolve({ orgId: testOrgId, repoId: testRepoId }),
+      });
+
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body.error).toBe("Failed to list repo metrics");
+      expect(Object.keys(body)).toEqual(["error"]);
+      expect(JSON.stringify(body)).not.toContain("does not exist");
+      expect(JSON.stringify(body)).not.toContain("repo_metrix");
+      expect(JSON.stringify(body)).not.toContain("character 99");
+      // Error details go to server logs, not the response body.
+      expect(errSpy).toHaveBeenCalled();
     });
   });
 });

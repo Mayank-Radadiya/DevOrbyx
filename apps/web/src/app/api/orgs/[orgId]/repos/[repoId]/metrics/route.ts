@@ -67,10 +67,7 @@ export const GET = withRole("viewer", async (req: NextRequest, { orgId, params }
 
     return NextResponse.json({ metrics }, { status: 200 });
   } catch (error: unknown) {
-    const err = error as { message?: string };
-    return NextResponse.json(
-      { error: "Failed to list repo metrics", details: err?.message || "Internal database error" },
-      { status: 500 }
-    );
+    console.error(`[RepoMetrics] Error fetching metrics for repo ${targetRepoId}:`, error);
+    return NextResponse.json({ error: "Failed to list repo metrics" }, { status: 500 });
   }
 });

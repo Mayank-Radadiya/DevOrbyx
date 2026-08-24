@@ -11,7 +11,6 @@ from app.activities.metrics_activities import (
     _compute_row,
     calculate_repo_metrics_activity,
     fetch_active_repo_ids_activity,
-    previous_utc_day,
     upsert_repo_metrics_activity,
 )
 
@@ -51,12 +50,6 @@ async def test_fetch_active_repo_ids_returns_uuid_strings():
     sql = conn.fetch.await_args.args[0]
     assert "FROM repos" in sql
     assert "is_active" in sql
-
-
-def test_previous_utc_day_is_midnight_of_yesterday():
-    """Returns UTC-midnight of the previous full UTC day."""
-    now = datetime(2026, 8, 24, 15, 30, 45, tzinfo=UTC)
-    assert previous_utc_day(now) == datetime(2026, 8, 23, 0, 0, 0, tzinfo=UTC)
 
 
 def test_compute_row_spec_math():
@@ -112,19 +105,32 @@ async def test_calculate_repo_metrics_activity_aggregates_window():
     assert res["ai_approval_rate"] == 80.0
     assert res["total_guardrail_violations"] == 5
     assert res["critical_violations"] == 2
-    assert res["date"] == previous_utc_day()
 
     # Two queries: ai_actions then guardrail_logs, both bound to the repo.
-    ai_sql = conn.fetchrow.await_args_list[0].args[0]
-    guard_sql = conn.fetchrow.await_args_list[1].args[0]
+    ai_args = conn.fetchrow.await_args_list[0].args
+    guard_args = conn.fetchrow.await_args_list[1].args
+    ai_sql = ai_args[0]
+    guard_sql = guard_args[0]
     assert "FROM ai_actions" in ai_sql
     assert "FROM guardrail_logs" in guard_sql
-    assert str(conn.fetchrow.await_args_list[0].args[1]) == repo_id
+    assert str(ai_args[1]) == repo_id
 
-    # Strict previous-full-UTC-day window in both queries.
+    # Strict previous-full-UTC-day window as bound parameters (half-open [start, end)).
     for sql in (ai_sql, guard_sql):
-        assert "created_at >= date_trunc('day', now() - interval '1 day')" in sql
-        assert "created_at < date_trunc('day', now())" in sql
+        assert "created_at >= $2" in sql
+        assert "created_at < $3" in sql
+
+    expected_end = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    expected_start = expected_end - timedelta(days=1)
+
+    # Both queries share the same [start, end) bounds.
+    for args in (ai_args, guard_args):
+        assert args[2] == expected_start
+        assert args[3] == expected_end
+
+    # Stored date derives from the computed window start, never a second clock read.
+    assert res["date"] == expected_start
+    assert res["date"] == ai_args[2]
 
 
 @pytest.mark.asyncio
@@ -156,7 +162,7 @@ async def test_calculate_repo_metrics_activity_zero_activity():
 async def test_upsert_repo_metrics_uses_on_conflict_do_update():
     """Upserts rows idempotently via ON CONFLICT (repo_id, date) DO UPDATE."""
     repo_id = str(uuid.uuid4())
-    date = previous_utc_day()
+    date = datetime(2026, 8, 23, tzinfo=UTC)
     rows = [
         {
             "repo_id": repo_id,
@@ -210,7 +216,7 @@ async def test_upsert_empty_rows_skips_db():
 @pytest.mark.asyncio
 async def test_upsert_multiple_rows_single_executemany():
     """Batch of rows goes out as one executemany call."""
-    dates = previous_utc_day()
+    dates = datetime(2026, 8, 23, tzinfo=UTC)
     rows = [
         {
             "repo_id": str(uuid.uuid4()),
@@ -235,10 +241,3 @@ async def test_upsert_multiple_rows_single_executemany():
     assert count == 3
     assert conn.executemany.await_count == 1
     assert len(conn.executemany.await_args.args[1]) == 3
-
-
-def test_previous_utc_day_matches_window_start():
-    """The stored date equals the aggregation window start (yesterday 00:00 UTC)."""
-    now = datetime.now(UTC).replace(hour=23, minute=59, second=59, microsecond=999999)
-    expected = (now - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-    assert previous_utc_day(now) == expected

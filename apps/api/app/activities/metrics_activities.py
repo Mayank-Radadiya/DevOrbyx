@@ -19,17 +19,6 @@ from app.ingestion.embedder import normalize_uuid
 logger = logging.getLogger("devorbyx.activities.metrics")
 
 
-def previous_utc_day(now: datetime | None = None) -> datetime:
-    """UTC-midnight of the previous full UTC day.
-
-    Shared with the orchestrating workflow so the `repo_metrics.date` column
-    and the aggregation window always agree.
-    """
-    ref = now or datetime.now(UTC)
-    start_of_today = ref.replace(hour=0, minute=0, second=0, microsecond=0)
-    return start_of_today - timedelta(days=1)
-
-
 def _compute_row(
     date: datetime, pr_total: int, pr_approved: int, violations: int, critical: int
 ) -> dict[str, Any]:
@@ -54,43 +43,49 @@ async def fetch_active_repo_ids_activity() -> list[str]:
     return [str(row["id"]) for row in rows]
 
 
-# Strict previous-full-UTC-day window, evaluated server-side so a run that
-# spans midnight still aggregates exactly one coherent window per query.
-_WINDOW_SQL = """
-            AND created_at >= date_trunc('day', now() - interval '1 day')
-            AND created_at < date_trunc('day', now())"""
-
-
 @activity.defn(name="calculate_repo_metrics_activity")
 async def calculate_repo_metrics_activity(repo_id: str) -> dict[str, Any]:
     """Aggregates one repo's previous-UTC-day AI review + guardrail activity."""
+    # Window bounds computed once so both queries and the stored date always
+    # agree, even if execution straddles midnight UTC (manual trigger or retry).
+    end = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = end - timedelta(days=1)
+
     pool = await get_db_pool()
     async with pool.acquire() as conn:
         pr_row = await conn.fetchrow(
-            f"""
+            """
             SELECT count(*) FILTER (WHERE action_type = 'pr_review') AS pr_total,
                    count(*) FILTER (
                        WHERE action_type = 'pr_review' AND status = 'approved'
                    ) AS pr_approved
             FROM ai_actions
-            WHERE repo_id = $1{_WINDOW_SQL}
+            WHERE repo_id = $1
+              AND created_at >= $2
+              AND created_at < $3
             """,
             normalize_uuid(repo_id),
+            start,
+            end,
         )
         guard_row = await conn.fetchrow(
-            f"""
+            """
             SELECT count(*) AS violations,
                    count(*) FILTER (WHERE severity = 'critical') AS critical
             FROM guardrail_logs
-            WHERE repo_id = $1{_WINDOW_SQL}
+            WHERE repo_id = $1
+              AND created_at >= $2
+              AND created_at < $3
             """,
             normalize_uuid(repo_id),
+            start,
+            end,
         )
 
     result = {
         "repo_id": str(repo_id),
         **_compute_row(
-            date=previous_utc_day(),
+            date=start,
             pr_total=pr_row["pr_total"],
             pr_approved=pr_row["pr_approved"],
             violations=guard_row["violations"],

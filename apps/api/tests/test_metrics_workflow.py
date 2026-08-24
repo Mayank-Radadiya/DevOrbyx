@@ -1,6 +1,7 @@
 """Tests for DailyMetricsWorkflow, cron schedule, and worker registration (Epic 8, Task 4)."""
 
 import uuid
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -15,7 +16,6 @@ from temporalio.worker import Worker
 from app.activities.metrics_activities import (
     calculate_repo_metrics_activity,
     fetch_active_repo_ids_activity,
-    previous_utc_day,
     upsert_repo_metrics_activity,
 )
 from app.workers.ingestion_worker import (
@@ -43,7 +43,7 @@ METRIC_ROW_KEYS = {
 def _metric_row(repo_id: str, pr_total: int = 0) -> dict:
     return {
         "repo_id": repo_id,
-        "date": previous_utc_day(),
+        "date": datetime(2026, 8, 23, tzinfo=UTC),
         "total_pr_reviews": pr_total,
         "approved_prs": 0 if pr_total == 0 else pr_total - 1,
         "ai_approval_rate": 0.0,
