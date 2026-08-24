@@ -32,3 +32,31 @@ export const reportIssueSchema = z.object({
 });
 
 export type ReportIssueInput = z.infer<typeof reportIssueSchema>;
+
+/**
+ * Task 124: In-App User Feedback & Bug Reporting System
+ */
+export const USER_FEEDBACK_TYPES = ["bug", "feature_request", "general"] as const;
+export const UserFeedbackTypeSchema = z.enum(USER_FEEDBACK_TYPES);
+export type UserFeedbackType = z.infer<typeof UserFeedbackTypeSchema>;
+
+export const USER_FEEDBACK_TYPE_LABELS: Record<UserFeedbackType, string> = {
+  bug: "Report a Bug",
+  feature_request: "Request a Feature",
+  general: "Other",
+};
+
+export const feedbackSubmissionSchema = z.object({
+  type: UserFeedbackTypeSchema,
+  message: z
+    .string({ required_error: "Message is required" })
+    .trim()
+    .min(1, "Message is required")
+    .max(1000, "Message must be 1000 characters or fewer"),
+  page_url: z.string().max(2048).optional().nullable(),
+  pageUrl: z.string().max(2048).optional().nullable(),
+  org_id: z.string().uuid("Invalid organization ID").optional().nullable(),
+  orgId: z.string().uuid("Invalid organization ID").optional().nullable(),
+});
+
+export type FeedbackSubmissionInput = z.infer<typeof feedbackSubmissionSchema>;

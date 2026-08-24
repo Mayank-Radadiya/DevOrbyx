@@ -120,6 +120,14 @@ import {
   selectRunSchema,
   selectRunSnapshotSchema,
   selectUserSchema,
+  userFeedback,
+  userFeedbackRelations,
+  userFeedbackTypeEnum,
+  userFeedbackTypeZodSchema,
+  userFeedbackStatusEnum,
+  userFeedbackStatusZodSchema,
+  insertUserFeedbackSchema,
+  selectUserFeedbackSchema,
   users,
   usersRelations,
 } from "../src";
@@ -176,7 +184,16 @@ describe("@devorbyx/web db schema suite", () => {
       "warning",
       "error",
       "approval_requested",
+      "guardrail_alert",
+      "remediation_complete",
+      "pr_reviewed",
+      "system",
     ]);
+    expect(schema.userFeedbackTypeEnum).toBeDefined();
+    expect(userFeedbackTypeEnum.enumValues).toEqual(["bug", "feature_request", "general"]);
+    expect(schema.userFeedbackStatusEnum).toBeDefined();
+    expect(userFeedbackStatusEnum.enumValues).toEqual(["new", "in_progress", "resolved", "closed"]);
+    expect(schema.userFeedback).toBeDefined();
     expect(schema.runStatusEnum).toBeDefined();
     expect(schema.runs).toBeDefined();
     expect(schema.agentEventLogs).toBeDefined();
@@ -1040,6 +1057,42 @@ describe("@devorbyx/web db schema suite", () => {
     expect(scimTokensRelations).toBeDefined();
     expect(insertScimTokenSchema).toBeDefined();
     expect(selectScimTokenSchema).toBeDefined();
+  });
+
+  it("defines user_feedback table with expected columns, types, defaults, and relations", () => {
+    const columns = getTableColumns(userFeedback);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.userId).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.type).toBeDefined();
+    expect(columns.message).toBeDefined();
+    expect(columns.pageUrl).toBeDefined();
+    expect(columns.status).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.userId.notNull).toBe(true);
+    expect(columns.orgId.notNull).toBe(false);
+    expect(columns.type.notNull).toBe(true);
+    expect(columns.message.notNull).toBe(true);
+    expect(columns.status.notNull).toBe(true);
+    expect(columns.createdAt.notNull).toBe(true);
+
+    expect(userFeedbackTypeEnum.enumValues).toEqual(["bug", "feature_request", "general"]);
+    expect(userFeedbackStatusEnum.enumValues).toEqual(["new", "in_progress", "resolved", "closed"]);
+    expect(userFeedbackTypeZodSchema).toBeDefined();
+    expect(userFeedbackStatusZodSchema).toBeDefined();
+
+    const config = getTableConfig(userFeedback);
+    const indexNames = config.indexes.map((idx) => idx.config.name);
+    expect(indexNames).toContain("user_feedback_user_id_idx");
+    expect(indexNames).toContain("user_feedback_org_id_idx");
+    expect(indexNames).toContain("user_feedback_created_at_idx");
+
+    expect(userFeedbackRelations).toBeDefined();
+    expect(insertUserFeedbackSchema).toBeDefined();
+    expect(selectUserFeedbackSchema).toBeDefined();
   });
 
   it("enforces unique constraint on users.github_id in postgres", async () => {

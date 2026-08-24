@@ -17,6 +17,8 @@ __pycache__/
 .env
 .env.local
 .env.*.local
+.env.test
+.env.*.test
 *.pem
 
 # runtime / local
@@ -42,3 +44,8 @@ CLAUDE.md
 
 # graphify
 graphify-out/
+
+# playwright e2e
+test-results/
+playwright-report/
+tests/e2e/.auth/

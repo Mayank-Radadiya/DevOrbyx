@@ -2,9 +2,18 @@
 
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { Settings, LayoutDashboard, LogOut, ShieldCheck, ChevronDown, Key } from "lucide-react";
+import {
+  Settings,
+  LayoutDashboard,
+  LogOut,
+  ShieldCheck,
+  ChevronDown,
+  Key,
+  HelpCircle,
+} from "lucide-react";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { signOut, useSession } from "@/lib/auth-client";
+import { FeedbackModal } from "@/components/feedback/feedback-modal";
 import { cn } from "@/lib/utils";
 
 export interface UserNavProps {
@@ -14,6 +23,7 @@ export interface UserNavProps {
 export function UserNav({ className }: UserNavProps) {
   const { data: session } = useSession();
   const [isOpen, setIsOpen] = useState(false);
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const user = session?.user;
@@ -155,6 +165,20 @@ export function UserNav({ className }: UserNavProps) {
               <LayoutDashboard className="size-3.5 text-muted-foreground" />
               <span>Organizations &amp; Repos</span>
             </Link>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false);
+                setIsFeedbackOpen(true);
+              }}
+              role="menuitem"
+              data-testid="nav-feedback-button"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:bg-muted outline-none"
+            >
+              <HelpCircle className="size-3.5 text-muted-foreground" />
+              <span>Help &amp; Feedback</span>
+            </button>
           </div>
 
           {/* Sign Out Action */}
@@ -172,6 +196,7 @@ export function UserNav({ className }: UserNavProps) {
           </div>
         </div>
       )}
+      <FeedbackModal open={isFeedbackOpen} onOpenChange={setIsFeedbackOpen} />
     </div>
   );
 }
