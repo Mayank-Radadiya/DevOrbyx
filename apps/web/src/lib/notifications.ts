@@ -26,9 +26,6 @@ export const DEFAULT_USER_PREFERENCES = {
   theme: "system",
 } as const;
 
-/** Notification categories that map to per-user opt-out toggles in user_preferences. */
-export const NOTIFICATION_CATEGORIES = ["pr_review", "issue_triage"] as const;
-
 /**
  * Zod validation schema for creating a notification (Task 77 / Task 125 spec shape).
  */

@@ -3,7 +3,8 @@ import * as React from "react";
 import * as navigation from "next/navigation";
 import { renderToString } from "react-dom/server";
 import { NewChatButton } from "../src/components/repos/new-chat-button";
-import { SessionSidebar, formatRelativeTime } from "../src/components/repos/session-sidebar";
+import { SessionSidebar } from "../src/components/repos/session-sidebar";
+import { formatRelativeTime } from "../src/lib/utils/time";
 import ChatLayout from "../src/app/dashboard/[slug]/repos/[repoId]/chat/layout";
 import ChatSessionPage from "../src/app/dashboard/[slug]/repos/[repoId]/chat/[sessionId]/page";
 
@@ -55,14 +56,14 @@ describe("Task: persistent chat history UI (sidebar + sessions)", () => {
   });
 
   describe("formatRelativeTime", () => {
-    it("uses Intl.RelativeTimeFormat with numeric:auto phrasing", () => {
-      expect(formatRelativeTime(new Date())).toMatch(/now|second/);
+    it("uses the canonical compact formatter from lib/utils/time", () => {
+      expect(formatRelativeTime(new Date())).toBe("just now");
 
       const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000 - 60 * 1000);
-      expect(formatRelativeTime(yesterday)).toBe("yesterday");
+      expect(formatRelativeTime(yesterday)).toBe("1d ago");
 
       const daysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
-      expect(formatRelativeTime(daysAgo)).toBe("5 days ago");
+      expect(formatRelativeTime(daysAgo)).toBe("5d ago");
     });
 
     it("accepts ISO strings from the sessions API", () => {

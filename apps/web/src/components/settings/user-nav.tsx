@@ -12,7 +12,7 @@ import {
   HelpCircle,
 } from "lucide-react";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { signOut, useSession } from "@/lib/auth-client";
+import { signOutAndRedirect, useSession } from "@/lib/auth-client";
 import { FeedbackModal } from "@/components/feedback/feedback-modal";
 import { cn } from "@/lib/utils";
 
@@ -69,19 +69,7 @@ export function UserNav({ className }: UserNavProps) {
     };
   }, [isOpen]);
 
-  const handleSignOut = async () => {
-    try {
-      await signOut({
-        fetchOptions: {
-          onSuccess: () => {
-            window.location.href = "/sign-in";
-          },
-        },
-      });
-    } catch {
-      window.location.href = "/sign-in";
-    }
-  };
+  const handleSignOut = signOutAndRedirect;
 
   return (
     <div ref={menuRef} className={cn("relative inline-block text-left", className)}>

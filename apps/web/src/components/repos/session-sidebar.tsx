@@ -10,31 +10,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { NewChatButton } from "@/components/repos/new-chat-button";
-
-/**
- * Relative time like "yesterday" / "5 days ago" via Intl.RelativeTimeFormat.
- */
-export function formatRelativeTime(date: Date | string): string {
-  const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-  const then = typeof date === "string" ? new Date(date) : date;
-  const diffMs = then.getTime() - Date.now();
-  const diffSeconds = Math.round(diffMs / 1000);
-  const diffMinutes = Math.round(diffMs / 60_000);
-  const diffHours = Math.round(diffMs / 3_600_000);
-
-  if (Math.abs(diffSeconds) < 60) return rtf.format(diffSeconds, "second");
-  if (Math.abs(diffMinutes) < 60) return rtf.format(diffMinutes, "minute");
-  if (Math.abs(diffHours) < 24) return rtf.format(diffHours, "hour");
-
-  const startOfThen = new Date(then.getFullYear(), then.getMonth(), then.getDate());
-  const startOfNow = new Date();
-  startOfNow.setHours(0, 0, 0, 0);
-  const calendarDays = Math.round((startOfThen.getTime() - startOfNow.getTime()) / 86_400_000);
-
-  if (Math.abs(calendarDays) < 7) return rtf.format(calendarDays, "day");
-  if (Math.abs(calendarDays) < 30) return rtf.format(Math.round(calendarDays / 7), "week");
-  return rtf.format(Math.round(calendarDays / 30), "month");
-}
+import { formatRelativeTime } from "@/lib/utils/time";
 
 export interface SessionSidebarProps {
   orgId: string;

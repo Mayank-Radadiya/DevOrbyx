@@ -1,0 +1,199 @@
+"""Shared LiteLLM proxy JSON-call helper.
+
+Single implementation of the chat/completions JSON-mode call with
+exponential backoff, replacing the per-service copy-pasted retry blocks
+(epic-8 appendix finding #2). Extension points kept for later phases:
+
+- metadata (org_id/repo_id/run_id/extra_metadata) — cost attribution (P1)
+- api_key_override — BYOK routing (P6)
+- model resolution chain — model selection (P7, wired in that phase)
+"""
+
+import asyncio
+import json
+import logging
+import random
+from typing import Any, TypeVar
+
+import httpx
+from pydantic import BaseModel
+
+from app.core.config import settings
+
+logger = logging.getLogger(__name__)
+
+T = TypeVar("T", bound=BaseModel)
+
+INITIAL_BACKOFF = 1.0
+MAX_BACKOFF = 15.0
+REQUEST_TIMEOUT = 120.0
+
+RETRYABLE_STATUS = {500, 502, 503, 504}
+
+
+def _strip_json_fences(raw: str) -> str:
+    clean = raw.strip()
+    if clean.startswith("```json"):
+        clean = clean[7:]
+    elif clean.startswith("```"):
+        clean = clean[3:]
+    if clean.endswith("```"):
+        clean = clean[:-3]
+    return clean.strip()
+
+
+async def call_litellm_json[T: BaseModel](
+    prompt: str,
+    schema: type[T],
+    fallback: T | Any,
+    *,
+    model: str | None = None,
+    system: str | None = None,
+    temperature: float = 0.2,
+    org_id: str | None = None,
+    repo_id: str | None = None,
+    run_id: str | None = None,
+    extra_metadata: dict[str, Any] | None = None,
+    api_key_override: str | None = None,
+    enforce_budget: bool = True,
+    max_retries: int = 3,
+    client: httpx.AsyncClient | None = None,
+) -> tuple[T | Any, dict[str, Any]]:
+    """Call LiteLLM chat/completions expecting strict JSON matching ``schema``.
+
+    Returns ``(validated_result, meta)`` on success; ``(fallback, meta)``
+    after retries are exhausted (never raises into the caller).
+    """
+    base_url = (settings.LITELLM_PROXY_URL or "http://localhost:4000").rstrip("/")
+    endpoint = f"{base_url}/chat/completions"
+    resolved_model = model or settings.RUN_PLAN_MODEL
+    auth_token = api_key_override or settings.LITELLM_MASTER_KEY
+    headers = {"Content-Type": "application/json"}
+    if auth_token:
+        headers["Authorization"] = f"Bearer {auth_token}"
+
+    metadata: dict[str, Any] = {}
+    if org_id:
+        metadata["org_id"] = org_id
+    if repo_id:
+        metadata["repo_id"] = repo_id
+    if run_id:
+        metadata["run_id"] = run_id
+    if extra_metadata:
+        metadata.update(extra_metadata)
+
+    payload: dict[str, Any] = {
+        "model": resolved_model,
+        "temperature": temperature,
+        "messages": [
+            *([{"role": "system", "content": system}] if system else []),
+            {"role": "user", "content": prompt},
+        ],
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": schema.__name__,
+                "schema": schema.model_json_schema(),
+                "strict": True,
+            },
+        },
+        **({"metadata": metadata} if metadata else {}),
+    }
+
+    should_close_client = False
+    if client is None:
+        client = httpx.AsyncClient(timeout=REQUEST_TIMEOUT)
+        should_close_client = True
+
+    attempts = 0
+    try:
+        for attempt in range(max_retries + 1):
+            attempts = attempt + 1
+            try:
+                response = await client.post(endpoint, json=payload, headers=headers)
+
+                # /v1-prefixed endpoint fallback on 404
+                if response.status_code == 404 and not endpoint.endswith("/v1/chat/completions"):
+                    endpoint = f"{base_url}/v1/chat/completions"
+                    response = await client.post(endpoint, json=payload, headers=headers)
+
+                # json_schema rejected → downgrade to json_object mode
+                is_schema = payload.get("response_format", {}).get("type") == "json_schema"
+                if response.status_code == 400 and is_schema:
+                    logger.debug("LiteLLM json_schema rejected (400); downgrading to json_object")
+                    payload["response_format"] = {"type": "json_object"}
+                    response = await client.post(endpoint, json=payload, headers=headers)
+
+                if response.status_code == 200:
+                    data = response.json()
+                    raw_content = (
+                        (data.get("choices") or [{}])[0].get("message", {}).get("content", "")
+                    )
+                    parsed = (
+                        raw_content
+                        if isinstance(raw_content, dict)
+                        else json.loads(_strip_json_fences(raw_content or ""))
+                    )
+                    result = schema.model_validate(parsed)
+                    return result, {
+                        "model": data.get("model", resolved_model),
+                        "usage": data.get("usage"),
+                        "attempts": attempts,
+                        "fallback": False,
+                    }
+
+                if response.status_code == 429:
+                    retry_after = response.headers.get("Retry-After")
+                    if retry_after and retry_after.replace(".", "", 1).isdigit():
+                        delay = float(retry_after)
+                    else:
+                        delay = min(MAX_BACKOFF, INITIAL_BACKOFF * (2**attempt))
+                    delay += random.uniform(0.0, 0.1 * delay)
+                elif response.status_code in RETRYABLE_STATUS:
+                    delay = min(MAX_BACKOFF, INITIAL_BACKOFF * (2**attempt))
+                    delay += random.uniform(0.0, 0.1 * delay)
+                else:
+                    # Non-retryable client error (e.g. budget exceeded upstream)
+                    logger.error(
+                        "LiteLLM call failed HTTP %d: %s", response.status_code, response.text[:300]
+                    )
+                    break
+
+                if attempt < max_retries:
+                    logger.warning(
+                        "LiteLLM HTTP %d (attempt %d/%d); retry in %.2fs",
+                        response.status_code,
+                        attempts,
+                        max_retries + 1,
+                        delay,
+                    )
+                    await asyncio.sleep(delay)
+                    continue
+                break
+
+            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+                if attempt < max_retries:
+                    delay = min(MAX_BACKOFF, INITIAL_BACKOFF * (2**attempt))
+                    delay += random.uniform(0.0, 0.1 * delay)
+                    logger.warning("LiteLLM transport error (%s); retry in %.2fs", exc, delay)
+                    await asyncio.sleep(delay)
+                    continue
+                logger.error("LiteLLM transport error exhausted retries: %s", exc)
+                break
+            except (ValueError, KeyError) as exc:
+                logger.error("LiteLLM response parse failure: %s", exc)
+                break
+    finally:
+        if should_close_client:
+            await client.aclose()
+
+    fb = fallback() if callable(fallback) else fallback
+    return fb, {
+        "model": resolved_model,
+        "usage": None,
+        "attempts": attempts,
+        "fallback": True,
+    }
+
+
+__all__ = ["call_litellm_json"]

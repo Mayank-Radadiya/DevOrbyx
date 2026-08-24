@@ -104,21 +104,6 @@ export function getRedisClient(): Redis | null {
 }
 
 /**
- * Closes the shared Redis client connection (for cleanup).
- */
-export async function closeRedisClient(): Promise<void> {
-  if (redisClient) {
-    try {
-      await redisClient.quit();
-    } catch {
-      // ignore
-    }
-    redisClient = null;
-    redisInitialized = false;
-  }
-}
-
-/**
  * Redis Lua script to perform atomic token bucket evaluation.
  * KEYS[1] = bucket key
  * ARGV[1] = capacity

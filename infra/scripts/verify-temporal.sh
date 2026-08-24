@@ -19,6 +19,6 @@ if [ $ATTEMPT -eq $MAX_ATTEMPTS ]; then
 fi
 
 echo "✅ Temporal Server gRPC is listening on port 7233."
-echo "🚀 Running end-to-end TypeScript Worker verification script..."
+echo "🚀 Running ping-style client verification..."
 
 bun run infra/temporal/runner.ts

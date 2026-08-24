@@ -10,3 +10,20 @@ export const authClient = createAuthClient({
 });
 
 export const { signIn, signOut, useSession, getSession } = authClient;
+
+/**
+ * Signs the user out and hard-redirects to /sign-in regardless of outcome.
+ */
+export async function signOutAndRedirect(): Promise<void> {
+  try {
+    await signOut({
+      fetchOptions: {
+        onSuccess: () => {
+          window.location.href = "/sign-in";
+        },
+      },
+    });
+  } catch {
+    window.location.href = "/sign-in";
+  }
+}

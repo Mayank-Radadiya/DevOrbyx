@@ -20,7 +20,7 @@ import { Separator } from "@/components/ui/separator";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { NavItemLink } from "@/components/layout/sidebar";
 import { buildOrgNav, type NavItem } from "@/components/layout/nav-config";
-import { signOut } from "@/lib/auth-client";
+import { signOutAndRedirect } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
 export interface MobileNavProps {
@@ -43,19 +43,7 @@ export function MobileNav({ orgSlug, orgName, className }: MobileNavProps): Reac
   const nav = buildOrgNav(orgSlug);
   const closeSheet = () => setOpen(false);
 
-  const handleSignOut = async () => {
-    try {
-      await signOut({
-        fetchOptions: {
-          onSuccess: () => {
-            window.location.href = "/sign-in";
-          },
-        },
-      });
-    } catch {
-      window.location.href = "/sign-in";
-    }
-  };
+  const handleSignOut = signOutAndRedirect;
 
   return (
     <header
