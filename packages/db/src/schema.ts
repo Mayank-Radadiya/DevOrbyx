@@ -1151,6 +1151,59 @@ export type NewWebhook = InferInsertModel<typeof webhooks>;
 export type WebhookDelivery = InferSelectModel<typeof webhookDeliveries>;
 export type NewWebhookDelivery = InferInsertModel<typeof webhookDeliveries>;
 
+/**
+ * Chat Message Role ENUM — Author of a persisted chat message.
+ */
+export const chatMessageRoleEnum = pgEnum("chat_message_role", ["user", "assistant", "system"]);
+
+/**
+ * Chat Sessions table — Persistent AI chat conversations scoped to a repo and user.
+ */
+export const chatSessions = pgTable(
+  "chat_sessions",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 255 }).notNull().default("New Conversation"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("chat_sessions_user_repo_idx").on(t.userId, t.repoId, t.updatedAt)]
+);
+
+export type ChatSession = InferSelectModel<typeof chatSessions>;
+export type NewChatSession = InferInsertModel<typeof chatSessions>;
+
+/**
+ * Chat Messages table — Individual messages belonging to a chat session.
+ */
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => chatSessions.id, { onDelete: "cascade" }),
+    role: chatMessageRoleEnum("role").notNull(),
+    content: text("content").notNull(),
+    contextUsed: jsonb("context_used").$type<string[]>(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("chat_messages_session_idx").on(t.sessionId, t.createdAt)]
+);
+
+export type ChatMessage = InferSelectModel<typeof chatMessages>;
+export type NewChatMessage = InferInsertModel<typeof chatMessages>;
+
 // ==============================================================================
 // Relational Graph Definitions (Relations API)
 // ==============================================================================
@@ -1470,6 +1523,16 @@ export const aiActionsRelations = relations(aiActions, ({ one }) => ({
   }),
 }));
 
+export const chatSessionsRelations = relations(chatSessions, ({ one, many }) => ({
+  repo: one(repos, { fields: [chatSessions.repoId], references: [repos.id] }),
+  user: one(users, { fields: [chatSessions.userId], references: [users.id] }),
+  messages: many(chatMessages),
+}));
+
+export const chatMessagesRelations = relations(chatMessages, ({ one }) => ({
+  session: one(chatSessions, { fields: [chatMessages.sessionId], references: [chatSessions.id] }),
+}));
+
 // ==============================================================================
 // Enums & Drizzle-Zod Schemas & Inferred Types
 // ==============================================================================
@@ -1673,3 +1736,12 @@ export const insertRemediationTaskSchema = createInsertSchema(remediationTasks);
 export const selectRemediationTaskSchema = createSelectSchema(remediationTasks);
 export type InsertRemediationTask = InferInsertModel<typeof remediationTasks>;
 export type SelectRemediationTask = InferSelectModel<typeof remediationTasks>;
+
+// Chat Sessions
+export const chatMessageRoleZodSchema = z.enum(chatMessageRoleEnum.enumValues);
+export const insertChatSessionSchema = createInsertSchema(chatSessions);
+export const selectChatSessionSchema = createSelectSchema(chatSessions);
+
+// Chat Messages
+export const insertChatMessageSchema = createInsertSchema(chatMessages);
+export const selectChatMessageSchema = createSelectSchema(chatMessages);
