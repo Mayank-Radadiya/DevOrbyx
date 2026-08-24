@@ -32,20 +32,29 @@ export type { IssueTriageResult };
  * Organizations table — Top-level multi-tenancy hierarchy in DevOrbit.
  * Serves as the parent entity for repositories, team members, workflows, and billing.
  */
-export const orgs = pgTable("orgs", {
-  id: uuid("id")
-    .primaryKey()
-    .default(sql`gen_random_uuid()`),
-  name: varchar("name", { length: 255 }).notNull(),
-  slug: varchar("slug", { length: 255 }).notNull().unique(),
-  githubInstallationId: varchar("github_installation_id", { length: 255 }),
-  plan: varchar("plan", { length: 64 }).default("free"),
-  stripeCustomerId: varchar("stripe_customer_id", { length: 255 }),
-  stripeSubscriptionId: varchar("stripe_subscription_id", { length: 255 }),
-  onboardingCompleted: boolean("onboarding_completed").default(false).notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-});
+export const orgs = pgTable(
+  "orgs",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    name: varchar("name", { length: 255 }).notNull(),
+    slug: varchar("slug", { length: 255 }).notNull().unique(),
+    githubInstallationId: varchar("github_installation_id", { length: 255 }),
+    plan: varchar("plan", { length: 64 }).default("free"),
+    stripeCustomerId: varchar("stripe_customer_id", { length: 255 }),
+    stripeSubscriptionId: varchar("stripe_subscription_id", { length: 255 }),
+    onboardingCompleted: boolean("onboarding_completed").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (t) => [
+    index("orgs_deleted_at_idx")
+      .on(t.deletedAt)
+      .where(sql`deleted_at IS NOT NULL`),
+  ]
+);
 
 export type Org = InferSelectModel<typeof orgs>;
 export type NewOrg = InferInsertModel<typeof orgs>;
@@ -53,19 +62,28 @@ export type NewOrg = InferInsertModel<typeof orgs>;
 /**
  * Users table — Developer profiles, emails, and GitHub identity data across DevOrbit.
  */
-export const users = pgTable("users", {
-  id: uuid("id")
-    .primaryKey()
-    .default(sql`gen_random_uuid()`),
-  githubId: varchar("github_id", { length: 255 }).notNull().unique(),
-  githubUsername: varchar("github_username", { length: 255 }).notNull(),
-  email: varchar("email", { length: 255 }).notNull(),
-  avatarUrl: varchar("avatar_url", { length: 1024 }),
-  emailVerified: boolean("email_verified").default(false).notNull(),
-  isSuperAdmin: boolean("is_super_admin").default(false).notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
-});
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    githubId: varchar("github_id", { length: 255 }).notNull().unique(),
+    githubUsername: varchar("github_username", { length: 255 }).notNull(),
+    email: varchar("email", { length: 255 }).notNull(),
+    avatarUrl: varchar("avatar_url", { length: 1024 }),
+    emailVerified: boolean("email_verified").default(false).notNull(),
+    isSuperAdmin: boolean("is_super_admin").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
+  },
+  (t) => [
+    index("users_deleted_at_idx")
+      .on(t.deletedAt)
+      .where(sql`deleted_at IS NOT NULL`),
+  ]
+);
 
 export type User = InferSelectModel<typeof users>;
 export type NewUser = InferInsertModel<typeof users>;
