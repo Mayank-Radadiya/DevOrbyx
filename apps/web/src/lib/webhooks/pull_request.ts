@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { repos } from "@devorbyx/db";
+import { repos } from "@/db";
 import { eq } from "drizzle-orm";
 import { startPRReviewWorkflow } from "@/lib/temporal";
 import { checkAndIncrementUsage, UsageLimitExceededError } from "@/lib/billing/usage";

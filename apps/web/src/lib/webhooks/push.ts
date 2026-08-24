@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { repos } from "@devorbyx/db";
+import { repos } from "@/db";
 import { eq } from "drizzle-orm";
 import { startIncrementalIngestionWorkflow } from "@/lib/temporal";
 

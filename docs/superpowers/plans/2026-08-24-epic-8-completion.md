@@ -148,9 +148,9 @@ Apply appendix findings except #4 (keep sse-relay stub until P2 rebuild) and #17
 
 ## Phase 10 — Remaining discrepancies
 
-- [ ] **10.1** Seed fixtures: runs in awaiting_approval (w/ plan_generated event), test_failed (test_run event + rejectionReason), paused_rogue_agent_rollback (gate_b_rejected event). Reusable for future contributors.
-- [ ] **10.2** Import split: standardize `@/db` barrel; fix 5 `@devorbyx/db` outliers (grep).
-- [ ] **10.3** Full suite green: pytest + bun test + typecheck + lint. Final commit.
+- [x] **10.1** Seed fixtures: runs in awaiting_approval (w/ plan_generated event), test_failed (test_run event + rejectionReason), paused_rogue_agent_rollback (gate_b_rejected event). Reusable for future contributors.
+- [x] **10.2** Import split: standardize `@/db` barrel; fix 5 `@devorbyx/db` outliers (grep).
+- [x] **10.3** Full suite green: pytest + bun test + typecheck + lint. Final commit.
 
 ## Output
 

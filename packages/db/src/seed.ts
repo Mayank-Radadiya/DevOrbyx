@@ -332,6 +332,91 @@ export async function seedDatabase() {
     console.log("  + Seeded Events, Snapshots, and Notifications");
   }
 
+  // 15. Seed Status Fixture Runs (awaiting_approval / test_failed / paused_rogue_agent_rollback)
+  const statusFixtures = [
+    {
+      branchName: "devorbyx/fixture-awaiting-approval",
+      status: "awaiting_approval" as const,
+      rejectionReason: null,
+      events: [
+        {
+          eventType: "plan_generated",
+          summaryText: "[Fixture] Work plan generated and awaiting human approval.",
+          costDelta: "0.001200",
+        },
+      ],
+    },
+    {
+      branchName: "devorbyx/fixture-test-failed",
+      status: "test_failed" as const,
+      rejectionReason: "2 of 14 sandbox tests failed: auth.refresh.test.ts, sse.reconnect.test.ts",
+      events: [
+        {
+          eventType: "test_run",
+          summaryText: "[Fixture] Sandbox tests failed — run paused for retry_tests signal.",
+          costDelta: "0.000000",
+        },
+      ],
+    },
+    {
+      branchName: "devorbyx/fixture-gate-b-rollback",
+      status: "paused_rogue_agent_rollback" as const,
+      rejectionReason: "Gate B flagged unauthorized changes to payment routing logic.",
+      events: [
+        {
+          eventType: "gate_b_rejected",
+          summaryText: "[Fixture] Gate B rejected patch — rogue-agent rollback applied.",
+          costDelta: "0.004700",
+        },
+      ],
+    },
+  ];
+
+  for (const fx of statusFixtures) {
+    const [existing] = await db
+      .select()
+      .from(runs)
+      .where(eq(runs.branchName, fx.branchName));
+    if (existing) continue;
+
+    const [fxRun] = await db
+      .insert(runs)
+      .values({
+        repoId: repo.id,
+        issueId: issue.id,
+        triggeredByUserId: user.id,
+        status: fx.status,
+        branchName: fx.branchName,
+        rejectionReason: fx.rejectionReason,
+        modelName: "gpt-4o-mini",
+        plan: {
+          summary: `[Fixture] ${fx.status} demo run`,
+          steps: [
+            {
+              id: "step-1",
+              description: "Fixture step for demo review UI",
+              files: ["services/sse-relay/src/index.ts"],
+            },
+          ],
+          testingStrategy: "Sandbox test suite",
+          estimatedTotalFiles: 1,
+          estimatedTotalLines: 30,
+          confidence: 0.9,
+        },
+      })
+      .returning();
+    for (const ev of fx.events) {
+      await db.insert(agentEventLogs).values({
+        runId: fxRun.id,
+        eventType: ev.eventType,
+        summaryText: ev.summaryText,
+        actorId: user.id,
+        costDelta: ev.costDelta,
+      });
+    }
+    console.log(`  + Created ${fx.status} fixture run (${fxRun.id})`);
+  }
+
   console.log("🎉 Database seeding complete!");
 }
 

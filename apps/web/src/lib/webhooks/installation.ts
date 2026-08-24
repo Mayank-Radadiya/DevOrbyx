@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { orgs, repos } from "@devorbyx/db";
+import { orgs, repos } from "@/db";
 import { eq, and } from "drizzle-orm";
 
 export interface GitHubInstallationRepoItem {

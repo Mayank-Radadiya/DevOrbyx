@@ -1,5 +1,5 @@
 import { db, orgMemberships, type OrgRole } from "@/db";
-import { orgRoleZodSchema } from "@devorbyx/db";
+import { orgRoleZodSchema } from "@/db";
 import { eq } from "drizzle-orm";
 import { getCache, invalidateCache, setCache } from "./redis-cache";
 
