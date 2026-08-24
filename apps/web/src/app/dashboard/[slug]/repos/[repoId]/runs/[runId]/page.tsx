@@ -8,6 +8,7 @@ import { asc } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
 import { RunReviewView, type RunDetail } from "@/components/repos/run-review-view";
+import { estimateRunCost } from "@/lib/cost-estimator";
 
 export const dynamic = "force-dynamic";
 
@@ -126,6 +127,11 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
     prNumber: run.prNumber,
   };
 
+  const costEstimate = estimateRunCost(
+    run.plan as Record<string, unknown> | null,
+    run.modelName ?? null,
+  );
+
   return (
     <div className="min-h-screen bg-background p-4 sm:p-8">
       <div className="mx-auto max-w-4xl space-y-6">
@@ -167,6 +173,7 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
           repoId={repo.id}
           runId={run.id}
           initialRun={runDetail}
+          costEstimate={costEstimate}
           userRole={userMembership.role}
           repoFullName={repo.fullName}
           snapshots={snapshotRows}

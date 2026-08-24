@@ -143,8 +143,8 @@ Apply appendix findings except #4 (keep sse-relay stub until P2 rebuild) and #17
 
 ## Phase 9 — Cost estimation (126–127)
 
-- [ ] **9.1** `apps/api/app/services/cost_estimator.py`: PRICING_TABLE per catalog model {input_per_1k_usd, output_per_1k_usd}; `estimate_run_cost(plan, model_name)` → per-step {min,max,total} from estimated_files/lines heuristic (tokens ≈ lines × K constant; `# ponytail:` ceiling note). Unit tests vs known pricing math.
-- [ ] **9.2** Render: run-review-view estimatedCost per step + totalCost banner + remaining-budget line (computed server-side). VERIFY numbers appear for a seeded plan.
+- [x] **9.1** `apps/api/app/services/cost_estimator.py`: PRICING_TABLE per catalog model {input_per_1k_usd, output_per_1k_usd}; `estimate_run_cost(plan, model_name)` → per-step {min,max,total} from estimated_files/lines heuristic (tokens ≈ lines × K constant; `# ponytail:` ceiling note). Unit tests vs known pricing math.
+- [x] **9.2** Render: run-review-view estimatedCost per step + totalCost banner + remaining-budget line (computed server-side). VERIFY numbers appear for a seeded plan.
 
 ## Phase 10 — Remaining discrepancies
 

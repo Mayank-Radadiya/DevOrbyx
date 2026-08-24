@@ -9,6 +9,7 @@ import { RunStatusBadge } from "@/components/runs/run-status-badge";
 import { RunEventFeed } from "@/components/runs/run-event-feed";
 import { ContextSnapshots, type SnapshotView } from "@/components/runs/context-snapshots";
 import { useRunEvents } from "@/lib/hooks/use-run-events";
+import type { CostEstimate } from "@/lib/cost-estimator";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { toastManager } from "@/components/ui/toast";
@@ -65,6 +66,7 @@ interface RunReviewViewProps {
   userRole: "owner" | "maintainer" | "contributor" | "viewer";
   repoFullName?: string;
   snapshots?: SnapshotView[];
+  costEstimate?: CostEstimate | null;
 }
 
 const ACTIVE_ROLES = new Set(["owner", "maintainer", "contributor"]);
@@ -83,6 +85,7 @@ export function RunReviewView({
   userRole,
   repoFullName = "",
   snapshots = [],
+  costEstimate = null,
 }: RunReviewViewProps) {
   const { events, connected } = useRunEvents(orgId, repoId, runId);
   const router = useRouter();
@@ -272,6 +275,24 @@ export function RunReviewView({
           </a>
         )}
       </div>
+
+      {costEstimate && costEstimate.totalMaxUsd > 0 && (
+        <div
+          data-testid="run-cost-estimate"
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+        >
+          <span className="font-mono">
+            Estimated cost: ${costEstimate.totalMinUsd.toFixed(2)} – $
+            {costEstimate.totalMaxUsd.toFixed(2)}
+          </span>
+          <span className="font-mono">model: {costEstimate.model}</span>
+          {run.totalCost && Number(run.totalCost) > 0 && (
+            <span className="font-mono" data-testid="run-total-cost">
+              spent so far: ${Number(run.totalCost).toFixed(4)}
+            </span>
+          )}
+        </div>
+      )}
 
       {run.status === "rejected" && run.rejectionReason && (
         <Alert variant="destructive">
