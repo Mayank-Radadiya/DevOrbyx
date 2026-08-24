@@ -26,3 +26,7 @@ tmp/
 run_artifacts/
 .agents/
 .claude/
+
+# Non-prettier assets
+Dockerfile*
+.dockerignore

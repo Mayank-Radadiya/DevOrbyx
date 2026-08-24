@@ -1,0 +1,94 @@
+name: Production Deploy
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+env:
+  NODE_ENV: production
+
+jobs:
+  # Migrations run FIRST and gate all deploys: if they fail, web + worker never ship.
+  # NOTE: PROD_DATABASE_URL must be a DIRECT connection (not PgBouncer/pooler) —
+  # drizzle migrations hold locks that pooler transaction mode breaks.
+  run_migrations:
+    name: Run Database Migrations
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - name: Install Node dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Apply migrations to production database
+        run: bun run db:migrate
+
+  deploy_web:
+    name: Deploy Web to Vercel
+    runs-on: ubuntu-latest
+    needs: run_migrations
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - name: Install Node dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Deploy to Vercel (production)
+        working-directory: apps/web
+        run: npx vercel@latest deploy --prod --token "$VERCEL_TOKEN"
+
+  deploy_worker:
+    name: Build & Push Temporal Worker Image
+    runs-on: ubuntu-latest
+    needs: run_migrations
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract repository owner (lowercase)
+        id: repo
+        run: echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/api
+          file: apps/api/Dockerfile.worker
+          push: true
+          tags: |
+            ghcr.io/${{ steps.repo.outputs.owner }}/temporal-worker:${{ github.sha }}
+            ghcr.io/${{ steps.repo.outputs.owner }}/temporal-worker:latest
