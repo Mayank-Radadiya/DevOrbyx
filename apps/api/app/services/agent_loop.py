@@ -63,7 +63,12 @@ Respond with ONLY a JSON object, one of:
 Work through the plan step by step; keep changes minimal and focused."""
 
 
-async def _default_llm(messages: list[dict[str, str]]) -> str:
+async def _default_llm(
+    messages: list[dict[str, str]],
+    *,
+    model_name: str | None = None,
+    metadata: dict[str, Any] | None = None,
+) -> str:
     """Chat completion via the LiteLLM proxy (same transport as plan_generator)."""
     if getattr(settings, "RUN_SIMULATE_BUDGET_EXCEEDED", ""):
         # Deterministic trigger for the Stage 8 pause/resume verification.
@@ -90,20 +95,24 @@ async def _default_llm(messages: list[dict[str, str]]) -> str:
             await asyncio.sleep(min(30, 10 * attempt))
         try:
             async with httpx.AsyncClient(timeout=60) as client:
+                payload: dict[str, Any] = {
+                    "model": model_name or settings.RUN_PLAN_MODEL,
+                    "messages": messages,
+                    "temperature": 0.1,
+                }
+                if metadata:
+                    # LiteLLM hooks (cost/budget) key off metadata.run_id.
+                    payload["metadata"] = metadata
                 res = await client.post(
                     f"{base}/chat/completions",
                     headers={"Authorization": f"Bearer {settings.LITELLM_MASTER_KEY}"},
-                    json={
-                        "model": settings.RUN_PLAN_MODEL,
-                        "messages": messages,
-                        "temperature": 0.1,
-                    },
+                    json=payload,
                 )
-                if res.status_code != 200 and "budget" in res.text.lower():
-                    # The Epic 6 LiteLLM pre-hook rejected the spend.
-                    raise AgentBudgetExceededError(res.text[:300])
-                res.raise_for_status()
-                return res.json()["choices"][0]["message"]["content"]
+            if res.status_code != 200 and "budget" in res.text.lower():
+                # The Epic 6 LiteLLM pre-hook rejected the spend.
+                raise AgentBudgetExceededError(res.text[:300])
+            res.raise_for_status()
+            return res.json()["choices"][0]["message"]["content"]
         except (httpx.HTTPStatusError, httpx.TransportError) as exc:
             last_exc = exc
     raise last_exc  # type: ignore[misc]
@@ -158,6 +167,8 @@ async def run_agent_loop(
     *,
     max_steps: int = MAX_STEPS,
     completed_steps: int = 0,
+    model_name: str | None = None,
+    llm_metadata: dict[str, Any] | None = None,
     llm_fn: Callable[[list[dict[str, str]]], Awaitable[str]] | None = None,
     on_step: Callable[[int, dict[str, Any], str, dict[str, Any]], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
@@ -165,11 +176,18 @@ async def run_agent_loop(
 
     Returns {"steps": n, "summary": str}. `on_step(step_idx, action, observation,
     context)` fires after every executed action (used for events/snapshots/publish);
-    context carries system_prompt/user_prompt/messages/rag_chunks/raw_response.
+    context carries system_prompt/user_prompt/messages/rag_chunks/raw_response/model.
     `completed_steps` supports budget-pause resume (Task 92): the loop continues
     from that count instead of restarting its allowance.
     """
-    llm = llm_fn or _default_llm
+    if llm_fn is not None:
+        llm = llm_fn
+    else:
+        resolved = model_name
+
+        async def llm(msgs: list[dict[str, str]]) -> str:
+            return await _default_llm(msgs, model_name=resolved, metadata=llm_metadata)
+
     steps_text = "\n".join(f"- {s.get('description', '')}" for s in plan_payload.get("steps", []))
     user_prompt = f"Plan summary: {plan_payload.get('summary', '')}\nSteps:\n{steps_text}"
     messages: list[dict[str, str]] = [
@@ -209,6 +227,7 @@ async def run_agent_loop(
                         "messages": list(messages),
                         "rag_chunks": rag_chunks,
                         "raw_response": raw,
+                        "model": model_name,
                     },
                 )
             break
@@ -238,6 +257,7 @@ async def run_agent_loop(
                     "messages": list(messages),
                     "rag_chunks": rag_chunks,
                     "raw_response": raw,
+                    "model": model_name,
                 },
             )
         messages.append({"role": "user", "content": f"Observation:\n{observation}"})

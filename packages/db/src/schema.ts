@@ -622,7 +622,7 @@ export const modelConfigs = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
-  (t) => [index("model_configs_repo_id_idx").on(t.repoId)]
+  (t) => [uniqueIndex("model_configs_repo_provider_uniq").on(t.repoId, t.provider)]
 );
 
 export type ModelProvider = (typeof modelProviderEnum.enumValues)[number];

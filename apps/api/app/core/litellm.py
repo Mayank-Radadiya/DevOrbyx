@@ -13,12 +13,15 @@ import asyncio
 import json
 import logging
 import random
+import time
+import uuid
 from typing import Any, TypeVar
 
 import httpx
 from pydantic import BaseModel
 
 from app.core.config import settings
+from app.core.database import get_db_pool
 from app.core.secrets import secrets_manager
 
 logger = logging.getLogger(__name__)
@@ -64,6 +67,51 @@ async def resolve_byok_api_key(
     data = await secrets_manager.get_byok_key(org_id, provider)
     key = data.get("api_key")
     return str(key) if key else None
+
+
+# Task 115-117: repo-default model resolution with a small in-process cache.
+_MODEL_CACHE: dict[str, tuple[float, str | None]] = {}
+_MODEL_CACHE_TTL = 60.0
+
+
+async def get_repo_default_model(repo_id: str | None) -> str | None:
+    """Default model for a repo from model_configs (60s in-process cache)."""
+    if not repo_id:
+        return None
+    cached = _MODEL_CACHE.get(repo_id)
+    if cached and time.monotonic() - cached[0] < _MODEL_CACHE_TTL:
+        return cached[1]
+    model: str | None = None
+    try:
+        pool = await get_db_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT model_name FROM model_configs"
+                " WHERE repo_id=$1::uuid AND is_default"
+                " ORDER BY updated_at DESC LIMIT 1",
+                uuid.UUID(repo_id),
+            )
+            if row:
+                model = str(row["model_name"])
+    except Exception as exc:  # noqa: BLE001 — config lookup must never kill a call
+        logger.warning("model_configs lookup failed for repo %s: %s", repo_id, exc)
+    _MODEL_CACHE[repo_id] = (time.monotonic(), model)
+    return model
+
+
+async def resolve_run_model(
+    org_id: str | None,
+    repo_id: str | None,
+    explicit: str | None = None,
+) -> str:
+    """Resolution chain (Task 117): explicit > run.model_name (passed as explicit)
+    > model_configs repo default > settings.RUN_PLAN_MODEL."""
+    return (
+        explicit
+        or await get_repo_default_model(repo_id)
+        or getattr(settings, "RUN_PLAN_MODEL", None)
+        or "gpt-4o-mini"
+    )
 
 
 async def call_litellm_json[T: BaseModel](

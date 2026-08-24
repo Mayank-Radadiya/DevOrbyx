@@ -119,15 +119,15 @@ Apply appendix findings except #4 (keep sse-relay stub until P2 rebuild) and #17
 ## Phase 6 — BYOK (112–114)
 
 - [x] **6.1** Vault write method on SecretsManager (`set_secret_dict(path, data)`); routes `api/orgs/[orgId]/byok/route.ts` GET (providers configured — path refs only, never key material) + PUT (provider+key → vault write + upsert byok_keys row storing vault path) + DELETE `[provider]`. All withRole owner. Zod validation.
-- [ ] **6.2 UI** `dashboard/[slug]/settings/keys/page.tsx` owner-gated: provider select (anthropic/openai), write-only key input, configured-provider list, delete confirm dialog.
-- [ ] **6.3 Routing**: `core/litellm.py` resolves provider from model prefix (anthropic/_, openai/_) → `secrets_manager.get_byok_key(org_id, provider)` → non-empty ⇒ body.api_key override. TS sites: internal GET endpoint on FastAPI `api/internal/byok/{org_id}/{provider}` (verify_internal_api_secret) fetched+cached 300s by web lib, passed as apiKey to createOpenAI/embed client. Fix misleading comment `litellm_config.yaml:38`. VERIFY: seed real test-org key (init-vault.sh pattern) → trigger triage + chat → confirm upstream calls authenticated via BYOK (proxy logs / platform-key revocation probe), both sites.
+- [x] **6.2 UI** `dashboard/[slug]/settings/keys/page.tsx` owner-gated: provider select (anthropic/openai), write-only key input, configured-provider list, delete confirm dialog.
+- [x] **6.3 Routing**: `core/litellm.py` resolves provider from model prefix (anthropic/_, openai/_) → `secrets_manager.get_byok_key(org_id, provider)` → non-empty ⇒ body.api_key override. TS sites: internal GET endpoint on FastAPI `api/internal/byok/{org_id}/{provider}` (verify_internal_api_secret) fetched+cached 300s by web lib, passed as apiKey to createOpenAI/embed client. Fix misleading comment `litellm_config.yaml:38`. VERIFY: seed real test-org key (init-vault.sh pattern) → trigger triage + chat → confirm upstream calls authenticated via BYOK (proxy logs / platform-key revocation probe), both sites.
 
 ## Phase 7 — Model selection (115–117)
 
-- [ ] **7.1 Migration**: unique `(repo_id, provider, model_name)` on model_configs (or per exec-time schema read; goal = seed upsert becomes real). Fix seed.ts:141-159 onConflictTarget accordingly.
-- [ ] **7.2 API**: `PUT api/.../model-config/route.ts` Maintainer+: {provider, modelName, isDefault?}.
-- [ ] **7.3 Picker UI**: provider-grouped select w/ current marker + BYOK-available indicator (queries byok GET). Catalog = static const mirroring litellm_config.yaml models.
-- [ ] **7.4 Wiring**: `core/litellm.py` resolution chain: explicit > run.model_name > model_configs(repo default) > settings.RUN_PLAN_MODEL (in-process 60s cache). Chat route drops unvalidated client bypass (:174-193) — requestedModel validated against allowed catalog else config default. Snapshots store resolved model name. VERIFY: set repo model ≠ default → trigger plan gen → runs.model_name + snapshot show configured model.
+- [x] **7.1 Migration**: unique `(repo_id, provider, model_name)` on model_configs (or per exec-time schema read; goal = seed upsert becomes real). Fix seed.ts:141-159 onConflictTarget accordingly.
+- [x] **7.2 API**: `PUT api/.../model-config/route.ts` Maintainer+: {provider, modelName, isDefault?}.
+- [x] **7.3 Picker UI**: provider-grouped select w/ current marker + BYOK-available indicator (queries byok GET). Catalog = static const mirroring litellm_config.yaml models.
+- [x] **7.4 Wiring**: `core/litellm.py` resolution chain: explicit > run.model_name > model_configs(repo default) > settings.RUN_PLAN_MODEL (in-process 60s cache). Chat route drops unvalidated client bypass (:174-193) — requestedModel validated against allowed catalog else config default. Snapshots store resolved model name. VERIFY: set repo model ≠ default → trigger plan gen → runs.model_name + snapshot show configured model.
 
 ## Phase 8 — Dashboard pages (118–125)
 

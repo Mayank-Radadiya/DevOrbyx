@@ -31,6 +31,8 @@ async def call_litellm_plan(
     repo_context: str,
     steering_instruction: str | None = None,
     previous_summary: str | None = None,
+    model_name: str | None = None,
+    metadata: dict | None = None,
 ) -> tuple[WorkPlanResult, dict]:
     """Call the LiteLLM proxy for a structured work plan (issue_triage pattern).
 
@@ -99,11 +101,14 @@ async def call_litellm_plan(
     }
 
     payload = {
-        "model": getattr(settings, "RUN_PLAN_MODEL", None) or "gpt-4o-mini",
+        "model": model_name or getattr(settings, "RUN_PLAN_MODEL", None) or "gpt-4o-mini",
         "messages": messages,
         "response_format": response_format,
         "temperature": 0.2,
     }
+    if metadata:
+        # LiteLLM hooks (cost/budget) key off metadata.run_id.
+        payload["metadata"] = metadata
     headers = {}
     master_key = getattr(settings, "LITELLM_MASTER_KEY", None)
     if master_key:
@@ -167,6 +172,8 @@ async def generate_work_plan(
     repo_context: str,
     steering_instruction: str | None = None,
     previous_summary: str | None = None,
+    model_name: str | None = None,
+    metadata: dict | None = None,
 ) -> tuple[WorkPlanResult, dict | None]:
     """Generate a work plan; never raises — falls back deterministically.
 
@@ -179,6 +186,8 @@ async def generate_work_plan(
             repo_context,
             steering_instruction=steering_instruction,
             previous_summary=previous_summary,
+            model_name=model_name,
+            metadata=metadata,
         )
         return result, meta
     except Exception as exc:

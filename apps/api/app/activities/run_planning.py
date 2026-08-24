@@ -10,6 +10,7 @@ from temporalio.exceptions import ApplicationError
 
 from app.core.database import get_db_pool
 from app.core.events import emit_event
+from app.core.litellm import resolve_run_model
 from app.ingestion.embedder import normalize_uuid
 from app.schemas.run import RunWorkflowInput
 from app.services.plan_generator import PLAN_SYSTEM_PROMPT, generate_work_plan
@@ -144,7 +145,14 @@ async def generate_work_plan_activity(
     user_prompt = (
         f"Issue title: {title}\n\nIssue body:\n{body}\n\nRepository context:\n{repo_context}"
     )
-    plan, meta = await generate_work_plan(title, body, repo_context)
+    resolved_model = await resolve_run_model(org_id, repo_id)
+    plan, meta = await generate_work_plan(
+        title,
+        body,
+        repo_context,
+        model_name=resolved_model,
+        metadata={"run_id": run_id, "org_id": org_id, "repo_id": repo_id},
+    )
     payload = plan.to_camel_payload()
 
     if not payload.get("testingStrategy"):
@@ -199,6 +207,8 @@ async def regenerate_work_plan_activity(
         repo_context,
         steering_instruction=steering_instruction,
         previous_summary=previous_summary,
+        model_name=await resolve_run_model(org_id, repo_id),
+        metadata={"run_id": run_id, "org_id": org_id, "repo_id": repo_id},
     )
     payload = plan.to_camel_payload()
     if not payload.get("testingStrategy"):

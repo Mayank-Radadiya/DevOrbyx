@@ -16,6 +16,7 @@ from temporalio.exceptions import ApplicationError
 from app.core.config import settings
 from app.core.database import get_db_pool
 from app.core.events import emit_event
+from app.core.litellm import resolve_run_model
 from app.services.agent_loop import (
     AgentBudgetExceededError,
     SandboxCommandTimeoutError,
@@ -64,7 +65,7 @@ async def _record_step(
 
             # Task 107 fidelity: store the real system/user prompts, conversation,
             # RAG excerpts, resolved model and raw LLM output (planning-phase parity).
-            model_name = settings.RUN_PLAN_MODEL
+            model_name = str(context.get("model") or settings.RUN_PLAN_MODEL)
             await conn.execute(
                 "INSERT INTO run_snapshots (event_id, run_id, step_number,"
                 " repo_commit_sha, full_system_prompt, full_user_prompt,"
@@ -98,11 +99,21 @@ async def execute_agent_loop_activity(
     pool = await get_db_pool()
     conn = await pool.acquire()
     try:
-        row = await conn.fetchrow("SELECT sandbox_id FROM runs WHERE id=$1", uuid.UUID(run_id))
+        row = await conn.fetchrow(
+            "SELECT r.sandbox_id, r.model_name, r.repo_id, p.org_id AS org_id"
+            " FROM runs r JOIN repos p ON p.id = r.repo_id WHERE r.id=$1",
+            uuid.UUID(run_id),
+        )
     finally:
         await pool.release(conn)
     if not row or not row["sandbox_id"]:
         raise RuntimeError(f"Run {run_id} has no sandbox_id; provision first")
+
+    resolved_model = await resolve_run_model(
+        str(row["org_id"]) if row["org_id"] else None,
+        str(row["repo_id"]),
+        explicit=str(row["model_name"]) if row["model_name"] else None,
+    )
 
     provider = get_sandbox_provider()
     handle = SandboxHandle(
@@ -129,6 +140,12 @@ async def execute_agent_loop_activity(
             plan_payload,
             on_step=on_step,
             completed_steps=completed_steps,
+            model_name=resolved_model,
+            llm_metadata={
+                "run_id": run_id,
+                "org_id": str(row["org_id"]) if row["org_id"] else None,
+                "repo_id": str(row["repo_id"]),
+            },
         )
     except AgentBudgetExceededError:
         # Task 91: surface as typed non-retryable so the workflow can pause

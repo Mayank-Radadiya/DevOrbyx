@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   agentEventLogs,
   blastRadiusRules,
@@ -155,7 +155,14 @@ export async function seedDatabase() {
         isDefault: false,
       },
     ])
-    .onConflictDoNothing();
+    .onConflictDoUpdate({
+      target: [modelConfigs.repoId, modelConfigs.provider],
+      set: {
+        modelName: sql`excluded.model_name`,
+        isDefault: sql`excluded.is_default`,
+        updatedAt: new Date(),
+      },
+    });
   console.log("  + Seeded Model Configurations");
 
   // 8. Seed Budget Caps

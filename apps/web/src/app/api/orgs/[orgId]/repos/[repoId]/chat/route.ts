@@ -11,6 +11,7 @@ import { buildChatSystemPrompt, type CodebaseChunk } from "@/lib/chat/prompt";
 import { fetchRagContext } from "@/lib/chat/rag";
 import { findRelevantCode } from "@/lib/ai/vector-search";
 import { getByokKey } from "@/lib/byok-client";
+import { DEFAULT_CHAT_MODEL, isAllowedModel } from "@/lib/model-catalog";
 import { checkAndIncrementUsage, UsageLimitExceededError } from "@/lib/billing/usage";
 
 export const dynamic = "force-dynamic";
@@ -167,8 +168,11 @@ export const POST = withRole("viewer", async (req, { user, orgId, params }) => {
   const litellmApiKey =
     process.env.LITELLM_MASTER_KEY || process.env.OPENAI_API_KEY || "devorbyx_litellm_proxy_key";
 
-  const selectedModel =
-    requestedModel || process.env.AI_CHAT_MODEL || process.env.AI_CONTEXT_MODEL || "gpt-4o";
+  // Task 117: client-supplied model is validated against the catalog —
+  // unvalidated bypass removed; unknown names fall back to config default.
+  const selectedModel = isAllowedModel(requestedModel ?? "")
+    ? (requestedModel as string)
+    : process.env.AI_CHAT_MODEL || process.env.AI_CONTEXT_MODEL || DEFAULT_CHAT_MODEL;
 
   // BYOK (Task 114): tenant key wins when configured for the selected model's provider.
   const chatProvider = selectedModel.startsWith("anthropic/") ? "anthropic" : "openai";
