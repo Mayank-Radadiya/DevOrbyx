@@ -24,6 +24,12 @@ describe("Task 89: Responsive workspace navigation (sidebar + mobile sheet)", ()
 
   function mockPathname(pathname: string): void {
     activeSpies.push(spyOn(navigation, "usePathname").mockReturnValue(pathname));
+    activeSpies.push(
+      spyOn(navigation, "useRouter").mockReturnValue({
+        push: () => {},
+        refresh: () => {},
+      } as unknown as ReturnType<typeof navigation.useRouter>)
+    );
   }
 
   describe("Shared nav config (no navigation gaps)", () => {
@@ -144,10 +150,10 @@ describe("Task 89: Responsive workspace navigation (sidebar + mobile sheet)", ()
         path.join(WEB_ROOT, "app", "dashboard", "[slug]", "layout.tsx"),
         "utf8"
       );
-      expect(source).toContain("<MobileNav orgSlug={slug} />");
+      expect(source).toContain("<MobileNav orgSlug={slug} orgName={org.name} />");
       // Desktop Header stays pixel-identical but yields to MobileNav on phones
       expect(source).toContain('className="max-md:hidden"');
-      expect(source).toContain("<Sidebar orgSlug={slug} />");
+      expect(source).toContain("<Sidebar orgSlug={slug} orgName={org.name} orgs={memberOrgs} />");
     });
 
     it("drawer content scrolls instead of overflowing the viewport", () => {

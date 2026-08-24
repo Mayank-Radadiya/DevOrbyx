@@ -131,15 +131,15 @@ Apply appendix findings except #4 (keep sse-relay stub until P2 rebuild) and #17
 
 ## Phase 8 — Dashboard pages (118–125)
 
-- [ ] **8.1 (118)** Sidebar org switcher (dropdown listing memberships, switches active org) + fix `[slug]/layout.tsx:92-93` passing org.name.
-- [ ] **8.2 (119)** Org overview wired to metrics + top-repos endpoints: stat cards, repo grid, zero-data states.
-- [ ] **8.3 (120)** Verify-only (built P1).
-- [ ] **8.4 (121)** Issues discoverability: nav entry (repo subnav), server pagination (?page= past 200 cap), `issues/[issueId]/page.tsx` detail route, Generate Plan action → POST /runs {issueId}.
-- [ ] **8.5 (122)** Remaining sections: Gate B paused_rogue_agent_rollback UI (alert + actions mapped to existing signals — investigate resume path in run_workflow.py first), mount run-event-feed (P2) + snapshots tab (P3), render estimatedCost/totalCost props, PR link header (ADD prUrl/prNumber to page.tsx query first :72-85), budget-paused branch → signalRunWorkflow(resume_budget).
-- [ ] **8.6 (123)** Runs list: add columns (issue title join, triggered-by, cost, duration, PR link), status filter (searchParams), server pagination past 100, interval refresh (10s router.refresh or lightweight poll) instead of frozen useState.
-- [ ] **8.7 (124)** Repo settings tabs (build small Tabs local primitive or add shadcn tabs): General / Guardrails / Model Selection (P7 picker) / Danger Zone (move disconnect flow from connect view, add blast-radius clear action = PUT empty/null).
-- [ ] **8.8 (125)** Start-run multi-step wizard (title → issue search/select → review) sending issueId; runs-list refetch post-start.
-- [ ] **8.9** VERIFY each page against live data; screenshot-level evidence notes in report.
+- [x] **8.1 (118)** Sidebar org switcher (dropdown listing memberships, switches active org) + fix `[slug]/layout.tsx:92-93` passing org.name.
+- [x] **8.2 (119)** Org overview wired to metrics + top-repos endpoints: stat cards, repo grid, zero-data states.
+- [x] **8.3 (120)** Verify-only (built P1).
+- [x] **8.4 (121)** Issues discoverability: nav entry (repo subnav), server pagination (?page= past 200 cap), `issues/[issueId]/page.tsx` detail route, Generate Plan action → POST /runs {issueId}.
+- [x] **8.5 (122)** Remaining sections: Gate B paused_rogue_agent_rollback UI (alert + actions mapped to existing signals — investigate resume path in run_workflow.py first), mount run-event-feed (P2) + snapshots tab (P3), render estimatedCost/totalCost props, PR link header (ADD prUrl/prNumber to page.tsx query first :72-85), budget-paused branch → signalRunWorkflow(resume_budget).
+- [x] **8.6 (123)** Runs list: add columns (issue title join, triggered-by, cost, duration, PR link), status filter (searchParams), server pagination past 100, interval refresh (10s router.refresh or lightweight poll) instead of frozen useState.
+- [x] **8.7 (124)** Repo settings tabs (build small Tabs local primitive or add shadcn tabs): General / Guardrails / Model Selection (P7 picker) / Danger Zone (move disconnect flow from connect view, add blast-radius clear action = PUT empty/null).
+- [x] **8.8 (125)** Start-run multi-step wizard (title → issue search/select → review) sending issueId; runs-list refetch post-start.
+- [x] **8.9** VERIFY each page against live data; screenshot-level evidence notes in report.
 
 ## Phase 9 — Cost estimation (126–127)
 

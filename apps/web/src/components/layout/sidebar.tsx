@@ -2,15 +2,31 @@
 
 import type React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { usePathname } from "next/navigation";
 import { Building2 } from "lucide-react";
 import { buildOrgNav, isNavItemActive, type NavItem } from "@/components/layout/nav-config";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+
+export interface SidebarOrg {
+  id: string;
+  name: string;
+  slug: string;
+}
 
 export interface SidebarProps {
   orgSlug: string;
   /** Display name for the active org; falls back to the slug. */
   orgName?: string;
+  /** Orgs the user belongs to; renders a switcher when more than one. */
+  orgs?: SidebarOrg[];
   className?: string;
 }
 
@@ -51,9 +67,11 @@ export function NavItemLink({ item, pathname, onNavigate }: NavItemLinkProps): R
  * Hidden below the `md` breakpoint (the MobileNav header + Sheet drawer take
  * over on small screens). Sits sticky beneath the top app Header.
  */
-export function Sidebar({ orgSlug, orgName, className }: SidebarProps): React.ReactElement {
+export function Sidebar({ orgSlug, orgName, orgs, className }: SidebarProps): React.ReactElement {
   const pathname = usePathname();
+  const router = useRouter();
   const nav = buildOrgNav(orgSlug);
+  const switcherOrgs = (orgs ?? []).filter((o) => o.slug !== orgSlug);
 
   return (
     <aside
@@ -68,7 +86,7 @@ export function Sidebar({ orgSlug, orgName, className }: SidebarProps): React.Re
         <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
           <Building2 className="size-4" />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
             Workspace
           </p>
@@ -80,6 +98,33 @@ export function Sidebar({ orgSlug, orgName, className }: SidebarProps): React.Re
           </p>
         </div>
       </div>
+
+      {switcherOrgs.length > 0 ? (
+        <div className="border-b border-border/60 px-3 py-2.5">
+          <Select
+            value={orgSlug}
+            onValueChange={(next) => {
+              if (next && next !== orgSlug) router.push(`/dashboard/${next}`);
+            }}
+          >
+            <SelectTrigger
+              aria-label="Switch workspace"
+              data-testid="org-switcher"
+              className="w-full"
+            >
+              <SelectValue placeholder="Switch workspace" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={orgSlug}>{orgName || orgSlug} (current)</SelectItem>
+              {switcherOrgs.map((o) => (
+                <SelectItem key={o.id} value={o.slug}>
+                  {o.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      ) : null}
 
       {/* Navigation */}
       <nav aria-label="Workspace" className="flex flex-col gap-1 overflow-y-auto p-3">

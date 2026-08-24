@@ -467,10 +467,20 @@ describe("Task 88: Getting Started Onboarding Flow Suite", () => {
           } as unknown as MockDbChain;
         }
         // 2. User membership lookup
+        if (selectCount === 2) {
+          return {
+            from: () => ({
+              where: () => ({
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
+              }),
+            }),
+          } as unknown as MockDbChain;
+        }
+        // 3. Sidebar member-orgs lookup
         return {
           from: () => ({
-            where: () => ({
-              limit: async () => [{ orgId: testOrgId, role: "owner" }],
+            innerJoin: () => ({
+              where: async () => [],
             }),
           }),
         } as unknown as MockDbChain;
@@ -521,10 +531,20 @@ describe("Task 88: Getting Started Onboarding Flow Suite", () => {
           } as unknown as MockDbChain;
         }
         // 2. User membership lookup
+        if (selectCount === 2) {
+          return {
+            from: () => ({
+              where: () => ({
+                limit: async () => [{ orgId: testOrgId, role: "owner" }],
+              }),
+            }),
+          } as unknown as MockDbChain;
+        }
+        // 3. Sidebar member-orgs lookup
         return {
           from: () => ({
-            where: () => ({
-              limit: async () => [{ orgId: testOrgId, role: "owner" }],
+            innerJoin: () => ({
+              where: async () => [],
             }),
           }),
         } as unknown as MockDbChain;

@@ -1,35 +1,58 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
-import { Building2, ChevronRight, Settings } from "lucide-react";
-import { db, orgs, orgMemberships, repos, type OrgRole } from "@/db";
+import { and, asc, eq } from "drizzle-orm";
+import { db, blastRadiusRules, noGoZones, orgs, orgMemberships, repos, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
-import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 import { RepoAISettingsView } from "@/components/repos/repo-ai-settings-view";
 import { TestingConfigView } from "@/components/repos/testing-config-view";
+import {
+  GuardrailsConfigView,
+  type BlastRadiusRuleRow,
+  type NoGoZoneRow,
+} from "@/components/repos/guardrails-config-view";
+import { ModelConfigPicker } from "@/components/settings/model-config-picker";
+import { RepoDangerZone } from "@/components/repos/repo-danger-zone";
 
 export const dynamic = "force-dynamic";
 
-interface RepoAISettingsPageProps {
+interface RepoSettingsPageProps {
   params: Promise<{
     slug: string;
     repoId: string;
   }>;
+  searchParams: Promise<{ tab?: string }>;
 }
 
-export async function generateMetadata({ params }: RepoAISettingsPageProps): Promise<Metadata> {
+export async function generateMetadata({ params }: RepoSettingsPageProps): Promise<Metadata> {
   const { slug, repoId } = await params;
   return {
-    title: `Repo AI Settings | ${slug} | DevOrbit`,
-    description: `Manage AI feature toggles for repository ${repoId}.`,
+    title: `Repo Settings | ${slug} | DevOrbit`,
+    description: `Repository settings for ${repoId}.`,
   };
 }
 
 const MAINTAINER_ROLES: OrgRole[] = ["owner", "maintainer"];
 
-export default async function RepoAISettingsPage({ params }: RepoAISettingsPageProps) {
+const TABS = [
+  { key: "general", label: "General" },
+  { key: "guardrails", label: "Guardrails" },
+  { key: "model", label: "Model Selection" },
+  { key: "danger", label: "Danger Zone" },
+] as const;
+
+type TabKey = (typeof TABS)[number]["key"];
+
+function isTabKey(value: string | undefined): value is TabKey {
+  return TABS.some((t) => t.key === value);
+}
+
+export default async function RepoSettingsPage({ params, searchParams }: RepoSettingsPageProps) {
   const { slug, repoId } = await params;
+  const { tab } = await searchParams;
+  const activeTab: TabKey = isTabKey(tab) ? tab : "general";
+
   const session = await getServerSession();
 
   if (!session?.user?.id) {
@@ -77,6 +100,49 @@ export default async function RepoAISettingsPage({ params }: RepoAISettingsPageP
     notFound();
   }
 
+  const basePath = `/dashboard/${org.slug}/repos/${repo.id}/settings`;
+
+  let zones: NoGoZoneRow[] = [];
+  let rule: BlastRadiusRuleRow | null = null;
+
+  if (activeTab === "guardrails") {
+    const zoneRows = await db
+      .select({
+        id: noGoZones.id,
+        filePattern: noGoZones.filePattern,
+        reason: noGoZones.reason,
+        createdAt: noGoZones.createdAt,
+      })
+      .from(noGoZones)
+      .where(eq(noGoZones.repoId, repo.id))
+      .orderBy(asc(noGoZones.createdAt));
+
+    zones = zoneRows.map((z) => ({
+      id: z.id,
+      filePattern: z.filePattern,
+      reason: z.reason,
+      createdAt: z.createdAt.toISOString(),
+    }));
+
+    const [ruleRow] = await db
+      .select({
+        id: blastRadiusRules.id,
+        maxFilesChanged: blastRadiusRules.maxFilesChanged,
+        maxLinesChanged: blastRadiusRules.maxLinesChanged,
+      })
+      .from(blastRadiusRules)
+      .where(eq(blastRadiusRules.repoId, repo.id))
+      .limit(1);
+
+    rule = ruleRow
+      ? {
+          id: ruleRow.id,
+          maxFilesChanged: ruleRow.maxFilesChanged,
+          maxLinesChanged: ruleRow.maxLinesChanged,
+        }
+      : null;
+  }
+
   return (
     <div className="min-h-screen bg-background p-4 sm:p-8">
       <div className="mx-auto max-w-5xl space-y-6">
@@ -86,47 +152,74 @@ export default async function RepoAISettingsPage({ params }: RepoAISettingsPageP
               href={`/dashboard/${org.slug}`}
               className="flex items-center gap-1.5 hover:text-foreground transition-colors"
             >
-              <Building2 className="size-4" />
               <span>{org.name}</span>
             </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
+            <span className="text-muted-foreground/60">/</span>
             <span className="font-mono">{repo.fullName}</span>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <Settings className="size-4" />
-              <span>Settings</span>
-            </span>
+            <span className="text-muted-foreground/60">/</span>
+            <span className="font-medium text-foreground">Settings</span>
           </div>
 
-          <div>
-            <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-bold tracking-tight text-foreground">
-              <span>AI Features</span>
-              <Badge variant="secondary" className="font-mono text-xs font-normal">
-                {repo.fullName}
-              </Badge>
-              {!repo.isActive && <Badge variant="destructive">Inactive</Badge>}
-            </h1>
-            <p className="max-w-2xl text-muted-foreground text-sm">
-              Control which AI features run automatically for this repository.
-            </p>
-          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Repository settings</h1>
+          {!repo.isActive && (
+            <p className="font-mono text-xs text-destructive">Repository inactive</p>
+          )}
+
+          <nav className="flex flex-wrap items-center gap-2 pt-1" data-testid="repo-settings-tabs">
+            {TABS.map((t) => (
+              <Link
+                key={t.key}
+                href={t.key === "general" ? basePath : `${basePath}?tab=${t.key}`}
+                aria-current={activeTab === t.key ? "page" : undefined}
+                data-testid={`settings-tab-${t.key}`}
+                className={cn(
+                  "rounded-full border px-3 py-1.5 text-sm transition-colors",
+                  activeTab === t.key
+                    ? "border-primary bg-primary/10 font-medium text-primary"
+                    : "border-border text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {t.label}
+              </Link>
+            ))}
+          </nav>
         </div>
 
-        <RepoAISettingsView
-          orgId={org.id}
-          repoId={repo.id}
-          canManage={canManage}
-          aiIssueTriageEnabled={repo.aiIssueTriageEnabled}
-          aiPrReviewEnabled={repo.aiPrReviewEnabled}
-        />
+        {activeTab === "general" && (
+          <div className="space-y-6">
+            <RepoAISettingsView
+              orgId={org.id}
+              repoId={repo.id}
+              canManage={canManage}
+              aiIssueTriageEnabled={repo.aiIssueTriageEnabled}
+              aiPrReviewEnabled={repo.aiPrReviewEnabled}
+            />
 
-        <TestingConfigView
-          orgId={org.id}
-          repoId={repo.id}
-          initialTestCommand={repo.testCommand}
-          initialLintCommand={repo.lintCommand}
-          canEdit={canManage}
-        />
+            <TestingConfigView
+              orgId={org.id}
+              repoId={repo.id}
+              initialTestCommand={repo.testCommand}
+              initialLintCommand={repo.lintCommand}
+              canEdit={canManage}
+            />
+          </div>
+        )}
+
+        {activeTab === "guardrails" && (
+          <GuardrailsConfigView
+            orgId={org.id}
+            repoId={repo.id}
+            initialZones={zones}
+            initialRule={rule}
+            userRole={userMembership.role}
+          />
+        )}
+
+        {activeTab === "model" && <ModelConfigPicker orgId={org.id} repoId={repo.id} />}
+
+        {activeTab === "danger" && (
+          <RepoDangerZone orgId={org.id} slug={org.slug} repoId={repo.id} canManage={canManage} />
+        )}
       </div>
     </div>
   );

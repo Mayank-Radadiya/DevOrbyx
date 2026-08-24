@@ -68,6 +68,13 @@ export default async function WorkspaceLayout({ children, params }: WorkspaceLay
 
   const currentUserRole = userMembership.role as OrgRole;
 
+  // Orgs the user belongs to (powers the sidebar switcher)
+  const memberOrgs = await db
+    .select({ id: orgs.id, name: orgs.name, slug: orgs.slug })
+    .from(orgMemberships)
+    .innerJoin(orgs, eq(orgMemberships.orgId, orgs.id))
+    .where(eq(orgMemberships.userId, session.user.id));
+
   // 3. If onboarding is not completed, enforce Onboarding UI
   if (!org.onboardingCompleted) {
     return (
@@ -89,11 +96,11 @@ export default async function WorkspaceLayout({ children, params }: WorkspaceLay
   // 4. Onboarded workspace layout (responsive navigation shell)
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <MobileNav orgSlug={slug} />
+      <MobileNav orgSlug={slug} orgName={org.name} />
       <Header className="max-md:hidden" />
       {/* Workspace Page Content */}
       <div className="flex flex-1">
-        <Sidebar orgSlug={slug} />
+        <Sidebar orgSlug={slug} orgName={org.name} orgs={memberOrgs} />
         <main className="min-w-0 flex-1">{children}</main>
       </div>
     </div>

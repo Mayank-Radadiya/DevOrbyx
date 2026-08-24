@@ -52,6 +52,8 @@ export interface RunDetail {
   modelName: string | null;
   totalCost: string | number | null;
   branchName: string | null;
+  prUrl?: string | null;
+  prNumber?: number | null;
 }
 
 interface RunReviewViewProps {
@@ -205,6 +207,28 @@ export function RunReviewView({
 
   const canSteer = (awaiting || autoRejected) && ACTIVE_ROLES.has(userRole);
   const testFailed = run.status === "test_failed";
+  const budgetPaused = run.status === "paused_budget_exceeded";
+  const rogueRollback = run.status === "paused_rogue_agent_rollback";
+
+  const resumeBudget = useCallback(async () => {
+    setBusy("resume-budget");
+    try {
+      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/runs/${runId}/resume-budget`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toastManager.add({ title: "Resume failed", description: data.error, type: "error" });
+        return;
+      }
+      toastManager.add({ title: "Budget resumed", type: "success" });
+      setTimeout(() => void refresh(), 4000);
+    } finally {
+      setBusy(null);
+    }
+  }, [orgId, repoId, runId, refresh]);
 
   const retryTests = useCallback(async () => {
     setBusy("retry");
@@ -235,6 +259,17 @@ export function RunReviewView({
         )}
         {run.branchName && (
           <span className="text-muted-foreground text-xs font-mono">branch: {run.branchName}</span>
+        )}
+        {run.prUrl && (
+          <a
+            href={run.prUrl}
+            target="_blank"
+            rel="noreferrer"
+            data-testid="run-pr-link"
+            className="text-xs font-mono text-primary underline-offset-2 hover:underline"
+          >
+            PR#{run.prNumber ?? "?"} ↗
+          </a>
         )}
       </div>
 
@@ -306,6 +341,34 @@ export function RunReviewView({
           </div>
         </CardContent>
       </Card>
+
+      {budgetPaused && (
+        <Alert variant="destructive">
+          <AlertTitle>Run paused — budget cap exceeded</AlertTitle>
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            <span>Spending hit the configured cap. Resume to continue this run.</span>
+            {DECIDER_ROLES.has(userRole) && (
+              <Button size="sm" onClick={() => void resumeBudget()} disabled={busy !== null}>
+                {busy === "resume-budget" ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  "Resume budget"
+                )}
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {rogueRollback && (
+        <Alert variant="destructive">
+          <AlertTitle>Gate B blocked these changes</AlertTitle>
+          <AlertDescription>
+            The diff violated repo guardrails and was rolled back automatically. Use “Rerun from
+            issue” with a narrowed scope, or adjust guardrails before retrying.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {testFailed && run.rejectionReason && (
         <Alert variant="destructive">

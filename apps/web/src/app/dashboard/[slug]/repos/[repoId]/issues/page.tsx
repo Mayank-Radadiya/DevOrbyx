@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq } from "drizzle-orm";
 import { Building2, ChevronRight, ListTodo } from "lucide-react";
 import { db, issues, orgs, orgMemberships, repos } from "@/db";
 import { getServerSession } from "@/lib/auth";
@@ -14,6 +14,9 @@ interface RepoIssuesPageProps {
   params: Promise<{
     slug: string;
     repoId: string;
+  }>;
+  searchParams: Promise<{
+    page?: string;
   }>;
 }
 
@@ -29,8 +32,11 @@ export async function generateMetadata({ params }: RepoIssuesPageProps): Promise
  * Task 66 — Issues list view. Read-only; visible to any org member (viewer+).
  * Data is fetched server-side; filters/expansion are client-side.
  */
-export default async function RepoIssuesPage({ params }: RepoIssuesPageProps) {
+export default async function RepoIssuesPage({ params, searchParams }: RepoIssuesPageProps) {
   const { slug, repoId } = await params;
+  const { page: pageParam } = await searchParams;
+  const PAGE_SIZE = 50;
+  const page = Math.max(1, Number.parseInt(pageParam ?? "1", 10) || 1);
   const session = await getServerSession();
 
   if (!session?.user?.id) {
@@ -67,13 +73,22 @@ export default async function RepoIssuesPage({ params }: RepoIssuesPageProps) {
     notFound();
   }
 
-  // ponytail: hard cap of 200 issues; paginate if repos exceed this
+  // Server-side pagination past the old 200-row hard cap.
+  const [{ total }] = await db
+    .select({ total: count() })
+    .from(issues)
+    .where(eq(issues.repoId, repo.id));
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+
   const rows = await db
     .select()
     .from(issues)
     .where(eq(issues.repoId, repo.id))
     .orderBy(desc(issues.updatedAt))
-    .limit(200);
+    .limit(PAGE_SIZE)
+    .offset((safePage - 1) * PAGE_SIZE);
 
   const issueRows: RepoIssueRow[] = rows.map((row) => ({
     id: row.id,
@@ -123,6 +138,35 @@ export default async function RepoIssuesPage({ params }: RepoIssuesPageProps) {
         </div>
 
         <RepoIssuesView issues={issueRows} />
+
+        {totalPages > 1 ? (
+          <div
+            className="flex items-center justify-between border-t border-border/60 pt-4"
+            data-testid="issues-pagination"
+          >
+            <p className="text-sm text-muted-foreground">
+              Page {safePage} of {totalPages} · {total} issues
+            </p>
+            <div className="flex gap-2">
+              {safePage > 1 ? (
+                <Link
+                  href={`/dashboard/${slug}/repos/${repoId}/issues?page=${safePage - 1}`}
+                  className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-accent"
+                >
+                  Previous
+                </Link>
+              ) : null}
+              {safePage < totalPages ? (
+                <Link
+                  href={`/dashboard/${slug}/repos/${repoId}/issues?page=${safePage + 1}`}
+                  className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-accent"
+                >
+                  Next
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );

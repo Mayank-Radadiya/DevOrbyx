@@ -81,6 +81,8 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
       modelName: runs.modelName,
       totalCost: runs.totalCost,
       branchName: runs.branchName,
+      prUrl: runs.prUrl,
+      prNumber: runs.prNumber,
     })
     .from(runs)
     .where(and(eq(runs.id, runId), eq(runs.repoId, repo.id)))
@@ -120,6 +122,8 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
     modelName: run.modelName,
     totalCost: run.totalCost != null ? String(run.totalCost) : null,
     branchName: run.branchName,
+    prUrl: run.prUrl,
+    prNumber: run.prNumber,
   };
 
   return (

@@ -1,20 +1,24 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { Building2, ChevronRight, Play } from "lucide-react";
-import { db, orgs, orgMemberships, repos, runs } from "@/db";
+import { db, issues, orgs, orgMemberships, repos, runStatusEnum, runs, users } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
 import { RunsListView, type RunListItem } from "@/components/repos/runs-list-view";
+import { StartRunWizard } from "@/components/runs/start-run-wizard";
 
 export const dynamic = "force-dynamic";
+
+const PAGE_SIZE = 25;
 
 interface RepoRunsPageProps {
   params: Promise<{
     slug: string;
     repoId: string;
   }>;
+  searchParams: Promise<{ page?: string; status?: string }>;
 }
 
 export async function generateMetadata({ params }: RepoRunsPageProps): Promise<Metadata> {
@@ -27,10 +31,12 @@ export async function generateMetadata({ params }: RepoRunsPageProps): Promise<M
 
 /**
  * Task 68 companion — repo runs list. Any org member can view; contributors+
- * can start runs.
+ * can start runs. Server-side filtering + pagination; the client view polls
+ * router.refresh() every 10s so live runs advance without a manual reload.
  */
-export default async function RepoRunsPage({ params }: RepoRunsPageProps) {
+export default async function RepoRunsPage({ params, searchParams }: RepoRunsPageProps) {
   const { slug, repoId } = await params;
+  const { page: pageParam, status: statusParam } = await searchParams;
   const session = await getServerSession();
 
   if (!session?.user?.id) {
@@ -67,22 +73,50 @@ export default async function RepoRunsPage({ params }: RepoRunsPageProps) {
     notFound();
   }
 
-  // ponytail: hard cap of 100 runs shown; paginate if repos exceed this
+  const validStatuses = runStatusEnum.enumValues;
+  const statusFilter = validStatuses.includes(statusParam as (typeof validStatuses)[number])
+    ? (statusParam as (typeof validStatuses)[number])
+    : null;
+
+  const scope = statusFilter
+    ? and(eq(runs.repoId, repo.id), eq(runs.status, statusFilter))
+    : eq(runs.repoId, repo.id);
+
+  const [{ total }] = await db.select({ total: sql<number>`count(*)::int` }).from(runs).where(scope);
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(Math.max(parseInt(pageParam ?? "1", 10) || 1, 1), totalPages);
+
   const rows = await db
     .select({
       id: runs.id,
       status: runs.status,
       createdAt: runs.createdAt,
+      updatedAt: runs.updatedAt,
+      totalCost: runs.totalCost,
+      prUrl: runs.prUrl,
+      prNumber: runs.prNumber,
+      issueTitle: issues.title,
+      actorUsername: users.githubUsername,
     })
     .from(runs)
-    .where(eq(runs.repoId, repo.id))
+    .leftJoin(issues, eq(runs.issueId, issues.id))
+    .leftJoin(users, eq(runs.triggeredByUserId, users.id))
+    .where(scope)
     .orderBy(desc(runs.createdAt))
-    .limit(100);
+    .limit(PAGE_SIZE)
+    .offset((page - 1) * PAGE_SIZE);
 
   const runRows: RunListItem[] = rows.map((row) => ({
     id: row.id,
     status: row.status,
     createdAt: row.createdAt.toISOString(),
+    issueTitle: row.issueTitle ?? null,
+    actorUsername: row.actorUsername ?? null,
+    totalCost: row.totalCost != null ? String(row.totalCost) : null,
+    prUrl: row.prUrl,
+    prNumber: row.prNumber,
+    durationMs:
+      row.createdAt && row.updatedAt ? row.updatedAt.getTime() - row.createdAt.getTime() : null,
   }));
 
   const role = userMembership.role;
@@ -128,12 +162,24 @@ export default async function RepoRunsPage({ params }: RepoRunsPageProps) {
           </div>
         </div>
 
+        {canStart && repo.isActive && (
+          <div className="flex justify-end">
+            <StartRunWizard orgId={org.id} slug={org.slug} repoId={repo.id} />
+          </div>
+        )}
+
         <RunsListView
           orgId={org.id}
           repoId={repo.id}
           orgSlug={org.slug}
           initialRuns={runRows}
           canStart={canStart && repo.isActive}
+          statuses={validStatuses}
+          activeStatus={statusFilter}
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          basePath={`/dashboard/${org.slug}/repos/${repo.id}/runs`}
         />
       </div>
     </div>

@@ -260,12 +260,31 @@ describe("Task 39: Org Creation UI & Onboarding Routing", () => {
       const metadata = await generateMetadata({ params: Promise.resolve({ slug: "acme-corp" }) });
       expect(metadata.title).toBe("acme-corp | DevOrbit Dashboard");
 
+      // OrgDashboardPage guards on session; stub auth + db lookups.
+      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: { id: "user_1", email: "user@example.com", name: "user" },
+        session: { id: "sess_org_dash", userId: "user_1" },
+      });
+      activeSpies.push(authSpy);
+
+      const mockQueryChain: MockDbChain = {
+        from: () => mockQueryChain,
+        innerJoin: () => mockQueryChain,
+        where: () => mockQueryChain,
+        limit: async () =>
+          [
+            { id: "org_123", name: "Acme Corp", slug: "acme-corp", role: "owner" },
+          ] as unknown as Promise<unknown[]>,
+      };
+      const dbSpy = spyOn(dbMock, "select").mockReturnValue(mockQueryChain);
+      activeSpies.push(dbSpy);
+
       const pageComponent = await OrgDashboardPage({
         params: Promise.resolve({ slug: "acme-corp" }),
       });
       const html = renderToString(pageComponent);
-      expect(html).toContain("Organization Workspace");
-      expect(html).toContain("acme-corp");
+      expect(html).toContain("Workspace overview");
+      expect(html).toContain("Acme Corp");
     });
   });
 });
