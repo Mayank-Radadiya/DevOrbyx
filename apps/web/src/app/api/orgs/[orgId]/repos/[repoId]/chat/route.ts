@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { StreamData, streamText, type CoreMessage } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
-import { db, agentEventLogs, repos, runs } from "@/db";
+import { chatMessages, chatSessions, db, agentEventLogs, repos, runs } from "@/db";
 import { withRole, type RouteParams } from "@/lib/api-middlewares";
 import { isValidUuid } from "@/lib/rbac";
 import { chatRequestSchema } from "@/lib/validations/chat";
@@ -40,7 +40,10 @@ async function resolveTargetRepoId(params?: RouteParams): Promise<string | null>
  * 6. Fetches top codebase chunks using pgvector similarity search (findRelevantCode), strictly scoped to repoId.
  * 7. Formats retrieved chunks into <CodebaseContext> and builds strict anti-hallucination system prompt.
  * 8. Writes an audit trail (runs + agent_event_logs) with a SHA-256 query fingerprint — never raw text.
- * 9. Streams LLM completion via LiteLLM proxy / OpenAI using Vercel AI SDK (toDataStreamResponse).
+ * 9. Persists the last user message to the owned chat session (404 if the session
+ *    is missing, foreign, or belongs to another user).
+ * 10. Streams LLM completion via LiteLLM proxy / OpenAI using Vercel AI SDK (toDataStreamResponse);
+ *     onFinish persists the assistant reply with cited file paths and auto-titles new sessions.
  */
 export const POST = withRole("viewer", async (req, { user, orgId, params }) => {
   const targetRepoId = await resolveTargetRepoId(params);
@@ -84,7 +87,7 @@ export const POST = withRole("viewer", async (req, { user, orgId, params }) => {
     );
   }
 
-  const { messages, model: requestedModel } = parseResult.data;
+  const { messages, model: requestedModel, sessionId } = parseResult.data;
 
   // 3. Enforce monthly chat queries quota
   try {
@@ -104,6 +107,24 @@ export const POST = withRole("viewer", async (req, { user, orgId, params }) => {
       );
     }
     throw usageError;
+  }
+
+  // 3b. Verify the session belongs to this repo AND the caller — cross-user or
+  // foreign-repo sessions are indistinguishable from missing (404).
+  const [ownedSession] = await db
+    .select({ id: chatSessions.id, title: chatSessions.title })
+    .from(chatSessions)
+    .where(
+      and(
+        eq(chatSessions.id, sessionId),
+        eq(chatSessions.repoId, targetRepoId),
+        eq(chatSessions.userId, user.id)
+      )
+    )
+    .limit(1);
+
+  if (!ownedSession) {
+    return NextResponse.json({ error: "Chat session not found" }, { status: 404 });
   }
 
   // 4. Extract last user message query for RAG
@@ -184,13 +205,18 @@ export const POST = withRole("viewer", async (req, { user, orgId, params }) => {
     console.error(`[Project Brain Chat] Audit log write failed: ${auditErr.message}`);
   }
 
-  try {
-    const stream = streamText({
-      model: openai(selectedModel),
-      system: systemPrompt,
-      messages: coreMessages,
+  // 8b. Persist ONLY the last user message — the client sends the full
+  // history (incl. hydrated messages); re-inserting all of them would
+  // duplicate every turn.
+  if (lastUserMessage) {
+    await db.insert(chatMessages).values({
+      sessionId,
+      role: "user",
+      content: lastUserMessage.content,
     });
+  }
 
+  try {
     // Surface RAG source file paths and structured citations with line numbers.
     const sources = ragChunks
       .map((c) => {
@@ -237,6 +263,35 @@ export const POST = withRole("viewer", async (req, { user, orgId, params }) => {
       .filter((s): s is NonNullable<typeof s> => Boolean(s));
 
     const citedFiles = Array.from(new Set(sources.map((s) => s.citationLabel)));
+
+    const stream = streamText({
+      model: openai(selectedModel),
+      system: systemPrompt,
+      messages: coreMessages,
+      onFinish: async ({ text }) => {
+        // Persistence is best-effort: a DB failure here must never break the
+        // already-streaming response.
+        try {
+          await db.insert(chatMessages).values({
+            sessionId,
+            role: "assistant",
+            content: text,
+            contextUsed: citedFiles,
+          });
+
+          const updateSet: { updatedAt: Date; title?: string } = { updatedAt: new Date() };
+          if (ownedSession.title === "New Conversation" && lastUserMessage?.content) {
+            const firstLine = lastUserMessage.content.trim().split("\n")[0].trim();
+            updateSet.title = firstLine.length > 60 ? `${firstLine.slice(0, 57)}...` : firstLine;
+          }
+          await db.update(chatSessions).set(updateSet).where(eq(chatSessions.id, sessionId));
+        } catch (persistError: unknown) {
+          console.error(
+            `[Project Brain Chat] Message persistence failed: ${(persistError as Error).message}`
+          );
+        }
+      },
+    });
 
     const streamData = new StreamData();
     if (sources.length > 0) {

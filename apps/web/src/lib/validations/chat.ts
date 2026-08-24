@@ -13,6 +13,7 @@ export const chatMessageSchema = z.object({
  * Zod validation schema for chat request payloads.
  */
 export const chatRequestSchema = z.object({
+  sessionId: z.string().uuid("A valid chat session ID is required"),
   messages: z
     .array(chatMessageSchema)
     .min(1, "At least one message is required in the messages array"),

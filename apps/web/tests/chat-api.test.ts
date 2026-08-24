@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import * as aiModule from "ai";
 import { POST as chatPost } from "../src/app/api/orgs/[orgId]/repos/[repoId]/chat/route";
 import { auth } from "../src/lib/auth";
-import { db } from "../src/db";
+import { db, chatSessions } from "../src/db";
 import {
   formatCodebaseContext,
   buildChatSystemPrompt,
@@ -20,6 +20,7 @@ const testUserId = "a1111111-1111-1111-1111-111111111111";
 const testOrgId = "b1111111-1111-1111-1111-111111111111";
 const testOtherOrgId = "b2222222-2222-2222-2222-222222222222";
 const testRepoId = "c1111111-1111-1111-1111-111111111111";
+const testSessionId = "d1111111-1111-1111-1111-111111111111";
 
 const mockAuthUser = {
   id: testUserId,
@@ -50,10 +51,20 @@ const mockActiveRepo = {
   isActive: true,
 };
 
+const mockOwnedSession = {
+  id: testSessionId,
+  repoId: testRepoId,
+  userId: testUserId,
+  title: "New Conversation",
+  createdAt: new Date("2026-08-24T10:00:00Z"),
+  updatedAt: new Date("2026-08-24T10:00:00Z"),
+};
+
 function createSelectMock(
   userRole: string | null,
   repoRecord: any = mockActiveRepo,
-  rbacOrgId: string = testOrgId
+  rbacOrgId: string = testOrgId,
+  sessionRecord: any = mockOwnedSession
 ) {
   return spyOn(db, "select").mockImplementation(((fields?: any) => {
     // RBAC query from getUserMemberships
@@ -66,11 +77,20 @@ function createSelectMock(
         }),
       };
     }
-    // Repo query
+    // Repo query / chat session ownership query — dispatch on table identity
     return {
-      from: () => ({
+      from: (table: unknown) => ({
         where: () => ({
-          limit: () => Promise.resolve(repoRecord ? [repoRecord] : []),
+          limit: () =>
+            Promise.resolve(
+              table === chatSessions
+                ? sessionRecord
+                  ? [sessionRecord]
+                  : []
+                : repoRecord
+                  ? [repoRecord]
+                  : []
+            ),
         }),
       }),
     };
@@ -508,6 +528,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
+              sessionId: testSessionId,
               messages: [{ orgId: testOrgId, role: "user", content: "How does add work?" }],
             }),
           }
@@ -582,6 +603,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
+              sessionId: testSessionId,
               messages: [
                 { orgId: testOrgId, role: "user", content: "Tell me about nonexistent module" },
               ],
@@ -629,6 +651,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
+              sessionId: testSessionId,
               messages: [
                 { orgId: testOrgId, role: "user", content: "Query during FastAPI outage" },
               ],
@@ -676,6 +699,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
               method: "POST",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({
+                sessionId: testSessionId,
                 messages: [{ orgId: testOrgId, role: "user", content: `Hello as ${role}` }],
               }),
             }
