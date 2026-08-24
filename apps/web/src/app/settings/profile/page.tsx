@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import Link from "next/link";
-import { User, Settings, Sparkles, Key } from "lucide-react";
+import { User, Settings, Sparkles, Key, Shield } from "lucide-react";
 import { db, users } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { ProfileForm } from "@/components/settings/profile-form";
@@ -118,6 +118,14 @@ export default async function UserProfileSettingsPage() {
           >
             <Key className="size-3.5" />
             <span>Personal Access Tokens</span>
+          </Link>
+          <Link
+            href="/settings/privacy"
+            className="flex items-center gap-2 px-3 py-2 text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground transition-colors border-b-2 border-transparent"
+            data-testid="tab-privacy-settings"
+          >
+            <Shield className="size-3.5" />
+            <span>Data &amp; Privacy</span>
           </Link>
         </div>
 
