@@ -25,6 +25,7 @@
     "@hookform/resolvers": "^5.9.1",
     "@octokit/auth-app": "^8.3.0",
     "@octokit/rest": "^22.0.1",
+    "@sentry/nextjs": "^10.70.0",
     "@temporalio/client": "^1.11.8",
     "ai": "^4.1.0",
     "better-auth": "^1.6.29",

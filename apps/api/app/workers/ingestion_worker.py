@@ -70,6 +70,7 @@ from app.activities.run_planning import (
 from app.activities.run_publish import create_pr_activity
 from app.activities.run_testing import run_tests_activity
 from app.core.config import settings
+from app.core.sentry import SentryInterceptor, init_sentry
 from app.workflows.audit_streaming_workflow import AuditStreamingWorkflow
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
@@ -167,6 +168,7 @@ def create_ingestion_worker(
         task_queue=tq,
         workflows=ALL_INGESTION_WORKFLOWS,
         activities=ALL_INGESTION_ACTIVITIES,
+        interceptors=[SentryInterceptor()],
     )
 
 
@@ -175,6 +177,7 @@ async def run_ingestion_worker(
     task_queue: str | None = None,
 ) -> None:
     """Connects to Temporal server and begins polling for ingestion tasks."""
+    init_sentry()
     address = temporal_address or getattr(settings, "TEMPORAL_ADDRESS", "localhost:7233")
     tq = task_queue or getattr(settings, "TEMPORAL_TASK_QUEUE", INGESTION_TASK_QUEUE)
 

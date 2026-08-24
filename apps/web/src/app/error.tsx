@@ -1,18 +1,39 @@
 "use client";
 
-import { useEffect } from "react";
+import * as Sentry from "@sentry/nextjs";
+import { useEffect, useState } from "react";
 import { ErrorState } from "@/components/errors/error-state";
 
 export default function RootError({
   error,
+  reset,
   retry,
 }: {
   error: Error & { digest?: string };
-  retry: () => void;
+  reset?: () => void;
+  retry?: () => void;
 }) {
+  const [eventId, setEventId] = useState<string | null>(null);
+
   useEffect(() => {
-    console.error(error);
+    try {
+      const id = Sentry.captureException(error);
+      if (id && typeof id === "string") {
+        setEventId(id);
+      }
+    } catch {
+      // Fail safely
+    }
   }, [error]);
 
-  return <ErrorState digest={error.digest} onRetry={retry} />;
+  const handleRetry = reset || retry;
+
+  return (
+    <ErrorState
+      title="DevOrbit ran into a problem"
+      eventId={eventId || undefined}
+      digest={error.digest}
+      onRetry={handleRetry}
+    />
+  );
 }

@@ -68,5 +68,11 @@ class Settings(BaseSettings):
     AI_CONTEXT_TOKEN_BUDGET: int = 60000
     AI_CONTEXT_RAG_LIMIT: int = 25
 
+    # Error Tracking & Application Monitoring (Sentry / Task 121)
+    SENTRY_DSN: str | None = None
+    NEXT_PUBLIC_SENTRY_DSN: str | None = None
+    SENTRY_ENVIRONMENT: str | None = None
+    SENTRY_TRACES_SAMPLE_RATE: float = 1.0
+
 
 settings = Settings()

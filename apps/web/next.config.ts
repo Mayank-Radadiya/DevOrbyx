@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 import path from "path";
+import { withSentryConfig } from "@sentry/nextjs";
 
 /**
- * Task 110 — HTTP security headers + Content Security Policy.
+ * Task 110 & Task 121 — HTTP security headers, Content Security Policy, and Sentry monitoring.
  *
  * Nonce-based CSP (via proxy.ts) is deliberately deferred: it forces dynamic
  * rendering for every page. Until then, script-src keeps 'unsafe-inline'
@@ -38,7 +39,7 @@ const nextConfig: NextConfig = {
       "img-src 'self' data: https://avatars.githubusercontent.com",
       "font-src 'self'",
       "frame-src https://js.stripe.com",
-      "connect-src 'self' https://api.stripe.com",
+      "connect-src 'self' https://api.stripe.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.sentry.io",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -55,4 +56,20 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  // Upload source maps to Sentry during CI/CD deployment when auth credentials exist
+  org: process.env.SENTRY_ORG,
+  project: process.env.SENTRY_PROJECT,
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+
+  // Suppress verbose logs in local development
+  silent: !process.env.CI,
+
+  // Upload larger set of source maps for wider client debugging
+  widenClientFileUpload: true,
+
+  // Automatically delete source maps after upload so source code is not exposed publicly in production
+  sourcemaps: {
+    deleteSourcemapsAfterUpload: true,
+  },
+});

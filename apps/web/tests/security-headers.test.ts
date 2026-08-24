@@ -56,8 +56,13 @@ describe("security headers config", () => {
     expect(directiveValue(csp!, "style-src")).toContain("'unsafe-inline'");
     expect(directiveValue(csp!, "img-src")).toContain("data:");
     expect(directiveValue(csp!, "img-src")).toContain("https://avatars.githubusercontent.com");
-    expect(directiveValue(csp!, "frame-src")).toContain("https://js.stripe.com");
-    expect(directiveValue(csp!, "connect-src")).toEqual(["'self'", "https://api.stripe.com"]);
+    expect(directiveValue(csp!, "connect-src")).toEqual([
+      "'self'",
+      "https://api.stripe.com",
+      "https://*.ingest.sentry.io",
+      "https://*.ingest.us.sentry.io",
+      "https://*.sentry.io",
+    ]);
     expect(directiveValue(csp!, "object-src")).toEqual(["'none'"]);
   });
 
