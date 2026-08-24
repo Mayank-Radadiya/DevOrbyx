@@ -66,48 +66,50 @@ def strip_code_fences(text: str) -> str:
     LLMs frequently wrap file content in ```lang ... ``` fences or prepend prose
     like "Here is the fixed code:". Committing either verbatim corrupts the user's
     build, so this is applied defensively before any blob upload.
+
+    Fence-free input is returned byte-for-byte untouched.
     """
     if not text:
         return text
 
     cleaned = text.strip()
 
-    # Whole-output fence: ```lang\n...\n``` (optionally preceded by prose).
-    match = re.search(r"```[a-zA-Z0-9_+\-.]*\n([\s\S]*?)\n?```", cleaned)
-    if match and cleaned.startswith("```"):
-        return match.group(1).rstrip("\n")
+    # Whole-output fence: ```lang\n...\n```
+    if cleaned.startswith("```"):
+        match = re.match(r"```[a-zA-Z0-9_+\-.]*\n([\s\S]*?)\n?```$", cleaned)
+        if match:
+            return match.group(1).rstrip("\n")
+        return cleaned
 
+    # Embedded fence with short surrounding prose ("Here is the fixed code:\n```...").
+    # Never unwraps fences that appear mid-file alongside substantial other content.
     fenced = re.search(r"```[a-zA-Z0-9_+\-.]*\n([\s\S]*?)\n```", cleaned)
     if fenced:
-        candidate = fenced.group(1)
-        # Only trust an embedded fence if the surrounding output is short prose
-        # (e.g. "Here is the fixed code:\n```py ... ```"), never mid-file fences.
         prose = (cleaned[: fenced.start()] + cleaned[fenced.end() :]).strip()
         if len(prose) < 200:
-            return candidate.rstrip("\n")
+            return fenced.group(1).rstrip("\n")
 
-    return cleaned
+    return text
 
 
 def _extract_fixed_code(raw_content: str) -> str:
-    """Extracts the corrected file content from an LLM chat completion body."""
-    cleaned = raw_content.strip()
-    if cleaned.startswith("```"):
-        cleaned = strip_code_fences(cleaned)
+    """Extracts the corrected file content from an LLM chat completion body.
 
-    fixed_code: str | None = None
-    try:
-        parsed = json.loads(cleaned)
+    Tries strict JSON ({\"fixed_code\": \"...\"}), then the same after unwrapping
+    a prose/fenced envelope, then treats the output as raw (possibly fenced) code.
+    """
+    stripped = strip_code_fences(raw_content)
+    candidates = [raw_content.strip(), stripped]
+    for candidate in candidates:
+        try:
+            parsed = json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
         if isinstance(parsed, dict) and isinstance(parsed.get("fixed_code"), str):
-            fixed_code = parsed["fixed_code"]
-    except json.JSONDecodeError:
-        pass
+            return strip_code_fences(parsed["fixed_code"])
 
-    if fixed_code is None:
-        # Model ignored response_format and returned raw (possibly fenced) code.
-        fixed_code = strip_code_fences(raw_content)
-
-    return strip_code_fences(fixed_code)
+    # Model ignored response_format entirely.
+    return stripped
 
 
 @activity.defn(name="fetch_violation_context_activity")
@@ -365,7 +367,7 @@ async def commit_fix_activity(
     )
     tree_sha = tree_res.json()["sha"]
 
-    short_violation = (violation_message or "").splitlines()[0][:200]
+    short_violation = ((violation_message or "").split("\n"))[0][:200]
     commit_message = (
         f"fix(guardrails): auto-remediate violation in {file_path}\n\n"
         f"{short_violation}\n\n"
@@ -418,10 +420,11 @@ async def create_fix_pr_activity(
     headers = _github_headers(token)
 
     title = f"Auto-fix: guardrail violation in {file_path}"
+    first_line = ((violation_message or "").split("\n"))[0][:500] or "Guardrail violation"
     body = (
         f"## 🤖 Automated Remediation\n\n"
         f"DevOrbit's AutoFix agent resolved a **critical** guardrail violation:\n\n"
-        f"> {(violation_message or '').splitlines()[0][:500] or 'Guardrail violation'}\n\n"
+        f"> {first_line}\n\n"
         f"**File**: `{file_path}`\n"
         f"**Base branch**: `{base_branch}`\n\n"
         "_This pull request was generated automatically by the DevOrbit AutoFix agent. "

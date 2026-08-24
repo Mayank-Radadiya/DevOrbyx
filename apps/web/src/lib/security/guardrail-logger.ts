@@ -1,6 +1,32 @@
 import { db, guardrailLogs, type GuardrailLogSeverity } from "@/db";
 import { logAuditAction, sanitizeAuditMetadata } from "@/lib/audit-logger";
+import { triggerAutoRemediation } from "@/lib/security/auto-remediation";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatch";
+
+/**
+ * Task 114: fire-and-forget auto-remediation for critical violations. Skipped under
+ * bun:test so violation-logging tests never open a Temporal connection.
+ */
+function maybeTriggerAutoRemediation(input: {
+  orgId: string;
+  repoId: string;
+  guardrailLogId: string | null;
+  severity: string;
+  filePath?: string | null;
+  message?: string | null;
+}): void {
+  if (process.env.NODE_ENV === "test" || !input.guardrailLogId) {
+    return;
+  }
+  void triggerAutoRemediation({
+    orgId: input.orgId,
+    repoId: input.repoId,
+    guardrailLogId: input.guardrailLogId,
+    severity: input.severity,
+    filePath: input.filePath,
+    violationMessage: input.message,
+  });
+}
 
 export interface LogGuardrailViolationInput {
   orgId: string;
@@ -148,6 +174,15 @@ export async function logGuardrailViolation(
       },
     }).catch((err) => console.warn("[Guardrail Logger] Non-blocking webhook dispatch error:", err));
 
+    maybeTriggerAutoRemediation({
+      orgId: input.orgId,
+      repoId: input.repoId,
+      guardrailLogId: logId,
+      severity,
+      filePath: sanitizedFilePath,
+      message: sanitizedMessage,
+    });
+
     return { success: true, id: logId || undefined };
   } catch (error) {
     console.error("[Guardrail Logger Error] Failed to persist guardrail violation:", error);
@@ -240,6 +275,15 @@ export async function logGuardrailViolations(
       }).catch((err) =>
         console.warn("[Guardrail Logger] Non-blocking webhook dispatch error:", err)
       );
+
+      maybeTriggerAutoRemediation({
+        orgId: dispatchedInput.orgId,
+        repoId: dispatchedInput.repoId,
+        guardrailLogId: logId,
+        severity: rowsToInsert[i].severity,
+        filePath: rowsToInsert[i].filePath,
+        message: rowsToInsert[i].message,
+      });
     }
 
     return { success: true, count: insertedIds.length || inputs.length, ids: insertedIds };
