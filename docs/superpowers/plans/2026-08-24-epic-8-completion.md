@@ -108,7 +108,7 @@ Apply appendix findings except #4 (keep sse-relay stub until P2 rebuild) and #17
 
 ## Phase 4 — Rerun (109)
 
-- [ ] **4.1** Route `POST api/orgs/[orgId]/repos/[repoId]/runs/[runId]/rerun/route.ts` — withRole maintainer+, copy sourceRun.issueId/title/context → new run queued, optional body.modelName persisted on new run, `startRunWorkflow(newRunId)`. Button on run detail (maintainer+ visible). VERIFY: rerun a completed run → new workflow id `run-{newId}` in temporal + run advances past queued.
+- [x] **4.1** Route `POST api/orgs/[orgId]/repos/[repoId]/runs/[runId]/rerun/route.ts` — withRole maintainer+, copy sourceRun.issueId/title/context → new run queued, optional body.modelName persisted on new run, `startRunWorkflow(newRunId)`. Button on run detail (maintainer+ visible). VERIFY: rerun a completed run → new workflow id `run-{newId}` in temporal + run advances past queued.
 
 ## Phase 5 — Costs & budgets UI (110–111)
 

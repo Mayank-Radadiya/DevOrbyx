@@ -74,6 +74,7 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
     .select({
       id: runs.id,
       status: runs.status,
+      issueId: runs.issueId,
       plan: runs.plan,
       planEditHistory: runs.planEditHistory,
       rejectionReason: runs.rejectionReason,
@@ -107,6 +108,7 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
   const runDetail: RunDetail = {
     id: run.id,
     status: run.status,
+    issueId: run.issueId,
     plan: run.plan ?? null,
     planEditHistory:
       run.planEditHistory?.map((h) => ({

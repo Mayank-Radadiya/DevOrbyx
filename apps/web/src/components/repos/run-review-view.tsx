@@ -33,6 +33,7 @@ export interface GateAViolation {
 export interface RunDetail {
   id: string;
   status: string;
+  issueId: string | null;
   plan: {
     summary?: string;
     steps?: RunPlanStep[];
@@ -179,6 +180,29 @@ export function RunReviewView({
   const awaiting = run.status === "awaiting_approval";
   const autoRejected = run.status === "auto_rejected";
   const canDecide = awaiting && DECIDER_ROLES.has(userRole);
+  const canRerun = DECIDER_ROLES.has(userRole) && run.issueId !== null;
+
+  const rerun = useCallback(async () => {
+    setBusy("rerun");
+    try {
+      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/runs/${runId}/rerun`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      const data = (await res.json()) as { error?: string; runId?: string };
+      if (!res.ok || !data.runId) {
+        toastManager.add({ title: "Rerun failed", description: data.error, type: "error" });
+        return;
+      }
+      toastManager.add({ title: "Rerun started", type: "success" });
+      const parts = window.location.pathname.split("/");
+      window.location.href = `${parts.slice(0, -1).join("/")}/${data.runId}`;
+    } finally {
+      setBusy(null);
+    }
+  }, [orgId, repoId, runId]);
+
   const canSteer = (awaiting || autoRejected) && ACTIVE_ROLES.has(userRole);
   const testFailed = run.status === "test_failed";
 
@@ -342,6 +366,17 @@ export function RunReviewView({
             <RefreshCw className="size-4" />
           )}
           <span>Retry tests</span>
+        </Button>
+      )}
+
+      {canRerun && !awaiting && !autoRejected && (
+        <Button variant="outline" onClick={() => void rerun()} disabled={busy !== null}>
+          {busy === "rerun" ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <RefreshCw className="size-4" />
+          )}
+          <span>Rerun from issue</span>
         </Button>
       )}
 
