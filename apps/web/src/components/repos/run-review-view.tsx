@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, Loader2, RefreshCw, X } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { RunStatusBadge } from "@/components/runs/run-status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { toastManager } from "@/components/ui/toast";
@@ -191,18 +191,7 @@ export function RunReviewView({ orgId, repoId, runId, initialRun, userRole }: Ru
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <Badge
-          variant={
-            run.status === "rejected" || autoRejected
-              ? "destructive"
-              : awaiting
-                ? "secondary"
-                : "outline"
-          }
-          className="font-mono"
-        >
-          {run.status}
-        </Badge>
+        <RunStatusBadge status={run.status} />
         {run.modelName && (
           <span className="text-muted-foreground text-xs font-mono">model: {run.modelName}</span>
         )}

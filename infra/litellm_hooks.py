@@ -109,7 +109,9 @@ def extract_request_metadata(
         if isinstance(kwargs.get("metadata"), dict):
             metadata.update(kwargs["metadata"])
         litellm_params = kwargs.get("litellm_params")
-        if isinstance(litellm_params, dict) and isinstance(litellm_params.get("metadata"), dict):
+        if isinstance(litellm_params, dict) and isinstance(
+            litellm_params.get("metadata"), dict
+        ):
             metadata.update(litellm_params["metadata"])
         if isinstance(kwargs.get("litellm_metadata"), dict):
             metadata.update(kwargs["litellm_metadata"])
@@ -161,11 +163,15 @@ def extract_token_usage(
             usage_data["total_tokens"] = int(usage.get("total_tokens") or 0)
         else:
             usage_data["prompt_tokens"] = int(getattr(usage, "prompt_tokens", 0) or 0)
-            usage_data["completion_tokens"] = int(getattr(usage, "completion_tokens", 0) or 0)
+            usage_data["completion_tokens"] = int(
+                getattr(usage, "completion_tokens", 0) or 0
+            )
             usage_data["total_tokens"] = int(getattr(usage, "total_tokens", 0) or 0)
 
     if usage_data["total_tokens"] == 0:
-        usage_data["total_tokens"] = usage_data["prompt_tokens"] + usage_data["completion_tokens"]
+        usage_data["total_tokens"] = (
+            usage_data["prompt_tokens"] + usage_data["completion_tokens"]
+        )
 
     return usage_data
 
@@ -228,8 +234,10 @@ async def get_db_pool() -> Any:
                         command_timeout=10,
                         statement_cache_size=0,
                     )
-                except Exception as exc:
-                    logger.warning("Failed to initialize asyncpg pool for litellm hooks: %s", exc)
+                except Exception as exc:  # noqa: BLE001 — fail-safe for proxy stability
+                    logger.warning(
+                        "Failed to initialize asyncpg pool for litellm hooks: %s", exc
+                    )
                     return None
     return _db_pool
 
@@ -240,7 +248,7 @@ async def close_db_pool() -> None:
     if _db_pool is not None:
         try:
             await _db_pool.close()
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 — best-effort teardown
             pass
         _db_pool = None
 
@@ -319,6 +327,7 @@ async def record_cost_db(metadata: dict[str, Any] | None, cost_delta: float) -> 
     run_id = metadata.get("run_id")
     org_id = metadata.get("org_id")
     repo_id = metadata.get("repo_id")
+    issue_id = metadata.get("issue_id")
 
     run_uuid = None
     if run_id:
@@ -341,18 +350,29 @@ async def record_cost_db(metadata: dict[str, Any] | None, cost_delta: float) -> 
         except (ValueError, TypeError, AttributeError):
             repo_uuid = None
 
-    if not run_uuid and not org_uuid and not repo_uuid:
+    issue_uuid = None
+    if issue_id:
+        try:
+            issue_uuid = uuid_pkg.UUID(str(issue_id))
+        except (ValueError, TypeError, AttributeError):
+            issue_uuid = None
+
+    if not run_uuid and not org_uuid and not repo_uuid and not issue_uuid:
         return False
 
     pool = await get_db_pool()
     if pool is None:
-        logger.warning("Database pool unavailable, skipping spend increment for run %s", run_id)
+        logger.warning(
+            "Database pool unavailable, skipping spend increment for run %s", run_id
+        )
         return False
 
     cost = Decimal(f"{cost_delta:.6f}")
     try:
         async with pool.acquire() as conn:
             if org_uuid or repo_uuid:
+                # Org/repo-scope caps (never per_issue — those accrue only for
+                # their own issue's spend, matched below).
                 await conn.execute(
                     """
                     UPDATE budget_caps
@@ -360,10 +380,26 @@ async def record_cost_db(metadata: dict[str, Any] | None, cost_delta: float) -> 
                         updated_at = clock_timestamp()
                     WHERE ($2::uuid IS NULL OR org_id = $2)
                       AND ($3::uuid IS NULL OR repo_id = $3)
+                      AND ($4::uuid IS NOT NULL OR issue_id IS NULL)
+                      AND cap_type <> 'per_issue'
                     """,
                     cost,
                     org_uuid,
                     repo_uuid,
+                    issue_uuid,
+                )
+            if org_uuid and issue_uuid:
+                # Per-issue cap accrual: only the exact issue's spend counts.
+                await conn.execute(
+                    """
+                    UPDATE budget_caps
+                    SET current_spend = current_spend + $1,
+                        updated_at = clock_timestamp()
+                    WHERE org_id = $2 AND issue_id = $3 AND cap_type = 'per_issue'
+                    """,
+                    cost,
+                    org_uuid,
+                    issue_uuid,
                 )
             if run_uuid:
                 await conn.execute(
@@ -395,7 +431,8 @@ async def check_budget_cap(metadata: dict[str, Any] | None) -> bool:
     # 1. Simulation flag check
     simulate_exceeded = metadata.get("simulate_budget_exceeded")
     if simulate_exceeded is True or (
-        isinstance(simulate_exceeded, str) and simulate_exceeded.strip().lower() == "true"
+        isinstance(simulate_exceeded, str)
+        and simulate_exceeded.strip().lower() == "true"
     ):
         logger.info(
             "INFO: [BUDGET] Simulated budget exceeded triggered for metadata: %s",
@@ -405,9 +442,10 @@ async def check_budget_cap(metadata: dict[str, Any] | None) -> bool:
 
     org_id = metadata.get("org_id")
     repo_id = metadata.get("repo_id")
+    issue_id = metadata.get("issue_id")
 
     # If no identifiers provided, pass through safely
-    if not org_id and not repo_id:
+    if not org_id and not repo_id and not issue_id:
         return True
 
     # Validate UUIDs
@@ -425,7 +463,14 @@ async def check_budget_cap(metadata: dict[str, Any] | None) -> bool:
         except (ValueError, TypeError, AttributeError):
             repo_uuid = None
 
-    if not org_uuid and not repo_uuid:
+    issue_uuid = None
+    if issue_id:
+        try:
+            issue_uuid = uuid_pkg.UUID(str(issue_id))
+        except (ValueError, TypeError, AttributeError):
+            issue_uuid = None
+
+    if not org_uuid and not repo_uuid and not issue_uuid:
         logger.debug(
             "Skipping budget_caps check for non-UUID org_id=%s, repo_id=%s",
             org_id,
@@ -445,17 +490,28 @@ async def check_budget_cap(metadata: dict[str, Any] | None) -> bool:
     try:
         async with pool.acquire() as conn:
             # Query all relevant caps:
-            # - Org-level caps: org_id = $1 AND repo_id IS NULL
+            # - Org-level caps: org_id = $1 AND repo_id IS NULL (never per_issue rows)
             # - Repo-level caps: repo_id = $2
+            # - Per-issue caps: org_id = $1 AND issue_id = $3 — matched ONLY when the
+            #   request metadata carries the same issue_id; never falls back to
+            #   repo-wide/org-wide scope.
             query = """
-                SELECT cap_type, cap_amount, current_spend
+                SELECT cap_type, cap_amount, current_spend, issue_id
                 FROM budget_caps
                 WHERE (
-                    ($1::uuid IS NOT NULL AND org_id = $1 AND repo_id IS NULL)
-                    OR ($2::uuid IS NOT NULL AND repo_id = $2)
+                    (
+                        $1::uuid IS NOT NULL AND org_id = $1 AND repo_id IS NULL
+                        AND cap_type <> 'per_issue'
+                    )
+                    OR ($2::uuid IS NOT NULL AND repo_id = $2 AND cap_type <> 'per_issue')
+                    OR (
+                        cap_type = 'per_issue'
+                        AND $1::uuid IS NOT NULL AND org_id = $1
+                        AND $3::uuid IS NOT NULL AND issue_id = $3
+                    )
                 )
             """
-            rows = await conn.fetch(query, org_uuid, repo_uuid)
+            rows = await conn.fetch(query, org_uuid, repo_uuid, issue_uuid)
             for row in rows:
                 cap_amount = Decimal(str(row["cap_amount"]))
                 current_spend = Decimal(str(row["current_spend"]))
@@ -471,8 +527,8 @@ async def check_budget_cap(metadata: dict[str, Any] | None) -> bool:
                     )
                     return False
         return True
-    except Exception as exc:
-        logger.exception("Error checking budget cap in database: %s", exc)
+    except Exception:
+        logger.exception("Error checking budget cap in database")
         # Fail closed on unexpected DB query errors when enforcing limits
         return False
 
@@ -506,7 +562,11 @@ class SecretRedactionHook(CustomLogger):
             elif isinstance(content, list):
                 # Multimodal content parts (e.g. [{"type": "text", "text": "..."}])
                 for part in content:
-                    if isinstance(part, dict) and "text" in part and isinstance(part["text"], str):
+                    if (
+                        isinstance(part, dict)
+                        and "text" in part
+                        and isinstance(part["text"], str)
+                    ):
                         redacted, changed = self._redact_text(part["text"])
                         if changed:
                             part["text"] = redacted
@@ -725,7 +785,11 @@ class SecretRedactionHook(CustomLogger):
 
             usage = extract_token_usage(response_obj=response_obj, kwargs=kwargs)
             metadata = extract_request_metadata(kwargs=kwargs)
-            model = kwargs.get("model", "unknown") if isinstance(kwargs, dict) else "unknown"
+            model = (
+                kwargs.get("model", "unknown")
+                if isinstance(kwargs, dict)
+                else "unknown"
+            )
 
             record_cost_delta(
                 metadata=metadata,

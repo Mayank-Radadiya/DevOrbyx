@@ -563,6 +563,7 @@ export const budgetCaps = pgTable(
       .notNull()
       .references(() => orgs.id, { onDelete: "cascade" }),
     repoId: uuid("repo_id").references(() => repos.id, { onDelete: "cascade" }),
+    issueId: uuid("issue_id").references(() => issues.id, { onDelete: "cascade" }),
     capType: budgetCapTypeEnum("cap_type").notNull(),
     capAmount: numeric("cap_amount", { precision: 10, scale: 2 }).notNull(),
     currentSpend: numeric("current_spend", { precision: 10, scale: 6 })
@@ -580,6 +581,9 @@ export const budgetCaps = pgTable(
     uniqueIndex("budget_caps_org_id_cap_type_null_repo_idx")
       .on(t.orgId, t.capType)
       .where(sql`repo_id IS NULL`),
+    uniqueIndex("budget_caps_per_issue_unique_idx")
+      .on(t.orgId, t.issueId)
+      .where(sql`cap_type = 'per_issue'`),
   ]
 );
 

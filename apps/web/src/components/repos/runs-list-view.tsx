@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Play } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { RunStatusBadge } from "@/components/runs/run-status-badge";
 import { Input } from "@/components/ui/input";
 import { toastManager } from "@/components/ui/toast";
 
@@ -92,18 +92,7 @@ export function RunsListView({ orgId, repoId, orgSlug, initialRuns, canStart }: 
             className="block rounded-lg border border-border/60 p-3 transition-colors hover:bg-muted/40"
           >
             <div className="flex items-center justify-between gap-3">
-              <Badge
-                variant={
-                  run.status === "rejected"
-                    ? "destructive"
-                    : run.status === "awaiting_approval"
-                      ? "secondary"
-                      : "outline"
-                }
-                className="font-mono text-xs"
-              >
-                {run.status}
-              </Badge>
+              <RunStatusBadge status={run.status} className="text-xs" />
               <span className="text-muted-foreground text-xs">
                 {new Date(run.createdAt).toLocaleString()}
               </span>
