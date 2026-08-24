@@ -31,7 +31,12 @@ describe("Task 89: Responsive workspace navigation (sidebar + mobile sheet)", ()
       const nav = buildOrgNav("acme");
       const base = "/dashboard/acme";
 
-      expect(nav.primary.map((i: NavItem) => i.label)).toEqual(["Overview", "Repos", "Activity"]);
+      expect(nav.primary.map((i: NavItem) => i.label)).toEqual([
+        "Overview",
+        "Repos",
+        "Activity",
+        "Analytics",
+      ]);
       expect(nav.settings.map((i: NavItem) => i.href)).toEqual([
         `${base}/settings`,
         `${base}/settings/team`,
@@ -77,6 +82,7 @@ describe("Task 89: Responsive workspace navigation (sidebar + mobile sheet)", ()
         "Overview",
         "Repos",
         "Activity",
+        "Analytics",
         "Settings",
         "Team",
         "Billing",

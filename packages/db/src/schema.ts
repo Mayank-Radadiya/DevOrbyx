@@ -280,6 +280,38 @@ export type PRReview = InferSelectModel<typeof prReviews>;
 export type NewPRReview = InferInsertModel<typeof prReviews>;
 
 /**
+ * Repository Metrics table — Daily rollup aggregations of AI pull-request reviews,
+ * approval rates, and guardrail violations for analytics and insights (Tasks 102, 104).
+ */
+export const repoMetrics = pgTable(
+  "repo_metrics",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    date: timestamp("date", { withTimezone: true, mode: "date" }).notNull(),
+    totalPrReviews: integer("total_pr_reviews").default(0).notNull(),
+    approvedPrs: integer("approved_prs").default(0).notNull(),
+    aiApprovalRate: numeric("ai_approval_rate", { precision: 5, scale: 2 }).default("0").notNull(),
+    totalGuardrailViolations: integer("total_guardrail_violations").default(0).notNull(),
+    criticalViolations: integer("critical_violations").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique("repo_metrics_repo_id_date_unique").on(t.repoId, t.date),
+    index("repo_metrics_repo_id_idx").on(t.repoId),
+    index("repo_metrics_date_idx").on(t.date),
+  ]
+);
+
+export type RepoMetric = InferSelectModel<typeof repoMetrics>;
+export type NewRepoMetric = InferInsertModel<typeof repoMetrics>;
+
+/**
  * Run Status ENUM — 21-state lifecycle tracking for autonomous agent execution.
  */
 export const runStatusEnum = pgEnum("run_status", [
@@ -982,6 +1014,7 @@ export const guardrailLogs = pgTable(
     index("guardrail_logs_org_id_created_at_idx").on(t.orgId, t.createdAt),
     index("guardrail_logs_guardrail_id_idx").on(t.guardrailId),
     index("guardrail_logs_repo_id_idx").on(t.repoId),
+    index("guardrail_logs_repo_id_created_at_idx").on(t.repoId, t.createdAt),
   ]
 );
 
@@ -1155,6 +1188,14 @@ export const reposRelations = relations(repos, ({ one, many }) => ({
   guardrails: many(guardrails),
   aiActions: many(aiActions),
   guardrailLogs: many(guardrailLogs),
+  metrics: many(repoMetrics),
+}));
+
+export const repoMetricsRelations = relations(repoMetrics, ({ one }) => ({
+  repo: one(repos, {
+    fields: [repoMetrics.repoId],
+    references: [repos.id],
+  }),
 }));
 
 export const issuesRelations = relations(issues, ({ one, many }) => ({
@@ -1528,3 +1569,9 @@ export const insertPersonalAccessTokenSchema = createInsertSchema(personalAccess
 export const selectPersonalAccessTokenSchema = createSelectSchema(personalAccessTokens);
 export type InsertPersonalAccessToken = InferInsertModel<typeof personalAccessTokens>;
 export type SelectPersonalAccessToken = InferSelectModel<typeof personalAccessTokens>;
+
+// Repo Metrics
+export const insertRepoMetricSchema = createInsertSchema(repoMetrics);
+export const selectRepoMetricSchema = createSelectSchema(repoMetrics);
+export type InsertRepoMetric = InferInsertModel<typeof repoMetrics>;
+export type SelectRepoMetric = InferSelectModel<typeof repoMetrics>;

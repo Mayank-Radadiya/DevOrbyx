@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  BarChart3,
   CreditCard,
   GitBranch,
   LayoutDashboard,
@@ -37,6 +38,7 @@ export function buildOrgNav(orgSlug: string): OrgNav {
       { label: "Overview", href: base, icon: LayoutDashboard, exact: true },
       { label: "Repos", href: `${base}/repos`, icon: GitBranch },
       { label: "Activity", href: `${base}/activity`, icon: Activity },
+      { label: "Analytics", href: `${base}/analytics`, icon: BarChart3 },
     ],
     settings: [
       { label: "Settings", href: `${base}/settings`, icon: Settings, exact: true },

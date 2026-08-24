@@ -44,6 +44,7 @@ import {
   insertOrgSchema,
   insertOrgUsageSchema,
   insertPersonalAccessTokenSchema,
+  insertRepoMetricSchema,
   insertRepoSchema,
   insertRunSchema,
   insertRunSnapshotSchema,
@@ -76,6 +77,8 @@ import {
   personalAccessTokensRelations,
   repoIngestionStatusEnum,
   repoIngestionStatusZodSchema,
+  repoMetrics,
+  repoMetricsRelations,
   repos,
   reposRelations,
   runSnapshots,
@@ -101,6 +104,7 @@ import {
   selectOrgSchema,
   selectOrgUsageSchema,
   selectPersonalAccessTokenSchema,
+  selectRepoMetricSchema,
   selectRepoSchema,
   selectRunSchema,
   selectRunSnapshotSchema,
@@ -599,6 +603,40 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.isRead.default).toBe(false);
     expect(columns.relatedRunId.notNull).toBe(false);
     expect(columns.createdAt.notNull).toBe(true);
+  });
+
+  it("defines repo_metrics table with expected columns and configuration", () => {
+    const columns = getTableColumns(repoMetrics);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.repoId).toBeDefined();
+    expect(columns.date).toBeDefined();
+    expect(columns.totalPrReviews).toBeDefined();
+    expect(columns.approvedPrs).toBeDefined();
+    expect(columns.aiApprovalRate).toBeDefined();
+    expect(columns.totalGuardrailViolations).toBeDefined();
+    expect(columns.criticalViolations).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.repoId.notNull).toBe(true);
+    expect(columns.date.notNull).toBe(true);
+    expect(columns.totalPrReviews.notNull).toBe(true);
+    expect(columns.totalPrReviews.default).toBe(0);
+    expect(columns.approvedPrs.notNull).toBe(true);
+    expect(columns.approvedPrs.default).toBe(0);
+    expect(columns.aiApprovalRate.notNull).toBe(true);
+    expect(columns.totalGuardrailViolations.notNull).toBe(true);
+    expect(columns.totalGuardrailViolations.default).toBe(0);
+    expect(columns.criticalViolations.notNull).toBe(true);
+    expect(columns.criticalViolations.default).toBe(0);
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
+
+    expect(repoMetricsRelations).toBeDefined();
+    expect(insertRepoMetricSchema).toBeDefined();
+    expect(selectRepoMetricSchema).toBeDefined();
   });
 
   it("defines runs table with expected columns and configuration", () => {

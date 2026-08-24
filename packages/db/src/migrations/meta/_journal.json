@@ -274,6 +274,20 @@
       "when": 1787464830817,
       "tag": "0038_approval-requested-type",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1787539746309,
+      "tag": "0039_repo_metrics",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1787539920110,
+      "tag": "0040_lame_cloak",
+      "breakpoints": true
     }
   ]
 }

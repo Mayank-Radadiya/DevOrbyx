@@ -1,0 +1,17 @@
+CREATE TABLE IF NOT EXISTS "repo_metrics" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"repo_id" uuid NOT NULL REFERENCES "repos"("id") ON DELETE cascade,
+	"date" timestamp with time zone NOT NULL,
+	"total_pr_reviews" integer DEFAULT 0 NOT NULL,
+	"approved_prs" integer DEFAULT 0 NOT NULL,
+	"ai_approval_rate" numeric(5, 2) DEFAULT '0' NOT NULL,
+	"total_guardrail_violations" integer DEFAULT 0 NOT NULL,
+	"critical_violations" integer DEFAULT 0 NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "repo_metrics_repo_id_date_unique" UNIQUE("repo_id","date")
+);
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "repo_metrics_repo_id_idx" ON "repo_metrics" USING btree ("repo_id");
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS "repo_metrics_date_idx" ON "repo_metrics" USING btree ("date");
