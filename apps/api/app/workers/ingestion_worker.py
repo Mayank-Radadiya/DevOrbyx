@@ -33,6 +33,11 @@ from app.activities.pr_review import (
     generate_ai_review_activity,
     publish_pr_review_activity,
 )
+from app.activities.retention_activities import (
+    delete_expired_tokens_activity,
+    hard_delete_expired_accounts_activity,
+    prune_old_logs_activity,
+)
 from app.activities.run_agent import execute_agent_loop_activity
 from app.activities.run_execution import (
     provision_sandbox_activity,
@@ -62,6 +67,13 @@ from app.workflows.metrics_workflow import (
     ensure_daily_metrics_schedule,
 )
 from app.workflows.pr_review import PRReviewWorkflow
+from app.workflows.retention_workflow import (
+    SCHEDULE_ID as RETENTION_SCHEDULE_ID,
+)
+from app.workflows.retention_workflow import (
+    DataRetentionWorkflow,
+    ensure_retention_schedule,
+)
 from app.workflows.run_workflow import RunWorkflow
 
 logger = logging.getLogger("devorbyx.workers.ingestion")
@@ -100,6 +112,9 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     fetch_active_repo_ids_activity,
     calculate_repo_metrics_activity,
     upsert_repo_metrics_activity,
+    prune_old_logs_activity,
+    delete_expired_tokens_activity,
+    hard_delete_expired_accounts_activity,
 ]
 
 
@@ -110,6 +125,7 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     PRReviewWorkflow,
     RunWorkflow,
     DailyMetricsWorkflow,
+    DataRetentionWorkflow,
 ]
 
 
@@ -150,6 +166,15 @@ async def run_ingestion_worker(
     except Exception as sched_err:
         logger.warning(
             "Failed to ensure daily repo-metrics schedule; continuing without it: %s",
+            sched_err,
+        )
+
+    try:
+        await ensure_retention_schedule(client, task_queue=tq)
+        logger.info("Data-retention cron schedule ensured ('%s')", RETENTION_SCHEDULE_ID)
+    except Exception as sched_err:
+        logger.warning(
+            "Failed to ensure data-retention schedule; continuing without it: %s",
             sched_err,
         )
 
