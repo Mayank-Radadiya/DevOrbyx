@@ -1204,6 +1204,32 @@ export const chatMessages = pgTable(
 export type ChatMessage = InferSelectModel<typeof chatMessages>;
 export type NewChatMessage = InferInsertModel<typeof chatMessages>;
 
+/**
+ * IP Allowlists table — Enterprise network restrictions. When an org has at
+ * least one rule, dashboard/API access is limited to the listed CIDR blocks.
+ */
+export const ipAllowlists = pgTable(
+  "ip_allowlists",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    cidrBlock: varchar("cidr_block", { length: 64 }).notNull(),
+    description: varchar("description", { length: 255 }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique("ip_allowlists_org_id_cidr_unique").on(t.orgId, t.cidrBlock),
+    index("ip_allowlists_org_id_idx").on(t.orgId),
+  ]
+);
+
+export type IpAllowlist = InferSelectModel<typeof ipAllowlists>;
+export type NewIpAllowlist = InferInsertModel<typeof ipAllowlists>;
+
 // ==============================================================================
 // Relational Graph Definitions (Relations API)
 // ==============================================================================
@@ -1531,6 +1557,10 @@ export const chatSessionsRelations = relations(chatSessions, ({ one, many }) => 
 
 export const chatMessagesRelations = relations(chatMessages, ({ one }) => ({
   session: one(chatSessions, { fields: [chatMessages.sessionId], references: [chatSessions.id] }),
+}));
+
+export const ipAllowlistsRelations = relations(ipAllowlists, ({ one }) => ({
+  org: one(orgs, { fields: [ipAllowlists.orgId], references: [orgs.id] }),
 }));
 
 // ==============================================================================
