@@ -9,6 +9,10 @@ process.env.STRIPE_WEBHOOK_SECRET =
 import { GET as getRepoMetrics } from "../src/app/api/orgs/[orgId]/repos/[repoId]/metrics/route";
 import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+
+const pgDialect = new PgDialect();
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -77,7 +81,13 @@ function makeMetricRow(overrides: Record<string, unknown> = {}) {
  *   2. Tenancy check on repos       -> [{ id }] or []
  *   3. repoMetrics range query      -> rows
  */
-function stubSelectQueries(opts: { role?: string | null; repoExists?: boolean; rows?: unknown[] }) {
+function stubSelectQueries(opts: {
+  role?: string | null;
+  repoExists?: boolean;
+  rows?: unknown[];
+  onWhere?: (condition: unknown) => void;
+  onOrderBy?: (order: unknown) => void;
+}) {
   let selectCallCount = 0;
   const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
     selectCallCount++;
@@ -107,9 +117,15 @@ function stubSelectQueries(opts: { role?: string | null; repoExists?: boolean; r
     const rows = opts.rows ?? [];
     return {
       from: () => ({
-        where: () => ({
-          orderBy: async () => rows,
-        }),
+        where: (condition?: unknown) => {
+          opts.onWhere?.(condition);
+          return {
+            orderBy: async (order?: unknown) => {
+              opts.onOrderBy?.(order);
+              return rows;
+            },
+          };
+        },
       }),
     } as unknown as MockDbChain;
   });
@@ -226,7 +242,15 @@ describe("Task 102/104: Repo Metrics API (/api/orgs/[orgId]/repos/[repoId]/metri
         aiApprovalRate: "75.00",
       });
 
-      stubSelectQueries({ role: "viewer", repoExists: true, rows: [row1, row2] });
+      let seenOrderBy: unknown;
+      stubSelectQueries({
+        role: "viewer",
+        repoExists: true,
+        rows: [row1, row2],
+        onOrderBy: (order) => {
+          seenOrderBy = order;
+        },
+      });
 
       const req = new NextRequest(
         `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}/metrics?days=14`,
@@ -241,11 +265,13 @@ describe("Task 102/104: Repo Metrics API (/api/orgs/[orgId]/repos/[repoId]/metri
       const body = await res.json();
       expect(Array.isArray(body.metrics)).toBe(true);
       expect(body.metrics.length).toBe(2);
-      expect(new Date(body.metrics[0].date).getTime()).toBeLessThanOrEqual(
-        new Date(body.metrics[1].date).getTime()
-      );
+      // Ordering is enforced by the query itself (mock echoes fixture rows),
+      // so assert the orderBy clause targets repoMetrics.date ascending.
+      expect(pgDialect.sqlToQuery(seenOrderBy as SQL).sql).toBe('"repo_metrics"."date" asc');
       expect(body.metrics[0].totalPrReviews).toBe(12);
       expect(body.metrics[0].approvedPrs).toBe(9);
+      // Drizzle numeric columns are returned as strings — lock that contract.
+      expect(body.metrics[1].aiApprovalRate).toBe("75.00");
       expect(body.metrics[1].totalGuardrailViolations).toBe(3);
     });
 
@@ -293,6 +319,55 @@ describe("Task 102/104: Repo Metrics API (/api/orgs/[orgId]/repos/[repoId]/metri
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.metrics.length).toBe(1);
+    });
+
+    it("absent days uses default 30 window (cutoff = today - 29 days, UTC day start)", async () => {
+      activeSpies.push(
+        spyOn(authApi, "getSession").mockResolvedValue({
+          user: mockAuthUser,
+          session: mockAuthSession,
+        } as never)
+      );
+
+      let seenWhere: unknown;
+      let seenOrderBy: unknown;
+      stubSelectQueries({
+        role: "viewer",
+        repoExists: true,
+        rows: [makeMetricRow()],
+        onWhere: (condition) => {
+          seenWhere = condition;
+        },
+        onOrderBy: (order) => {
+          seenOrderBy = order;
+        },
+      });
+
+      const req = new NextRequest(
+        `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}/metrics`,
+        { method: "GET" }
+      );
+
+      const res = await getRepoMetrics(req, {
+        params: Promise.resolve({ orgId: testOrgId, repoId: testRepoId }),
+      });
+
+      expect(res.status).toBe(200);
+
+      // Cutoff is bound as the last param of and(eq(repoId), gte(date, cutoff)).
+      const expectedCutoff = new Date();
+      expectedCutoff.setUTCHours(0, 0, 0, 0);
+      expectedCutoff.setUTCDate(expectedCutoff.getUTCDate() - 29);
+
+      const whereQuery = pgDialect.sqlToQuery(seenWhere as SQL);
+      // Drizzle maps Date params via toISOString(); accept either form.
+      const rawCutoff = whereQuery.params[whereQuery.params.length - 1] as string | Date;
+      expect(new Date(rawCutoff instanceof Date ? rawCutoff : String(rawCutoff)).getTime()).toBe(
+        expectedCutoff.getTime()
+      );
+
+      // Default window query must also order by date ascending.
+      expect(pgDialect.sqlToQuery(seenOrderBy as SQL).sql).toBe('"repo_metrics"."date" asc');
     });
   });
 

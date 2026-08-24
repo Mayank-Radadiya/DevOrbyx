@@ -1,668 +1,674 @@
-"use client";
-
-import { useState } from "react";
-import {
-  Heart,
-  SettingsIcon,
-  UserIcon,
-  LayoutDashboard,
-  FolderKanban,
-  GitBranch,
-  BarChart3,
-  Bot,
-  Users,
-  KeyRound,
-  Settings,
-  ChevronsUpDown,
-  Plus,
-  Terminal,
-  Code2,
-  Sparkles,
-  Activity,
-  CheckCircle2,
-} from "lucide-react";
+import Link from "next/link";
+import { MarketingHeader } from "@/components/marketing/marketing-header";
+import { MarketingFooter } from "@/components/marketing/marketing-footer";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Progress } from "@/components/ui/progress";
+import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Tooltip } from "@/components/ui/tooltip";
-import {
-  Dialog,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-  DialogTrigger,
-  DialogPopup,
-  DialogPanel,
-  DialogClose,
-} from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Dropdown, type DropdownItem } from "@/components/ui/dropdown-menu";
-import {
-  AnimatedSidebar,
-  AnimatedSidebarContent,
-  AnimatedSidebarFooter,
-  AnimatedSidebarGroup,
-  AnimatedSidebarGroupContent,
-  AnimatedSidebarGroupLabel,
-  AnimatedSidebarHeader,
-  AnimatedSidebarInset,
-  AnimatedSidebarMenu,
-  AnimatedSidebarMenuButton,
-  AnimatedSidebarMenuItem,
-  AnimatedSidebarMenuSub,
-  AnimatedSidebarMenuSubButton,
-  AnimatedSidebarMenuSubItem,
-  AnimatedSidebarProvider,
-  AnimatedSidebarRail,
-  AnimatedSidebarTrigger,
-} from "@/components/motion/animated-sidebar";
-import { DataTable, type ColumnDef } from "@/components/ui/data-table";
-import { Form } from "@base-ui/react/form";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { cn } from "@/lib/utils";
-import Link from "next/link";
-import { ThemeToggle } from "@/components/motion/theme-toggle";
+  Bot,
+  ShieldCheck,
+  BarChart3,
+  Terminal,
+  Zap,
+  Lock,
+  GitPullRequest,
+  CheckCircle2,
+  ArrowRight,
+  Sparkles,
+  GitBranch,
+  Cpu,
+  Code2,
+  FileCheck2,
+  Activity,
+  Workflow,
+} from "lucide-react";
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+export default function HomePage() {
   return (
-    <section className="rounded-xl border p-6">
-      <h2 className="mb-5 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h2>
-      <div className="flex flex-wrap items-center gap-4">{children}</div>
-    </section>
-  );
-}
+    <div className="flex min-h-screen flex-col bg-background text-foreground selection:bg-primary/20 selection:text-primary">
+      {/* Global Marketing Navigation */}
+      <MarketingHeader />
 
-interface User {
-  id: number;
-  name: string;
-  plan: string;
-  progress: string;
-}
-
-const columns: ColumnDef<User>[] = [
-  { key: "name", header: "User", accessor: (u) => <span className="font-medium">{u.name}</span> },
-  { key: "plan", header: "Plan", accessor: (u) => u.plan },
-  { key: "progress", header: "Progress", accessor: (u) => u.progress, className: "text-right" },
-];
-
-const rows: User[] = [
-  { id: 1, name: "Mayank", plan: "Pro", progress: "80%" },
-  { id: 2, name: "Aarav", plan: "Free", progress: "40%" },
-  { id: 3, name: "Zara", plan: "Team", progress: "95%" },
-];
-
-const VISIBILITY: DropdownItem[] = [
-  { value: "private", label: "Only me", hint: "default" },
-  { value: "team", label: "Anyone at Acme" },
-  { value: "link", label: "Anyone with the link" },
-  { value: "public", label: "Public on the web", disabled: true },
-];
-
-export default function Home() {
-  const [on, setOn] = useState(true);
-  const [checked, setChecked] = useState(true);
-  const [visibility, setVisibility] = useState<string>("private");
-  const [activeNav, setActiveNav] = useState<string>("dashboard");
-  const [projectsOpen, setProjectsOpen] = useState(true);
-  const [sidebarVariant, setSidebarVariant] = useState<"sidebar" | "floating" | "inset">("sidebar");
-
-  return (
-    <main className="mx-auto max-w-4xl space-y-8 p-8">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-semibold">coss ui components</h1>
-        <p className="text-muted-foreground">
-          Basic components from the coss library, wired up with the existing theme.
-        </p>
-      </header>
-
-      <Section title="Buttons">
-        <Button>Default</Button>
-        <Button variant="secondary">Secondary</Button>
-        <Button variant="outline">Outline</Button>
-        <Button variant="ghost">Ghost</Button>
-        <Button variant="destructive">Destructive</Button>
-        <Button variant="link">Link</Button>
-        <Button size="sm" variant="outline">
-          Small
-        </Button>
-        <Button size="icon" variant="outline" aria-label="Settings">
-          <SettingsIcon />
-        </Button>
-      </Section>
-
-      <Section title="Links">
-        <Link href="/sign-in">
-          <Button>Sign In</Button>
-        </Link>
-      </Section>
-
-      <Section title="Badges">
-        <Badge>Default</Badge>
-        <Badge variant="secondary">Secondary</Badge>
-        <Badge variant="outline">Outline</Badge>
-        <Badge variant="destructive">Destructive</Badge>
-      </Section>
-
-      <Section title="Form inputs">
-        <div className="grid w-full max-w-sm items-center gap-2">
-          <Label htmlFor="email">Email</Label>
-          <Input id="email" type="email" placeholder="you@example.com" />
-        </div>
-        <div className="grid w-full max-w-sm items-center gap-2">
-          <Label htmlFor="bio">Bio</Label>
-          <Textarea id="bio" placeholder="Tell us about yourself…" rows={3} />
-        </div>
-        <div className="grid w-full max-w-sm items-center gap-2">
-          <Label htmlFor="plan">Plan</Label>
-          <Select defaultValue="pro">
-            <SelectTrigger>
-              <SelectValue placeholder="Select a plan" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="free">Free</SelectItem>
-              <SelectItem value="pro">Pro</SelectItem>
-              <SelectItem value="team">Team</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-      </Section>
-
-      <Section title="Toggles">
-        <label className="flex items-center gap-2">
-          <Switch checked={on} onCheckedChange={setOn} />
-          <span className="text-sm">Notifications</span>
-        </label>
-        <label className="flex items-center gap-2">
-          <Checkbox checked={checked} onCheckedChange={(c) => setChecked(c === true)} />
-          <span className="text-sm">I agree to the terms</span>
-        </label>
-
-        <ThemeToggle
-          className="size-10 rounded-xl border border-border bg-background p-2.5"
-          iconClassName="size-5"
-        />
-      </Section>
-
-      <Section title="Avatar & Progress">
-        <Avatar>
-          <AvatarImage src="https://github.com/radix-ui.png" alt="@radix-ui" />
-          <AvatarFallback>RD</AvatarFallback>
-        </Avatar>
-        <Avatar>
-          <AvatarFallback>
-            <UserIcon className="size-4" />
-          </AvatarFallback>
-        </Avatar>
-        <div className="flex w-full max-w-xs items-center gap-4">
-          <SettingsIcon className="size-4 text-muted-foreground" />
-          <Progress value={65} className="flex-1" />
-          <span className="text-sm text-muted-foreground">65%</span>
-        </div>
-      </Section>
-
-      <Section title="Overlays">
-        <Tooltip content="Like this post" side="top">
-          <button
-            type="button"
-            aria-label="Like this post"
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-border bg-card text-foreground press"
-          >
-            <Heart className="h-4 w-4" />
-          </button>
-        </Tooltip>
-
-        <Dialog>
-          <DialogTrigger render={<Button variant="outline" />}>Open Dialog</DialogTrigger>
-          <DialogPopup className="sm:max-w-sm">
-            <DialogHeader>
-              <DialogTitle>Edit profile</DialogTitle>
-              <DialogDescription>
-                Make changes to your profile here. Click save when you&apos;re done.
-              </DialogDescription>
-            </DialogHeader>
-            <Form className="contents">
-              <DialogPanel className="grid gap-4">
-                <Field>
-                  <FieldLabel>Name</FieldLabel>
-                  <Input defaultValue="Margaret Welsh" type="text" />
-                </Field>
-                <Field>
-                  <FieldLabel>Username</FieldLabel>
-                  <Input defaultValue="@maggie.welsh" type="text" />
-                </Field>
-              </DialogPanel>
-              <DialogFooter>
-                <DialogClose render={<Button variant="ghost" />}>Cancel</DialogClose>
-                <Button type="submit">Save</Button>
-              </DialogFooter>
-            </Form>
-          </DialogPopup>
-        </Dialog>
-
-        <AlertDialog>
-          <AlertDialogTrigger render={<Button variant="destructive-outline" />}>
-            Delete Account
-          </AlertDialogTrigger>
-          <AlertDialogPopup>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This action cannot be undone. This will permanently delete your account and remove
-                your data from our servers.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogClose render={<Button variant="ghost" />}>Cancel</AlertDialogClose>
-              <AlertDialogClose render={<Button variant="destructive" />}>
-                Delete Account
-              </AlertDialogClose>
-            </AlertDialogFooter>
-          </AlertDialogPopup>
-        </AlertDialog>
-      </Section>
-
-      <Section title="Table">
-        <Table className="max-w-xl">
-          <TableHeader>
-            <TableRow>
-              <TableHead>User</TableHead>
-              <TableHead>Plan</TableHead>
-              <TableHead className="text-right">Progress</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow>
-              <TableCell className="font-medium">Mayank</TableCell>
-              <TableCell>Pro</TableCell>
-              <TableCell className="text-right">80%</TableCell>
-            </TableRow>
-            <TableRow>
-              <TableCell className="font-medium">Aarav</TableCell>
-              <TableCell>Free</TableCell>
-              <TableCell className="text-right">40%</TableCell>
-            </TableRow>
-            <TableRow>
-              <TableCell className="font-medium">Zara</TableCell>
-              <TableCell>Team</TableCell>
-              <TableCell className="text-right">95%</TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-      </Section>
-
-      <Section title="Cards">
-        <Card className="max-w-sm">
-          <CardHeader>
-            <CardTitle>Project budget</CardTitle>
-            <CardDescription>Monthly cap for the release train</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-semibold">$240.00</div>
-            <p className="text-sm text-muted-foreground">of $500.00 used</p>
-          </CardContent>
-          <CardFooter>
-            <Button size="sm">Manage</Button>
-          </CardFooter>
-        </Card>
-      </Section>
-
-      <Section title="Dropdown menu">
-        <div className="w-50">
-          <Dropdown
-            items={VISIBILITY}
-            value={visibility}
-            onChange={(next) => setVisibility(next)}
+      {/* Main Content Area */}
+      <main className="flex-1">
+        {/* --- Hero Section --- */}
+        <section className="relative overflow-hidden pt-16 pb-20 md:pt-24 md:pb-28 lg:pt-32 lg:pb-36 border-b border-border/40">
+          {/* Subtle Ambient Radial Glows */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 size-[650px] rounded-full bg-primary/10 blur-[130px] dark:bg-primary/15"
           />
-        </div>
-      </Section>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 -right-40 size-[450px] rounded-full bg-chart-1/10 blur-[110px]"
+          />
 
-      <Section title="Animated Sidebar">
-        <div className="w-full space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <span className="font-medium text-foreground">Style Variant:</span>
-              <div className="flex rounded-lg border border-border bg-muted/30 p-0.5">
-                {(["sidebar", "floating", "inset"] as const).map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setSidebarVariant(v)}
-                    className={cn(
-                      "rounded-md px-2.5 py-1 font-medium capitalize transition-colors",
-                      sidebarVariant === v
-                        ? "bg-background text-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 relative z-10">
+            <div className="text-center max-w-4xl mx-auto space-y-6">
+              {/* Product Badge */}
+              <div className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/5 px-4 py-1.5 text-xs font-medium text-primary shadow-xs backdrop-blur-sm">
+                <Sparkles className="size-3.5" />
+                <span>DevOrbit 2.0 is Live • Next-Gen AI Code Reviews & Guardrails</span>
+              </div>
+
+              {/* Headline */}
+              <h1 className="text-4xl sm:text-5xl md:text-6xl lg:text-7xl font-extrabold tracking-tight text-foreground leading-[1.1]">
+                Autonomous AI Engineering.
+                <br />
+                <span className="bg-linear-to-r from-primary via-indigo-500 to-sky-500 bg-clip-text text-transparent">
+                  Faster Reviews. Zero Breaches.
+                </span>
+              </h1>
+
+              {/* Subheadline */}
+              <p className="text-base sm:text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto leading-relaxed">
+                DevOrbit continuously reviews pull requests, enforces deterministic security
+                guardrails, and provides real-time telemetry for elite software engineering teams.
+              </p>
+
+              {/* Primary Call-to-Actions */}
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 pt-4">
+                <Link href="/sign-in">
+                  <Button size="lg" className="h-12 px-7 text-sm font-semibold gap-2 shadow-md">
+                    <span>Start Free with GitHub</span>
+                    <ArrowRight className="size-4" />
+                  </Button>
+                </Link>
+                <Link href="/developers/api">
+                  <Button
+                    variant="outline"
+                    size="lg"
+                    className="h-12 px-6 text-sm font-semibold gap-2 bg-card/60"
                   >
-                    {v}
-                  </button>
-                ))}
+                    <Terminal className="size-4 text-primary" />
+                    <span>Explore API Docs</span>
+                  </Button>
+                </Link>
+                <Link href="/pricing">
+                  <Button variant="ghost" size="lg" className="h-12 px-5 text-sm font-medium">
+                    View Pricing
+                  </Button>
+                </Link>
+              </div>
+
+              {/* Trust & Guarantee Strip */}
+              <div className="pt-8 flex flex-wrap items-center justify-center gap-6 sm:gap-8 text-xs text-muted-foreground font-medium">
+                <div className="flex items-center gap-1.5">
+                  <CheckCircle2 className="size-4 text-emerald-500" />
+                  <span>Zero-Retention Code Privacy</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <CheckCircle2 className="size-4 text-emerald-500" />
+                  <span>Deterministic AST Guardrails</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <CheckCircle2 className="size-4 text-emerald-500" />
+                  <span>1-Click GitHub App Setup</span>
+                </div>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 font-mono text-[11px]">
-              <kbd className="rounded border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground">
-                ⌘B
-              </kbd>
-              <span>or click the toggle button to collapse/expand</span>
-            </div>
-          </div>
 
-          <div className="relative h-140 w-full overflow-hidden rounded-2xl border border-border bg-background shadow-sm">
-            <AnimatedSidebarProvider defaultOpen={true} className="h-full min-h-0">
-              <AnimatedSidebar variant={sidebarVariant} collapsible="icon">
-                <AnimatedSidebarHeader>
-                  <div className="flex items-center justify-between rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-muted/50">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground font-semibold shadow-xs">
-                        <Sparkles className="size-4" />
-                      </div>
-                      <div className="min-w-0 flex-1 group-data-[state=collapsed]/sidebar:hidden">
-                        <div className="truncate text-sm font-semibold text-foreground">
-                          DevOrbyx
-                        </div>
-                        <div className="truncate text-xs text-muted-foreground">
-                          Enterprise Core
-                        </div>
-                      </div>
-                    </div>
-                    <ChevronsUpDown className="size-4 shrink-0 text-muted-foreground group-data-[state=collapsed]/sidebar:hidden" />
-                  </div>
-                </AnimatedSidebarHeader>
-
-                <AnimatedSidebarContent>
-                  <AnimatedSidebarGroup>
-                    <AnimatedSidebarGroupLabel>Platform</AnimatedSidebarGroupLabel>
-                    <AnimatedSidebarGroupContent>
-                      <AnimatedSidebarMenu>
-                        <AnimatedSidebarMenuItem>
-                          <AnimatedSidebarMenuButton
-                            isActive={activeNav === "dashboard"}
-                            onClick={() => setActiveNav("dashboard")}
-                            icon={<LayoutDashboard className="size-4" />}
-                          >
-                            Dashboard
-                          </AnimatedSidebarMenuButton>
-                        </AnimatedSidebarMenuItem>
-
-                        <AnimatedSidebarMenuItem>
-                          <AnimatedSidebarMenuButton
-                            isActive={activeNav === "workflows"}
-                            onClick={() => setActiveNav("workflows")}
-                            icon={<GitBranch className="size-4" />}
-                            badge="4"
-                          >
-                            Workflows
-                          </AnimatedSidebarMenuButton>
-                        </AnimatedSidebarMenuItem>
-
-                        <AnimatedSidebarMenuItem>
-                          <AnimatedSidebarMenuButton
-                            isActive={activeNav.startsWith("projects")}
-                            ariaExpanded={projectsOpen}
-                            onClick={() => setProjectsOpen(!projectsOpen)}
-                            icon={<FolderKanban className="size-4" />}
-                          >
-                            Projects
-                          </AnimatedSidebarMenuButton>
-
-                          <AnimatedSidebarMenuSub open={projectsOpen}>
-                            <AnimatedSidebarMenuSubItem>
-                              <AnimatedSidebarMenuSubButton
-                                isActive={activeNav === "projects-core"}
-                                onClick={() => setActiveNav("projects-core")}
-                                icon={<Terminal className="size-3.5" />}
-                              >
-                                Core API
-                              </AnimatedSidebarMenuSubButton>
-                            </AnimatedSidebarMenuSubItem>
-
-                            <AnimatedSidebarMenuSubItem>
-                              <AnimatedSidebarMenuSubButton
-                                isActive={activeNav === "projects-web"}
-                                onClick={() => setActiveNav("projects-web")}
-                                icon={<Code2 className="size-3.5" />}
-                              >
-                                Web Frontend
-                              </AnimatedSidebarMenuSubButton>
-                            </AnimatedSidebarMenuSubItem>
-
-                            <AnimatedSidebarMenuSubItem>
-                              <AnimatedSidebarMenuSubButton
-                                isActive={activeNav === "projects-agent"}
-                                onClick={() => setActiveNav("projects-agent")}
-                                icon={<Bot className="size-3.5" />}
-                              >
-                                AI Engine
-                              </AnimatedSidebarMenuSubButton>
-                            </AnimatedSidebarMenuSubItem>
-                          </AnimatedSidebarMenuSub>
-                        </AnimatedSidebarMenuItem>
-
-                        <AnimatedSidebarMenuItem>
-                          <AnimatedSidebarMenuButton
-                            isActive={activeNav === "analytics"}
-                            onClick={() => setActiveNav("analytics")}
-                            icon={<BarChart3 className="size-4" />}
-                          >
-                            Analytics
-                          </AnimatedSidebarMenuButton>
-                        </AnimatedSidebarMenuItem>
-
-                        <AnimatedSidebarMenuItem>
-                          <AnimatedSidebarMenuButton
-                            isActive={activeNav === "agents"}
-                            onClick={() => setActiveNav("agents")}
-                            icon={<Bot className="size-4" />}
-                            badge="New"
-                          >
-                            Autonomous Agents
-                          </AnimatedSidebarMenuButton>
-                        </AnimatedSidebarMenuItem>
-                      </AnimatedSidebarMenu>
-                    </AnimatedSidebarGroupContent>
-                  </AnimatedSidebarGroup>
-
-                  <AnimatedSidebarGroup>
-                    <AnimatedSidebarGroupLabel>Management</AnimatedSidebarGroupLabel>
-                    <AnimatedSidebarGroupContent>
-                      <AnimatedSidebarMenu>
-                        <AnimatedSidebarMenuItem>
-                          <AnimatedSidebarMenuButton
-                            isActive={activeNav === "team"}
-                            onClick={() => setActiveNav("team")}
-                            icon={<Users className="size-4" />}
-                            badge="8"
-                          >
-                            Team Members
-                          </AnimatedSidebarMenuButton>
-                        </AnimatedSidebarMenuItem>
-
-                        <AnimatedSidebarMenuItem>
-                          <AnimatedSidebarMenuButton
-                            isActive={activeNav === "keys"}
-                            onClick={() => setActiveNav("keys")}
-                            icon={<KeyRound className="size-4" />}
-                          >
-                            API Keys & Secrets
-                          </AnimatedSidebarMenuButton>
-                        </AnimatedSidebarMenuItem>
-
-                        <AnimatedSidebarMenuItem>
-                          <AnimatedSidebarMenuButton
-                            isActive={activeNav === "settings"}
-                            onClick={() => setActiveNav("settings")}
-                            icon={<Settings className="size-4" />}
-                          >
-                            Settings
-                          </AnimatedSidebarMenuButton>
-                        </AnimatedSidebarMenuItem>
-                      </AnimatedSidebarMenu>
-                    </AnimatedSidebarGroupContent>
-                  </AnimatedSidebarGroup>
-                </AnimatedSidebarContent>
-
-                <AnimatedSidebarFooter>
-                  <div className="flex items-center gap-2.5 rounded-xl p-1 text-left transition-colors hover:bg-muted/50">
-                    <Avatar className="size-8">
-                      <AvatarImage src="https://github.com/shadcn.png" alt="Mayank" />
-                      <AvatarFallback>MR</AvatarFallback>
-                    </Avatar>
-                    <div className="min-w-0 flex-1 group-data-[state=collapsed]/sidebar:hidden">
-                      <div className="truncate text-xs font-semibold text-foreground">
-                        Mayank Radadiya
-                      </div>
-                      <div className="truncate text-[11px] text-muted-foreground">Admin • Pro</div>
-                    </div>
-                  </div>
-                </AnimatedSidebarFooter>
-
-                <AnimatedSidebarRail />
-              </AnimatedSidebar>
-
-              <AnimatedSidebarInset className="flex flex-col overflow-y-auto">
-                <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between border-b border-border bg-background/80 px-4 backdrop-blur-sm">
-                  <div className="flex items-center gap-3">
-                    <AnimatedSidebarTrigger className="hover:bg-muted" />
-                    <div className="h-4 w-px bg-border" />
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <span>Platform</span>
-                      <span>/</span>
-                      <span className="font-semibold text-foreground capitalize">
-                        {activeNav.replace("projects-", "")}
-                      </span>
-                    </div>
+            {/* --- Hero Interactive Mockup Showcase --- */}
+            <div className="mt-14 sm:mt-18 lg:mt-20 max-w-5xl mx-auto">
+              <div className="relative rounded-2xl border border-border/80 bg-card/90 shadow-2xl backdrop-blur-xl overflow-hidden">
+                {/* Mockup Header Bar */}
+                <div className="flex items-center justify-between border-b border-border/60 bg-muted/40 px-4 py-3 sm:px-6">
+                  <div className="flex items-center gap-2.5">
+                    <span className="size-3 rounded-full bg-red-500/80" />
+                    <span className="size-3 rounded-full bg-amber-500/80" />
+                    <span className="size-3 rounded-full bg-emerald-500/80" />
+                    <span className="ml-2 text-xs font-mono text-muted-foreground hidden sm:inline-block">
+                      devorbit-agent-engine / pr-418-review.diff
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <div className="hidden items-center gap-1.5 rounded-full border border-border bg-card px-2.5 py-1 text-xs text-muted-foreground sm:flex">
-                      <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      <span>Cluster Live</span>
+                    <Badge
+                      variant="outline"
+                      className="border-emerald-500/30 bg-emerald-500/10 text-emerald-500 text-[11px] gap-1 py-0.5 font-mono"
+                    >
+                      <CheckCircle2 className="size-3" />
+                      <span>Review Complete: Passed</span>
+                    </Badge>
+                  </div>
+                </div>
+
+                {/* Mockup Body Content */}
+                <div className="p-4 sm:p-6 lg:p-8 space-y-6">
+                  {/* PR Header Meta */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/40 pb-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <GitPullRequest className="size-4 text-primary shrink-0" />
+                        <h3 className="text-sm sm:text-base font-semibold text-foreground">
+                          feat(auth): Upgrade OAuth2 Token Refresh & Personal Access Token (PAT)
+                          Verification #418
+                        </h3>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground font-mono">
+                        <span>octocat/core-api</span>
+                        <span>•</span>
+                        <span className="text-primary font-medium">feat/auth-v2 → main</span>
+                        <span>•</span>
+                        <span>+42 -8 lines</span>
+                      </div>
                     </div>
-                    <Button size="sm" className="gap-1.5 h-8">
-                      <Plus className="size-3.5" />
-                      <span>Deploy</span>
-                    </Button>
-                  </div>
-                </header>
 
-                <div className="flex-1 space-y-4 p-6">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <h3 className="text-lg font-semibold tracking-tight text-foreground capitalize">
-                        {activeNav.replace("-", " ")} Overview
-                      </h3>
-                      <p className="text-xs text-muted-foreground">
-                        Real-time telemetry and state synchronization for {activeNav}.
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <Card className="p-4 shadow-none">
-                      <div className="flex items-center justify-between text-xs text-muted-foreground">
-                        <span>Active Pipelines</span>
-                        <Activity className="size-3.5 text-emerald-500" />
-                      </div>
-                      <div className="mt-2 text-xl font-bold">18 / 20</div>
-                      <p className="mt-1 text-[11px] text-muted-foreground">+3 started today</p>
-                    </Card>
-
-                    <Card className="p-4 shadow-none">
-                      <div className="flex items-center justify-between text-xs text-muted-foreground">
-                        <span>Agent Latency</span>
-                        <Sparkles className="size-3.5 text-indigo-500" />
-                      </div>
-                      <div className="mt-2 text-xl font-bold">142ms</div>
-                      <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400">
-                        99.4% SLA met
-                      </p>
-                    </Card>
-
-                    <Card className="p-4 shadow-none">
-                      <div className="flex items-center justify-between text-xs text-muted-foreground">
-                        <span>SSE Relay Stream</span>
-                        <CheckCircle2 className="size-3.5 text-sky-500" />
-                      </div>
-                      <div className="mt-2 text-xl font-bold">4.2k evt/s</div>
-                      <p className="mt-1 text-[11px] text-muted-foreground">Port 4001 connected</p>
-                    </Card>
-                  </div>
-
-                  <Card className="p-4 shadow-none">
-                    <div className="flex items-center justify-between border-b pb-3">
-                      <span className="text-xs font-semibold">Active Workers</span>
-                      <Badge variant="outline" className="text-[10px]">
-                        3 online
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Badge variant="secondary" className="text-xs">
+                        ⚡ 142ms AST Scan
                       </Badge>
                     </div>
-                    <div className="mt-3 space-y-2 text-xs">
-                      <div className="flex items-center justify-between rounded-lg bg-muted/40 p-2">
-                        <div className="flex items-center gap-2">
-                          <Terminal className="size-3.5 text-muted-foreground" />
-                          <span className="font-mono">agent-orchestrator-prod-01</span>
-                        </div>
-                        <span className="text-emerald-500 font-medium">Healthy</span>
+                  </div>
+
+                  {/* Guardrail Check Results Grid */}
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="rounded-xl border border-border/60 bg-muted/20 p-3.5 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-foreground flex items-center gap-1.5">
+                          <ShieldCheck className="size-3.5 text-emerald-500" />
+                          <span>Secret Redaction</span>
+                        </span>
+                        <span className="text-emerald-500 font-mono text-[10px]">0 LEAKS</span>
                       </div>
-                      <div className="flex items-center justify-between rounded-lg bg-muted/40 p-2">
-                        <div className="flex items-center gap-2">
-                          <Terminal className="size-3.5 text-muted-foreground" />
-                          <span className="font-mono">sse-relay-gateway-01</span>
-                        </div>
-                        <span className="text-emerald-500 font-medium">Healthy</span>
+                      <p className="text-[11px] text-muted-foreground">
+                        AST scanner verified no hardcoded private keys or PAT tokens.
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-border/60 bg-muted/20 p-3.5 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-foreground flex items-center gap-1.5">
+                          <Lock className="size-3.5 text-emerald-500" />
+                          <span>OWASP Guardrails</span>
+                        </span>
+                        <span className="text-emerald-500 font-mono text-[10px]">100% PASS</span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Cryptographic SHA-256 validation enforced on token lookups.
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl border border-border/60 bg-muted/20 p-3.5 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-foreground flex items-center gap-1.5">
+                          <Bot className="size-3.5 text-indigo-500" />
+                          <span>AI Architecture Review</span>
+                        </span>
+                        <span className="text-indigo-400 font-mono text-[10px]">OPTIMAL</span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        Idempotent DB access pattern adheres to clean architecture standards.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Inline Diff & AI Review Comment Preview */}
+                  <div className="rounded-xl border border-border/60 bg-background/80 overflow-hidden font-mono text-xs">
+                    <div className="border-b border-border/40 bg-muted/40 px-4 py-2 flex items-center justify-between text-muted-foreground text-[11px]">
+                      <span>src/lib/auth-utils.ts</span>
+                      <span>Lines 105–118</span>
+                    </div>
+                    <div className="p-4 space-y-1 text-muted-foreground overflow-x-auto">
+                      <div className="text-zinc-500">
+                        {" "}
+                        const match = authHeader.match(/^Bearer\\s+(do_pat_[a-zA-Z0-9_]+)$/i);
+                      </div>
+                      <div className="text-red-500 dark:text-red-400 bg-red-500/10 px-2 py-0.5 rounded-sm">
+                        - const session = insecureDecode(match[1]);
+                      </div>
+                      <div className="text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-sm">
+                        + const verified = await verifyPersonalAccessToken(match[1]);
+                      </div>
+                      <div className="text-zinc-500">
+                        {" "}
+                        if (!verified) return createUnauthorizedResponse();
                       </div>
                     </div>
-                  </Card>
-                </div>
-              </AnimatedSidebarInset>
-            </AnimatedSidebarProvider>
-          </div>
-        </div>
-      </Section>
 
-      <Section title="Data table">
-        <DataTable columns={columns} data={rows} className="max-w-xl" caption="Team members" />
-      </Section>
-    </main>
+                    {/* Agent Comment Pill */}
+                    <div className="border-t border-border/50 bg-primary/5 p-3.5 sm:p-4 flex items-start gap-3">
+                      <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+                        <Sparkles className="size-3.5" />
+                      </div>
+                      <div className="space-y-1 font-sans text-xs flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-foreground">DevOrbit AI Bot</span>
+                          <Badge variant="outline" className="text-[10px] py-0 px-1.5 font-mono">
+                            Verified Automated Review
+                          </Badge>
+                          <span className="text-muted-foreground text-[11px]">just now</span>
+                        </div>
+                        <p className="text-muted-foreground leading-relaxed">
+                          Great security enhancement! Replacing unverified JWT decoding with
+                          cryptographic hash lookup against the tokens table prevents privilege
+                          escalation. Approved to merge.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Performance Stats KPI Strip */}
+            <div className="mt-14 grid grid-cols-2 gap-4 md:grid-cols-4 lg:gap-6">
+              <Card className="border-border/60 bg-card/60 p-5 text-center shadow-xs">
+                <div className="text-3xl font-extrabold tracking-tight text-foreground font-mono">
+                  10x
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground font-medium">
+                  Faster PR Turnaround Time
+                </div>
+              </Card>
+              <Card className="border-border/60 bg-card/60 p-5 text-center shadow-xs">
+                <div className="text-3xl font-extrabold tracking-tight text-emerald-500 font-mono">
+                  99.4%
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground font-medium">
+                  Vulnerabilities Caught in CI
+                </div>
+              </Card>
+              <Card className="border-border/60 bg-card/60 p-5 text-center shadow-xs">
+                <div className="text-3xl font-extrabold tracking-tight text-primary font-mono">
+                  &lt;150ms
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground font-medium">
+                  Real-Time SSE Telemetry Latency
+                </div>
+              </Card>
+              <Card className="border-border/60 bg-card/60 p-5 text-center shadow-xs">
+                <div className="text-3xl font-extrabold tracking-tight text-foreground font-mono">
+                  100%
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground font-medium">
+                  Zero-Trust Policy Enforcement
+                </div>
+              </Card>
+            </div>
+          </div>
+        </section>
+
+        {/* --- Features Grid Section --- */}
+        <section id="features" className="py-20 md:py-28 border-b border-border/40 bg-muted/10">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="text-center max-w-3xl mx-auto space-y-4">
+              <Badge variant="outline" className="text-xs uppercase tracking-wider text-primary">
+                Core Capabilities
+              </Badge>
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+                Engineered for High-Velocity Software Teams
+              </h2>
+              <p className="text-base text-muted-foreground leading-relaxed">
+                Everything you need to automate tedious code reviews, eliminate security risks
+                before merging, and monitor your engineering velocity in real time.
+              </p>
+            </div>
+
+            <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              {/* Feature 1 */}
+              <Card className="border-border/60 bg-card/70 backdrop-blur-sm transition-all hover:border-primary/40 hover:shadow-md">
+                <CardHeader className="space-y-3">
+                  <div className="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <Bot className="size-6" />
+                  </div>
+                  <CardTitle className="text-lg">Autonomous AI PR Reviews</CardTitle>
+                  <CardDescription className="leading-relaxed">
+                    Context-aware semantic AST analysis that identifies architectural regressions,
+                    algorithmic bottlenecks, and edge case bugs with actionable inline suggestions.
+                  </CardDescription>
+                </CardHeader>
+              </Card>
+
+              {/* Feature 2 */}
+              <Card className="border-border/60 bg-card/70 backdrop-blur-sm transition-all hover:border-primary/40 hover:shadow-md">
+                <CardHeader className="space-y-3">
+                  <div className="flex size-11 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500">
+                    <ShieldCheck className="size-6" />
+                  </div>
+                  <CardTitle className="text-lg">Deterministic Security Guardrails</CardTitle>
+                  <CardDescription className="leading-relaxed">
+                    Enforce zero-trust security rules, redact leaked API credentials, prevent SQL
+                    injection vulnerabilities, and block risky PRs before they reach production.
+                  </CardDescription>
+                </CardHeader>
+              </Card>
+
+              {/* Feature 3 */}
+              <Card className="border-border/60 bg-card/70 backdrop-blur-sm transition-all hover:border-primary/40 hover:shadow-md">
+                <CardHeader className="space-y-3">
+                  <div className="flex size-11 items-center justify-center rounded-xl bg-sky-500/10 text-sky-500">
+                    <BarChart3 className="size-6" />
+                  </div>
+                  <CardTitle className="text-lg">Telemetry & Engineering Velocity</CardTitle>
+                  <CardDescription className="leading-relaxed">
+                    Track cycle time distributions, review approval rates, team throughput, and
+                    cluster health with real-time SSE streaming and interactive macro charts.
+                  </CardDescription>
+                </CardHeader>
+              </Card>
+
+              {/* Feature 4 */}
+              <Card className="border-border/60 bg-card/70 backdrop-blur-sm transition-all hover:border-primary/40 hover:shadow-md">
+                <CardHeader className="space-y-3">
+                  <div className="flex size-11 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500">
+                    <Zap className="size-6" />
+                  </div>
+                  <CardTitle className="text-lg">Project Brain & Codebase RAG</CardTitle>
+                  <CardDescription className="leading-relaxed">
+                    Natural language codebase queries powered by vector indexing. Understand legacy
+                    modules, locate dependencies, and brainstorm architectural improvements.
+                  </CardDescription>
+                </CardHeader>
+              </Card>
+
+              {/* Feature 5 */}
+              <Card className="border-border/60 bg-card/70 backdrop-blur-sm transition-all hover:border-primary/40 hover:shadow-md">
+                <CardHeader className="space-y-3">
+                  <div className="flex size-11 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-500">
+                    <Cpu className="size-6" />
+                  </div>
+                  <CardTitle className="text-lg">Multi-Agent Swarm Intelligence</CardTitle>
+                  <CardDescription className="leading-relaxed">
+                    Parallel specialized subagents collaborate on security auditing, database schema
+                    migration safety, and unit test generation without blocking each other.
+                  </CardDescription>
+                </CardHeader>
+              </Card>
+
+              {/* Feature 6 */}
+              <Card className="border-border/60 bg-card/70 backdrop-blur-sm transition-all hover:border-primary/40 hover:shadow-md">
+                <CardHeader className="space-y-3">
+                  <div className="flex size-11 items-center justify-center rounded-xl bg-purple-500/10 text-purple-500">
+                    <FileCheck2 className="size-6" />
+                  </div>
+                  <CardTitle className="text-lg">Enterprise Audit Logs & PAT</CardTitle>
+                  <CardDescription className="leading-relaxed">
+                    Tamper-proof append-only audit trail for every AI decision. Granular Personal
+                    Access Tokens (PAT) with OpenAPI 3.0 specs for seamless CI/CD integration.
+                  </CardDescription>
+                </CardHeader>
+              </Card>
+            </div>
+          </div>
+        </section>
+
+        {/* --- How It Works Section --- */}
+        <section id="how-it-works" className="py-20 md:py-28 border-b border-border/40">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="text-center max-w-3xl mx-auto space-y-4">
+              <Badge variant="outline" className="text-xs uppercase tracking-wider text-primary">
+                Simple Workflow
+              </Badge>
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+                How DevOrbit Integrates with Your Stack
+              </h2>
+              <p className="text-base text-muted-foreground leading-relaxed">
+                Connect your GitHub organization in seconds and let DevOrbit safeguard your release
+                pipeline.
+              </p>
+            </div>
+
+            <div className="mt-16 grid gap-8 md:grid-cols-3 relative">
+              {/* Step 1 */}
+              <div className="relative rounded-2xl border border-border/60 bg-card/50 p-6 sm:p-8 space-y-4">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground font-mono font-bold text-sm">
+                  01
+                </div>
+                <h3 className="text-lg font-semibold text-foreground">
+                  Connect GitHub Repositories
+                </h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  Install the official DevOrbit GitHub App with 1-click. Select all repositories or
+                  specific services you want to monitor.
+                </p>
+              </div>
+
+              {/* Step 2 */}
+              <div className="relative rounded-2xl border border-border/60 bg-card/50 p-6 sm:p-8 space-y-4">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground font-mono font-bold text-sm">
+                  02
+                </div>
+                <h3 className="text-lg font-semibold text-foreground">Set Security Guardrails</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  Configure custom deterministic rules, sensitive file path patterns, approval
+                  thresholds, and reviewer persona preferences.
+                </p>
+              </div>
+
+              {/* Step 3 */}
+              <div className="relative rounded-2xl border border-border/60 bg-card/50 p-6 sm:p-8 space-y-4">
+                <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground font-mono font-bold text-sm">
+                  03
+                </div>
+                <h3 className="text-lg font-semibold text-foreground">Ship with Full Confidence</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  Every new pull request triggers instant AST analysis, deterministic policy
+                  verification, and actionable AI code commentary.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* --- Architecture & Telemetry Section --- */}
+        <section
+          id="architecture"
+          className="py-20 md:py-28 border-b border-border/40 bg-muted/10"
+        >
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="grid gap-12 lg:grid-cols-2 lg:items-center">
+              <div className="space-y-6">
+                <Badge variant="outline" className="text-xs uppercase tracking-wider text-primary">
+                  Under the Hood
+                </Badge>
+                <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+                  Built for Enterprise Scale & Deterministic Precision
+                </h2>
+                <p className="text-base text-muted-foreground leading-relaxed">
+                  DevOrbit combines distributed Temporal workflows, PostgreSQL persistence via
+                  Drizzle ORM, Redis SSE event relays, and low-latency LLM agents to deliver
+                  sub-second reviews without compromising security.
+                </p>
+
+                <div className="space-y-3.5 text-sm text-muted-foreground">
+                  <div className="flex items-start gap-3">
+                    <div className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
+                      <CheckCircle2 className="size-4" />
+                    </div>
+                    <span>
+                      <strong className="text-foreground font-medium">Temporal Workflows:</strong>{" "}
+                      Fault-tolerant, durable orchestration of complex multi-step reviews and
+                      retries.
+                    </span>
+                  </div>
+
+                  <div className="flex items-start gap-3">
+                    <div className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
+                      <CheckCircle2 className="size-4" />
+                    </div>
+                    <span>
+                      <strong className="text-foreground font-medium">
+                        Real-time SSE Gateway:
+                      </strong>{" "}
+                      Push notifications and live review progress streamed directly to your browser.
+                    </span>
+                  </div>
+
+                  <div className="flex items-start gap-3">
+                    <div className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
+                      <CheckCircle2 className="size-4" />
+                    </div>
+                    <span>
+                      <strong className="text-foreground font-medium">OpenAPI 3.0 Platform:</strong>{" "}
+                      Full programmatic REST API with Personal Access Token authentication.
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-2">
+                  <Link href="/developers/api">
+                    <Button variant="outline" className="gap-2">
+                      <Code2 className="size-4 text-primary" />
+                      <span>Read Developer API Docs</span>
+                      <ArrowRight className="size-3.5" />
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+
+              {/* Visual Pipeline Stack */}
+              <div className="rounded-2xl border border-border/80 bg-card p-6 sm:p-8 space-y-4 shadow-xl">
+                <div className="flex items-center justify-between text-xs font-mono text-muted-foreground border-b border-border/60 pb-3">
+                  <span>DevOrbit Event Mesh Flow</span>
+                  <span className="text-emerald-500 font-semibold">ONLINE</span>
+                </div>
+
+                <div className="space-y-3 text-xs font-mono">
+                  <div className="flex items-center justify-between rounded-lg bg-muted/40 p-3 border border-border/50">
+                    <div className="flex items-center gap-2.5">
+                      <GitBranch className="size-4 text-primary" />
+                      <span className="text-foreground font-semibold">1. GitHub Webhook Ingest</span>
+                    </div>
+                    <span className="text-muted-foreground">pull_request.opened</span>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-lg bg-muted/40 p-3 border border-border/50">
+                    <div className="flex items-center gap-2.5">
+                      <Workflow className="size-4 text-chart-1" />
+                      <span className="text-foreground font-semibold">2. Temporal Orchestrator</span>
+                    </div>
+                    <span className="text-muted-foreground">ReviewWorkflow()</span>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-lg bg-muted/40 p-3 border border-border/50">
+                    <div className="flex items-center gap-2.5">
+                      <ShieldCheck className="size-4 text-emerald-500" />
+                      <span className="text-foreground font-semibold">3. Deterministic Guardrail</span>
+                    </div>
+                    <span className="text-emerald-500">AST Policy PASS</span>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-lg bg-muted/40 p-3 border border-border/50">
+                    <div className="flex items-center gap-2.5">
+                      <Bot className="size-4 text-indigo-500" />
+                      <span className="text-foreground font-semibold">4. Multi-Agent AI Review</span>
+                    </div>
+                    <span className="text-indigo-400">DeepDiff Analysis</span>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-lg bg-muted/40 p-3 border border-border/50">
+                    <div className="flex items-center gap-2.5">
+                      <Activity className="size-4 text-sky-500" />
+                      <span className="text-foreground font-semibold">5. Live SSE Stream Relay</span>
+                    </div>
+                    <span className="text-sky-400">Port 4001 Push</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* --- Social Proof & Testimonials Section --- */}
+        <section className="py-20 md:py-28 border-b border-border/40">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="text-center max-w-3xl mx-auto space-y-4">
+              <Badge variant="outline" className="text-xs uppercase tracking-wider text-primary">
+                Testimonials
+              </Badge>
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+                Loved by Modern Engineering Teams
+              </h2>
+              <p className="text-base text-muted-foreground">
+                Here is what engineering leaders and security architects say about shipping with
+                DevOrbit.
+              </p>
+            </div>
+
+            <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+              <Card className="border-border/60 bg-card/60 p-6 space-y-4">
+                <p className="text-sm text-muted-foreground leading-relaxed italic">
+                  &ldquo;DevOrbit has cut our pull request review turnaround by over 70%. The AST
+                  guardrails catch subtle security issues and secret leaks that standard linters miss
+                  completely.&rdquo;
+                </p>
+                <div className="flex items-center gap-3 pt-2 border-t border-border/40">
+                  <div className="size-9 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-xs">
+                    AK
+                  </div>
+                  <div>
+                    <div className="text-xs font-semibold text-foreground">Alex Kravitz</div>
+                    <div className="text-[11px] text-muted-foreground">VP of Engineering, ScaleCloud</div>
+                  </div>
+                </div>
+              </Card>
+
+              <Card className="border-border/60 bg-card/60 p-6 space-y-4">
+                <p className="text-sm text-muted-foreground leading-relaxed italic">
+                  &ldquo;The zero-retention code privacy model gave our security team immediate
+                  confidence to adopt DevOrbit across all 50+ enterprise repositories.&rdquo;
+                </p>
+                <div className="flex items-center gap-3 pt-2 border-t border-border/40">
+                  <div className="size-9 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-500 font-bold text-xs">
+                    SM
+                  </div>
+                  <div>
+                    <div className="text-xs font-semibold text-foreground">Sarah Miller</div>
+                    <div className="text-[11px] text-muted-foreground">Head of AppSec, FinSecure</div>
+                  </div>
+                </div>
+              </Card>
+
+              <Card className="border-border/60 bg-card/60 p-6 space-y-4">
+                <p className="text-sm text-muted-foreground leading-relaxed italic">
+                  &ldquo;The Project Brain chat and telemetry charts give our tech leads clear
+                  visibility into cycle times, velocity bottlenecks, and code health trends.&rdquo;
+                </p>
+                <div className="flex items-center gap-3 pt-2 border-t border-border/40">
+                  <div className="size-9 rounded-full bg-sky-500/20 flex items-center justify-center text-sky-500 font-bold text-xs">
+                    DL
+                  </div>
+                  <div>
+                    <div className="text-xs font-semibold text-foreground">David Liu</div>
+                    <div className="text-[11px] text-muted-foreground">Staff Architect, DataFlow</div>
+                  </div>
+                </div>
+              </Card>
+            </div>
+          </div>
+        </section>
+
+        {/* --- High Conversion CTA Banner --- */}
+        <section className="py-20 md:py-28 relative overflow-hidden bg-primary/5">
+          <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8 text-center space-y-6 relative z-10">
+            <h2 className="text-3xl sm:text-4xl md:text-5xl font-extrabold tracking-tight text-foreground">
+              Ready to Accelerate Your Engineering Workflow?
+            </h2>
+            <p className="text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed">
+              Join thousands of developers shipping faster, cleaner, and more secure code every day.
+              Get started with DevOrbit in under 2 minutes.
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
+              <Link href="/sign-in">
+                <Button size="lg" className="h-12 px-8 text-base font-semibold gap-2 shadow-lg">
+                  <span>Get Started for Free</span>
+                  <ArrowRight className="size-4" />
+                </Button>
+              </Link>
+              <Link href="/pricing">
+                <Button variant="outline" size="lg" className="h-12 px-6 text-base font-medium">
+                  Compare Pricing Plans
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* Global Marketing Footer */}
+      <MarketingFooter />
+    </div>
   );
 }

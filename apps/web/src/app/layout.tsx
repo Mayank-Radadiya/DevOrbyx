@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
+import type { Metadata } from "next";
 import "./globals.css";
 import { Geist, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 import { cn } from "@/lib/utils";
 import Provider from "@/provider/provider";
 import { CommandMenu } from "@/components/layout/command-menu";
+import { CookieBanner } from "@/components/compliance/cookie-banner";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 const instrumentSerif = Instrument_Serif({
@@ -16,6 +18,77 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-mono",
 });
+
+const baseUrl =
+  process.env.NEXT_PUBLIC_APP_URL ||
+  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+
+export const metadata: Metadata = {
+  metadataBase: new URL(baseUrl),
+  title: {
+    default: "DevOrbit — Autonomous AI Software Engineering Platform",
+    template: "%s | DevOrbit",
+  },
+  description:
+    "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
+  applicationName: "DevOrbit",
+  authors: [{ name: "DevOrbit Team", url: baseUrl }],
+  creator: "DevOrbit",
+  publisher: "DevOrbit",
+  keywords: [
+    "AI Code Review",
+    "Autonomous AI Agent",
+    "Software Engineering Platform",
+    "Pull Request Automation",
+    "Security Guardrails",
+    "GitHub App",
+    "Developer Tools",
+    "Engineering Analytics",
+    "Code Quality",
+    "DevOrbit",
+  ],
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: baseUrl,
+    siteName: "DevOrbit",
+    title: "DevOrbit — Autonomous AI Software Engineering Platform",
+    description:
+      "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
+    images: [
+      {
+        url: "/icons/logo.svg",
+        width: 1200,
+        height: 630,
+        alt: "DevOrbit — Autonomous AI Software Engineering Platform",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "DevOrbit — Autonomous AI Software Engineering Platform",
+    description:
+      "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
+    images: ["/icons/logo.svg"],
+    creator: "@devorbyx",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+  icons: {
+    icon: "/icons/logo.svg",
+    shortcut: "/icons/logo.svg",
+    apple: "/icons/logo.svg",
+  },
+};
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -34,6 +107,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Provider>
           <CommandMenu />
           <main>{children}</main>
+          <CookieBanner />
         </Provider>
       </body>
     </html>
