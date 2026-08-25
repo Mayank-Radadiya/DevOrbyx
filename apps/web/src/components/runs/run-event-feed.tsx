@@ -23,6 +23,12 @@ function eventColor(type: string): string {
   return EVENT_COLORS[type] || "bg-muted text-muted-foreground";
 }
 
+function formatTimestamp(ts: string): string {
+  const date = new Date(ts);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour12: false });
+}
+
 interface RunEventFeedProps {
   events: RunEvent[];
   connected: boolean;
@@ -73,6 +79,12 @@ export function RunEventFeed({ events, connected, className }: RunEventFeedProps
         ) : (
           events.map((e) => (
             <div key={e.id} className="flex items-start gap-2 text-sm">
+              <time
+                dateTime={e.timestamp}
+                className="shrink-0 pt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground"
+              >
+                {formatTimestamp(e.timestamp)}
+              </time>
               <Badge
                 variant="outline"
                 className={cn("shrink-0 font-mono text-[11px]", eventColor(e.event_type))}
