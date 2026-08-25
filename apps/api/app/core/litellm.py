@@ -69,6 +69,25 @@ async def resolve_byok_api_key(
     return str(key) if key else None
 
 
+async def byok_request_fields(
+    org_id: str | None,
+    model_name: str,
+    override: str | None = None,
+) -> tuple[str | None, dict[str, str], str]:
+    """Resolve BYOK routing fields for a LiteLLM proxy request (Task 114).
+
+    Returns ``(bearer_token, extra_body, key_source)``. The tenant key travels
+    in the JSON body as ``api_key`` (clientside credentials — the proxy is
+    configured with configurable_clientside_auth_params) while the Bearer
+    token stays the platform key, keeping proxy auth and cost hooks uniform.
+    Log ``key_source``, never the key itself.
+    """
+    byok = await resolve_byok_api_key(org_id, model_name, override)
+    if byok:
+        return settings.LITELLM_MASTER_KEY, {"api_key": byok}, "byok"
+    return settings.LITELLM_MASTER_KEY, {}, "platform_default"
+
+
 # Task 115-117: repo-default model resolution with a small in-process cache.
 _MODEL_CACHE: dict[str, tuple[float, str | None]] = {}
 _MODEL_CACHE_TTL = 60.0
@@ -139,8 +158,10 @@ async def call_litellm_json[T: BaseModel](
     base_url = (settings.LITELLM_PROXY_URL or "http://localhost:4000").rstrip("/")
     endpoint = f"{base_url}/chat/completions"
     resolved_model = model or settings.RUN_PLAN_MODEL
-    byok_key = await resolve_byok_api_key(org_id, resolved_model, api_key_override)
-    auth_token = byok_key or settings.LITELLM_MASTER_KEY
+    auth_token, byok_body, key_source = await byok_request_fields(
+        org_id, resolved_model, api_key_override
+    )
+    logger.info("LiteLLM call key_source=%s model=%s", key_source, resolved_model)
     headers = {"Content-Type": "application/json"}
     if auth_token:
         headers["Authorization"] = f"Bearer {auth_token}"
@@ -172,6 +193,7 @@ async def call_litellm_json[T: BaseModel](
         },
         **({"metadata": metadata} if metadata else {}),
     }
+    payload.update(byok_body)
 
     should_close_client = False
     if client is None:
@@ -269,4 +291,4 @@ async def call_litellm_json[T: BaseModel](
     }
 
 
-__all__ = ["call_litellm_json"]
+__all__ = ["call_litellm_json", "byok_request_fields", "resolve_byok_api_key"]

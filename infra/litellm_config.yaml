@@ -1,6 +1,11 @@
 # LiteLLM Proxy Configuration for DevOrbyx
 # Routes OpenAI-format completion/embedding calls to upstream providers.
 # API keys are dynamically resolved from environment variables at runtime.
+#
+# Task 114 (BYOK): every model declares configurable_clientside_auth_params
+# so a tenant-supplied "api_key" field in the request BODY overrides the
+# static platform credential for that single request. The Bearer token is
+# always the platform master key; tenant keys never travel as Bearer.
 
 model_list:
   # --- Google Gemini Models (Free Tier on Google AI Studio) ---
@@ -8,48 +13,58 @@ model_list:
     litellm_params:
       model: gemini/gemini-3.7-flash
       api_key: os.environ/GEMINI_API_KEY
+      configurable_clientside_auth_params: ["api_key"]
 
   - model_name: gemini-flash-latest
     litellm_params:
       model: gemini/gemini-flash-latest
       api_key: os.environ/GEMINI_API_KEY
+      configurable_clientside_auth_params: ["api_key"]
 
   - model_name: gemini-3-flash-preview
     litellm_params:
       model: gemini/gemini-3-flash-preview
       api_key: os.environ/GEMINI_API_KEY
+      configurable_clientside_auth_params: ["api_key"]
 
   # --- OpenRouter Free Models ---
   - model_name: openrouter-gemini-free
     litellm_params:
       model: openrouter/google/gemini-2.0-flash-exp:free
       api_key: os.environ/OPENROUTER_API_KEY
+      configurable_clientside_auth_params: ["api_key"]
 
   - model_name: openrouter-llama-free
     litellm_params:
       model: openrouter/meta-llama/llama-3.3-70b-instruct:free
       api_key: os.environ/OPENROUTER_API_KEY
+      configurable_clientside_auth_params: ["api_key"]
 
   - model_name: openrouter-deepseek-free
     litellm_params:
       model: openrouter/deepseek/deepseek-r1:free
       api_key: os.environ/OPENROUTER_API_KEY
+      configurable_clientside_auth_params: ["api_key"]
 
-  # --- Platform-pool provider models; per-tenant BYOK keys route via api_key overrides (Task 114) ---
+  # --- Platform-pool provider models; per-tenant BYOK keys route via
+  #     clientside api_key body field (Task 114) ---
   - model_name: claude-3-5-sonnet-20240620
     litellm_params:
       model: anthropic/claude-3-5-sonnet-20240620
       api_key: os.environ/ANTHROPIC_API_KEY
+      configurable_clientside_auth_params: ["api_key"]
 
   - model_name: gpt-4o
     litellm_params:
       model: openai/gpt-4o
       api_key: os.environ/OPENAI_API_KEY
+      configurable_clientside_auth_params: ["api_key"]
 
   - model_name: text-embedding-3-small
     litellm_params:
       model: openai/text-embedding-3-small
       api_key: os.environ/OPENAI_API_KEY
+      configurable_clientside_auth_params: ["api_key"]
 
 litellm_settings:
   drop_params: true
