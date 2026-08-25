@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { z } from "zod";
-import { readDb, repoMetrics, repos } from "@/db";
+import { readDb, repoMetrics, repos, runs } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 
 export const dynamic = "force-dynamic";
@@ -111,6 +111,20 @@ export const GET = withRole("maintainer", async (req: NextRequest, { orgId }) =>
     const overallAiApprovalRate =
       sumTotalPrReviews > 0 ? Number(((sumApprovedPrs / sumTotalPrReviews) * 100).toFixed(2)) : 0;
 
+    // Task 119 spec'd org stats: lifetime runs, PRs opened via runs, spend this month.
+    const monthStart = new Date();
+    monthStart.setUTCDate(1);
+    monthStart.setUTCHours(0, 0, 0, 0);
+    const [runStats] = await readDb
+      .select({
+        totalRuns: sql<number>`COUNT(*)::int`,
+        prsOpened: sql<number>`COUNT(${runs.prUrl})::int`,
+        spendThisMonth: sql<string>`COALESCE(SUM(CASE WHEN ${runs.createdAt} >= ${monthStart.toISOString()} THEN ${runs.totalCost} ELSE 0 END), 0)::text`,
+      })
+      .from(runs)
+      .innerJoin(repos, eq(runs.repoId, repos.id))
+      .where(eq(repos.orgId, orgId));
+
     return NextResponse.json(
       {
         metrics: timeSeries,
@@ -127,6 +141,9 @@ export const GET = withRole("maintainer", async (req: NextRequest, { orgId }) =>
           total_guardrail_violations: sumTotalGuardrailViolations,
           criticalViolations: sumCriticalViolations,
           critical_violations: sumCriticalViolations,
+          totalRuns: Number(runStats?.totalRuns ?? 0),
+          prsOpened: Number(runStats?.prsOpened ?? 0),
+          spendThisMonth: Number(runStats?.spendThisMonth ?? 0),
         },
       },
       { status: 200 }

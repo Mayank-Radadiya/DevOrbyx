@@ -2,12 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { GitPullRequest, ShieldAlert, TrendingUp } from "lucide-react";
+import { Activity, DollarSign, GitPullRequest, ShieldAlert, TrendingUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
 interface MetricsSummary {
+  totalRuns?: number;
+  prsOpened?: number;
+  spendThisMonth?: number;
   totalPrReviews?: number;
   approvedPrs?: number;
   overallAiApprovalRate?: number;
@@ -81,6 +84,24 @@ export function OrgOverviewView({ orgId, slug }: { orgId: string; slug: string }
 
   const stats = [
     {
+      label: "Total runs",
+      value: (summary.totalRuns ?? 0).toLocaleString(),
+      icon: Activity,
+      testid: "stat-total-runs",
+    },
+    {
+      label: "PRs opened",
+      value: (summary.prsOpened ?? 0).toLocaleString(),
+      icon: GitPullRequest,
+      testid: "stat-prs-opened",
+    },
+    {
+      label: "Spend this month",
+      value: `$${(summary.spendThisMonth ?? 0).toFixed(4)}`,
+      icon: DollarSign,
+      testid: "stat-spend-month",
+    },
+    {
       label: "PR reviews (30d)",
       value: summary.totalPrReviews ?? 0,
       icon: GitPullRequest,
@@ -105,6 +126,7 @@ export function OrgOverviewView({ orgId, slug }: { orgId: string; slug: string }
   return (
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-3" data-testid="overview-stats">
+        {" "}
         {stats.map(({ label, value, icon: Icon, testid }) => (
           <Card key={testid}>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
