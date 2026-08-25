@@ -414,6 +414,13 @@
       "when": 1787667326941,
       "tag": "0058_useful_vertigo",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1787669276174,
+      "tag": "0059_brave_maggott",
+      "breakpoints": true
     }
   ]
 }

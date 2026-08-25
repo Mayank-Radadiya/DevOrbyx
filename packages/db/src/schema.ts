@@ -391,6 +391,39 @@ export type LeadTime = InferSelectModel<typeof leadTimes>;
 export type NewLeadTime = InferInsertModel<typeof leadTimes>;
 
 /**
+ * Code Metrics table — Per-PR size/review/churn records captured from GitHub
+ * `pull_request` (merged) and `pull_request_review` webhooks for code quality
+ * analytics (Task 135). One row per merged PR; review_duration_minutes is null
+ * for self-merged PRs with no reviews and excluded from review-time averages.
+ */
+export const codeMetrics = pgTable(
+  "code_metrics",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    prNumber: integer("pr_number").notNull(),
+    linesAdded: integer("lines_added").default(0).notNull(),
+    linesDeleted: integer("lines_deleted").default(0).notNull(),
+    reviewDurationMinutes: integer("review_duration_minutes"),
+    isRevert: boolean("is_revert").default(false).notNull(),
+    isBot: boolean("is_bot").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique("code_metrics_repo_id_pr_number_unique").on(t.repoId, t.prNumber),
+    index("code_metrics_repo_id_idx").on(t.repoId),
+    index("code_metrics_created_at_idx").on(t.createdAt),
+  ]
+);
+
+export type CodeMetric = InferSelectModel<typeof codeMetrics>;
+export type NewCodeMetric = InferInsertModel<typeof codeMetrics>;
+
+/**
  * Incident Status ENUM — Lifecycle stages of a production outage or incident.
  */
 export const incidentStatusEnum = pgEnum("incident_status", [
@@ -1913,6 +1946,7 @@ export const reposRelations = relations(repos, ({ one, many }) => ({
   deployments: many(deployments),
   leadTimes: many(leadTimes),
   incidents: many(incidents),
+  codeMetrics: many(codeMetrics),
 }));
 
 export const deploymentsRelations = relations(deployments, ({ one, many }) => ({
@@ -1926,6 +1960,13 @@ export const deploymentsRelations = relations(deployments, ({ one, many }) => ({
 export const leadTimesRelations = relations(leadTimes, ({ one }) => ({
   repo: one(repos, {
     fields: [leadTimes.repoId],
+    references: [repos.id],
+  }),
+}));
+
+export const codeMetricsRelations = relations(codeMetrics, ({ one }) => ({
+  repo: one(repos, {
+    fields: [codeMetrics.repoId],
     references: [repos.id],
   }),
 }));
@@ -2403,6 +2444,12 @@ export const insertLeadTimeSchema = createInsertSchema(leadTimes);
 export const selectLeadTimeSchema = createSelectSchema(leadTimes);
 export type InsertLeadTime = InferInsertModel<typeof leadTimes>;
 export type SelectLeadTime = InferSelectModel<typeof leadTimes>;
+
+// Code Metrics
+export const insertCodeMetricSchema = createInsertSchema(codeMetrics);
+export const selectCodeMetricSchema = createSelectSchema(codeMetrics);
+export type InsertCodeMetric = InferInsertModel<typeof codeMetrics>;
+export type SelectCodeMetric = InferSelectModel<typeof codeMetrics>;
 
 // Incidents
 export const incidentStatusZodSchema = z.enum(incidentStatusEnum.enumValues);
