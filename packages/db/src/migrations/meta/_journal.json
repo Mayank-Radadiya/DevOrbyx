@@ -372,6 +372,55 @@
       "when": 1787595452492,
       "tag": "0052_natural_gravity",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1787663441699,
+      "tag": "0053_solid_calypso",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1787663680586,
+      "tag": "0054_cheerful_calypso",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1787664548418,
+      "tag": "0055_flawless_hawkeye",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1787666494608,
+      "tag": "0056_demonic_mongu",
+      "breakpoints": true
+    },
+    {
+      "idx": 57,
+      "version": "7",
+      "when": 1787666663311,
+      "tag": "0057_young_blue_shield",
+      "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1787667326941,
+      "tag": "0058_useful_vertigo",
+      "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1787669276174,
+      "tag": "0059_brave_maggott",
+      "breakpoints": true
     }
   ]
 }

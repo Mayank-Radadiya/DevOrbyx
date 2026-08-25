@@ -11,10 +11,30 @@ from app.activities.audit_streaming import (
 )
 from app.activities.budget_activities import rotate_budget_periods_activity
 from app.activities.commit_summary import generate_commit_summary_activity
+from app.activities.custom_rules import (
+    fetch_active_custom_rules_activity,
+    persist_custom_rule_violations_activity,
+    scan_diff_for_custom_rules_activity,
+)
 from app.activities.data_export import (
     aggregate_user_data_activity,
     generate_and_upload_export_file_activity,
     notify_user_data_export_activity,
+)
+from app.activities.dependency_scanning import (
+    fetch_and_parse_lockfiles_activity,
+    find_lockfiles_activity,
+    persist_vulnerabilities_activity,
+    query_osv_batch_activity,
+)
+from app.activities.embedding_activities import (
+    chunk_codebase_activity,
+    cleanup_clone_directory_activity,
+    clear_repo_code_embeddings_activity,
+    delete_code_embeddings_for_files_activity,
+    embed_and_upsert_activity,
+    fetch_and_filter_activity,
+    fetch_and_filter_specific_files_activity,
 )
 from app.activities.github_git_activities import (
     commit_fix_activity,
@@ -75,6 +95,12 @@ from app.activities.run_planning import (
 )
 from app.activities.run_publish import create_pr_activity
 from app.activities.run_testing import run_tests_activity
+from app.activities.secret_scan import (
+    dispatch_secret_alert_activity,
+    fetch_commit_diff_activity,
+    persist_leaked_secrets_activity,
+    scan_diff_activity,
+)
 from app.activities.webhook_activities import (
     check_and_deactivate_webhook_activity,
     deliver_webhook_activity,
@@ -91,7 +117,9 @@ from app.workflows.budget_rotation_workflow import (
     BudgetRotationWorkflow,
     ensure_budget_rotation_schedule,
 )
+from app.workflows.custom_rule_scan_workflow import CustomRuleScanWorkflow
 from app.workflows.data_export_workflow import DataExportWorkflow
+from app.workflows.dependency_scanning_workflow import DependencyScanWorkflow
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
 from app.workflows.issue_triage import IssueTriageWorkflow
@@ -102,6 +130,10 @@ from app.workflows.metrics_workflow import (
 )
 from app.workflows.pr_review import PRReviewWorkflow
 from app.workflows.remediation_workflow import AutoFixWorkflow
+from app.workflows.repo_indexing_workflow import (
+    IncrementalIndexWorkflow,
+    RepositoryIndexWorkflow,
+)
 from app.workflows.retention_workflow import (
     SCHEDULE_ID as RETENTION_SCHEDULE_ID,
 )
@@ -110,6 +142,7 @@ from app.workflows.retention_workflow import (
     ensure_retention_schedule,
 )
 from app.workflows.run_workflow import RunWorkflow
+from app.workflows.secret_scanning_workflow import SecretScanWorkflow
 from app.workflows.webhook_dispatch_workflow import WebhookDispatchWorkflow
 
 logger = logging.getLogger("devorbyx.workers.ingestion")
@@ -167,6 +200,24 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     generate_and_upload_export_file_activity,
     notify_user_data_export_activity,
     rotate_budget_periods_activity,
+    find_lockfiles_activity,
+    fetch_and_parse_lockfiles_activity,
+    query_osv_batch_activity,
+    persist_vulnerabilities_activity,
+    fetch_commit_diff_activity,
+    scan_diff_activity,
+    persist_leaked_secrets_activity,
+    dispatch_secret_alert_activity,
+    fetch_active_custom_rules_activity,
+    scan_diff_for_custom_rules_activity,
+    persist_custom_rule_violations_activity,
+    fetch_and_filter_activity,
+    chunk_codebase_activity,
+    embed_and_upsert_activity,
+    delete_code_embeddings_for_files_activity,
+    clear_repo_code_embeddings_activity,
+    fetch_and_filter_specific_files_activity,
+    cleanup_clone_directory_activity,
 ]
 
 
@@ -183,6 +234,11 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     WebhookDispatchWorkflow,
     DataExportWorkflow,
     BudgetRotationWorkflow,
+    DependencyScanWorkflow,
+    SecretScanWorkflow,
+    CustomRuleScanWorkflow,
+    RepositoryIndexWorkflow,
+    IncrementalIndexWorkflow,
 ]
 
 

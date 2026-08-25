@@ -330,6 +330,150 @@ export type RepoMetric = InferSelectModel<typeof repoMetrics>;
 export type NewRepoMetric = InferInsertModel<typeof repoMetrics>;
 
 /**
+ * Deployments table — Successful production deployments captured from GitHub
+ * `deployment_status` webhooks for DORA deployment-frequency metrics (Task 133).
+ */
+export const deployments = pgTable(
+  "deployments",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    environment: varchar("environment", { length: 32 }).notNull(),
+    deployedAt: timestamp("deployed_at", { withTimezone: true, mode: "date" }).notNull(),
+    commitSha: varchar("commit_sha", { length: 40 }).notNull(),
+  },
+  (t) => [
+    unique("deployments_repo_env_sha_deployed_at_unique").on(
+      t.repoId,
+      t.environment,
+      t.commitSha,
+      t.deployedAt
+    ),
+    index("deployments_repo_id_idx").on(t.repoId),
+    index("deployments_deployed_at_idx").on(t.deployedAt),
+  ]
+);
+
+export type Deployment = InferSelectModel<typeof deployments>;
+export type NewDeployment = InferInsertModel<typeof deployments>;
+
+/**
+ * Lead Times table — PR cycle time records captured from merged GitHub pull
+ * request webhooks for DORA lead-time-for-changes metrics (Task 133).
+ */
+export const leadTimes = pgTable(
+  "lead_times",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    prNumber: integer("pr_number").notNull(),
+    // created_at = when the PR was opened (per Task 133 spec)
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    mergedAt: timestamp("merged_at", { withTimezone: true, mode: "date" }).notNull(),
+    leadTimeMinutes: integer("lead_time_minutes").notNull(),
+  },
+  (t) => [
+    unique("lead_times_repo_id_pr_number_unique").on(t.repoId, t.prNumber),
+    index("lead_times_repo_id_idx").on(t.repoId),
+    index("lead_times_merged_at_idx").on(t.mergedAt),
+  ]
+);
+
+export type LeadTime = InferSelectModel<typeof leadTimes>;
+export type NewLeadTime = InferInsertModel<typeof leadTimes>;
+
+/**
+ * Code Metrics table — Per-PR size/review/churn records captured from GitHub
+ * `pull_request` (merged) and `pull_request_review` webhooks for code quality
+ * analytics (Task 135). One row per merged PR; review_duration_minutes is null
+ * for self-merged PRs with no reviews and excluded from review-time averages.
+ */
+export const codeMetrics = pgTable(
+  "code_metrics",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    prNumber: integer("pr_number").notNull(),
+    linesAdded: integer("lines_added").default(0).notNull(),
+    linesDeleted: integer("lines_deleted").default(0).notNull(),
+    reviewDurationMinutes: integer("review_duration_minutes"),
+    isRevert: boolean("is_revert").default(false).notNull(),
+    isBot: boolean("is_bot").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique("code_metrics_repo_id_pr_number_unique").on(t.repoId, t.prNumber),
+    index("code_metrics_repo_id_idx").on(t.repoId),
+    index("code_metrics_created_at_idx").on(t.createdAt),
+  ]
+);
+
+export type CodeMetric = InferSelectModel<typeof codeMetrics>;
+export type NewCodeMetric = InferInsertModel<typeof codeMetrics>;
+
+/**
+ * Incident Status ENUM — Lifecycle stages of a production outage or incident.
+ */
+export const incidentStatusEnum = pgEnum("incident_status", [
+  "investigating",
+  "identified",
+  "resolved",
+]);
+
+export type IncidentStatus = (typeof incidentStatusEnum.enumValues)[number];
+
+/**
+ * Incident Severity ENUM — Impact classification for incidents.
+ */
+export const incidentSeverityEnum = pgEnum("incident_severity", ["sev1", "sev2", "sev3"]);
+
+export type IncidentSeverity = (typeof incidentSeverityEnum.enumValues)[number];
+
+/**
+ * Incidents table — Outages and service degradations for DORA MTTR and CFR calculation (Task 134).
+ */
+export const incidents = pgTable(
+  "incidents",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 255 }).notNull(),
+    status: incidentStatusEnum("status").default("investigating").notNull(),
+    severity: incidentSeverityEnum("severity").default("sev2").notNull(),
+    causedByDeploymentId: uuid("caused_by_deployment_id").references(() => deployments.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true, mode: "date" }),
+  },
+  (t) => [
+    index("incidents_repo_id_idx").on(t.repoId),
+    index("incidents_created_at_idx").on(t.createdAt),
+    index("incidents_status_idx").on(t.status),
+    index("incidents_caused_by_deployment_id_idx").on(t.causedByDeploymentId),
+  ]
+);
+
+export type Incident = InferSelectModel<typeof incidents>;
+export type NewIncident = InferInsertModel<typeof incidents>;
+
+/**
  * Run Status ENUM — 21-state lifecycle tracking for autonomous agent execution.
  */
 export const runStatusEnum = pgEnum("run_status", [
@@ -701,6 +845,45 @@ export type RepoDocument = Embedding;
 export type NewRepoDocument = NewEmbedding;
 
 /**
+ * Code Embeddings table — Vector database and codebase embeddings for full repository RAG indexing (Task 136).
+ * Columns:
+ * id (uuid, pk)
+ * repo_id (uuid, references repos, not null)
+ * file_path (varchar, not null)
+ * chunk_index (integer, not null)
+ * content (text, not null)
+ * embedding (vector(1536), not null)
+ * commit_sha (varchar, not null)
+ * updated_at (timestamp, default now)
+ */
+export const codeEmbeddings = pgTable(
+  "code_embeddings",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    filePath: varchar("file_path", { length: 1024 }).notNull(),
+    chunkIndex: integer("chunk_index").notNull(),
+    content: text("content").notNull(),
+    embedding: vector("embedding", { dimensions: 1536 }).notNull(),
+    commitSha: varchar("commit_sha", { length: 255 }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("code_embeddings_embedding_hnsw_idx").using("hnsw", t.embedding.op("vector_cosine_ops")),
+    index("code_embeddings_repo_id_idx").on(t.repoId),
+    index("code_embeddings_repo_id_file_path_idx").on(t.repoId, t.filePath),
+    index("code_embeddings_repo_commit_sha_idx").on(t.repoId, t.commitSha),
+  ]
+);
+
+export type CodeEmbedding = InferSelectModel<typeof codeEmbeddings>;
+export type NewCodeEmbedding = InferInsertModel<typeof codeEmbeddings>;
+
+/**
  * Notification Type ENUM — Severity classifications for in-app system alerts
  * (Task 77: 'success' | 'info' | 'warning' | 'error').
  */
@@ -796,6 +979,41 @@ export const personalAccessTokens = pgTable(
 
 export type PersonalAccessToken = InferSelectModel<typeof personalAccessTokens>;
 export type NewPersonalAccessToken = InferInsertModel<typeof personalAccessTokens>;
+
+/**
+ * Organization API Keys table — Headless machine-to-machine (M2M) tokens for the Public REST API (/api/v1).
+ * Unlike PATs, these are not tied to a user; they act on behalf of the organization with explicit scopes.
+ */
+export const ORG_API_KEY_SCOPES = ["read:repos", "write:repos", "read:guardrails"] as const;
+
+export type OrgApiKeyScope = (typeof ORG_API_KEY_SCOPES)[number];
+
+export const orgApiKeys = pgTable(
+  "org_api_keys",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 255 }).notNull(),
+    keyHash: varchar("key_hash", { length: 255 }).notNull().unique(),
+    prefix: varchar("prefix", { length: 32 }).notNull(),
+    scopes: jsonb("scopes")
+      .$type<OrgApiKeyScope[]>()
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("org_api_keys_org_id_idx").on(t.orgId)]
+);
+
+export type OrgApiKey = InferSelectModel<typeof orgApiKeys>;
+export type NewOrgApiKey = InferInsertModel<typeof orgApiKeys>;
 
 /**
  * SCIM API Bearer Tokens table — Authentication tokens for Enterprise Identity Providers (Okta, Azure AD, etc.).
@@ -1119,6 +1337,47 @@ export type OrgFeatureOverride = InferSelectModel<typeof orgFeatureOverrides>;
 export type NewOrgFeatureOverride = InferInsertModel<typeof orgFeatureOverrides>;
 
 /**
+ * Custom Rule Severity ENUM — Impact levels for deterministic regex-based policy rules (Epic 23, Task 132).
+ */
+export const customRuleSeverityEnum = pgEnum("custom_rule_severity", [
+  "low",
+  "medium",
+  "high",
+  "critical",
+]);
+
+/**
+ * Custom Rules table — Deterministic regex-based policy rules per organization (Epic 23, Task 132).
+ */
+export const customRules = pgTable(
+  "custom_rules",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 255 }).notNull(),
+    description: text("description").notNull(),
+    regexPattern: varchar("regex_pattern", { length: 1024 }).notNull(),
+    fileGlob: varchar("file_glob", { length: 255 }).default("*").notNull(),
+    severity: customRuleSeverityEnum("severity").default("medium").notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("custom_rules_org_id_idx").on(t.orgId),
+    index("custom_rules_org_id_is_active_idx").on(t.orgId, t.isActive),
+  ]
+);
+
+export type CustomRuleSeverity = (typeof customRuleSeverityEnum.enumValues)[number];
+export type CustomRule = InferSelectModel<typeof customRules>;
+export type NewCustomRule = InferInsertModel<typeof customRules>;
+
+/**
  * Guardrail Log Severity ENUM — Impact/alert levels for security policy and guardrail violations.
  */
 export const guardrailLogSeverityEnum = pgEnum("guardrail_log_severity", [
@@ -1126,6 +1385,11 @@ export const guardrailLogSeverityEnum = pgEnum("guardrail_log_severity", [
   "warning",
   "critical",
 ]);
+
+/**
+ * Guardrail Log Source ENUM — Source engine generating the violation (AI guardrail vs regex custom rule).
+ */
+export const guardrailLogSourceEnum = pgEnum("guardrail_log_source", ["ai", "custom_rule"]);
 
 /**
  * Guardrail Logs table — Immutable append-only audit trail recording every time a security
@@ -1143,10 +1407,10 @@ export const guardrailLogs = pgTable(
     repoId: uuid("repo_id")
       .notNull()
       .references(() => repos.id, { onDelete: "cascade" }),
-    guardrailId: uuid("guardrail_id")
-      .notNull()
-      .references(() => guardrails.id, { onDelete: "cascade" }),
-    pullRequestNumber: integer("pull_request_number").notNull(),
+    guardrailId: uuid("guardrail_id").references(() => guardrails.id, { onDelete: "cascade" }),
+    customRuleId: uuid("custom_rule_id").references(() => customRules.id, { onDelete: "cascade" }),
+    source: guardrailLogSourceEnum("source").default("ai").notNull(),
+    pullRequestNumber: integer("pull_request_number"),
     filePath: varchar("file_path", { length: 1024 }).notNull(),
     severity: guardrailLogSeverityEnum("severity").notNull(),
     message: text("message").notNull(),
@@ -1155,12 +1419,14 @@ export const guardrailLogs = pgTable(
   (t) => [
     index("guardrail_logs_org_id_created_at_idx").on(t.orgId, t.createdAt),
     index("guardrail_logs_guardrail_id_idx").on(t.guardrailId),
+    index("guardrail_logs_custom_rule_id_idx").on(t.customRuleId),
     index("guardrail_logs_repo_id_idx").on(t.repoId),
     index("guardrail_logs_repo_id_created_at_idx").on(t.repoId, t.createdAt),
   ]
 );
 
 export type GuardrailLogSeverity = (typeof guardrailLogSeverityEnum.enumValues)[number];
+export type GuardrailLogSource = (typeof guardrailLogSourceEnum.enumValues)[number];
 export type GuardrailLog = InferSelectModel<typeof guardrailLogs>;
 export type NewGuardrailLog = InferInsertModel<typeof guardrailLogs>;
 
@@ -1399,6 +1665,119 @@ export type UserFeedbackStatus = (typeof userFeedbackStatusEnum.enumValues)[numb
 export type UserFeedback = InferSelectModel<typeof userFeedback>;
 export type NewUserFeedback = InferInsertModel<typeof userFeedback>;
 
+/**
+ * Dependency Vulnerability Severity ENUM — CVSS / advisory severity tier for SCA findings.
+ */
+export const dependencyVulnerabilitySeverityEnum = pgEnum("dependency_vulnerability_severity", [
+  "low",
+  "medium",
+  "high",
+  "critical",
+  "unknown",
+]);
+
+/**
+ * Dependency Vulnerability Status ENUM — Lifecycle state of detected dependency vulnerabilities.
+ */
+export const dependencyVulnerabilityStatusEnum = pgEnum("dependency_vulnerability_status", [
+  "open",
+  "resolved",
+  "ignored",
+]);
+
+/**
+ * Dependency Vulnerabilities table — Software Composition Analysis (SCA) findings from OSV.
+ */
+export const dependencyVulnerabilities = pgTable(
+  "dependency_vulnerabilities",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    packageName: varchar("package_name", { length: 255 }).notNull(),
+    version: varchar("version", { length: 255 }).notNull(),
+    ecosystem: varchar("ecosystem", { length: 64 }).notNull(),
+    vulnerabilityId: varchar("vulnerability_id", { length: 255 }).notNull(),
+    severity: dependencyVulnerabilitySeverityEnum("severity").default("unknown").notNull(),
+    fixedIn: varchar("fixed_in", { length: 255 }),
+    status: dependencyVulnerabilityStatusEnum("status").default("open").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("dependency_vulnerabilities_repo_package_vuln_idx").on(
+      t.repoId,
+      t.packageName,
+      t.vulnerabilityId
+    ),
+    index("dependency_vulnerabilities_repo_id_idx").on(t.repoId),
+    index("dependency_vulnerabilities_repo_id_status_idx").on(t.repoId, t.status),
+  ]
+);
+
+export type DependencyVulnerabilitySeverity =
+  (typeof dependencyVulnerabilitySeverityEnum.enumValues)[number];
+export type DependencyVulnerabilityStatus =
+  (typeof dependencyVulnerabilityStatusEnum.enumValues)[number];
+export type DependencyVulnerability = InferSelectModel<typeof dependencyVulnerabilities>;
+export type NewDependencyVulnerability = InferInsertModel<typeof dependencyVulnerabilities>;
+
+/**
+ * Leaked Secret Status ENUM — Triage lifecycle for secret scanning findings (Epic 23, Task 130).
+ */
+export const leakedSecretStatusEnum = pgEnum("leaked_secret_status", [
+  "open",
+  "resolved",
+  "false_positive",
+]);
+
+/**
+ * Leaked Secrets table — Findings from the push-event secret scanner (Epic 23, Task 130).
+ *
+ * Zero-Retention Policy: the raw secret value is NEVER stored. Only a truncated
+ * hint (e.g. 'AKIA...XXXX') is kept so developers can locate the line without
+ * re-exposing the credential.
+ */
+export const leakedSecrets = pgTable(
+  "leaked_secrets",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    commitSha: varchar("commit_sha", { length: 40 }).notNull(),
+    filePath: varchar("file_path", { length: 1024 }).notNull(),
+    lineNumber: integer("line_number").notNull(),
+    secretType: varchar("secret_type", { length: 64 }).notNull(),
+    secretHint: varchar("secret_hint", { length: 32 }),
+    status: leakedSecretStatusEnum("status").default("open").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("leaked_secrets_repo_file_line_type_idx").on(
+      t.repoId,
+      t.filePath,
+      t.lineNumber,
+      t.secretType
+    ),
+    index("leaked_secrets_org_id_idx").on(t.orgId),
+    index("leaked_secrets_repo_status_idx").on(t.repoId, t.status),
+  ]
+);
+
+export type LeakedSecretStatus = (typeof leakedSecretStatusEnum.enumValues)[number];
+export type LeakedSecret = InferSelectModel<typeof leakedSecrets>;
+export type NewLeakedSecret = InferInsertModel<typeof leakedSecrets>;
+
 // ==============================================================================
 // Relational Graph Definitions (Relations API)
 // ==============================================================================
@@ -1426,12 +1805,14 @@ export const orgsRelations = relations(orgs, ({ one, many }) => ({
   byokKeys: many(byokKeys),
   notifications: many(notifications),
   guardrails: many(guardrails),
+  customRules: many(customRules),
   auditLogs: many(auditLogs),
   usage: one(orgUsage),
   aiActions: many(aiActions),
   guardrailLogs: many(guardrailLogs),
   remediationTasks: many(remediationTasks),
   scimTokens: many(scimTokens),
+  apiKeys: many(orgApiKeys),
   auditDestinations: many(auditDestinations),
   ssoConnections: many(ssoConnections),
   feedback: many(userFeedback),
@@ -1448,6 +1829,17 @@ export const scimTokensRelations = relations(scimTokens, ({ one }) => ({
   org: one(orgs, {
     fields: [scimTokens.orgId],
     references: [orgs.id],
+  }),
+}));
+
+export const orgApiKeysRelations = relations(orgApiKeys, ({ one }) => ({
+  org: one(orgs, {
+    fields: [orgApiKeys.orgId],
+    references: [orgs.id],
+  }),
+  creator: one(users, {
+    fields: [orgApiKeys.createdBy],
+    references: [users.id],
   }),
 }));
 
@@ -1544,12 +1936,61 @@ export const reposRelations = relations(repos, ({ one, many }) => ({
   budgetCaps: many(budgetCaps),
   modelConfigs: many(modelConfigs),
   embeddings: many(embeddings),
+  codeEmbeddings: many(codeEmbeddings),
   guardrails: many(guardrails),
   aiActions: many(aiActions),
   guardrailLogs: many(guardrailLogs),
   remediationTasks: many(remediationTasks),
   metrics: many(repoMetrics),
+  dependencyVulnerabilities: many(dependencyVulnerabilities),
+  deployments: many(deployments),
+  leadTimes: many(leadTimes),
+  incidents: many(incidents),
+  codeMetrics: many(codeMetrics),
 }));
+
+export const deploymentsRelations = relations(deployments, ({ one, many }) => ({
+  repo: one(repos, {
+    fields: [deployments.repoId],
+    references: [repos.id],
+  }),
+  incidents: many(incidents),
+}));
+
+export const leadTimesRelations = relations(leadTimes, ({ one }) => ({
+  repo: one(repos, {
+    fields: [leadTimes.repoId],
+    references: [repos.id],
+  }),
+}));
+
+export const codeMetricsRelations = relations(codeMetrics, ({ one }) => ({
+  repo: one(repos, {
+    fields: [codeMetrics.repoId],
+    references: [repos.id],
+  }),
+}));
+
+export const incidentsRelations = relations(incidents, ({ one }) => ({
+  repo: one(repos, {
+    fields: [incidents.repoId],
+    references: [repos.id],
+  }),
+  causedByDeployment: one(deployments, {
+    fields: [incidents.causedByDeploymentId],
+    references: [deployments.id],
+  }),
+}));
+
+export const dependencyVulnerabilitiesRelations = relations(
+  dependencyVulnerabilities,
+  ({ one }) => ({
+    repo: one(repos, {
+      fields: [dependencyVulnerabilities.repoId],
+      references: [repos.id],
+    }),
+  })
+);
 
 export const repoMetricsRelations = relations(repoMetrics, ({ one }) => ({
   repo: one(repos, {
@@ -1675,6 +2116,13 @@ export const embeddingsRelations = relations(embeddings, ({ one }) => ({
   }),
 }));
 
+export const codeEmbeddingsRelations = relations(codeEmbeddings, ({ one }) => ({
+  repo: one(repos, {
+    fields: [codeEmbeddings.repoId],
+    references: [repos.id],
+  }),
+}));
+
 export const notificationsRelations = relations(notifications, ({ one }) => ({
   user: one(users, {
     fields: [notifications.userId],
@@ -1702,6 +2150,14 @@ export const guardrailsRelations = relations(guardrails, ({ one, many }) => ({
   logs: many(guardrailLogs),
 }));
 
+export const customRulesRelations = relations(customRules, ({ one, many }) => ({
+  org: one(orgs, {
+    fields: [customRules.orgId],
+    references: [orgs.id],
+  }),
+  logs: many(guardrailLogs),
+}));
+
 export const guardrailLogsRelations = relations(guardrailLogs, ({ one, many }) => ({
   org: one(orgs, {
     fields: [guardrailLogs.orgId],
@@ -1714,6 +2170,10 @@ export const guardrailLogsRelations = relations(guardrailLogs, ({ one, many }) =
   guardrail: one(guardrails, {
     fields: [guardrailLogs.guardrailId],
     references: [guardrails.id],
+  }),
+  customRule: one(customRules, {
+    fields: [guardrailLogs.customRuleId],
+    references: [customRules.id],
   }),
   remediationTasks: many(remediationTasks),
 }));
@@ -1874,6 +2334,12 @@ export const selectEmbeddingSchema = createSelectSchema(embeddings);
 export type InsertEmbedding = InferInsertModel<typeof embeddings>;
 export type SelectEmbedding = InferSelectModel<typeof embeddings>;
 
+// Code Embeddings (Task 136)
+export const insertCodeEmbeddingSchema = createInsertSchema(codeEmbeddings);
+export const selectCodeEmbeddingSchema = createSelectSchema(codeEmbeddings);
+export type InsertCodeEmbedding = InferInsertModel<typeof codeEmbeddings>;
+export type SelectCodeEmbedding = InferSelectModel<typeof codeEmbeddings>;
+
 // Notifications
 export const insertNotificationSchema = createInsertSchema(notifications);
 export const selectNotificationSchema = createSelectSchema(notifications);
@@ -1967,6 +2433,32 @@ export const selectRepoMetricSchema = createSelectSchema(repoMetrics);
 export type InsertRepoMetric = InferInsertModel<typeof repoMetrics>;
 export type SelectRepoMetric = InferSelectModel<typeof repoMetrics>;
 
+// Deployments
+export const insertDeploymentSchema = createInsertSchema(deployments);
+export const selectDeploymentSchema = createSelectSchema(deployments);
+export type InsertDeployment = InferInsertModel<typeof deployments>;
+export type SelectDeployment = InferSelectModel<typeof deployments>;
+
+// Lead Times
+export const insertLeadTimeSchema = createInsertSchema(leadTimes);
+export const selectLeadTimeSchema = createSelectSchema(leadTimes);
+export type InsertLeadTime = InferInsertModel<typeof leadTimes>;
+export type SelectLeadTime = InferSelectModel<typeof leadTimes>;
+
+// Code Metrics
+export const insertCodeMetricSchema = createInsertSchema(codeMetrics);
+export const selectCodeMetricSchema = createSelectSchema(codeMetrics);
+export type InsertCodeMetric = InferInsertModel<typeof codeMetrics>;
+export type SelectCodeMetric = InferSelectModel<typeof codeMetrics>;
+
+// Incidents
+export const incidentStatusZodSchema = z.enum(incidentStatusEnum.enumValues);
+export const incidentSeverityZodSchema = z.enum(incidentSeverityEnum.enumValues);
+export const insertIncidentSchema = createInsertSchema(incidents);
+export const selectIncidentSchema = createSelectSchema(incidents);
+export type InsertIncident = InferInsertModel<typeof incidents>;
+export type SelectIncident = InferSelectModel<typeof incidents>;
+
 // Remediation Tasks
 export const insertRemediationTaskSchema = createInsertSchema(remediationTasks);
 export const selectRemediationTaskSchema = createSelectSchema(remediationTasks);
@@ -2010,3 +2502,30 @@ export const insertUserFeedbackSchema = createInsertSchema(userFeedback);
 export const selectUserFeedbackSchema = createSelectSchema(userFeedback);
 export type InsertUserFeedback = InferInsertModel<typeof userFeedback>;
 export type SelectUserFeedback = InferSelectModel<typeof userFeedback>;
+
+// Dependency Vulnerabilities
+export const dependencyVulnerabilitySeverityZodSchema = z.enum(
+  dependencyVulnerabilitySeverityEnum.enumValues
+);
+export const dependencyVulnerabilityStatusZodSchema = z.enum(
+  dependencyVulnerabilityStatusEnum.enumValues
+);
+export const insertDependencyVulnerabilitySchema = createInsertSchema(dependencyVulnerabilities);
+export const selectDependencyVulnerabilitySchema = createSelectSchema(dependencyVulnerabilities);
+export type InsertDependencyVulnerability = InferInsertModel<typeof dependencyVulnerabilities>;
+export type SelectDependencyVulnerability = InferSelectModel<typeof dependencyVulnerabilities>;
+
+// Organization API Keys
+export const orgApiKeyScopeZodSchema = z.enum(ORG_API_KEY_SCOPES);
+export const insertOrgApiKeySchema = createInsertSchema(orgApiKeys);
+export const selectOrgApiKeySchema = createSelectSchema(orgApiKeys);
+export type InsertOrgApiKey = InferInsertModel<typeof orgApiKeys>;
+export type SelectOrgApiKey = InferSelectModel<typeof orgApiKeys>;
+
+// Custom Rules
+export const customRuleSeverityZodSchema = z.enum(customRuleSeverityEnum.enumValues);
+export const guardrailLogSourceZodSchema = z.enum(guardrailLogSourceEnum.enumValues);
+export const insertCustomRuleSchema = createInsertSchema(customRules);
+export const selectCustomRuleSchema = createSelectSchema(customRules);
+export type InsertCustomRule = InferInsertModel<typeof customRules>;
+export type SelectCustomRule = InferSelectModel<typeof customRules>;

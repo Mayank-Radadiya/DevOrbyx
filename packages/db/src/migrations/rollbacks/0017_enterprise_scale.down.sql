@@ -84,7 +84,7 @@ ALTER TABLE "orgs" NO FORCE ROW LEVEL SECURITY;
 ALTER TABLE "orgs" DISABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
 
-DROP FUNCTION IF EXISTS current_app_org_id();
+DROP FUNCTION IF EXISTS current_app_org_id() CASCADE;
 --> statement-breakpoint
 
 DROP INDEX IF EXISTS "embeddings_embedding_hnsw_idx";

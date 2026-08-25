@@ -9,9 +9,11 @@ const LINKS = [
   { label: "Issues", segment: "issues" },
   { label: "Runs", segment: "runs" },
   { label: "Remediations", segment: "remediations" },
+  { label: "Dependencies", segment: "dependencies" },
   { label: "Chat", segment: "chat" },
   { label: "Ask", segment: "ask" },
   { label: "Analytics", segment: "analytics" },
+  { label: "Secrets", segment: "secrets" },
   { label: "Settings", segment: "settings" },
 ];
 

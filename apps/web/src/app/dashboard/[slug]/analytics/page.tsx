@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect, notFound } from "next/navigation";
 import { and, asc, eq, gte, sql } from "drizzle-orm";
-import { BarChart3, Building2 } from "lucide-react";
+import { BarChart3, Building2, Flame } from "lucide-react";
 import { db, readDb, orgs, orgMemberships, repoMetrics, repos, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
@@ -199,7 +199,7 @@ export default async function OrgAnalyticsPage({ params }: AnalyticsPageProps) {
     <div className="min-h-screen bg-background p-4 sm:p-8">
       <div className="mx-auto max-w-6xl space-y-6">
         {/* Page Header */}
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
+        <div className="flex flex-col gap-4 border-b border-border/60 pb-5">
           <div className="flex flex-wrap items-center gap-2.5 text-muted-foreground text-sm">
             <span className="flex items-center gap-1.5">
               <Building2 className="size-4" />
@@ -212,14 +212,34 @@ export default async function OrgAnalyticsPage({ params }: AnalyticsPageProps) {
             </span>
           </div>
 
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              Organization Analytics &amp; Insights
-            </h1>
-            <p className="text-muted-foreground text-sm">
-              Executive macro-level view of AI ROI, pull request throughput, and security health
-              across all repositories.
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                Organization Analytics &amp; Insights
+              </h1>
+              <p className="text-muted-foreground text-sm">
+                Executive macro-level view of AI ROI, pull request throughput, and security health
+                across all repositories.
+              </p>
+            </div>
+
+            {/* Sub-nav Tabs */}
+            <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 text-xs">
+              <a
+                href={`/dashboard/${slug}/analytics`}
+                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground shadow-xs"
+              >
+                <BarChart3 className="size-3.5" />
+                <span>Overview</span>
+              </a>
+              <a
+                href={`/dashboard/${slug}/analytics/dora`}
+                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground"
+              >
+                <Flame className="size-3.5 text-amber-500" />
+                <span>DORA Metrics</span>
+              </a>
+            </div>
           </div>
         </div>
 

@@ -1,3 +1,5 @@
+export * from "./local-scan";
+
 import { z } from "zod";
 
 /**

@@ -1,11 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
-import { db, blastRadiusRules, noGoZones, orgs, orgMemberships, repos, type OrgRole } from "@/db";
+import { and, asc, count, eq } from "drizzle-orm";
+import {
+  db,
+  blastRadiusRules,
+  codeEmbeddings,
+  noGoZones,
+  orgs,
+  orgMemberships,
+  repos,
+  type OrgRole,
+} from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { RepoAISettingsView } from "@/components/repos/repo-ai-settings-view";
+import { RepoKnowledgeBaseView } from "@/components/repos/repo-knowledge-base-view";
 import { TestingConfigView } from "@/components/repos/testing-config-view";
 import {
   GuardrailsConfigView,
@@ -89,6 +99,8 @@ export default async function RepoSettingsPage({ params, searchParams }: RepoSet
       isActive: repos.isActive,
       aiIssueTriageEnabled: repos.aiIssueTriageEnabled,
       aiPrReviewEnabled: repos.aiPrReviewEnabled,
+      ingestionStatus: repos.ingestionStatus,
+      updatedAt: repos.updatedAt,
       testCommand: repos.testCommand,
       lintCommand: repos.lintCommand,
     })
@@ -98,6 +110,17 @@ export default async function RepoSettingsPage({ params, searchParams }: RepoSet
 
   if (!repo) {
     notFound();
+  }
+
+  let chunkCount = 0;
+  try {
+    const [countResult] = await db
+      .select({ count: count(codeEmbeddings.id) })
+      .from(codeEmbeddings)
+      .where(eq(codeEmbeddings.repoId, repo.id));
+    chunkCount = Number(countResult?.count || 0);
+  } catch {
+    chunkCount = 0;
   }
 
   const basePath = `/dashboard/${org.slug}/repos/${repo.id}/settings`;
@@ -187,6 +210,15 @@ export default async function RepoSettingsPage({ params, searchParams }: RepoSet
 
         {activeTab === "general" && (
           <div className="space-y-6">
+            <RepoKnowledgeBaseView
+              orgId={org.id}
+              repoId={repo.id}
+              canManage={canManage}
+              initialStatus={repo.ingestionStatus}
+              lastSyncedAt={repo.updatedAt.toISOString()}
+              initialChunkCount={chunkCount}
+            />
+
             <RepoAISettingsView
               orgId={org.id}
               repoId={repo.id}

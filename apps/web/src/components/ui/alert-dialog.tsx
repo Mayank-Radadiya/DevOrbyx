@@ -145,4 +145,6 @@ export {
   AlertDialogPrimitive,
   AlertDialogBackdrop as AlertDialogOverlay,
   AlertDialogPopup as AlertDialogContent,
+  AlertDialogClose as AlertDialogAction,
+  AlertDialogClose as AlertDialogCancel,
 };

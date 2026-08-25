@@ -1,7 +1,20 @@
 import { handlePushEvent, type GitHubPushPayload } from "./webhooks/push";
 import { handleIssuesEvent, type GitHubIssuesPayload } from "./webhooks/issues";
 import { handleInstallationEvent, type GitHubInstallationPayload } from "./webhooks/installation";
-import { handlePullRequestEvent, type GitHubPullRequestPayload } from "./webhooks/pull_request";
+import {
+  handlePullRequestEvent,
+  recordMergedPRLeadTime,
+  recordMergedPRSizeMetrics,
+  type GitHubPullRequestPayload,
+} from "./webhooks/pull_request";
+import {
+  handlePullRequestReviewEvent,
+  type GitHubPullRequestReviewPayload,
+} from "./webhooks/pull_request_review";
+import {
+  handleDeploymentStatusEvent,
+  type GitHubDeploymentStatusPayload,
+} from "./webhooks/deployment_status";
 
 /**
  * Centralized Asynchronous Webhook Processor
@@ -35,6 +48,18 @@ export async function processWebhookAsync(
     case "pull_request":
       // Task 63: PR review workflow dispatch
       await handlePullRequestEvent(payload as unknown as GitHubPullRequestPayload);
+      // Task 133: DORA lead-time capture for merged pull requests
+      await recordMergedPRLeadTime(payload as unknown as GitHubPullRequestPayload);
+      // Task 135: code quality size/churn capture for merged pull requests
+      await recordMergedPRSizeMetrics(payload as unknown as GitHubPullRequestPayload);
+      break;
+    case "pull_request_review":
+      // Task 135: review turnaround capture
+      await handlePullRequestReviewEvent(payload as unknown as GitHubPullRequestReviewPayload);
+      break;
+    case "deployment_status":
+      // Task 133: DORA production deployment frequency capture
+      await handleDeploymentStatusEvent(payload as unknown as GitHubDeploymentStatusPayload);
       break;
     case "installation":
     case "installation_repositories":

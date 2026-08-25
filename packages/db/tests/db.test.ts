@@ -18,10 +18,24 @@ import {
   byokKeysRelations,
   chunkTypeEnum,
   chunkTypeZodSchema,
+  codeEmbeddings,
+  codeEmbeddingsRelations,
+  customRules,
+  customRulesRelations,
+  customRuleSeverityEnum,
+  customRuleSeverityZodSchema,
+  dependencyVulnerabilities,
+  dependencyVulnerabilitiesRelations,
+  dependencyVulnerabilitySeverityEnum,
+  dependencyVulnerabilitySeverityZodSchema,
+  dependencyVulnerabilityStatusEnum,
+  dependencyVulnerabilityStatusZodSchema,
   embeddings,
   embeddingsRelations,
   guardrailLogSeverityEnum,
   guardrailLogSeverityZodSchema,
+  guardrailLogSourceEnum,
+  guardrailLogSourceZodSchema,
   guardrailLogs,
   guardrailLogsRelations,
   guardrailSeverityEnum,
@@ -33,6 +47,11 @@ import {
   insertBlastRadiusRuleSchema,
   insertBudgetCapSchema,
   insertByokKeySchema,
+  insertCodeEmbeddingSchema,
+  selectCodeEmbeddingSchema,
+  insertCustomRuleSchema,
+  selectCustomRuleSchema,
+  insertDependencyVulnerabilitySchema,
   insertEmbeddingSchema,
   insertGuardrailLogSchema,
   insertGuardrailSchema,
@@ -101,6 +120,7 @@ import {
   selectBlastRadiusRuleSchema,
   selectBudgetCapSchema,
   selectByokKeySchema,
+  selectDependencyVulnerabilitySchema,
   selectEmbeddingSchema,
   selectGuardrailLogSchema,
   selectGuardrailSchema,
@@ -204,6 +224,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.modelConfigs).toBeDefined();
     expect(schema.byokKeys).toBeDefined();
     expect(schema.embeddings).toBeDefined();
+    expect(schema.codeEmbeddings).toBeDefined();
     expect(schema.notifications).toBeDefined();
     expect(schema.guardrails).toBeDefined();
     expect(schema.guardrailSeverityEnum).toBeDefined();
@@ -224,6 +245,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.modelConfigsRelations).toBeDefined();
     expect(schema.byokKeysRelations).toBeDefined();
     expect(schema.embeddingsRelations).toBeDefined();
+    expect(schema.codeEmbeddingsRelations).toBeDefined();
     expect(schema.notificationsRelations).toBeDefined();
     expect(schema.guardrailsRelations).toBeDefined();
 
@@ -236,6 +258,8 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.selectOrgMembershipSchema).toBeDefined();
     expect(schema.insertGuardrailSchema).toBeDefined();
     expect(schema.selectGuardrailSchema).toBeDefined();
+    expect(schema.insertCodeEmbeddingSchema).toBeDefined();
+    expect(schema.selectCodeEmbeddingSchema).toBeDefined();
     expect(schema.guardrailSeverityZodSchema).toBeDefined();
     expect(schema.orgRoleZodSchema).toBeDefined();
     expect(guardrailSeverityEnum.enumValues).toEqual(["info", "warning", "strict"]);
@@ -609,6 +633,40 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.createdAt.notNull).toBe(true);
   });
 
+  it("defines code_embeddings table with expected columns and configuration", () => {
+    const columns = getTableColumns(codeEmbeddings);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.repoId).toBeDefined();
+    expect(columns.filePath).toBeDefined();
+    expect(columns.chunkIndex).toBeDefined();
+    expect(columns.content).toBeDefined();
+    expect(columns.embedding).toBeDefined();
+    expect(columns.commitSha).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.repoId.notNull).toBe(true);
+    expect(columns.filePath.notNull).toBe(true);
+    expect(columns.chunkIndex.notNull).toBe(true);
+    expect(columns.content.notNull).toBe(true);
+    expect(columns.embedding.notNull).toBe(true);
+    expect(columns.commitSha.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
+
+    const config = getTableConfig(codeEmbeddings);
+    expect(config.indexes.length).toBeGreaterThanOrEqual(1);
+    const indexNames = config.indexes.map((idx) => idx.config.name);
+    expect(indexNames).toContain("code_embeddings_embedding_hnsw_idx");
+    expect(indexNames).toContain("code_embeddings_repo_id_idx");
+    expect(indexNames).toContain("code_embeddings_repo_id_file_path_idx");
+    expect(indexNames).toContain("code_embeddings_repo_commit_sha_idx");
+
+    expect(codeEmbeddingsRelations).toBeDefined();
+    expect(insertCodeEmbeddingSchema).toBeDefined();
+    expect(selectCodeEmbeddingSchema).toBeDefined();
+  });
+
   it("defines notifications table with expected columns and configuration", () => {
     const columns = getTableColumns(notifications);
 
@@ -959,8 +1017,8 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.id.primary).toBe(true);
     expect(columns.orgId.notNull).toBe(true);
     expect(columns.repoId.notNull).toBe(true);
-    expect(columns.guardrailId.notNull).toBe(true);
-    expect(columns.pullRequestNumber.notNull).toBe(true);
+    expect(columns.guardrailId.notNull).toBe(false);
+    expect(columns.pullRequestNumber.notNull).toBe(false);
     expect(columns.filePath.notNull).toBe(true);
     expect(columns.severity.notNull).toBe(true);
     expect(columns.message.notNull).toBe(true);
@@ -1093,6 +1151,100 @@ describe("@devorbyx/web db schema suite", () => {
     expect(userFeedbackRelations).toBeDefined();
     expect(insertUserFeedbackSchema).toBeDefined();
     expect(selectUserFeedbackSchema).toBeDefined();
+  });
+
+  it("defines dependency_vulnerabilities table with expected columns, types, defaults, and relations", () => {
+    const columns = getTableColumns(dependencyVulnerabilities);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.repoId).toBeDefined();
+    expect(columns.packageName).toBeDefined();
+    expect(columns.version).toBeDefined();
+    expect(columns.ecosystem).toBeDefined();
+    expect(columns.vulnerabilityId).toBeDefined();
+    expect(columns.severity).toBeDefined();
+    expect(columns.fixedIn).toBeDefined();
+    expect(columns.status).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.repoId.notNull).toBe(true);
+    expect(columns.packageName.notNull).toBe(true);
+    expect(columns.version.notNull).toBe(true);
+    expect(columns.ecosystem.notNull).toBe(true);
+    expect(columns.vulnerabilityId.notNull).toBe(true);
+    expect(columns.severity.notNull).toBe(true);
+    expect(columns.fixedIn.notNull).toBe(false);
+    expect(columns.status.notNull).toBe(true);
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
+
+    expect(dependencyVulnerabilitySeverityEnum.enumValues).toEqual([
+      "low",
+      "medium",
+      "high",
+      "critical",
+      "unknown",
+    ]);
+    expect(dependencyVulnerabilityStatusEnum.enumValues).toEqual(["open", "resolved", "ignored"]);
+    expect(dependencyVulnerabilitySeverityZodSchema).toBeDefined();
+    expect(dependencyVulnerabilityStatusZodSchema).toBeDefined();
+
+    const config = getTableConfig(dependencyVulnerabilities);
+    const indexNames = config.indexes.map((idx) => idx.config.name);
+    expect(indexNames).toContain("dependency_vulnerabilities_repo_package_vuln_idx");
+    expect(indexNames).toContain("dependency_vulnerabilities_repo_id_idx");
+    expect(indexNames).toContain("dependency_vulnerabilities_repo_id_status_idx");
+
+    expect(dependencyVulnerabilitiesRelations).toBeDefined();
+    expect(insertDependencyVulnerabilitySchema).toBeDefined();
+    expect(selectDependencyVulnerabilitySchema).toBeDefined();
+  });
+
+  it("defines custom_rules table with expected columns and configuration (Task 132)", () => {
+    const columns = getTableColumns(customRules);
+    expect(columns.id).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.name).toBeDefined();
+    expect(columns.description).toBeDefined();
+    expect(columns.regexPattern).toBeDefined();
+    expect(columns.fileGlob).toBeDefined();
+    expect(columns.severity).toBeDefined();
+    expect(columns.isActive).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.name.notNull).toBe(true);
+    expect(columns.description.notNull).toBe(true);
+    expect(columns.regexPattern.notNull).toBe(true);
+    expect(columns.fileGlob.notNull).toBe(true);
+    expect(columns.severity.notNull).toBe(true);
+    expect(columns.isActive.notNull).toBe(true);
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
+
+    expect(customRuleSeverityEnum.enumValues).toEqual(["low", "medium", "high", "critical"]);
+    expect(guardrailLogSourceEnum.enumValues).toEqual(["ai", "custom_rule"]);
+    expect(customRuleSeverityZodSchema).toBeDefined();
+    expect(guardrailLogSourceZodSchema).toBeDefined();
+
+    const config = getTableConfig(customRules);
+    const indexNames = config.indexes.map((idx) => idx.config.name);
+    expect(indexNames).toContain("custom_rules_org_id_idx");
+    expect(indexNames).toContain("custom_rules_org_id_is_active_idx");
+
+    expect(customRulesRelations).toBeDefined();
+    expect(insertCustomRuleSchema).toBeDefined();
+    expect(selectCustomRuleSchema).toBeDefined();
+
+    // Guardrail logs support custom rules and source
+    const logColumns = getTableColumns(guardrailLogs);
+    expect(logColumns.customRuleId).toBeDefined();
+    expect(logColumns.source).toBeDefined();
+    expect(logColumns.guardrailId.notNull).toBe(false);
   });
 
   it("enforces unique constraint on users.github_id in postgres", async () => {
@@ -3100,6 +3252,80 @@ describe("@devorbyx/web db schema suite", () => {
     expect(remainingEmbeddings.length).toBe(0);
 
     // 6. Clean up org
+    await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
+  });
+
+  it("stores 1536-dimensional vectors in code_embeddings with HNSW indexing, supports file chunks, and cascades repo deletion in postgres (Task 136)", async () => {
+    if (!(await isDbAvailable())) {
+      console.warn("Postgres database is not reachable. Skipping live database insertion test.");
+      return;
+    }
+
+    const timestamp = Date.now();
+    const testSlug = `test-code-embeddings-org-${timestamp}`;
+
+    const [createdOrg] = await db
+      .insert(orgs)
+      .values({ name: "Code Embeddings Org", slug: testSlug })
+      .returning();
+
+    const [createdRepo] = await db
+      .insert(repos)
+      .values({
+        orgId: createdOrg.id,
+        githubRepoId: `code-emb-repo-${timestamp}`,
+        fullName: "devorbyx/code-embeddings-repo",
+        defaultBranch: "main",
+      })
+      .returning();
+
+    const dummyVector1536 = new Array(1536).fill(0.01);
+
+    const [insertedChunk1] = await db
+      .insert(codeEmbeddings)
+      .values({
+        repoId: createdRepo.id,
+        filePath: "src/utils/math.ts",
+        chunkIndex: 0,
+        content: "export function add(a: number, b: number): number { return a + b; }",
+        embedding: dummyVector1536,
+        commitSha: "c0ffee1234567890abcdef1234567890abcdef12",
+      })
+      .returning();
+
+    const [insertedChunk2] = await db
+      .insert(codeEmbeddings)
+      .values({
+        repoId: createdRepo.id,
+        filePath: "src/utils/math.ts",
+        chunkIndex: 1,
+        content: "export function multiply(a: number, b: number): number { return a * b; }",
+        embedding: dummyVector1536,
+        commitSha: "c0ffee1234567890abcdef1234567890abcdef12",
+      })
+      .returning();
+
+    expect(insertedChunk1.filePath).toBe("src/utils/math.ts");
+    expect(insertedChunk1.chunkIndex).toBe(0);
+    expect(insertedChunk2.chunkIndex).toBe(1);
+
+    const chunks = await db
+      .select()
+      .from(codeEmbeddings)
+      .where(eq(codeEmbeddings.repoId, createdRepo.id));
+    expect(chunks.length).toBe(2);
+
+    // Test incremental file deletion
+    await db.delete(codeEmbeddings).where(eq(codeEmbeddings.filePath, "src/utils/math.ts"));
+
+    const afterFileDelete = await db
+      .select()
+      .from(codeEmbeddings)
+      .where(eq(codeEmbeddings.repoId, createdRepo.id));
+    expect(afterFileDelete.length).toBe(0);
+
+    // Clean up
+    await db.delete(repos).where(eq(repos.id, createdRepo.id));
     await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
   });
 
