@@ -82,7 +82,10 @@ export default async function RepoRunsPage({ params, searchParams }: RepoRunsPag
     ? and(eq(runs.repoId, repo.id), eq(runs.status, statusFilter))
     : eq(runs.repoId, repo.id);
 
-  const [{ total }] = await db.select({ total: sql<number>`count(*)::int` }).from(runs).where(scope);
+  const [{ total }] = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(runs)
+    .where(scope);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(Math.max(parseInt(pageParam ?? "1", 10) || 1, 1), totalPages);
 

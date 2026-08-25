@@ -10,8 +10,15 @@ async function run() {
   const connection = await Connection.connect({ address: "localhost:7233" });
   const client = new Client({ connection });
 
-  await client.connection.healthCheck();
-  console.log("✅ Temporal server responded to health check.");
+  // healthCheck() was removed in newer @temporalio/client releases;
+  // describeNamespace round-trips gRPC and proves the frontend is serving.
+  const namespace = process.env.TEMPORAL_NAMESPACE ?? "default";
+  const desc = await client.workflowService.describeNamespace({ namespace });
+  const state = desc.namespaceInfo?.state;
+  if (state !== 1 && state !== undefined) {
+    throw new Error(`Namespace "${namespace}" not running (state=${state}, expected REGISTERED=1)`);
+  }
+  console.log(`✅ Temporal server responded; namespace "${namespace}" is registered.`);
 }
 
 run().catch((err) => {

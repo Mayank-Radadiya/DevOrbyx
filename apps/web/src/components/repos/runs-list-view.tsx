@@ -201,12 +201,18 @@ export function RunsListView({
           </span>
           <span className="flex gap-2">
             {page > 1 && (
-              <Link href={href(activeStatus, page - 1)} className="rounded-md border px-3 py-1 hover:bg-muted/40">
+              <Link
+                href={href(activeStatus, page - 1)}
+                className="rounded-md border px-3 py-1 hover:bg-muted/40"
+              >
                 Previous
               </Link>
             )}
             {page < totalPages && (
-              <Link href={href(activeStatus, page + 1)} className="rounded-md border px-3 py-1 hover:bg-muted/40">
+              <Link
+                href={href(activeStatus, page + 1)}
+                className="rounded-md border px-3 py-1 hover:bg-muted/40"
+              >
                 Next
               </Link>
             )}

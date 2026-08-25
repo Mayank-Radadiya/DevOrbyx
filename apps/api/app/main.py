@@ -24,7 +24,7 @@ app.include_router(byok_router)
 
 @app.get("/health")
 async def health() -> dict:
-    return {"status": "ok", "service": "api"}
+    return {"status": "ok"}
 
 
 @app.get("/health/redis")

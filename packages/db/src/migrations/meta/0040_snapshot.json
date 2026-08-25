@@ -118,12 +118,8 @@
           "name": "accounts_user_id_users_id_fk",
           "tableFrom": "accounts",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -133,10 +129,7 @@
         "accounts_provider_account_unique": {
           "name": "accounts_provider_account_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "provider_id",
-            "account_id"
-          ]
+          "columns": ["provider_id", "account_id"]
         }
       },
       "policies": {},
@@ -221,12 +214,8 @@
           "name": "agent_event_logs_run_id_runs_id_fk",
           "tableFrom": "agent_event_logs",
           "tableTo": "runs",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["run_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -234,12 +223,8 @@
           "name": "agent_event_logs_actor_id_users_id_fk",
           "tableFrom": "agent_event_logs",
           "tableTo": "users",
-          "columnsFrom": [
-            "actor_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["actor_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -362,12 +347,8 @@
           "name": "ai_actions_org_id_orgs_id_fk",
           "tableFrom": "ai_actions",
           "tableTo": "orgs",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -375,12 +356,8 @@
           "name": "ai_actions_repo_id_repos_id_fk",
           "tableFrom": "ai_actions",
           "tableTo": "repos",
-          "columnsFrom": [
-            "repo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["repo_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -507,12 +484,8 @@
           "name": "audit_logs_org_id_orgs_id_fk",
           "tableFrom": "audit_logs",
           "tableTo": "orgs",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -520,12 +493,8 @@
           "name": "audit_logs_actor_id_users_id_fk",
           "tableFrom": "audit_logs",
           "tableTo": "users",
-          "columnsFrom": [
-            "actor_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["actor_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -592,12 +561,8 @@
           "name": "blast_radius_rules_repo_id_repos_id_fk",
           "tableFrom": "blast_radius_rules",
           "tableTo": "repos",
-          "columnsFrom": [
-            "repo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["repo_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -605,12 +570,8 @@
           "name": "blast_radius_rules_created_by_user_id_users_id_fk",
           "tableFrom": "blast_radius_rules",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -620,9 +581,7 @@
         "blast_radius_rules_repo_id_unique": {
           "name": "blast_radius_rules_repo_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "repo_id"
-          ]
+          "columns": ["repo_id"]
         }
       },
       "policies": {},
@@ -728,12 +687,8 @@
           "name": "budget_caps_org_id_orgs_id_fk",
           "tableFrom": "budget_caps",
           "tableTo": "orgs",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -741,12 +696,8 @@
           "name": "budget_caps_repo_id_repos_id_fk",
           "tableFrom": "budget_caps",
           "tableTo": "repos",
-          "columnsFrom": [
-            "repo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["repo_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -754,12 +705,8 @@
           "name": "budget_caps_created_by_user_id_users_id_fk",
           "tableFrom": "budget_caps",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -769,11 +716,7 @@
         "budget_caps_org_id_repo_id_cap_type_unique": {
           "name": "budget_caps_org_id_repo_id_cap_type_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "org_id",
-            "repo_id",
-            "cap_type"
-          ]
+          "columns": ["org_id", "repo_id", "cap_type"]
         }
       },
       "policies": {},
@@ -860,12 +803,8 @@
           "name": "byok_keys_org_id_orgs_id_fk",
           "tableFrom": "byok_keys",
           "tableTo": "orgs",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -873,12 +812,8 @@
           "name": "byok_keys_created_by_user_id_users_id_fk",
           "tableFrom": "byok_keys",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -995,12 +930,8 @@
           "name": "embeddings_repo_id_repos_id_fk",
           "tableFrom": "embeddings",
           "tableTo": "repos",
-          "columnsFrom": [
-            "repo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["repo_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1184,12 +1115,8 @@
           "name": "guardrail_logs_org_id_orgs_id_fk",
           "tableFrom": "guardrail_logs",
           "tableTo": "orgs",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1197,12 +1124,8 @@
           "name": "guardrail_logs_repo_id_repos_id_fk",
           "tableFrom": "guardrail_logs",
           "tableTo": "repos",
-          "columnsFrom": [
-            "repo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["repo_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1210,12 +1133,8 @@
           "name": "guardrail_logs_guardrail_id_guardrails_id_fk",
           "tableFrom": "guardrail_logs",
           "tableTo": "guardrails",
-          "columnsFrom": [
-            "guardrail_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["guardrail_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1328,12 +1247,8 @@
           "name": "guardrails_org_id_orgs_id_fk",
           "tableFrom": "guardrails",
           "tableTo": "orgs",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1341,12 +1256,8 @@
           "name": "guardrails_repo_id_repos_id_fk",
           "tableFrom": "guardrails",
           "tableTo": "repos",
-          "columnsFrom": [
-            "repo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["repo_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1446,12 +1357,8 @@
           "name": "issues_repo_id_repos_id_fk",
           "tableFrom": "issues",
           "tableTo": "repos",
-          "columnsFrom": [
-            "repo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["repo_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1461,10 +1368,7 @@
         "issues_repo_id_github_issue_number_unique": {
           "name": "issues_repo_id_github_issue_number_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "repo_id",
-            "github_issue_number"
-          ]
+          "columns": ["repo_id", "github_issue_number"]
         }
       },
       "policies": {},
@@ -1545,12 +1449,8 @@
           "name": "model_configs_repo_id_repos_id_fk",
           "tableFrom": "model_configs",
           "tableTo": "repos",
-          "columnsFrom": [
-            "repo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["repo_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1610,12 +1510,8 @@
           "name": "no_go_zones_repo_id_repos_id_fk",
           "tableFrom": "no_go_zones",
           "tableTo": "repos",
-          "columnsFrom": [
-            "repo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["repo_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1623,12 +1519,8 @@
           "name": "no_go_zones_created_by_user_id_users_id_fk",
           "tableFrom": "no_go_zones",
           "tableTo": "users",
-          "columnsFrom": [
-            "created_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["created_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1638,10 +1530,7 @@
         "no_go_zones_repo_id_file_pattern_unique": {
           "name": "no_go_zones_repo_id_file_pattern_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "repo_id",
-            "file_pattern"
-          ]
+          "columns": ["repo_id", "file_pattern"]
         }
       },
       "policies": {},
@@ -1766,12 +1655,8 @@
           "name": "notifications_user_id_users_id_fk",
           "tableFrom": "notifications",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1779,12 +1664,8 @@
           "name": "notifications_org_id_orgs_id_fk",
           "tableFrom": "notifications",
           "tableTo": "orgs",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1792,12 +1673,8 @@
           "name": "notifications_related_run_id_runs_id_fk",
           "tableFrom": "notifications",
           "tableTo": "runs",
-          "columnsFrom": [
-            "related_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["related_run_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1837,12 +1714,8 @@
           "name": "org_feature_overrides_org_id_orgs_id_fk",
           "tableFrom": "org_feature_overrides",
           "tableTo": "orgs",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1850,12 +1723,8 @@
           "name": "org_feature_overrides_feature_key_feature_flags_key_fk",
           "tableFrom": "org_feature_overrides",
           "tableTo": "feature_flags",
-          "columnsFrom": [
-            "feature_key"
-          ],
-          "columnsTo": [
-            "key"
-          ],
+          "columnsFrom": ["feature_key"],
+          "columnsTo": ["key"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1863,10 +1732,7 @@
       "compositePrimaryKeys": {
         "org_feature_overrides_org_id_feature_key_pk": {
           "name": "org_feature_overrides_org_id_feature_key_pk",
-          "columns": [
-            "org_id",
-            "feature_key"
-          ]
+          "columns": ["org_id", "feature_key"]
         }
       },
       "uniqueConstraints": {},
@@ -1961,12 +1827,8 @@
           "name": "org_invites_org_id_orgs_id_fk",
           "tableFrom": "org_invites",
           "tableTo": "orgs",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1976,17 +1838,12 @@
         "org_invites_token_unique": {
           "name": "org_invites_token_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token"
-          ]
+          "columns": ["token"]
         },
         "org_invites_org_id_email_unique": {
           "name": "org_invites_org_id_email_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "org_id",
-            "email"
-          ]
+          "columns": ["org_id", "email"]
         }
       },
       "policies": {},
@@ -2060,12 +1917,8 @@
           "name": "org_memberships_org_id_orgs_id_fk",
           "tableFrom": "org_memberships",
           "tableTo": "orgs",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2073,12 +1926,8 @@
           "name": "org_memberships_user_id_users_id_fk",
           "tableFrom": "org_memberships",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2088,10 +1937,7 @@
         "org_memberships_org_id_user_id_unique": {
           "name": "org_memberships_org_id_user_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "org_id",
-            "user_id"
-          ]
+          "columns": ["org_id", "user_id"]
         }
       },
       "policies": {},
@@ -2166,12 +2012,8 @@
           "name": "org_usage_org_id_orgs_id_fk",
           "tableFrom": "org_usage",
           "tableTo": "orgs",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2181,9 +2023,7 @@
         "org_usage_org_id_unique": {
           "name": "org_usage_org_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "org_id"
-          ]
+          "columns": ["org_id"]
         }
       },
       "policies": {},
@@ -2267,9 +2107,7 @@
         "orgs_slug_unique": {
           "name": "orgs_slug_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "slug"
-          ]
+          "columns": ["slug"]
         }
       },
       "policies": {},
@@ -2353,12 +2191,8 @@
           "name": "personal_access_tokens_user_id_users_id_fk",
           "tableFrom": "personal_access_tokens",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2368,9 +2202,7 @@
         "personal_access_tokens_token_hash_unique": {
           "name": "personal_access_tokens_token_hash_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token_hash"
-          ]
+          "columns": ["token_hash"]
         }
       },
       "policies": {},
@@ -2483,12 +2315,8 @@
           "name": "pr_reviews_org_id_orgs_id_fk",
           "tableFrom": "pr_reviews",
           "tableTo": "orgs",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2496,12 +2324,8 @@
           "name": "pr_reviews_repo_id_repos_id_fk",
           "tableFrom": "pr_reviews",
           "tableTo": "repos",
-          "columnsFrom": [
-            "repo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["repo_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2511,11 +2335,7 @@
         "pr_reviews_repo_id_pr_number_head_sha_unique": {
           "name": "pr_reviews_repo_id_pr_number_head_sha_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "repo_id",
-            "pr_number",
-            "head_sha"
-          ]
+          "columns": ["repo_id", "pr_number", "head_sha"]
         }
       },
       "policies": {},
@@ -2632,12 +2452,8 @@
           "name": "repo_metrics_repo_id_repos_id_fk",
           "tableFrom": "repo_metrics",
           "tableTo": "repos",
-          "columnsFrom": [
-            "repo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["repo_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2647,10 +2463,7 @@
         "repo_metrics_repo_id_date_unique": {
           "name": "repo_metrics_repo_id_date_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "repo_id",
-            "date"
-          ]
+          "columns": ["repo_id", "date"]
         }
       },
       "policies": {},
@@ -2770,12 +2583,8 @@
           "name": "repos_org_id_orgs_id_fk",
           "tableFrom": "repos",
           "tableTo": "orgs",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2785,9 +2594,7 @@
         "repos_github_repo_id_unique": {
           "name": "repos_github_repo_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "github_repo_id"
-          ]
+          "columns": ["github_repo_id"]
         }
       },
       "policies": {},
@@ -2894,12 +2701,8 @@
           "name": "run_snapshots_event_id_agent_event_logs_id_fk",
           "tableFrom": "run_snapshots",
           "tableTo": "agent_event_logs",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["event_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2907,12 +2710,8 @@
           "name": "run_snapshots_run_id_runs_id_fk",
           "tableFrom": "run_snapshots",
           "tableTo": "runs",
-          "columnsFrom": [
-            "run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["run_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3100,12 +2899,8 @@
           "name": "runs_repo_id_repos_id_fk",
           "tableFrom": "runs",
           "tableTo": "repos",
-          "columnsFrom": [
-            "repo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["repo_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3113,12 +2908,8 @@
           "name": "runs_issue_id_issues_id_fk",
           "tableFrom": "runs",
           "tableTo": "issues",
-          "columnsFrom": [
-            "issue_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["issue_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3126,12 +2917,8 @@
           "name": "runs_triggered_by_user_id_users_id_fk",
           "tableFrom": "runs",
           "tableTo": "users",
-          "columnsFrom": [
-            "triggered_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["triggered_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -3139,12 +2926,8 @@
           "name": "runs_approved_by_user_id_users_id_fk",
           "tableFrom": "runs",
           "tableTo": "users",
-          "columnsFrom": [
-            "approved_by_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["approved_by_user_id"],
+          "columnsTo": ["id"],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -3248,12 +3031,8 @@
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3263,9 +3042,7 @@
         "sessions_token_unique": {
           "name": "sessions_token_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "token"
-          ]
+          "columns": ["token"]
         }
       },
       "policies": {},
@@ -3345,12 +3122,8 @@
           "name": "user_preferences_user_id_users_id_fk",
           "tableFrom": "user_preferences",
           "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["user_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3360,9 +3133,7 @@
         "user_preferences_user_id_unique": {
           "name": "user_preferences_user_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "user_id"
-          ]
+          "columns": ["user_id"]
         }
       },
       "policies": {},
@@ -3440,9 +3211,7 @@
         "users_github_id_unique": {
           "name": "users_github_id_unique",
           "nullsNotDistinct": false,
-          "columns": [
-            "github_id"
-          ]
+          "columns": ["github_id"]
         }
       },
       "policies": {},
@@ -3609,12 +3378,8 @@
           "name": "webhook_deliveries_webhook_id_webhooks_id_fk",
           "tableFrom": "webhook_deliveries",
           "tableTo": "webhooks",
-          "columnsFrom": [
-            "webhook_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["webhook_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3697,12 +3462,8 @@
           "name": "webhooks_org_id_orgs_id_fk",
           "tableFrom": "webhooks",
           "tableTo": "orgs",
-          "columnsFrom": [
-            "org_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
+          "columnsFrom": ["org_id"],
+          "columnsTo": ["id"],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3718,108 +3479,57 @@
     "public.ai_action_status": {
       "name": "ai_action_status",
       "schema": "public",
-      "values": [
-        "approved",
-        "changes_requested",
-        "commented",
-        "triaged",
-        "spam"
-      ]
+      "values": ["approved", "changes_requested", "commented", "triaged", "spam"]
     },
     "public.ai_action_type": {
       "name": "ai_action_type",
       "schema": "public",
-      "values": [
-        "pr_review",
-        "issue_triage"
-      ]
+      "values": ["pr_review", "issue_triage"]
     },
     "public.budget_cap_type": {
       "name": "budget_cap_type",
       "schema": "public",
-      "values": [
-        "per_issue",
-        "per_repo_monthly",
-        "per_org_monthly"
-      ]
+      "values": ["per_issue", "per_repo_monthly", "per_org_monthly"]
     },
     "public.chunk_type": {
       "name": "chunk_type",
       "schema": "public",
-      "values": [
-        "code",
-        "issue",
-        "pr",
-        "commit",
-        "doc"
-      ]
+      "values": ["code", "issue", "pr", "commit", "doc"]
     },
     "public.guardrail_log_severity": {
       "name": "guardrail_log_severity",
       "schema": "public",
-      "values": [
-        "info",
-        "warning",
-        "critical"
-      ]
+      "values": ["info", "warning", "critical"]
     },
     "public.guardrail_severity": {
       "name": "guardrail_severity",
       "schema": "public",
-      "values": [
-        "info",
-        "warning",
-        "strict"
-      ]
+      "values": ["info", "warning", "strict"]
     },
     "public.issue_state": {
       "name": "issue_state",
       "schema": "public",
-      "values": [
-        "open",
-        "closed"
-      ]
+      "values": ["open", "closed"]
     },
     "public.model_provider": {
       "name": "model_provider",
       "schema": "public",
-      "values": [
-        "anthropic",
-        "openai",
-        "google",
-        "custom"
-      ]
+      "values": ["anthropic", "openai", "google", "custom"]
     },
     "public.notification_type": {
       "name": "notification_type",
       "schema": "public",
-      "values": [
-        "success",
-        "info",
-        "warning",
-        "error",
-        "approval_requested"
-      ]
+      "values": ["success", "info", "warning", "error", "approval_requested"]
     },
     "public.org_role": {
       "name": "org_role",
       "schema": "public",
-      "values": [
-        "owner",
-        "maintainer",
-        "contributor",
-        "viewer"
-      ]
+      "values": ["owner", "maintainer", "contributor", "viewer"]
     },
     "public.repo_ingestion_status": {
       "name": "repo_ingestion_status",
       "schema": "public",
-      "values": [
-        "pending",
-        "indexing",
-        "ready",
-        "error"
-      ]
+      "values": ["pending", "indexing", "ready", "error"]
     },
     "public.run_status": {
       "name": "run_status",

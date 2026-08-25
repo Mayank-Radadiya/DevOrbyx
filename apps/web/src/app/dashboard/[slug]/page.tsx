@@ -41,9 +41,7 @@ export default async function OrgDashboardPage({ params }: DashboardSlugPageProp
   const [membership] = await db
     .select({ id: orgMemberships.id })
     .from(orgMemberships)
-    .where(
-      and(eq(orgMemberships.orgId, org.id), eq(orgMemberships.userId, session.user.id))
-    )
+    .where(and(eq(orgMemberships.orgId, org.id), eq(orgMemberships.userId, session.user.id)))
     .limit(1);
 
   if (!membership) redirect("/dashboard");

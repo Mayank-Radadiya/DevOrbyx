@@ -57,7 +57,9 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
   const filtered = useMemo(
     () =>
       query
-        ? issues.filter((i) => `#${i.number} ${i.title}`.toLowerCase().includes(query.toLowerCase()))
+        ? issues.filter((i) =>
+            `#${i.number} ${i.title}`.toLowerCase().includes(query.toLowerCase())
+          )
         : issues,
     [issues, query]
   );
@@ -95,11 +97,7 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
   };
 
   return (
-    <Button
-      onClick={() => setOpen(true)}
-      data-testid="start-run-button"
-      className="gap-1.5"
-    >
+    <Button onClick={() => setOpen(true)} data-testid="start-run-button" className="gap-1.5">
       <Sparkles className="size-4" />
       Start run
       <Dialog
@@ -129,9 +127,7 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
                   autoFocus
                   data-testid="run-title-input"
                 />
-                <p className="text-muted-foreground text-xs">
-                  What should this run accomplish?
-                </p>
+                <p className="text-muted-foreground text-xs">What should this run accomplish?</p>
               </div>
             )}
 
@@ -214,17 +210,17 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
               </Button>
             )}
             {step === 1 && (
-              <Button
-                onClick={() => setStep(2)}
-                disabled={!selected}
-                data-testid="wizard-next"
-              >
+              <Button onClick={() => setStep(2)} disabled={!selected} data-testid="wizard-next">
                 Review <ArrowRight className="size-4" />
               </Button>
             )}
             {step === 2 && (
               <Button onClick={startRun} disabled={starting} data-testid="wizard-start">
-                {starting ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                {starting ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Sparkles className="size-4" />
+                )}
                 Start run
               </Button>
             )}

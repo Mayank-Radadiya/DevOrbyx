@@ -92,7 +92,8 @@ export function PricingView() {
                 </div>
               </div>
               <CardDescription className="min-h-[40px]">
-                For individuals and small open-source projects getting started with automated reviews.
+                For individuals and small open-source projects getting started with automated
+                reviews.
               </CardDescription>
             </CardHeader>
 
@@ -160,7 +161,8 @@ export function PricingView() {
                 </div>
               </div>
               <CardDescription className="min-h-[40px]">
-                For fast-moving engineering teams needing high capacity, custom guardrails, and analytics.
+                For fast-moving engineering teams needing high capacity, custom guardrails, and
+                analytics.
               </CardDescription>
             </CardHeader>
 
@@ -227,7 +229,8 @@ export function PricingView() {
                 </div>
               </div>
               <CardDescription className="min-h-[40px]">
-                For enterprise organizations with custom compliance, dedicated VPCs, and unlimited scale.
+                For enterprise organizations with custom compliance, dedicated VPCs, and unlimited
+                scale.
               </CardDescription>
             </CardHeader>
 

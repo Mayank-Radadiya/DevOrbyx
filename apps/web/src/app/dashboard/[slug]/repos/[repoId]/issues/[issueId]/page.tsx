@@ -101,9 +101,7 @@ export default async function IssueDetailPage({ params }: IssueDetailPageProps) 
             </Badge>
           ))}
           {issue.authorGithubUsername ? (
-            <span className="text-sm text-muted-foreground">
-              by {issue.authorGithubUsername}
-            </span>
+            <span className="text-sm text-muted-foreground">by {issue.authorGithubUsername}</span>
           ) : null}
         </div>
       </div>

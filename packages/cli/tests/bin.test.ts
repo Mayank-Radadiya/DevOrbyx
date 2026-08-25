@@ -20,7 +20,15 @@ describe("bin (compiled)", () => {
       cfgDir = mkdtempSync(join(tmpdir(), "devorbit-bin-"));
       const res = spawnSync(
         process.execPath,
-        [distIndex, "auth", "login", "--token", "do_pat_fake123", "--base-url", "http://localhost:59999"],
+        [
+          distIndex,
+          "auth",
+          "login",
+          "--token",
+          "do_pat_fake123",
+          "--base-url",
+          "http://localhost:59999",
+        ],
         {
           env: { ...process.env, DEVORBIT_CONFIG_DIR: cfgDir },
           stdio: ["ignore", "pipe", "pipe"],

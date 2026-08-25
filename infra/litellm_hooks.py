@@ -221,18 +221,28 @@ async def get_db_pool() -> Any:
         async with _pool_lock:
             if _db_pool is None:
                 db_url = os.getenv(
-                    "DATABASE_URL",
-                    "postgresql://devorbyx:devorbyx@localhost:5432/devorbyx",
+                    "HOOK_DATABASE_URL",
+                    os.getenv(
+                        "DATABASE_URL",
+                        "postgresql://devorbyx:devorbyx@localhost:5432/devorbyx",
+                    ),
                 )
                 if db_url.startswith("postgres://"):
                     db_url = "postgresql://" + db_url[len("postgres://") :]
+                # LiteLLM proxy appends Prisma connection params
+                # (e.g. ?connection_limit=...) to DATABASE_URL at startup;
+                # asyncpg rejects those as unknown server params.
+                db_url = db_url.split("?", 1)[0]
                 try:
-                    _db_pool = await asyncpg.create_pool(
-                        dsn=db_url,
-                        min_size=1,
-                        max_size=5,
-                        command_timeout=10,
-                        statement_cache_size=0,
+                    _db_pool = await asyncio.wait_for(
+                        asyncpg.create_pool(
+                            dsn=db_url,
+                            min_size=1,
+                            max_size=5,
+                            command_timeout=10,
+                            statement_cache_size=0,
+                        ),
+                        timeout=15,
                     )
                 except Exception as exc:  # noqa: BLE001 — fail-safe for proxy stability
                     logger.warning(
