@@ -208,7 +208,7 @@ export function RepoKnowledgeBaseView({
               </span>
               <span>In Progress</span>
             </div>
-            <Progress value={undefined} className="h-1.5">
+            <Progress value={null} className="h-1.5">
               <ProgressTrack className="bg-blue-500/20">
                 <ProgressIndicator className="bg-blue-500 animate-indeterminate" />
               </ProgressTrack>

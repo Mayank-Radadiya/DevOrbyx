@@ -1,5 +1,5 @@
 import { db } from "@/db";
-import { repos, leadTimes } from "@/db";
+import { repos, leadTimes, codeMetrics } from "@/db";
 import { eq } from "drizzle-orm";
 import { startPRReviewWorkflow } from "@/lib/temporal";
 import { checkAndIncrementUsage, UsageLimitExceededError } from "@/lib/billing/usage";
@@ -43,6 +43,8 @@ export interface GitHubPullRequest {
   merge_commit_sha?: string | null;
   draft?: boolean;
   merged?: boolean;
+  additions?: number;
+  deletions?: number;
   [key: string]: unknown;
 }
 
@@ -466,5 +468,155 @@ export async function recordMergedPRLeadTime(
     orgId: repo.orgId,
     prNumber,
     leadTimeMinutes,
+  };
+}
+
+export interface CodeMetricCaptureResult {
+  status: "processed" | "ignored" | "error";
+  reason?: string;
+  repoId?: string;
+  orgId?: string;
+  prNumber?: number;
+  isRevert?: boolean;
+  isBot?: boolean;
+}
+
+/**
+ * GitHub App / bot authors always carry the `[bot]` login suffix; human
+ * accounts cannot. Covers dependabot[bot], github-actions[bot], renovate[bot], etc.
+ */
+export function isBotAuthor(login: string | undefined | null): boolean {
+  return !!login && /\[bot\]$/i.test(login);
+}
+
+/**
+ * Task 135: Records/updates a code_metrics row when a pull request is closed
+ * AND merged, capturing PR size (additions/deletions), revert detection via
+ * `Revert "` title prefix, and bot-author flag.
+ *
+ * Upsert semantics preserve review_duration_minutes written earlier by
+ * `pull_request_review` events.
+ */
+export async function recordMergedPRSizeMetrics(
+  payload: GitHubPullRequestPayload
+): Promise<CodeMetricCaptureResult> {
+  // 1. Payload validation
+  if (
+    !payload ||
+    !payload.pull_request ||
+    payload.pull_request.number === undefined ||
+    payload.pull_request.number === null ||
+    !payload.repository ||
+    payload.repository.id === undefined ||
+    payload.repository.id === null
+  ) {
+    console.warn(
+      "[Quality Metrics] Invalid pull_request webhook payload: missing pull_request or repository information"
+    );
+    return {
+      status: "ignored",
+      reason: "Missing pull_request or repository information in webhook payload",
+    };
+  }
+
+  // 2. Only closed + merged pull requests count toward size/churn metrics
+  if (payload.action !== "closed" || payload.pull_request.merged !== true) {
+    return {
+      status: "ignored",
+      reason: `Action "${payload.action}" with merged=${payload.pull_request.merged} does not affect code quality metrics`,
+    };
+  }
+
+  const githubRepoId = String(payload.repository.id);
+
+  // 3. Repo validation: Confirm the repository is connected and active
+  let repo;
+  try {
+    const matchingRepos = await db
+      .select()
+      .from(repos)
+      .where(eq(repos.githubRepoId, githubRepoId))
+      .limit(1);
+
+    repo = matchingRepos[0];
+  } catch (error) {
+    console.error(`[Quality Metrics] Database error looking up repo ${githubRepoId}:`, error);
+    return {
+      status: "error",
+      reason: "Database error during repository lookup",
+    };
+  }
+
+  if (!repo) {
+    console.log(`[Quality Metrics] Event ignored: Repository ${githubRepoId} not in database.`);
+    return {
+      status: "ignored",
+      reason: `Repository ${githubRepoId} is not connected to DevOrbit`,
+    };
+  }
+
+  if (!repo.isActive) {
+    console.log(
+      `[Quality Metrics] Event ignored: Repository ${repo.fullName} (${githubRepoId}) is inactive.`
+    );
+    return {
+      status: "ignored",
+      reason: `Repository ${repo.fullName} is inactive`,
+      repoId: repo.id,
+      orgId: repo.orgId,
+    };
+  }
+
+  const pr = payload.pull_request;
+  const prNumber = pr.number;
+  const linesAdded = typeof pr.additions === "number" ? pr.additions : 0;
+  const linesDeleted = typeof pr.deletions === "number" ? pr.deletions : 0;
+  // Revert detection per Task 135 spec: title starts with `Revert "` (git default)
+  const isRevert = !!pr.title && pr.title.startsWith('Revert "');
+  const isBot = isBotAuthor(pr.user?.login);
+
+  // 4. Idempotent upsert keyed on (repo_id, pr_number); never clobbers an
+  // existing review_duration_minutes recorded by pull_request_review events.
+  try {
+    await db
+      .insert(codeMetrics)
+      .values({
+        repoId: repo.id,
+        prNumber,
+        linesAdded,
+        linesDeleted,
+        isRevert,
+        isBot,
+      })
+      .onConflictDoUpdate({
+        target: [codeMetrics.repoId, codeMetrics.prNumber],
+        set: { linesAdded, linesDeleted, isRevert, isBot },
+      });
+  } catch (error) {
+    console.error(
+      `[Quality Metrics] Failed to record metrics for repo ${repo.id} PR #${prNumber}:`,
+      error
+    );
+    return {
+      status: "error",
+      reason: "Failed to record code quality metrics entry",
+      repoId: repo.id,
+      orgId: repo.orgId,
+      prNumber,
+    };
+  }
+
+  console.log(
+    `[Quality Metrics] Recorded +${linesAdded}/-${linesDeleted} for repo ${repo.fullName} PR #${prNumber}` +
+      `${isRevert ? " (revert)" : ""}${isBot ? " (bot)" : ""}`
+  );
+
+  return {
+    status: "processed",
+    repoId: repo.id,
+    orgId: repo.orgId,
+    prNumber,
+    isRevert,
+    isBot,
   };
 }
