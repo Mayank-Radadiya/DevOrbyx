@@ -31,7 +31,7 @@ export function parseDiff(diff: string): DiffFile[] {
 const SKIP_EXT =
   /\.(png|jpe?g|gif|ico|webp|avif|svgz|woff2?|ttf|eot|otf|pdf|zip|gz|tgz|bz2|7z|mp4|mov|avi|webm|mp3|wav|dmg|exe|dll|so|dylib|node|wasm|min\.js|min\.css|map)$/i;
 const SKIP_PATH =
-  /(^|\/)(package-lock\.json|pkg-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb|bun\.lock|composer\.lock|Gemfile\.lock|poetry\.lock|Cargo\.lock|Pipfile\.lock|\.env|\.env\.[^/]+)$/;
+  /(^|\/)(package-lock\.json|pkg-lock\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb|bun\.lock|composer\.lock|Gemfile\.lock|poetry\.lock|Cargo\.lock|Pipfile\.lock|\.env|\.env\.[^/]+)$/i;
 
 export interface PreparedScan {
   files: DiffFile[];

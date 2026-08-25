@@ -34,7 +34,16 @@ const scanSchema = z
       .max(500)
       .optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((val, ctx) => {
+    const totalPatchChars = val.files.reduce((sum, f) => sum + f.patch.length, 0);
+    if (totalPatchChars > 1_000_000) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Total payload exceeds 1MB",
+      });
+    }
+  });
 
 async function evaluateWithAi(
   specs: Array<{ id: string; name: string; severity: string; description: string }>,
@@ -80,11 +89,13 @@ async function evaluateWithAi(
   };
 
   return (parsed.violations ?? [])
-    .filter((v) => v.file && v.message && SEVERITIES.includes(v.severity as GuardrailSeverityValue))
+    .filter((v) => v.file && v.message)
     .map((v) => ({
       guardrailId: null,
       guardrailName: "AI review",
-      severity: v.severity as GuardrailSeverityValue,
+      severity: SEVERITIES.includes(v.severity as GuardrailSeverityValue)
+        ? (v.severity as GuardrailSeverityValue)
+        : "warning",
       file: v.file!,
       line: typeof v.line === "number" ? v.line : null,
       message: v.message!,

@@ -205,6 +205,58 @@ describe("POST /api/v1/scan/local", () => {
     });
   });
 
+  it("returns 400 when total patch size exceeds 1MB", async () => {
+    mockAuthenticated({ membershipRole: "viewer" });
+
+    const files = Array.from({ length: 200 }, (_, i) => ({
+      path: `f${i}.ts`,
+      // 80KB each (just under the per-file cap), 200 × 80KB ≈ 16MB total
+      patch: "+" + "x".repeat(79_000),
+    }));
+    const res = await POST(scanRequest({ orgId: ORG_ID, files }));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.error).toBe("Validation failed");
+  });
+
+  it("coerces unknown AI severity to warning instead of dropping the violation", async () => {
+    mockAuthenticated({ membershipRole: "viewer", rails: [mockRail] });
+    process.env.LITELLM_MASTER_KEY = "test-master-key";
+    fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content:
+                  '{"violations":[{"file":"a.ts","line":3,"message":"hardcoded key","severity":"critical"},{"file":"b.ts","line":1,"message":"missing test","severity":"high"}]}',
+              },
+            },
+          ],
+        }),
+        { status: 200 }
+      )
+    );
+
+    const res = await POST(
+      scanRequest({
+        orgId: ORG_ID,
+        files: [{ path: "a.ts", patch: "+ const apiKey = 'sk-1234567890abcdef1234';" }],
+      })
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.engine).toBe("ai");
+    expect(body.clean).toBe(false);
+    expect(body.summary.warning).toBe(2);
+    expect(body.violations[0]).toMatchObject({
+      file: "a.ts",
+      line: 3,
+      message: "hardcoded key",
+      severity: "warning",
+    });
+  });
+
   it("falls back to heuristics and flags ghp_ token when LLM is unavailable", async () => {
     mockAuthenticated({ membershipRole: "viewer", rails: [mockRail] });
     process.env.LITELLM_MASTER_KEY = "test-master-key";

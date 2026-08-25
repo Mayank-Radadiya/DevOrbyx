@@ -68,6 +68,32 @@ describe("preparePayload", () => {
     expect(skippedFiles.find((s) => s.path === "data.bin")?.reason).toEqual(["binary"]);
   });
 
+  it("drops case-variant .env and lockfile paths", () => {
+    const cased = parseDiff(
+      [
+        "diff --git a/.ENV b/.ENV",
+        "--- a/.ENV",
+        "+++ b/.ENV",
+        "+SECRET_KEY=whatever",
+        "diff --git a/config/.Env.local b/config/.Env.local",
+        "--- a/config/.Env.local",
+        "+++ b/config/.Env.local",
+        "+TOKEN=whatever",
+        "diff --git a/PACKAGE-LOCK.JSON b/PACKAGE-LOCK.JSON",
+        "--- a/PACKAGE-LOCK.JSON",
+        "+++ b/PACKAGE-LOCK.JSON",
+        "+{}",
+      ].join("\n")
+    );
+    const { files, skippedFiles } = preparePayload(cased);
+    expect(files).toHaveLength(0);
+    expect(skippedFiles.map((s) => s.path)).toEqual([
+      ".ENV",
+      "config/.Env.local",
+      "PACKAGE-LOCK.JSON",
+    ]);
+  });
+
   it("drops files whose added lines contain secrets", () => {
     const leaky = parseDiff(
       "diff --git a/k.ts b/k.ts\n--- a/k.ts\n+++ b/k.ts\n+const tok = 'ghp_AbcDefGhiJklmnopqr12345';"
