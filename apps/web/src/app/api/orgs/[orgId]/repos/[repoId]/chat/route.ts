@@ -174,13 +174,26 @@ export const POST = withRole("viewer", async (req, { user, orgId, params }) => {
     ? (requestedModel as string)
     : process.env.AI_CHAT_MODEL || process.env.AI_CONTEXT_MODEL || DEFAULT_CHAT_MODEL;
 
-  // BYOK (Task 114): tenant key wins when configured for the selected model's provider.
+  // BYOK (Task 114): tenant key travels in the request BODY as `api_key`
+  // (LiteLLM clientside credentials); Bearer stays the platform key.
   const chatProvider = selectedModel.startsWith("anthropic/") ? "anthropic" : "openai";
   const byokKey = await getByokKey(orgId, chatProvider);
 
+  const withByokFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (!byokKey || !init?.body || typeof init.body !== "string") {
+      return fetch(input, init);
+    }
+    const parsedBody = JSON.parse(init.body);
+    return fetch(input, {
+      ...init,
+      body: JSON.stringify({ ...parsedBody, api_key: byokKey }),
+    });
+  };
+
   const openai = createOpenAI({
     baseURL,
-    apiKey: byokKey || litellmApiKey,
+    apiKey: litellmApiKey,
+    fetch: withByokFetch as typeof fetch,
   });
 
   const coreMessages: CoreMessage[] = messages.map((m) => ({

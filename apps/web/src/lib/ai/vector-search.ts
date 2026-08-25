@@ -20,6 +20,24 @@ export interface FindRelevantCodeOptions {
 }
 
 /**
+ * Wraps fetch so the tenant BYOK key travels in the request BODY as `api_key`
+ * (LiteLLM clientside credentials) while the Bearer header stays the platform
+ * key. The proxy is configured with configurable_clientside_auth_params.
+ */
+function withByokFetch(tenantKey?: string) {
+  return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    if (!tenantKey || !init?.body || typeof init.body !== "string") {
+      return fetch(input, init);
+    }
+    const body = JSON.parse(init.body);
+    return fetch(input, {
+      ...init,
+      body: JSON.stringify({ ...body, api_key: tenantKey }),
+    });
+  };
+}
+
+/**
  * Creates a configured OpenAI-compatible client for embedding generation via LiteLLM proxy or direct provider.
  * Uses the org's BYOK OpenAI key when configured (Task 114).
  */
@@ -29,17 +47,19 @@ async function getEmbeddingsClient(orgId?: string) {
     ? litellmProxyUrl
     : `${litellmProxyUrl.replace(/\/+$/, "")}/v1`;
 
-  let apiKey =
+  const apiKey =
     process.env.LITELLM_MASTER_KEY || process.env.OPENAI_API_KEY || "devorbyx_litellm_proxy_key";
 
+  let byokKey: string | undefined;
   if (orgId) {
     const byok = await getByokKey(orgId, "openai");
-    if (byok) apiKey = byok;
+    if (byok) byokKey = byok;
   }
 
   return createOpenAI({
     baseURL,
     apiKey,
+    fetch: withByokFetch(byokKey) as typeof fetch,
   });
 }
 
