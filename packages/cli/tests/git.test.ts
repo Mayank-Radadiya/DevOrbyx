@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { findSecrets } from "../src/utils/secrets.js";
+import { parseDiff, preparePayload } from "../src/utils/git.js";
 
 describe("findSecrets", () => {
   it.each([
@@ -16,5 +17,57 @@ describe("findSecrets", () => {
 
   it("ignores benign code", () => {
     expect(findSecrets("const retries = config.maxRetries ?? 3;")).toEqual([]);
+  });
+});
+
+const DIFF = [
+  "diff --git a/app.ts b/app.ts",
+  "index 111..222 100644",
+  "--- a/app.ts",
+  "+++ b/app.ts",
+  "+const a = 1;",
+  "diff --git a/.env b/.env",
+  "--- a/.env",
+  "+++ b/.env",
+  "+SECRET_KEY=whatever",
+  "diff --git a/pkg-lock.json b/pkg-lock.json",
+  "--- a/pkg-lock.json",
+  "+++ b/pkg-lock.json",
+  "+{}",
+  "diff --git a/logo.png b/logo.png",
+  "Binary files a/logo.png and b/logo.png differ",
+].join("\n");
+
+describe("parseDiff", () => {
+  it("splits into per-file entries", () => {
+    const files = parseDiff(DIFF);
+    expect(files.map((f) => f.path)).toEqual(["app.ts", ".env", "pkg-lock.json", "logo.png"]);
+  });
+});
+
+describe("preparePayload", () => {
+  it("filters .env, lockfiles, binaries; keeps clean code", () => {
+    const { files, skippedFiles } = preparePayload(parseDiff(DIFF));
+    expect(files.map((f) => f.path)).toEqual(["app.ts"]);
+    expect(skippedFiles.map((s) => s.path)).toEqual([".env", "pkg-lock.json", "logo.png"]);
+  });
+
+  it("drops files whose added lines contain secrets", () => {
+    const leaky = parseDiff(
+      "diff --git a/k.ts b/k.ts\n--- a/k.ts\n+++ b/k.ts\n+const tok = 'ghp_AbcDefGhiJklmnopqr12345';"
+    );
+    const { files, skippedFiles } = preparePayload(leaky);
+    expect(files).toHaveLength(0);
+    expect(skippedFiles[0].reason.join()).toContain("possible secret");
+  });
+
+  it("marks truncation past total budget", () => {
+    const big = Array.from({ length: 3 }, (_, i) => ({
+      path: `f${i}.ts`,
+      patch: "+" + "x".repeat(600_000),
+    }));
+    const { files, truncated } = preparePayload(big as any, { maxTotalChars: 1_000_000 });
+    expect(files.length).toBeLessThan(3);
+    expect(truncated).toBe(true);
   });
 });
