@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { and, eq } from "drizzle-orm";
-import { db, repos } from "@/db";
+import { and, count, eq } from "drizzle-orm";
+import { db, repos, codeEmbeddings } from "@/db";
 import { withRole, type RouteParams } from "@/lib/api-middlewares";
 import { isValidUuid } from "@/lib/rbac";
 import { startRepoIngestionWorkflow } from "@/lib/temporal";
@@ -19,19 +19,73 @@ async function resolveTargetRepoId(params?: RouteParams): Promise<string | null>
 }
 
 /**
+ * GET /api/orgs/[orgId]/repos/[repoId]/index
+ *
+ * Fetches current repository vector indexing status, last sync timestamp,
+ * and chunk counts. Protected with `withRole('viewer')`.
+ */
+export const GET = withRole("viewer", async (_req, { orgId, params }) => {
+  const targetRepoId = await resolveTargetRepoId(params);
+  if (!targetRepoId) {
+    return NextResponse.json({ error: "Invalid repository ID format" }, { status: 400 });
+  }
+
+  const [existingRepo] = await db
+    .select({
+      id: repos.id,
+      fullName: repos.fullName,
+      defaultBranch: repos.defaultBranch,
+      isActive: repos.isActive,
+      ingestionStatus: repos.ingestionStatus,
+      updatedAt: repos.updatedAt,
+    })
+    .from(repos)
+    .where(and(eq(repos.id, targetRepoId), eq(repos.orgId, orgId)))
+    .limit(1);
+
+  if (!existingRepo || !existingRepo.isActive) {
+    return NextResponse.json(
+      { error: "Repository not found or inactive in this organization" },
+      { status: 404 }
+    );
+  }
+
+  let chunkCount = 0;
+  try {
+    const [countRow] = await db
+      .select({ count: count(codeEmbeddings.id) })
+      .from(codeEmbeddings)
+      .where(eq(codeEmbeddings.repoId, targetRepoId));
+    chunkCount = Number(countRow?.count || 0);
+  } catch {
+    chunkCount = 0;
+  }
+
+  const normalizedStatus =
+    existingRepo.ingestionStatus === "ready"
+      ? "synced"
+      : existingRepo.ingestionStatus === "indexing"
+        ? "indexing"
+        : existingRepo.ingestionStatus === "error"
+          ? "error"
+          : "unindexed";
+
+  return NextResponse.json({
+    repoId: existingRepo.id,
+    fullName: existingRepo.fullName,
+    defaultBranch: existingRepo.defaultBranch,
+    status: existingRepo.ingestionStatus,
+    indexingStatus: normalizedStatus,
+    lastSyncedAt: existingRepo.updatedAt.toISOString(),
+    chunkCount,
+  });
+});
+
+/**
  * POST /api/orgs/[orgId]/repos/[repoId]/index
  *
  * Kicks off a full repository re-index by starting the RepoIngestionWorkflow
  * on the Temporal ingestion queue. Protected with `withRole('maintainer')`.
- *
- * Execution flow:
- * 1. Validates caller authentication and organization role (>= maintainer).
- * 2. Resolves repoId from params and validates UUID format (400 if invalid).
- * 3. Verifies repository belongs to orgId and isActive = true (404 otherwise).
- * 4. Rejects duplicate triggers while an index run is already in flight (409).
- * 5. Starts the durable Temporal workflow (clears stale embeddings, clones,
- *    chunks, embeds code + docs) and returns its workflowId immediately.
- * 6. Clients poll repos.ingestion_status ('indexing' -> 'ready' | 'error').
  */
 export const POST = withRole("maintainer", async (_req, { user, orgId, params }) => {
   const targetRepoId = await resolveTargetRepoId(params);

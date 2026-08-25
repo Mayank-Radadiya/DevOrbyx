@@ -27,6 +27,15 @@ from app.activities.dependency_scanning import (
     persist_vulnerabilities_activity,
     query_osv_batch_activity,
 )
+from app.activities.embedding_activities import (
+    chunk_codebase_activity,
+    cleanup_clone_directory_activity,
+    clear_repo_code_embeddings_activity,
+    delete_code_embeddings_for_files_activity,
+    embed_and_upsert_activity,
+    fetch_and_filter_activity,
+    fetch_and_filter_specific_files_activity,
+)
 from app.activities.github_git_activities import (
     commit_fix_activity,
     create_fix_pr_activity,
@@ -121,6 +130,10 @@ from app.workflows.metrics_workflow import (
 )
 from app.workflows.pr_review import PRReviewWorkflow
 from app.workflows.remediation_workflow import AutoFixWorkflow
+from app.workflows.repo_indexing_workflow import (
+    IncrementalIndexWorkflow,
+    RepositoryIndexWorkflow,
+)
 from app.workflows.retention_workflow import (
     SCHEDULE_ID as RETENTION_SCHEDULE_ID,
 )
@@ -198,6 +211,13 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     fetch_active_custom_rules_activity,
     scan_diff_for_custom_rules_activity,
     persist_custom_rule_violations_activity,
+    fetch_and_filter_activity,
+    chunk_codebase_activity,
+    embed_and_upsert_activity,
+    delete_code_embeddings_for_files_activity,
+    clear_repo_code_embeddings_activity,
+    fetch_and_filter_specific_files_activity,
+    cleanup_clone_directory_activity,
 ]
 
 
@@ -217,6 +237,8 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     DependencyScanWorkflow,
     SecretScanWorkflow,
     CustomRuleScanWorkflow,
+    RepositoryIndexWorkflow,
+    IncrementalIndexWorkflow,
 ]
 
 
