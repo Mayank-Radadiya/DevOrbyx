@@ -58,7 +58,7 @@ export function preparePayload(
       out.skippedFiles.push({ path: f.path, reason: ["ignored file type"] });
       continue;
     }
-    if (/^Binary files /.test(f.patch)) {
+    if (/Binary files /.test(f.patch)) {
       out.skippedFiles.push({ path: f.path, reason: ["binary"] });
       continue;
     }

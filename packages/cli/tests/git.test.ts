@@ -34,6 +34,10 @@ const DIFF = [
   "--- a/pkg-lock.json",
   "+++ b/pkg-lock.json",
   "+{}",
+  "diff --git a/data.bin b/data.bin",
+  "--- a/data.bin",
+  "+++ b/data.bin",
+  "Binary files a/data.bin and b/data.bin differ",
   "diff --git a/logo.png b/logo.png",
   "Binary files a/logo.png and b/logo.png differ",
 ].join("\n");
@@ -41,7 +45,13 @@ const DIFF = [
 describe("parseDiff", () => {
   it("splits into per-file entries", () => {
     const files = parseDiff(DIFF);
-    expect(files.map((f) => f.path)).toEqual(["app.ts", ".env", "pkg-lock.json", "logo.png"]);
+    expect(files.map((f) => f.path)).toEqual([
+      "app.ts",
+      ".env",
+      "pkg-lock.json",
+      "data.bin",
+      "logo.png",
+    ]);
   });
 });
 
@@ -49,7 +59,13 @@ describe("preparePayload", () => {
   it("filters .env, lockfiles, binaries; keeps clean code", () => {
     const { files, skippedFiles } = preparePayload(parseDiff(DIFF));
     expect(files.map((f) => f.path)).toEqual(["app.ts"]);
-    expect(skippedFiles.map((s) => s.path)).toEqual([".env", "pkg-lock.json", "logo.png"]);
+    expect(skippedFiles.map((s) => s.path)).toEqual([
+      ".env",
+      "pkg-lock.json",
+      "data.bin",
+      "logo.png",
+    ]);
+    expect(skippedFiles.find((s) => s.path === "data.bin")?.reason).toEqual(["binary"]);
   });
 
   it("drops files whose added lines contain secrets", () => {
@@ -67,6 +83,19 @@ describe("preparePayload", () => {
       patch: "+" + "x".repeat(600_000),
     }));
     const { files, truncated } = preparePayload(big as any, { maxTotalChars: 1_000_000 });
+    expect(files.length).toBeLessThan(3);
+    expect(truncated).toBe(true);
+  });
+
+  it("marks truncation via total budget when per-file cap is raised", () => {
+    const big = Array.from({ length: 3 }, (_, i) => ({
+      path: `g${i}.ts`,
+      patch: "+" + "x".repeat(600_000),
+    }));
+    const { files, truncated } = preparePayload(big as any, {
+      maxFileChars: 700_000,
+      maxTotalChars: 1_000_000,
+    });
     expect(files.length).toBeLessThan(3);
     expect(truncated).toBe(true);
   });
