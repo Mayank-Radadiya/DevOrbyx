@@ -236,11 +236,11 @@ async def test_workflow_happy_path(temp_repo_dir):
         ]
 
     @activity.defn(name="embed_and_store_activity")
-    async def mock_embed(repo_id: str, commit_sha: str, chunks: list):
+    async def mock_embed(repo_id: str, commit_sha: str, chunks: list, *_):
         return {"status": "success", "embeddings_stored": len(chunks)}
 
     @activity.defn(name="extract_and_embed_docs")
-    async def mock_extract_docs(repo_id: str, commit_sha: str, clone_path: str):
+    async def mock_extract_docs(repo_id: str, commit_sha: str, clone_path: str, *_):
         return {"status": "success", "docs_extracted": 0, "embeddings_stored": 0}
 
     cleanup_called = False
@@ -332,7 +332,7 @@ async def test_resilience_and_cleanup_on_embed_failure(temp_repo_dir):
         return [{"file_path": "main.py", "chunk_text": "print('hello')"}]
 
     @activity.defn(name="embed_and_store_activity")
-    async def mock_embed_failing(repo_id: str, commit_sha: str, chunks: list):
+    async def mock_embed_failing(repo_id: str, commit_sha: str, chunks: list, *_):
         raise ApplicationError("Simulated LiteLLM proxy network outage (HTTP 503)")
 
     @activity.defn(name="clear_repo_embeddings_activity")
@@ -419,7 +419,7 @@ async def test_workflow_chunking_failure_cleanup(temp_repo_dir):
         raise ApplicationError("Simulated Tree-sitter parse fatal error")
 
     @activity.defn(name="embed_and_store_activity")
-    async def mock_embed(repo_id: str, commit_sha: str, chunks: list):
+    async def mock_embed(repo_id: str, commit_sha: str, chunks: list, *_):
         return {}
 
     @activity.defn(name="clear_repo_embeddings_activity")
@@ -497,7 +497,7 @@ async def test_workflow_clone_failure():
         return []
 
     @activity.defn(name="embed_and_store_activity")
-    async def mock_embed(repo_id: str, commit_sha: str, chunks: list):
+    async def mock_embed(repo_id: str, commit_sha: str, chunks: list, *_):
         return {}
 
     @activity.defn(name="clear_repo_embeddings_activity")

@@ -194,7 +194,7 @@ async def test_build_system_prompt_includes_rag_and_guardrails(monkeypatch):
     repo_id = str(uuid.uuid4())
     org_id = str(uuid.uuid4())
 
-    async def mock_retrieve_context(repo_id, query, limit=5, pool=None):
+    async def mock_retrieve_context(repo_id, query, limit=5, pool=None, org_id=None):
         return [
             {
                 "file_path": "src/auth/jwt.ts",

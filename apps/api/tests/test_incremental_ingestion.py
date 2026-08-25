@@ -240,7 +240,7 @@ async def test_the_update_and_prune_test(temp_repo_dir):
         ]
 
     @activity.defn(name="embed_and_store_activity")
-    async def mock_embed_store(r_id: str, c_sha: str, chunks: list):
+    async def mock_embed_store(r_id: str, c_sha: str, chunks: list, *_):
         nonlocal embedded_chunks
         embedded_chunks = chunks
         return {
@@ -251,7 +251,7 @@ async def test_the_update_and_prune_test(temp_repo_dir):
         }
 
     @activity.defn(name="extract_and_embed_docs")
-    async def mock_extract_docs(r_id: str, c_sha: str, clone_path: str):
+    async def mock_extract_docs(r_id: str, c_sha: str, clone_path: str, *_):
         return {"status": "success", "docs_extracted": 0, "embeddings_stored": 0}
 
     @activity.defn(name="cleanup_clone_activity")
@@ -408,13 +408,13 @@ async def test_workflow_non_code_files_modified(temp_repo_dir):
         return []
 
     @activity.defn(name="embed_and_store_activity")
-    async def mock_embed_store(r_id: str, c_sha: str, chunks: list):
+    async def mock_embed_store(r_id: str, c_sha: str, chunks: list, *_):
         nonlocal embed_called
         embed_called = True
         return {}
 
     @activity.defn(name="extract_and_embed_docs")
-    async def mock_extract_docs(r_id: str, c_sha: str, clone_path: str):
+    async def mock_extract_docs(r_id: str, c_sha: str, clone_path: str, *_):
         return {"status": "success", "docs_extracted": 1, "embeddings_stored": 1}
 
     @activity.defn(name="cleanup_clone_activity")
