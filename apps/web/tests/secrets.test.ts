@@ -83,7 +83,7 @@ describe("Leaked Secrets UI (Task 130)", () => {
       lineNumber: 10,
       commitSha: "6dcb09be4d62",
       status: "open" as const,
-      createdAt: new Date(),
+      createdAt: new Date().toISOString(),
     },
   ];
 

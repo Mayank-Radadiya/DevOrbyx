@@ -45,6 +45,12 @@ describe("apiFetch", () => {
 describe("runLogin", () => {
   let fetchSpy: any;
 
+  afterEach(() => {
+    if (fetchSpy) {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it("verifies token, saves config, returns 0", async () => {
     fetchSpy = spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(

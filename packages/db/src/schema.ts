@@ -391,6 +391,56 @@ export type LeadTime = InferSelectModel<typeof leadTimes>;
 export type NewLeadTime = InferInsertModel<typeof leadTimes>;
 
 /**
+ * Incident Status ENUM — Lifecycle stages of a production outage or incident.
+ */
+export const incidentStatusEnum = pgEnum("incident_status", [
+  "investigating",
+  "identified",
+  "resolved",
+]);
+
+export type IncidentStatus = (typeof incidentStatusEnum.enumValues)[number];
+
+/**
+ * Incident Severity ENUM — Impact classification for incidents.
+ */
+export const incidentSeverityEnum = pgEnum("incident_severity", ["sev1", "sev2", "sev3"]);
+
+export type IncidentSeverity = (typeof incidentSeverityEnum.enumValues)[number];
+
+/**
+ * Incidents table — Outages and service degradations for DORA MTTR and CFR calculation (Task 134).
+ */
+export const incidents = pgTable(
+  "incidents",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 255 }).notNull(),
+    status: incidentStatusEnum("status").default("investigating").notNull(),
+    severity: incidentSeverityEnum("severity").default("sev2").notNull(),
+    causedByDeploymentId: uuid("caused_by_deployment_id").references(() => deployments.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true, mode: "date" }),
+  },
+  (t) => [
+    index("incidents_repo_id_idx").on(t.repoId),
+    index("incidents_created_at_idx").on(t.createdAt),
+    index("incidents_status_idx").on(t.status),
+    index("incidents_caused_by_deployment_id_idx").on(t.causedByDeploymentId),
+  ]
+);
+
+export type Incident = InferSelectModel<typeof incidents>;
+export type NewIncident = InferInsertModel<typeof incidents>;
+
+/**
  * Run Status ENUM — 21-state lifecycle tracking for autonomous agent execution.
  */
 export const runStatusEnum = pgEnum("run_status", [
@@ -760,6 +810,45 @@ export type NewEmbedding = InferInsertModel<typeof embeddings>;
 export const repoDocuments = embeddings;
 export type RepoDocument = Embedding;
 export type NewRepoDocument = NewEmbedding;
+
+/**
+ * Code Embeddings table — Vector database and codebase embeddings for full repository RAG indexing (Task 136).
+ * Columns:
+ * id (uuid, pk)
+ * repo_id (uuid, references repos, not null)
+ * file_path (varchar, not null)
+ * chunk_index (integer, not null)
+ * content (text, not null)
+ * embedding (vector(1536), not null)
+ * commit_sha (varchar, not null)
+ * updated_at (timestamp, default now)
+ */
+export const codeEmbeddings = pgTable(
+  "code_embeddings",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    filePath: varchar("file_path", { length: 1024 }).notNull(),
+    chunkIndex: integer("chunk_index").notNull(),
+    content: text("content").notNull(),
+    embedding: vector("embedding", { dimensions: 1536 }).notNull(),
+    commitSha: varchar("commit_sha", { length: 255 }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("code_embeddings_embedding_hnsw_idx").using("hnsw", t.embedding.op("vector_cosine_ops")),
+    index("code_embeddings_repo_id_idx").on(t.repoId),
+    index("code_embeddings_repo_id_file_path_idx").on(t.repoId, t.filePath),
+    index("code_embeddings_repo_commit_sha_idx").on(t.repoId, t.commitSha),
+  ]
+);
+
+export type CodeEmbedding = InferSelectModel<typeof codeEmbeddings>;
+export type NewCodeEmbedding = InferInsertModel<typeof codeEmbeddings>;
 
 /**
  * Notification Type ENUM — Severity classifications for in-app system alerts
@@ -1814,12 +1903,42 @@ export const reposRelations = relations(repos, ({ one, many }) => ({
   budgetCaps: many(budgetCaps),
   modelConfigs: many(modelConfigs),
   embeddings: many(embeddings),
+  codeEmbeddings: many(codeEmbeddings),
   guardrails: many(guardrails),
   aiActions: many(aiActions),
   guardrailLogs: many(guardrailLogs),
   remediationTasks: many(remediationTasks),
   metrics: many(repoMetrics),
   dependencyVulnerabilities: many(dependencyVulnerabilities),
+  deployments: many(deployments),
+  leadTimes: many(leadTimes),
+  incidents: many(incidents),
+}));
+
+export const deploymentsRelations = relations(deployments, ({ one, many }) => ({
+  repo: one(repos, {
+    fields: [deployments.repoId],
+    references: [repos.id],
+  }),
+  incidents: many(incidents),
+}));
+
+export const leadTimesRelations = relations(leadTimes, ({ one }) => ({
+  repo: one(repos, {
+    fields: [leadTimes.repoId],
+    references: [repos.id],
+  }),
+}));
+
+export const incidentsRelations = relations(incidents, ({ one }) => ({
+  repo: one(repos, {
+    fields: [incidents.repoId],
+    references: [repos.id],
+  }),
+  causedByDeployment: one(deployments, {
+    fields: [incidents.causedByDeploymentId],
+    references: [deployments.id],
+  }),
 }));
 
 export const dependencyVulnerabilitiesRelations = relations(
@@ -1952,6 +2071,13 @@ export const byokKeysRelations = relations(byokKeys, ({ one }) => ({
 export const embeddingsRelations = relations(embeddings, ({ one }) => ({
   repo: one(repos, {
     fields: [embeddings.repoId],
+    references: [repos.id],
+  }),
+}));
+
+export const codeEmbeddingsRelations = relations(codeEmbeddings, ({ one }) => ({
+  repo: one(repos, {
+    fields: [codeEmbeddings.repoId],
     references: [repos.id],
   }),
 }));
@@ -2167,6 +2293,12 @@ export const selectEmbeddingSchema = createSelectSchema(embeddings);
 export type InsertEmbedding = InferInsertModel<typeof embeddings>;
 export type SelectEmbedding = InferSelectModel<typeof embeddings>;
 
+// Code Embeddings (Task 136)
+export const insertCodeEmbeddingSchema = createInsertSchema(codeEmbeddings);
+export const selectCodeEmbeddingSchema = createSelectSchema(codeEmbeddings);
+export type InsertCodeEmbedding = InferInsertModel<typeof codeEmbeddings>;
+export type SelectCodeEmbedding = InferSelectModel<typeof codeEmbeddings>;
+
 // Notifications
 export const insertNotificationSchema = createInsertSchema(notifications);
 export const selectNotificationSchema = createSelectSchema(notifications);
@@ -2271,6 +2403,14 @@ export const insertLeadTimeSchema = createInsertSchema(leadTimes);
 export const selectLeadTimeSchema = createSelectSchema(leadTimes);
 export type InsertLeadTime = InferInsertModel<typeof leadTimes>;
 export type SelectLeadTime = InferSelectModel<typeof leadTimes>;
+
+// Incidents
+export const incidentStatusZodSchema = z.enum(incidentStatusEnum.enumValues);
+export const incidentSeverityZodSchema = z.enum(incidentSeverityEnum.enumValues);
+export const insertIncidentSchema = createInsertSchema(incidents);
+export const selectIncidentSchema = createSelectSchema(incidents);
+export type InsertIncident = InferInsertModel<typeof incidents>;
+export type SelectIncident = InferSelectModel<typeof incidents>;
 
 // Remediation Tasks
 export const insertRemediationTaskSchema = createInsertSchema(remediationTasks);
