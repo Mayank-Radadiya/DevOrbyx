@@ -1,7 +1,10 @@
-import { db } from "@/db";
-import { repos } from "@/db";
+import { db, repos } from "@/db";
 import { eq } from "drizzle-orm";
-import { startIncrementalIngestionWorkflow } from "@/lib/temporal";
+import {
+  startDependencyScanWorkflow,
+  startIncrementalIngestionWorkflow,
+  startSecretScanWorkflow,
+} from "@/lib/temporal";
 
 export interface GitHubCommit {
   id?: string;
@@ -396,6 +399,48 @@ export async function handlePushEvent(
       reason: "Failed to enqueue reindex job",
       repoId: repo.id,
     };
+  }
+
+  // 7. Secret Scan: detect leaked credentials in the pushed commit (Task 130).
+  try {
+    await startSecretScanWorkflow({
+      repoId: repo.id,
+      orgId: repo.orgId,
+      repoFullName: repo.fullName,
+      commitSha,
+      installationId,
+    });
+  } catch (error) {
+    // Fail-safe: a secret-scan dispatch failure must not fail the push event.
+    console.error(`Failed to start secret scan workflow for repo ${repo.id}:`, error);
+  }
+
+  // 8. Dependency Scan (SCA): detect CVEs if lockfiles were added or modified (Task 131).
+  const allTouched = [...addedFiles, ...modifiedFiles, ...removedFiles];
+  const touchesLockfiles = allTouched.some((f) => {
+    const base = f.split("/").pop()?.toLowerCase() || "";
+    return (
+      base === "package-lock.json" ||
+      base === "yarn.lock" ||
+      base === "pnpm-lock.yaml" ||
+      base === "pipfile.lock" ||
+      base === "poetry.lock" ||
+      base === "cargo.lock" ||
+      base === "go.sum" ||
+      (base.includes("requirements") && base.endsWith(".txt"))
+    );
+  });
+
+  if (touchesLockfiles) {
+    try {
+      await startDependencyScanWorkflow({
+        repoId: repo.id,
+        orgId: repo.orgId,
+        commitSha,
+      });
+    } catch (error) {
+      console.error(`Failed to start dependency scan workflow for repo ${repo.id}:`, error);
+    }
   }
 
   return {

@@ -798,6 +798,41 @@ export type PersonalAccessToken = InferSelectModel<typeof personalAccessTokens>;
 export type NewPersonalAccessToken = InferInsertModel<typeof personalAccessTokens>;
 
 /**
+ * Organization API Keys table — Headless machine-to-machine (M2M) tokens for the Public REST API (/api/v1).
+ * Unlike PATs, these are not tied to a user; they act on behalf of the organization with explicit scopes.
+ */
+export const ORG_API_KEY_SCOPES = ["read:repos", "write:repos", "read:guardrails"] as const;
+
+export type OrgApiKeyScope = (typeof ORG_API_KEY_SCOPES)[number];
+
+export const orgApiKeys = pgTable(
+  "org_api_keys",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 255 }).notNull(),
+    keyHash: varchar("key_hash", { length: 255 }).notNull().unique(),
+    prefix: varchar("prefix", { length: 32 }).notNull(),
+    scopes: jsonb("scopes")
+      .$type<OrgApiKeyScope[]>()
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true, mode: "date" }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [index("org_api_keys_org_id_idx").on(t.orgId)]
+);
+
+export type OrgApiKey = InferSelectModel<typeof orgApiKeys>;
+export type NewOrgApiKey = InferInsertModel<typeof orgApiKeys>;
+
+/**
  * SCIM API Bearer Tokens table — Authentication tokens for Enterprise Identity Providers (Okta, Azure AD, etc.).
  * Scoped strictly to directory sync and provisioning for an organization.
  */
@@ -1399,6 +1434,119 @@ export type UserFeedbackStatus = (typeof userFeedbackStatusEnum.enumValues)[numb
 export type UserFeedback = InferSelectModel<typeof userFeedback>;
 export type NewUserFeedback = InferInsertModel<typeof userFeedback>;
 
+/**
+ * Dependency Vulnerability Severity ENUM — CVSS / advisory severity tier for SCA findings.
+ */
+export const dependencyVulnerabilitySeverityEnum = pgEnum("dependency_vulnerability_severity", [
+  "low",
+  "medium",
+  "high",
+  "critical",
+  "unknown",
+]);
+
+/**
+ * Dependency Vulnerability Status ENUM — Lifecycle state of detected dependency vulnerabilities.
+ */
+export const dependencyVulnerabilityStatusEnum = pgEnum("dependency_vulnerability_status", [
+  "open",
+  "resolved",
+  "ignored",
+]);
+
+/**
+ * Dependency Vulnerabilities table — Software Composition Analysis (SCA) findings from OSV.
+ */
+export const dependencyVulnerabilities = pgTable(
+  "dependency_vulnerabilities",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    packageName: varchar("package_name", { length: 255 }).notNull(),
+    version: varchar("version", { length: 255 }).notNull(),
+    ecosystem: varchar("ecosystem", { length: 64 }).notNull(),
+    vulnerabilityId: varchar("vulnerability_id", { length: 255 }).notNull(),
+    severity: dependencyVulnerabilitySeverityEnum("severity").default("unknown").notNull(),
+    fixedIn: varchar("fixed_in", { length: 255 }),
+    status: dependencyVulnerabilityStatusEnum("status").default("open").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("dependency_vulnerabilities_repo_package_vuln_idx").on(
+      t.repoId,
+      t.packageName,
+      t.vulnerabilityId
+    ),
+    index("dependency_vulnerabilities_repo_id_idx").on(t.repoId),
+    index("dependency_vulnerabilities_repo_id_status_idx").on(t.repoId, t.status),
+  ]
+);
+
+export type DependencyVulnerabilitySeverity =
+  (typeof dependencyVulnerabilitySeverityEnum.enumValues)[number];
+export type DependencyVulnerabilityStatus =
+  (typeof dependencyVulnerabilityStatusEnum.enumValues)[number];
+export type DependencyVulnerability = InferSelectModel<typeof dependencyVulnerabilities>;
+export type NewDependencyVulnerability = InferInsertModel<typeof dependencyVulnerabilities>;
+
+/**
+ * Leaked Secret Status ENUM — Triage lifecycle for secret scanning findings (Epic 23, Task 130).
+ */
+export const leakedSecretStatusEnum = pgEnum("leaked_secret_status", [
+  "open",
+  "resolved",
+  "false_positive",
+]);
+
+/**
+ * Leaked Secrets table — Findings from the push-event secret scanner (Epic 23, Task 130).
+ *
+ * Zero-Retention Policy: the raw secret value is NEVER stored. Only a truncated
+ * hint (e.g. 'AKIA...XXXX') is kept so developers can locate the line without
+ * re-exposing the credential.
+ */
+export const leakedSecrets = pgTable(
+  "leaked_secrets",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    commitSha: varchar("commit_sha", { length: 40 }).notNull(),
+    filePath: varchar("file_path", { length: 1024 }).notNull(),
+    lineNumber: integer("line_number").notNull(),
+    secretType: varchar("secret_type", { length: 64 }).notNull(),
+    secretHint: varchar("secret_hint", { length: 32 }),
+    status: leakedSecretStatusEnum("status").default("open").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("leaked_secrets_repo_file_line_type_idx").on(
+      t.repoId,
+      t.filePath,
+      t.lineNumber,
+      t.secretType
+    ),
+    index("leaked_secrets_org_id_idx").on(t.orgId),
+    index("leaked_secrets_repo_status_idx").on(t.repoId, t.status),
+  ]
+);
+
+export type LeakedSecretStatus = (typeof leakedSecretStatusEnum.enumValues)[number];
+export type LeakedSecret = InferSelectModel<typeof leakedSecrets>;
+export type NewLeakedSecret = InferInsertModel<typeof leakedSecrets>;
+
 // ==============================================================================
 // Relational Graph Definitions (Relations API)
 // ==============================================================================
@@ -1432,6 +1580,7 @@ export const orgsRelations = relations(orgs, ({ one, many }) => ({
   guardrailLogs: many(guardrailLogs),
   remediationTasks: many(remediationTasks),
   scimTokens: many(scimTokens),
+  apiKeys: many(orgApiKeys),
   auditDestinations: many(auditDestinations),
   ssoConnections: many(ssoConnections),
   feedback: many(userFeedback),
@@ -1448,6 +1597,17 @@ export const scimTokensRelations = relations(scimTokens, ({ one }) => ({
   org: one(orgs, {
     fields: [scimTokens.orgId],
     references: [orgs.id],
+  }),
+}));
+
+export const orgApiKeysRelations = relations(orgApiKeys, ({ one }) => ({
+  org: one(orgs, {
+    fields: [orgApiKeys.orgId],
+    references: [orgs.id],
+  }),
+  creator: one(users, {
+    fields: [orgApiKeys.createdBy],
+    references: [users.id],
   }),
 }));
 
@@ -1549,7 +1709,18 @@ export const reposRelations = relations(repos, ({ one, many }) => ({
   guardrailLogs: many(guardrailLogs),
   remediationTasks: many(remediationTasks),
   metrics: many(repoMetrics),
+  dependencyVulnerabilities: many(dependencyVulnerabilities),
 }));
+
+export const dependencyVulnerabilitiesRelations = relations(
+  dependencyVulnerabilities,
+  ({ one }) => ({
+    repo: one(repos, {
+      fields: [dependencyVulnerabilities.repoId],
+      references: [repos.id],
+    }),
+  })
+);
 
 export const repoMetricsRelations = relations(repoMetrics, ({ one }) => ({
   repo: one(repos, {
@@ -2010,3 +2181,22 @@ export const insertUserFeedbackSchema = createInsertSchema(userFeedback);
 export const selectUserFeedbackSchema = createSelectSchema(userFeedback);
 export type InsertUserFeedback = InferInsertModel<typeof userFeedback>;
 export type SelectUserFeedback = InferSelectModel<typeof userFeedback>;
+
+// Dependency Vulnerabilities
+export const dependencyVulnerabilitySeverityZodSchema = z.enum(
+  dependencyVulnerabilitySeverityEnum.enumValues
+);
+export const dependencyVulnerabilityStatusZodSchema = z.enum(
+  dependencyVulnerabilityStatusEnum.enumValues
+);
+export const insertDependencyVulnerabilitySchema = createInsertSchema(dependencyVulnerabilities);
+export const selectDependencyVulnerabilitySchema = createSelectSchema(dependencyVulnerabilities);
+export type InsertDependencyVulnerability = InferInsertModel<typeof dependencyVulnerabilities>;
+export type SelectDependencyVulnerability = InferSelectModel<typeof dependencyVulnerabilities>;
+
+// Organization API Keys
+export const orgApiKeyScopeZodSchema = z.enum(ORG_API_KEY_SCOPES);
+export const insertOrgApiKeySchema = createInsertSchema(orgApiKeys);
+export const selectOrgApiKeySchema = createSelectSchema(orgApiKeys);
+export type InsertOrgApiKey = InferInsertModel<typeof orgApiKeys>;
+export type SelectOrgApiKey = InferSelectModel<typeof orgApiKeys>;

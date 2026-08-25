@@ -18,6 +18,12 @@ import {
   byokKeysRelations,
   chunkTypeEnum,
   chunkTypeZodSchema,
+  dependencyVulnerabilities,
+  dependencyVulnerabilitiesRelations,
+  dependencyVulnerabilitySeverityEnum,
+  dependencyVulnerabilitySeverityZodSchema,
+  dependencyVulnerabilityStatusEnum,
+  dependencyVulnerabilityStatusZodSchema,
   embeddings,
   embeddingsRelations,
   guardrailLogSeverityEnum,
@@ -33,6 +39,7 @@ import {
   insertBlastRadiusRuleSchema,
   insertBudgetCapSchema,
   insertByokKeySchema,
+  insertDependencyVulnerabilitySchema,
   insertEmbeddingSchema,
   insertGuardrailLogSchema,
   insertGuardrailSchema,
@@ -101,6 +108,7 @@ import {
   selectBlastRadiusRuleSchema,
   selectBudgetCapSchema,
   selectByokKeySchema,
+  selectDependencyVulnerabilitySchema,
   selectEmbeddingSchema,
   selectGuardrailLogSchema,
   selectGuardrailSchema,
@@ -1093,6 +1101,55 @@ describe("@devorbyx/web db schema suite", () => {
     expect(userFeedbackRelations).toBeDefined();
     expect(insertUserFeedbackSchema).toBeDefined();
     expect(selectUserFeedbackSchema).toBeDefined();
+  });
+
+  it("defines dependency_vulnerabilities table with expected columns, types, defaults, and relations", () => {
+    const columns = getTableColumns(dependencyVulnerabilities);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.repoId).toBeDefined();
+    expect(columns.packageName).toBeDefined();
+    expect(columns.version).toBeDefined();
+    expect(columns.ecosystem).toBeDefined();
+    expect(columns.vulnerabilityId).toBeDefined();
+    expect(columns.severity).toBeDefined();
+    expect(columns.fixedIn).toBeDefined();
+    expect(columns.status).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.repoId.notNull).toBe(true);
+    expect(columns.packageName.notNull).toBe(true);
+    expect(columns.version.notNull).toBe(true);
+    expect(columns.ecosystem.notNull).toBe(true);
+    expect(columns.vulnerabilityId.notNull).toBe(true);
+    expect(columns.severity.notNull).toBe(true);
+    expect(columns.fixedIn.notNull).toBe(false);
+    expect(columns.status.notNull).toBe(true);
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
+
+    expect(dependencyVulnerabilitySeverityEnum.enumValues).toEqual([
+      "low",
+      "medium",
+      "high",
+      "critical",
+      "unknown",
+    ]);
+    expect(dependencyVulnerabilityStatusEnum.enumValues).toEqual(["open", "resolved", "ignored"]);
+    expect(dependencyVulnerabilitySeverityZodSchema).toBeDefined();
+    expect(dependencyVulnerabilityStatusZodSchema).toBeDefined();
+
+    const config = getTableConfig(dependencyVulnerabilities);
+    const indexNames = config.indexes.map((idx) => idx.config.name);
+    expect(indexNames).toContain("dependency_vulnerabilities_repo_package_vuln_idx");
+    expect(indexNames).toContain("dependency_vulnerabilities_repo_id_idx");
+    expect(indexNames).toContain("dependency_vulnerabilities_repo_id_status_idx");
+
+    expect(dependencyVulnerabilitiesRelations).toBeDefined();
+    expect(insertDependencyVulnerabilitySchema).toBeDefined();
+    expect(selectDependencyVulnerabilitySchema).toBeDefined();
   });
 
   it("enforces unique constraint on users.github_id in postgres", async () => {

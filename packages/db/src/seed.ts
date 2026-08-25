@@ -373,10 +373,7 @@ export async function seedDatabase() {
   ];
 
   for (const fx of statusFixtures) {
-    const [existing] = await db
-      .select()
-      .from(runs)
-      .where(eq(runs.branchName, fx.branchName));
+    const [existing] = await db.select().from(runs).where(eq(runs.branchName, fx.branchName));
     if (existing) continue;
 
     const [fxRun] = await db
@@ -394,6 +391,7 @@ export async function seedDatabase() {
           steps: [
             {
               id: "step-1",
+              status: "completed",
               description: "Fixture step for demo review UI",
               files: ["services/sse-relay/src/index.ts"],
             },
