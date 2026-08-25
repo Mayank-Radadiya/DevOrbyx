@@ -93,6 +93,8 @@ class AutoFixWorkflow:
                     ctx["file_content"],
                     ctx["violation_message"],
                     ctx["rule_name"],
+                    "gpt-4o",
+                    input.org_id,
                 ],
                 start_to_close_timeout=timedelta(minutes=10),
                 retry_policy=_DEFAULT_RETRY,

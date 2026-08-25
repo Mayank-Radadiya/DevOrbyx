@@ -16,6 +16,7 @@ import asyncpg
 import httpx
 
 from app.core.config import settings
+from app.core.litellm import byok_request_fields
 from app.schemas.issue_triage import (
     IssueClassification,
     IssueDifficulty,
@@ -148,7 +149,8 @@ async def call_litellm_triage(
     endpoint = f"{base_url}/chat/completions"
 
     headers: dict[str, str] = {"Content-Type": "application/json"}
-    auth_token = api_key or settings.LITELLM_MASTER_KEY
+    auth_token, byok_body, key_source = await byok_request_fields(org_id, model, api_key)
+    logger.info("LiteLLM call key_source=%s model=%s", key_source, model)
     if auth_token:
         headers["Authorization"] = f"Bearer {auth_token}"
 
@@ -174,6 +176,7 @@ async def call_litellm_triage(
             "issue_id": issue_id or "",
         },
     }
+    payload.update(byok_body)
 
     should_close_client = False
     if client is None:

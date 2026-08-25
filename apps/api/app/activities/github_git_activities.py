@@ -17,6 +17,7 @@ from temporalio.exceptions import ApplicationError
 
 from app.core.config import settings
 from app.core.database import get_db_pool
+from app.core.litellm import byok_request_fields
 from app.ingestion.embedder import normalize_uuid
 from app.services.github_auth import get_installation_access_token
 
@@ -208,6 +209,7 @@ async def generate_fix_activity(
     violation_message: str,
     rule_name: str = "",
     model: str = "gpt-4o",
+    org_id: str | None = None,
 ) -> dict[str, Any]:
     """Prompts the LLM to regenerate the full corrected file via structured output."""
     logger.info("Generating auto-fix for %s (%d chars)", file_path, len(original_content))
@@ -236,8 +238,10 @@ Return the full corrected file as JSON {{"fixed_code": "..."}}."""
         base_endpoint = f"{base_endpoint}/chat/completions"
 
     headers = {"Content-Type": "application/json"}
-    if settings.LITELLM_MASTER_KEY:
-        headers["Authorization"] = f"Bearer {settings.LITELLM_MASTER_KEY}"
+    auth_token, byok_body, key_source = await byok_request_fields(org_id, model)
+    logger.info("LiteLLM call key_source=%s model=%s", key_source, model)
+    if auth_token:
+        headers["Authorization"] = f"Bearer {auth_token}"
 
     payload = {
         "model": model,
@@ -248,6 +252,7 @@ Return the full corrected file as JSON {{"fixed_code": "..."}}."""
         "response_format": {"type": "json_object"},
         "temperature": 0.0,
     }
+    payload.update(byok_body)
 
     async with httpx.AsyncClient(timeout=120.0) as client:
         try:

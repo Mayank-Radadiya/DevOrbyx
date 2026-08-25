@@ -6,6 +6,7 @@ import logging
 import httpx
 
 from app.core.config import settings
+from app.core.litellm import byok_request_fields
 from app.schemas.run import WorkPlanResult, WorkPlanStep
 
 logger = logging.getLogger("devorbyx.services.plan_generator")
@@ -109,10 +110,14 @@ async def call_litellm_plan(
     if metadata:
         # LiteLLM hooks (cost/budget) key off metadata.run_id.
         payload["metadata"] = metadata
+    auth_token, byok_body, key_source = await byok_request_fields(
+        (metadata or {}).get("org_id"), payload["model"]
+    )
+    logger.info("LiteLLM call key_source=%s model=%s", key_source, payload["model"])
+    payload.update(byok_body)
     headers = {}
-    master_key = getattr(settings, "LITELLM_MASTER_KEY", None)
-    if master_key:
-        headers["Authorization"] = f"Bearer {master_key}"
+    if auth_token:
+        headers["Authorization"] = f"Bearer {auth_token}"
 
     base = _litellm_base_url()
     last_error: Exception | None = None

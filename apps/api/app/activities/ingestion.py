@@ -220,6 +220,7 @@ async def embed_and_store_activity(
     repo_id: str,
     commit_sha: str,
     chunks: list[dict[str, Any]],
+    org_id: str | None = None,
 ) -> dict[str, Any]:
     """Generates embeddings via LiteLLM and bulk persists to pgvector with heartbeating."""
     try:
@@ -242,6 +243,7 @@ async def embed_and_store_activity(
         commit_sha=commit_sha,
         chunks=chunks,
         progress_callback=on_embed_progress,
+        org_id=org_id,
     )
 
     try:
@@ -261,6 +263,7 @@ async def extract_and_embed_docs(
     model: str | None = None,
     pool: asyncpg.Pool | None = None,
     client: httpx.AsyncClient | None = None,
+    org_id: str | None = None,
 ) -> dict[str, Any]:
     """Extract documentation chunks from a cloned repo and persist doc embeddings.
 
@@ -322,6 +325,7 @@ async def extract_and_embed_docs(
         pool=pool,
         client=client,
         progress_callback=on_doc_embed_progress,
+        org_id=org_id,
         **kwargs,
     )
     result["docs_extracted"] = len(chunks)

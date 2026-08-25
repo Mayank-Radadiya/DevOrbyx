@@ -11,6 +11,7 @@ import httpx
 
 from app.core.config import settings
 from app.core.database import get_db_pool
+from app.core.litellm import byok_request_fields
 from app.schemas.chunk import CodeChunk
 
 logger = logging.getLogger("devorbyx.ingestion.embedder")
@@ -198,6 +199,7 @@ async def call_litellm_embeddings(
     model: str = DEFAULT_EMBEDDING_MODEL,
     proxy_url: str | None = None,
     api_key: str | None = None,
+    org_id: str | None = None,
     client: httpx.AsyncClient | None = None,
     max_retries: int = DEFAULT_MAX_RETRIES,
     initial_backoff: float = DEFAULT_INITIAL_BACKOFF,
@@ -216,7 +218,8 @@ async def call_litellm_embeddings(
     endpoint = f"{base_url}/embeddings"
 
     headers: dict[str, str] = {"Content-Type": "application/json"}
-    auth_token = api_key or settings.LITELLM_MASTER_KEY
+    auth_token, byok_body, key_source = await byok_request_fields(org_id, model, api_key)
+    logger.info("LiteLLM call key_source=%s model=%s", key_source, model)
     if auth_token:
         headers["Authorization"] = f"Bearer {auth_token}"
 
@@ -224,6 +227,7 @@ async def call_litellm_embeddings(
         "model": model,
         "input": texts,
     }
+    payload.update(byok_body)
 
     should_close_client = False
     if client is None:
@@ -440,6 +444,7 @@ async def generate_and_store_embeddings(
     pool: asyncpg.Pool | None = None,
     client: httpx.AsyncClient | None = None,
     progress_callback: Callable[[int, int, int], None] | None = None,
+    org_id: str | None = None,
 ) -> dict[str, Any]:
     """Generate vector embeddings for code chunks and persist them into PostgreSQL.
 
@@ -489,6 +494,7 @@ async def generate_and_store_embeddings(
             model=model,
             proxy_url=proxy_url,
             client=client,
+            org_id=org_id,
         )
 
         if len(embeddings) != len(batch):

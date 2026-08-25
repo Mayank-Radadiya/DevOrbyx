@@ -110,6 +110,7 @@ async def retrieve_codebase_context(
     query: str,
     limit: int = 5,
     pool: asyncpg.Pool | None = None,
+    org_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """Retrieves relevant semantic code and doc chunks via vector search."""
     clean_query = query.strip()
@@ -117,7 +118,7 @@ async def retrieve_codebase_context(
         return []
 
     try:
-        query_vector = await embed_query(clean_query)
+        query_vector = await embed_query(clean_query, org_id=str(org_id) if org_id else None)
         chunks = await search_repository(
             repo_id=repo_id,
             query_vector=query_vector,
@@ -140,11 +141,12 @@ async def fetch_pr_rag_context(
     pr_title: str,
     diff_summary: str = "",
     pool: asyncpg.Pool | None = None,
+    org_id: str | None = None,
 ) -> str:
     """Retrieves documentation and code convention chunks from embeddings."""
     search_query = f"{pr_title}\n{diff_summary[:300]}".strip()
     chunks = await retrieve_codebase_context(
-        repo_id=repo_id, query=search_query, limit=5, pool=pool
+        repo_id=repo_id, query=search_query, limit=5, pool=pool, org_id=org_id
     )
     if not chunks:
         return ""
@@ -180,6 +182,7 @@ async def build_issue_triage_prompt(
         query=search_query,
         limit=rag_limit,
         pool=pool,
+        org_id=str(org_id) if org_id else None,
     )
 
     culprit_files: list[str] = []
@@ -308,6 +311,7 @@ async def build_system_prompt(
             pr_title=effective_title,
             diff_summary=diff_summary,
             pool=pool,
+            org_id=str(org_id) if org_id else None,
         )
 
         if guardrails:

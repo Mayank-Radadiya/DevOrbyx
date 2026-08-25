@@ -9,6 +9,7 @@ from temporalio.exceptions import ApplicationError
 
 from app.core.config import settings
 from app.core.database import get_db_pool
+from app.core.litellm import byok_request_fields
 from app.ingestion.embedder import normalize_uuid
 from app.schemas.pr_review import (
     ApprovalStatus,
@@ -157,8 +158,10 @@ async def generate_ai_review_activity(
     headers = {
         "Content-Type": "application/json",
     }
-    if settings.LITELLM_MASTER_KEY:
-        headers["Authorization"] = f"Bearer {settings.LITELLM_MASTER_KEY}"
+    auth_token, byok_body, key_source = await byok_request_fields(org_id, model)
+    logger.info("LiteLLM call key_source=%s model=%s", key_source, model)
+    if auth_token:
+        headers["Authorization"] = f"Bearer {auth_token}"
 
     payload = {
         "model": model,
@@ -174,6 +177,7 @@ async def generate_ai_review_activity(
             "pr_number": str(pr_number),
         },
     }
+    payload.update(byok_body)
 
     async with httpx.AsyncClient(timeout=120.0) as client:
         try:

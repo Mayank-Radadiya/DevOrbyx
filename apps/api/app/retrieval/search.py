@@ -27,6 +27,7 @@ DEFAULT_SEARCH_LIMIT: int = 10
 async def embed_query(
     query: str,
     model: str = "text-embedding-3-small",
+    org_id: str | None = None,
 ) -> list[float]:
     """Embed a search query into a 1536-dimensional vector via the LiteLLM proxy.
 
@@ -37,7 +38,7 @@ async def embed_query(
         EmbeddingProxyError: Proxy unreachable or returned an unrecoverable error.
         EmbeddingProxyRateLimitError: Rate limit exhausted after retries.
     """
-    embeddings = await call_litellm_embeddings(texts=[query], model=model)
+    embeddings = await call_litellm_embeddings(texts=[query], model=model, org_id=org_id)
     return embeddings[0]
 
 

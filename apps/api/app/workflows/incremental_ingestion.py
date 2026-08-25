@@ -145,7 +145,7 @@ class IncrementalIngestWorkflow:
                 # Step 5: Embed and persist code chunks (re-used from Task 56).
                 embed_result = await workflow.execute_activity(
                     embed_and_store_activity,
-                    args=[input.repo_id, input.commit_sha, chunks],
+                    args=[input.repo_id, input.commit_sha, chunks, input.org_id],
                     start_to_close_timeout=timedelta(minutes=15),
                     heartbeat_timeout=timedelta(seconds=60),
                     retry_policy=RetryPolicy(
@@ -159,7 +159,16 @@ class IncrementalIngestWorkflow:
             # Step 6: Extract and embed documentation chunks from sparse directory if any
             doc_result = await workflow.execute_activity(
                 extract_and_embed_docs,
-                args=[input.repo_id, input.commit_sha, sparse_path],
+                args=[
+                    input.repo_id,
+                    input.commit_sha,
+                    sparse_path,
+                    None,  # batch_size
+                    None,  # model
+                    None,  # pool
+                    None,  # client
+                    input.org_id,  # noqa: E501 — positional Temporal activity args
+                ],
                 start_to_close_timeout=timedelta(minutes=10),
                 heartbeat_timeout=timedelta(seconds=60),
                 retry_policy=RetryPolicy(

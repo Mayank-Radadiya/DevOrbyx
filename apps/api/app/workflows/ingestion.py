@@ -112,7 +112,7 @@ class RepoIngestionWorkflow:
             workflow.logger.info(f"Executing embed_and_store_activity for {len(chunks)} chunks")
             embed_res = await workflow.execute_activity(
                 embed_and_store_activity,
-                args=[input.repo_id, commit_sha, chunks],
+                args=[input.repo_id, commit_sha, chunks, input.org_id],
                 start_to_close_timeout=timedelta(minutes=15),
                 heartbeat_timeout=timedelta(seconds=60),
                 retry_policy=RetryPolicy(
@@ -127,7 +127,7 @@ class RepoIngestionWorkflow:
             workflow.logger.info(f"Executing extract_and_embed_docs on {clone_path}")
             doc_res = await workflow.execute_activity(
                 extract_and_embed_docs,
-                args=[input.repo_id, commit_sha, clone_path],
+                args=[input.repo_id, commit_sha, clone_path, None, None, None, None, input.org_id],
                 start_to_close_timeout=timedelta(minutes=10),
                 heartbeat_timeout=timedelta(seconds=60),
                 retry_policy=RetryPolicy(

@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 
 from app.core.config import settings
+from app.core.litellm import byok_request_fields
 from app.services import tools
 from app.services.sandbox.base import SandboxHandle, SandboxProvider
 
@@ -103,9 +104,15 @@ async def _default_llm(
                 if metadata:
                     # LiteLLM hooks (cost/budget) key off metadata.run_id.
                     payload["metadata"] = metadata
+                auth_token, byok_body, key_source = await byok_request_fields(
+                    (metadata or {}).get("org_id"), payload["model"]
+                )
+                logger.info("LiteLLM call key_source=%s model=%s", key_source, payload["model"])
+                payload.update(byok_body)
+                headers = {"Authorization": f"Bearer {auth_token}"} if auth_token else {}
                 res = await client.post(
                     f"{base}/chat/completions",
-                    headers={"Authorization": f"Bearer {settings.LITELLM_MASTER_KEY}"},
+                    headers=headers,
                     json=payload,
                 )
             if res.status_code != 200 and "budget" in res.text.lower():
