@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect, notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { BarChart3, Building2, Flame, Layers } from "lucide-react";
+import { BarChart3, Building2, Flame, GitPullRequest, Layers } from "lucide-react";
 import { db, orgs, orgMemberships, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
@@ -145,6 +145,13 @@ export default async function OrgDoraAnalyticsPage({ params }: DoraPageProps) {
               >
                 <Flame className="size-3.5" />
                 <span>DORA Metrics</span>
+              </a>
+              <a
+                href={`/dashboard/${slug}/analytics/quality`}
+                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground"
+              >
+                <GitPullRequest className="size-3.5" />
+                <span>Code Quality</span>
               </a>
             </div>
           </div>
