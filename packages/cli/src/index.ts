@@ -1,2 +1,18 @@
 #!/usr/bin/env node
-console.log("devorbit scaffold");
+import { Command } from "commander";
+import { runLogin } from "./commands/auth.js";
+
+const program = new Command();
+program.name("devorbit").description("DevOrbit CLI — local guardrail scans").version("0.1.0");
+
+program
+  .command("auth login")
+  .description("Authenticate with a personal access token")
+  .option("--token <token>", "supply token non-interactively")
+  .option("--org <orgId>", "default organization id")
+  .option("--base-url <url>")
+  .action(async (opts) =>
+    process.exit(await runLogin(opts, { log: console.log, warn: console.error }))
+  );
+
+program.parseAsync(process.argv);
