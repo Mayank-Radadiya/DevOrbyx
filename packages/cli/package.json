@@ -1,0 +1,27 @@
+{
+  "name": "@devorbyx/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "devorbit": "./dist/index.js"
+  },
+  "main": "./src/index.ts",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@clack/prompts": "^0.11.0",
+    "@devorbyx/shared-types": "*",
+    "chalk": "^5.4.0",
+    "commander": "^12.1.0"
+  },
+  "devDependencies": {
+    "@devorbyx/configs": "*",
+    "@types/bun": "^1.2.0",
+    "typescript": "^5.7.0"
+  }
+}
