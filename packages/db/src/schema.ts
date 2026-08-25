@@ -330,6 +330,67 @@ export type RepoMetric = InferSelectModel<typeof repoMetrics>;
 export type NewRepoMetric = InferInsertModel<typeof repoMetrics>;
 
 /**
+ * Deployments table — Successful production deployments captured from GitHub
+ * `deployment_status` webhooks for DORA deployment-frequency metrics (Task 133).
+ */
+export const deployments = pgTable(
+  "deployments",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    environment: varchar("environment", { length: 32 }).notNull(),
+    deployedAt: timestamp("deployed_at", { withTimezone: true, mode: "date" }).notNull(),
+    commitSha: varchar("commit_sha", { length: 40 }).notNull(),
+  },
+  (t) => [
+    unique("deployments_repo_env_sha_deployed_at_unique").on(
+      t.repoId,
+      t.environment,
+      t.commitSha,
+      t.deployedAt
+    ),
+    index("deployments_repo_id_idx").on(t.repoId),
+    index("deployments_deployed_at_idx").on(t.deployedAt),
+  ]
+);
+
+export type Deployment = InferSelectModel<typeof deployments>;
+export type NewDeployment = InferInsertModel<typeof deployments>;
+
+/**
+ * Lead Times table — PR cycle time records captured from merged GitHub pull
+ * request webhooks for DORA lead-time-for-changes metrics (Task 133).
+ */
+export const leadTimes = pgTable(
+  "lead_times",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    prNumber: integer("pr_number").notNull(),
+    // created_at = when the PR was opened (per Task 133 spec)
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+    mergedAt: timestamp("merged_at", { withTimezone: true, mode: "date" }).notNull(),
+    leadTimeMinutes: integer("lead_time_minutes").notNull(),
+  },
+  (t) => [
+    unique("lead_times_repo_id_pr_number_unique").on(t.repoId, t.prNumber),
+    index("lead_times_repo_id_idx").on(t.repoId),
+    index("lead_times_merged_at_idx").on(t.mergedAt),
+  ]
+);
+
+export type LeadTime = InferSelectModel<typeof leadTimes>;
+export type NewLeadTime = InferInsertModel<typeof leadTimes>;
+
+/**
  * Run Status ENUM — 21-state lifecycle tracking for autonomous agent execution.
  */
 export const runStatusEnum = pgEnum("run_status", [
@@ -2198,6 +2259,18 @@ export const insertRepoMetricSchema = createInsertSchema(repoMetrics);
 export const selectRepoMetricSchema = createSelectSchema(repoMetrics);
 export type InsertRepoMetric = InferInsertModel<typeof repoMetrics>;
 export type SelectRepoMetric = InferSelectModel<typeof repoMetrics>;
+
+// Deployments
+export const insertDeploymentSchema = createInsertSchema(deployments);
+export const selectDeploymentSchema = createSelectSchema(deployments);
+export type InsertDeployment = InferInsertModel<typeof deployments>;
+export type SelectDeployment = InferSelectModel<typeof deployments>;
+
+// Lead Times
+export const insertLeadTimeSchema = createInsertSchema(leadTimes);
+export const selectLeadTimeSchema = createSelectSchema(leadTimes);
+export type InsertLeadTime = InferInsertModel<typeof leadTimes>;
+export type SelectLeadTime = InferSelectModel<typeof leadTimes>;
 
 // Remediation Tasks
 export const insertRemediationTaskSchema = createInsertSchema(remediationTasks);
