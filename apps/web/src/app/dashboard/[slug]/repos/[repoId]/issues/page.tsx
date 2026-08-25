@@ -137,7 +137,7 @@ export default async function RepoIssuesPage({ params, searchParams }: RepoIssue
           </div>
         </div>
 
-        <RepoIssuesView issues={issueRows} />
+        <RepoIssuesView issues={issueRows} orgSlug={org.slug} repoId={repo.id} />
 
         {totalPages > 1 ? (
           <div

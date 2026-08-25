@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
+import Link from "next/link";
 import { ChevronDown, FileCode2, Gauge, ListFilter, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -114,7 +115,15 @@ function TriageBadges({ triage }: { triage: IssueTriageData | null }) {
  * difficulty filter, and an expandable detail panel showing the full triage result per issue.
  * Read-only; any org member can view (data fetched server-side by the page).
  */
-export function RepoIssuesView({ issues }: { issues: RepoIssueRow[] }) {
+export function RepoIssuesView({
+  issues,
+  orgSlug,
+  repoId,
+}: {
+  issues: RepoIssueRow[];
+  orgSlug?: string;
+  repoId?: string;
+}) {
   const [stateFilter, setStateFilter] = useState("all");
   const [classificationFilter, setClassificationFilter] = useState("all");
   const [difficultyFilter, setDifficultyFilter] = useState("all");
@@ -261,7 +270,18 @@ export function RepoIssuesView({ issues }: { issues: RepoIssueRow[] }) {
                       />
                     </TableCell>
                     <TableCell className="font-mono">{issue.githubIssueNumber}</TableCell>
-                    <TableCell className="max-w-md truncate font-medium">{issue.title}</TableCell>
+                    <TableCell className="max-w-md truncate font-medium">
+                      {orgSlug && repoId ? (
+                        <Link
+                          href={`/dashboard/${orgSlug}/repos/${repoId}/issues/${issue.id}`}
+                          className="hover:underline"
+                        >
+                          {issue.title}
+                        </Link>
+                      ) : (
+                        issue.title
+                      )}
+                    </TableCell>
                     <TableCell>
                       <div className="flex flex-wrap items-center gap-1">
                         <TriageBadges triage={triage} />
