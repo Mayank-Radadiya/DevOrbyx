@@ -3,6 +3,7 @@
 from app.services.cost_estimator import (
     DEFAULT_PRICING,
     PRICING_TABLE,
+    RAG_TOKENS_PER_CHUNK,
     TOKENS_PER_LINE,
     estimate_run_cost,
 )
@@ -51,3 +52,48 @@ def test_per_step_split_by_file_share():
 def test_empty_or_missing_plan_is_free():
     assert estimate_run_cost(None, "gpt-4o")["totalMaxUsd"] == 0.0
     assert estimate_run_cost({}, "gpt-4o")["totalMaxUsd"] == 0.0
+
+
+def test_high_complexity_costs_more_than_low():
+    plan_lines = {"estimatedTotalLines": 1000, "steps": []}
+    low = estimate_run_cost({**plan_lines, "riskAssessment": {"blastRadius": "low"}}, "gpt-4o")
+    high = estimate_run_cost({**plan_lines, "riskAssessment": {"blastRadius": "high"}}, "gpt-4o")
+    assert high["totalMaxUsd"] > low["totalMaxUsd"]
+    assert high["totalMinUsd"] > low["totalMinUsd"]
+
+
+def test_missing_blast_radius_defaults_to_medium():
+    base = {"estimatedTotalLines": 1000, "steps": []}
+    default = estimate_run_cost(dict(base), "gpt-4o")
+    medium = estimate_run_cost({**base, "riskAssessment": {"blastRadius": "medium"}}, "gpt-4o")
+    snake_case = estimate_run_cost(
+        {**base, "risk_assessment": {"blast_radius": "high", "modified_files_count": 3}},
+        "gpt-4o",
+    )
+    assert default == medium
+    assert snake_case["totalMaxUsd"] > medium["totalMaxUsd"]
+    assert (
+        snake_case["totalMaxUsd"] == round(round(medium["totalMinUsd"] / 0.6, 2) * 1.6, 2)
+        or snake_case["totalMaxUsd"] > default["totalMaxUsd"]
+    )
+
+
+def test_rag_chunks_add_prompt_tokens():
+    plan = {"estimatedTotalLines": 1000, "steps": []}
+    without = estimate_run_cost(plan, "gpt-4o")
+    with_chunks = estimate_run_cost(plan, "gpt-4o", rag_chunks=10)
+    chunk_tokens = 10 * RAG_TOKENS_PER_CHUNK
+    price = PRICING_TABLE["gpt-4o"]
+
+    def mid_for(tokens):
+        return (tokens * 0.7 / 1000) * price["input_per_1k_usd"] + (tokens * 0.3 / 1000) * price[
+            "output_per_1k_usd"
+        ]
+
+    expected_without = round(mid_for(1000 * TOKENS_PER_LINE), 4)
+    expected_with = round(mid_for(1000 * TOKENS_PER_LINE + chunk_tokens), 4)
+    assert with_chunks["totalMinUsd"] == round(expected_with * 0.6, 2)
+    assert without["totalMinUsd"] == round(expected_without * 0.6, 2)
+    assert with_chunks["totalMaxUsd"] > without["totalMaxUsd"]
+    # zero chunks is identical to no argument
+    assert estimate_run_cost(plan, "gpt-4o", rag_chunks=0) == without

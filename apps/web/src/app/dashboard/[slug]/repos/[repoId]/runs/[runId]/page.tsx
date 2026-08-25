@@ -127,9 +127,15 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
     prNumber: run.prNumber,
   };
 
+  const ragChunkCount = snapshotRows.reduce(
+    (n, s) => n + (Array.isArray(s.retrievedRagChunks) ? s.retrievedRagChunks.length : 0),
+    0
+  );
+
   const costEstimate = estimateRunCost(
     run.plan as Record<string, unknown> | null,
     run.modelName ?? null,
+    ragChunkCount
   );
 
   return (
