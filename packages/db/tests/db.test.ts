@@ -414,7 +414,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.costDelta).toBeDefined();
 
     expect(columns.id.primary).toBe(true);
-    expect(columns.runId.notNull).toBe(true);
+    expect(columns.runId.notNull).toBe(false);
     expect(columns.timestamp.notNull).toBe(true);
     expect(columns.eventType.notNull).toBe(true);
     expect(columns.summaryText.notNull).toBe(true);

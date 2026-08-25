@@ -71,16 +71,27 @@ function stubRoleAndMetricsQueries(opts: { role?: string | null; rows?: unknown[
       } as unknown as MockDbChain;
     }
 
-    // Aggregated metrics time-series query
-    const rows = opts.rows ?? [];
+    if (selectCallCount === 2) {
+      // Aggregated metrics time-series query
+      const rows = opts.rows ?? [];
+      return {
+        from: () => ({
+          innerJoin: () => ({
+            where: () => ({
+              groupBy: () => ({
+                orderBy: async () => rows,
+              }),
+            }),
+          }),
+        }),
+      } as unknown as MockDbChain;
+    }
+
+    // 3. runStats query
     return {
       from: () => ({
         innerJoin: () => ({
-          where: () => ({
-            groupBy: () => ({
-              orderBy: async () => rows,
-            }),
-          }),
+          where: async () => [{ totalRuns: 0, prsOpened: 0, spendThisMonth: "0" }],
         }),
       }),
     } as unknown as MockDbChain;
