@@ -13,6 +13,7 @@ const LINKS = [
   { label: "Chat", segment: "chat" },
   { label: "Ask", segment: "ask" },
   { label: "Analytics", segment: "analytics" },
+  { label: "Secrets", segment: "secrets" },
   { label: "Settings", segment: "settings" },
 ];
 

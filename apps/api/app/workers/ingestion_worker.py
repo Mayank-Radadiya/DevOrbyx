@@ -11,6 +11,11 @@ from app.activities.audit_streaming import (
 )
 from app.activities.budget_activities import rotate_budget_periods_activity
 from app.activities.commit_summary import generate_commit_summary_activity
+from app.activities.custom_rules import (
+    fetch_active_custom_rules_activity,
+    persist_custom_rule_violations_activity,
+    scan_diff_for_custom_rules_activity,
+)
 from app.activities.data_export import (
     aggregate_user_data_activity,
     generate_and_upload_export_file_activity,
@@ -103,6 +108,7 @@ from app.workflows.budget_rotation_workflow import (
     BudgetRotationWorkflow,
     ensure_budget_rotation_schedule,
 )
+from app.workflows.custom_rule_scan_workflow import CustomRuleScanWorkflow
 from app.workflows.data_export_workflow import DataExportWorkflow
 from app.workflows.dependency_scanning_workflow import DependencyScanWorkflow
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
@@ -189,6 +195,9 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     scan_diff_activity,
     persist_leaked_secrets_activity,
     dispatch_secret_alert_activity,
+    fetch_active_custom_rules_activity,
+    scan_diff_for_custom_rules_activity,
+    persist_custom_rule_violations_activity,
 ]
 
 
@@ -207,6 +216,7 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     BudgetRotationWorkflow,
     DependencyScanWorkflow,
     SecretScanWorkflow,
+    CustomRuleScanWorkflow,
 ]
 
 

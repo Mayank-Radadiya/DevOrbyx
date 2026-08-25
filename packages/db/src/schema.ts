@@ -1154,6 +1154,47 @@ export type OrgFeatureOverride = InferSelectModel<typeof orgFeatureOverrides>;
 export type NewOrgFeatureOverride = InferInsertModel<typeof orgFeatureOverrides>;
 
 /**
+ * Custom Rule Severity ENUM — Impact levels for deterministic regex-based policy rules (Epic 23, Task 132).
+ */
+export const customRuleSeverityEnum = pgEnum("custom_rule_severity", [
+  "low",
+  "medium",
+  "high",
+  "critical",
+]);
+
+/**
+ * Custom Rules table — Deterministic regex-based policy rules per organization (Epic 23, Task 132).
+ */
+export const customRules = pgTable(
+  "custom_rules",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 255 }).notNull(),
+    description: text("description").notNull(),
+    regexPattern: varchar("regex_pattern", { length: 1024 }).notNull(),
+    fileGlob: varchar("file_glob", { length: 255 }).default("*").notNull(),
+    severity: customRuleSeverityEnum("severity").default("medium").notNull(),
+    isActive: boolean("is_active").default(true).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("custom_rules_org_id_idx").on(t.orgId),
+    index("custom_rules_org_id_is_active_idx").on(t.orgId, t.isActive),
+  ]
+);
+
+export type CustomRuleSeverity = (typeof customRuleSeverityEnum.enumValues)[number];
+export type CustomRule = InferSelectModel<typeof customRules>;
+export type NewCustomRule = InferInsertModel<typeof customRules>;
+
+/**
  * Guardrail Log Severity ENUM — Impact/alert levels for security policy and guardrail violations.
  */
 export const guardrailLogSeverityEnum = pgEnum("guardrail_log_severity", [
@@ -1161,6 +1202,11 @@ export const guardrailLogSeverityEnum = pgEnum("guardrail_log_severity", [
   "warning",
   "critical",
 ]);
+
+/**
+ * Guardrail Log Source ENUM — Source engine generating the violation (AI guardrail vs regex custom rule).
+ */
+export const guardrailLogSourceEnum = pgEnum("guardrail_log_source", ["ai", "custom_rule"]);
 
 /**
  * Guardrail Logs table — Immutable append-only audit trail recording every time a security
@@ -1178,10 +1224,10 @@ export const guardrailLogs = pgTable(
     repoId: uuid("repo_id")
       .notNull()
       .references(() => repos.id, { onDelete: "cascade" }),
-    guardrailId: uuid("guardrail_id")
-      .notNull()
-      .references(() => guardrails.id, { onDelete: "cascade" }),
-    pullRequestNumber: integer("pull_request_number").notNull(),
+    guardrailId: uuid("guardrail_id").references(() => guardrails.id, { onDelete: "cascade" }),
+    customRuleId: uuid("custom_rule_id").references(() => customRules.id, { onDelete: "cascade" }),
+    source: guardrailLogSourceEnum("source").default("ai").notNull(),
+    pullRequestNumber: integer("pull_request_number"),
     filePath: varchar("file_path", { length: 1024 }).notNull(),
     severity: guardrailLogSeverityEnum("severity").notNull(),
     message: text("message").notNull(),
@@ -1190,12 +1236,14 @@ export const guardrailLogs = pgTable(
   (t) => [
     index("guardrail_logs_org_id_created_at_idx").on(t.orgId, t.createdAt),
     index("guardrail_logs_guardrail_id_idx").on(t.guardrailId),
+    index("guardrail_logs_custom_rule_id_idx").on(t.customRuleId),
     index("guardrail_logs_repo_id_idx").on(t.repoId),
     index("guardrail_logs_repo_id_created_at_idx").on(t.repoId, t.createdAt),
   ]
 );
 
 export type GuardrailLogSeverity = (typeof guardrailLogSeverityEnum.enumValues)[number];
+export type GuardrailLogSource = (typeof guardrailLogSourceEnum.enumValues)[number];
 export type GuardrailLog = InferSelectModel<typeof guardrailLogs>;
 export type NewGuardrailLog = InferInsertModel<typeof guardrailLogs>;
 
@@ -1574,6 +1622,7 @@ export const orgsRelations = relations(orgs, ({ one, many }) => ({
   byokKeys: many(byokKeys),
   notifications: many(notifications),
   guardrails: many(guardrails),
+  customRules: many(customRules),
   auditLogs: many(auditLogs),
   usage: one(orgUsage),
   aiActions: many(aiActions),
@@ -1873,6 +1922,14 @@ export const guardrailsRelations = relations(guardrails, ({ one, many }) => ({
   logs: many(guardrailLogs),
 }));
 
+export const customRulesRelations = relations(customRules, ({ one, many }) => ({
+  org: one(orgs, {
+    fields: [customRules.orgId],
+    references: [orgs.id],
+  }),
+  logs: many(guardrailLogs),
+}));
+
 export const guardrailLogsRelations = relations(guardrailLogs, ({ one, many }) => ({
   org: one(orgs, {
     fields: [guardrailLogs.orgId],
@@ -1885,6 +1942,10 @@ export const guardrailLogsRelations = relations(guardrailLogs, ({ one, many }) =
   guardrail: one(guardrails, {
     fields: [guardrailLogs.guardrailId],
     references: [guardrails.id],
+  }),
+  customRule: one(customRules, {
+    fields: [guardrailLogs.customRuleId],
+    references: [customRules.id],
   }),
   remediationTasks: many(remediationTasks),
 }));
@@ -2200,3 +2261,11 @@ export const insertOrgApiKeySchema = createInsertSchema(orgApiKeys);
 export const selectOrgApiKeySchema = createSelectSchema(orgApiKeys);
 export type InsertOrgApiKey = InferInsertModel<typeof orgApiKeys>;
 export type SelectOrgApiKey = InferSelectModel<typeof orgApiKeys>;
+
+// Custom Rules
+export const customRuleSeverityZodSchema = z.enum(customRuleSeverityEnum.enumValues);
+export const guardrailLogSourceZodSchema = z.enum(guardrailLogSourceEnum.enumValues);
+export const insertCustomRuleSchema = createInsertSchema(customRules);
+export const selectCustomRuleSchema = createSelectSchema(customRules);
+export type InsertCustomRule = InferInsertModel<typeof customRules>;
+export type SelectCustomRule = InferSelectModel<typeof customRules>;

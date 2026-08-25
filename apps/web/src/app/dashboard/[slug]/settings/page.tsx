@@ -234,6 +234,33 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
           </CardHeader>
         </Card>
 
+        {/* Custom Policy Rules Navigation Card (Task 132) */}
+        <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
+          <CardHeader className="pb-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <Shield className="size-4" />
+                  </span>
+                  <CardTitle className="text-lg font-semibold">Custom Policy Engine</CardTitle>
+                </div>
+                <CardDescription>
+                  Define deterministic regex policy rules and standards to ban deprecated APIs and
+                  enforce internal security policies.
+                </CardDescription>
+              </div>
+              <Link
+                href={`/dashboard/${org.slug}/settings/security/rules`}
+                className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-all hover:bg-primary/90 shadow-xs"
+              >
+                <span>Manage Rules</span>
+                <span aria-hidden="true">&rarr;</span>
+              </Link>
+            </div>
+          </CardHeader>
+        </Card>
+
         {/* Outbound Webhooks Navigation Card */}
         <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
           <CardHeader className="pb-4">

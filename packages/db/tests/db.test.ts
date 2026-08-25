@@ -18,6 +18,10 @@ import {
   byokKeysRelations,
   chunkTypeEnum,
   chunkTypeZodSchema,
+  customRules,
+  customRulesRelations,
+  customRuleSeverityEnum,
+  customRuleSeverityZodSchema,
   dependencyVulnerabilities,
   dependencyVulnerabilitiesRelations,
   dependencyVulnerabilitySeverityEnum,
@@ -28,6 +32,8 @@ import {
   embeddingsRelations,
   guardrailLogSeverityEnum,
   guardrailLogSeverityZodSchema,
+  guardrailLogSourceEnum,
+  guardrailLogSourceZodSchema,
   guardrailLogs,
   guardrailLogsRelations,
   guardrailSeverityEnum,
@@ -39,6 +45,8 @@ import {
   insertBlastRadiusRuleSchema,
   insertBudgetCapSchema,
   insertByokKeySchema,
+  insertCustomRuleSchema,
+  selectCustomRuleSchema,
   insertDependencyVulnerabilitySchema,
   insertEmbeddingSchema,
   insertGuardrailLogSchema,
@@ -967,8 +975,8 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.id.primary).toBe(true);
     expect(columns.orgId.notNull).toBe(true);
     expect(columns.repoId.notNull).toBe(true);
-    expect(columns.guardrailId.notNull).toBe(true);
-    expect(columns.pullRequestNumber.notNull).toBe(true);
+    expect(columns.guardrailId.notNull).toBe(false);
+    expect(columns.pullRequestNumber.notNull).toBe(false);
     expect(columns.filePath.notNull).toBe(true);
     expect(columns.severity.notNull).toBe(true);
     expect(columns.message.notNull).toBe(true);
@@ -1150,6 +1158,51 @@ describe("@devorbyx/web db schema suite", () => {
     expect(dependencyVulnerabilitiesRelations).toBeDefined();
     expect(insertDependencyVulnerabilitySchema).toBeDefined();
     expect(selectDependencyVulnerabilitySchema).toBeDefined();
+  });
+
+  it("defines custom_rules table with expected columns and configuration (Task 132)", () => {
+    const columns = getTableColumns(customRules);
+    expect(columns.id).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.name).toBeDefined();
+    expect(columns.description).toBeDefined();
+    expect(columns.regexPattern).toBeDefined();
+    expect(columns.fileGlob).toBeDefined();
+    expect(columns.severity).toBeDefined();
+    expect(columns.isActive).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.name.notNull).toBe(true);
+    expect(columns.description.notNull).toBe(true);
+    expect(columns.regexPattern.notNull).toBe(true);
+    expect(columns.fileGlob.notNull).toBe(true);
+    expect(columns.severity.notNull).toBe(true);
+    expect(columns.isActive.notNull).toBe(true);
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
+
+    expect(customRuleSeverityEnum.enumValues).toEqual(["low", "medium", "high", "critical"]);
+    expect(guardrailLogSourceEnum.enumValues).toEqual(["ai", "custom_rule"]);
+    expect(customRuleSeverityZodSchema).toBeDefined();
+    expect(guardrailLogSourceZodSchema).toBeDefined();
+
+    const config = getTableConfig(customRules);
+    const indexNames = config.indexes.map((idx) => idx.config.name);
+    expect(indexNames).toContain("custom_rules_org_id_idx");
+    expect(indexNames).toContain("custom_rules_org_id_is_active_idx");
+
+    expect(customRulesRelations).toBeDefined();
+    expect(insertCustomRuleSchema).toBeDefined();
+    expect(selectCustomRuleSchema).toBeDefined();
+
+    // Guardrail logs support custom rules and source
+    const logColumns = getTableColumns(guardrailLogs);
+    expect(logColumns.customRuleId).toBeDefined();
+    expect(logColumns.source).toBeDefined();
+    expect(logColumns.guardrailId.notNull).toBe(false);
   });
 
   it("enforces unique constraint on users.github_id in postgres", async () => {
