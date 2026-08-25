@@ -10,13 +10,13 @@ import { notifyGuardrailViolation } from "@/lib/notifications";
  */
 function maybeTriggerAutoRemediation(input: {
   orgId: string;
-  repoId: string;
+  repoId?: string | null;
   guardrailLogId: string | null;
   severity: string;
   filePath?: string | null;
   message?: string | null;
 }): void {
-  if (process.env.NODE_ENV === "test" || !input.guardrailLogId) {
+  if (process.env.NODE_ENV === "test" || !input.guardrailLogId || !input.repoId) {
     return;
   }
   void triggerAutoRemediation({
@@ -31,9 +31,12 @@ function maybeTriggerAutoRemediation(input: {
 
 export interface LogGuardrailViolationInput {
   orgId: string;
-  repoId: string;
-  guardrailId: string;
-  pullRequestNumber: number;
+  /** Optional: local/CLI scans have no repo row. Inserted as NULL. */
+  repoId?: string | null;
+  /** Optional: heuristic/AI findings are not tied to a stored guardrail. */
+  guardrailId?: string | null;
+  /** Optional: local scans have no pull request. */
+  pullRequestNumber?: number | null;
   filePath: string;
   severity?: GuardrailLogSeverity | "strict" | string;
   message: string;
@@ -123,9 +126,13 @@ export async function logGuardrailViolation(
 
     const queryResult = db.insert(guardrailLogs).values({
       orgId: input.orgId,
-      repoId: input.repoId,
-      guardrailId: input.guardrailId,
-      pullRequestNumber: input.pullRequestNumber,
+      // ponytail: guardrail_logs.repo_id is NOT NULL in today's schema, so
+      // repo-less local-scan rows are rejected by the DB and swallowed by this
+      // fn's fail-safe catch. Upgrade: migration dropping the NOT NULL makes
+      // these audit rows persist.
+      repoId: (input.repoId ?? null) as string,
+      guardrailId: input.guardrailId ?? null,
+      pullRequestNumber: input.pullRequestNumber ?? null,
       filePath: sanitizedFilePath,
       severity,
       message: sanitizedMessage,
@@ -184,7 +191,7 @@ export async function logGuardrailViolation(
       message: sanitizedMessage,
     });
 
-    if (severity === "critical") {
+    if (severity === "critical" && input.repoId) {
       void notifyGuardrailViolation({
         orgId: input.orgId,
         repoId: input.repoId,
@@ -220,9 +227,10 @@ export async function logGuardrailViolations(
       const severity = normalizeSeverity(input.severity);
       return {
         orgId: input.orgId,
-        repoId: input.repoId,
-        guardrailId: input.guardrailId,
-        pullRequestNumber: input.pullRequestNumber,
+        // See the ponytail note in logGuardrailViolation re: repo_id NOT NULL.
+        repoId: (input.repoId ?? null) as string,
+        guardrailId: input.guardrailId ?? null,
+        pullRequestNumber: input.pullRequestNumber ?? null,
         filePath: sanitizedFilePath,
         severity,
         message: sanitizedMessage,
@@ -301,7 +309,7 @@ export async function logGuardrailViolations(
     // Task 125: Spam Prevention / Debounced notification dispatch for critical violations
     const criticalIndices = rowsToInsert
       .map((row, idx) => ({ row, idx, input: inputs[idx] }))
-      .filter((item) => item.row.severity === "critical");
+      .filter((item) => item.row.severity === "critical" && !!item.row.repoId);
 
     if (criticalIndices.length > 0) {
       const groups = new Map<
