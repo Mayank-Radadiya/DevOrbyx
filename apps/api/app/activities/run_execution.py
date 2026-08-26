@@ -74,7 +74,7 @@ async def _clone_repo(repo_id: str, run_id: str, workspace: str) -> str:
     # Token only ever lives in the subprocess argv of the host-side clone;
     # never logged, never persisted.
     clone_url = f"https://x-access-token:{token}@github.com/{row['full_name']}.git"
-    await _git("clone", "--depth", "1", "--branch", default_branch, clone_url, ".")
+    await _git("clone", "--depth", "1", "--branch", default_branch, clone_url, ".", cwd=workspace)
     await _git("checkout", "-b", branch, cwd=workspace)
     return branch
 
