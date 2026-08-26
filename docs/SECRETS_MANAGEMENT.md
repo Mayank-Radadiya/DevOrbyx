@@ -79,7 +79,7 @@ console.log(`Using key: ${maskSecret(apiKey)}`);
 ```
 
 Health & Diagnostic Route:  
-Visit `GET http://localhost:3000/api/health/secrets` to verify secrets resolution and Vault connectivity without exposing raw credentials.
+Visit `GET http://localhost:3000/api/health/secrets` with the `X-Internal-Secret` header to verify secrets resolution and Vault connectivity without exposing raw credentials. The route returns 401 without a valid header.
 
 ### Python FastAPI Agent (`apps/api`)
 

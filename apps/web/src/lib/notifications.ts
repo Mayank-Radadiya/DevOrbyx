@@ -8,6 +8,11 @@ export const NOTIFICATION_TYPES = [
   "warning",
   "error",
   "approval_requested",
+  "budget_exceeded",
+  "run_completed",
+  "run_failed",
+  "takeover",
+  "clarifying_question",
   "guardrail_alert",
   "remediation_complete",
   "pr_reviewed",
@@ -38,7 +43,7 @@ export const createNotificationSchema = z.object({
     .trim()
     .min(1, "Notification title is required")
     .max(255, "Notification title must not exceed 255 characters"),
-  message: z.string().trim().nullable().optional(),
+  message: z.string().trim().min(1, "Notification message is required").max(4096),
   actionUrl: z.string().trim().max(2048).nullable().optional(),
   relatedRunId: z
     .string()
@@ -88,12 +93,16 @@ export async function createNotification(params: CreateNotificationParams): Prom
       orgId: validated.orgId ?? null,
       type: validated.type as NotificationType,
       title: validated.title,
-      message: validated.message || null,
+      message: validated.message,
       actionUrl: validated.actionUrl || null,
       relatedRunId: validated.relatedRunId || null,
     })
     .returning();
 
+  // ponytail: SSE live-push not wired — services/sse-relay only subscribes to
+  // `run:*:events` pub/sub channels today. When real-time delivery lands,
+  // publish newNotification to a `user:{validated.userId}:events` channel here;
+  // clients currently fall back to 30s polling (use-notifications hook).
   return newNotification;
 }
 

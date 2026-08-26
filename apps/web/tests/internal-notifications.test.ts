@@ -150,7 +150,12 @@ describe("Task 77: Internal Notifications API (/api/internal/notifications)", ()
       const insertSpy = spyOn(dbMock, "insert").mockReturnValue(selectChain);
       activeSpies.push(insertSpy);
 
-      const minimalPayload = { user_id: userAId, type: "error", title: "Ingestion failed" };
+      const minimalPayload = {
+        user_id: userAId,
+        type: "error",
+        title: "Ingestion failed",
+        message: "Worker failed to ingest repository snapshot",
+      };
       const res = await POST(createRequest(minimalPayload, { "X-Internal-Secret": VALID_SECRET }));
 
       expect(res.status).toBe(200);
@@ -158,14 +163,14 @@ describe("Task 77: Internal Notifications API (/api/internal/notifications)", ()
       expect(data.success).toBe(true);
       expect(data.deduplicated).toBe(false);
       expect(data.notification_id).toBe(notificationId);
-      // org_id / message / action_url are optional -> persisted as null
+      // org_id / action_url are optional -> persisted as null; message is required
       expect(valuesSpy).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: userAId,
           orgId: null,
           type: "error",
           title: "Ingestion failed",
-          message: null,
+          message: "Worker failed to ingest repository snapshot",
           actionUrl: null,
         })
       );

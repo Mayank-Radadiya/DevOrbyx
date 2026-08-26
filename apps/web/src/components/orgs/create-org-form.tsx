@@ -4,17 +4,18 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import { motion, AnimatePresence } from "motion/react";
 import { AlertCircle, ArrowRight, Building2, Check, Globe, Loader2, Sparkles } from "lucide-react";
 import { createOrgSchema, type CreateOrgInput, slugify } from "@/lib/validations/org";
 import { handleApiError } from "@/lib/utils/error-handler";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 /** Standard high-craft cubic-bezier ease curve */
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export function CreateOrgForm() {
   const router = useRouter();
-  const reducedMotion = useReducedMotion();
   const [serverError, setServerError] = useState<string | null>(null);
   const [isSlugManuallyEdited, setIsSlugManuallyEdited] = useState(false);
   const [isMac, setIsMac] = useState(true);
@@ -179,20 +180,19 @@ export function CreateOrgForm() {
             {nameValue?.length || 0}/255
           </span>
         </label>
-        <div className="relative">
-          <input
-            id="org-name"
-            type="text"
-            placeholder="e.g. Acme Corporation"
-            disabled={isSubmitting}
-            aria-invalid={Boolean(errors.name)}
-            aria-describedby={errors.name ? "org-name-error" : "org-name-desc"}
-            className="flex h-11 w-full rounded-xl border border-zinc-200/80 bg-zinc-50/70 px-3.5 py-2 text-sm text-zinc-900 shadow-2xs backdrop-blur-md transition-all duration-200 placeholder:text-zinc-400 focus-visible:border-blue-500/80 focus-visible:bg-white focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-blue-500/15 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-white/4 dark:text-zinc-100 dark:placeholder:text-zinc-600 dark:focus-visible:border-blue-400/80 dark:focus-visible:bg-white/6 dark:focus-visible:ring-blue-400/15"
-            {...register("name", {
-              onChange: handleNameChange,
-            })}
-          />
-        </div>
+        <Input
+          id="org-name"
+          type="text"
+          size="lg"
+          placeholder="e.g. Acme Corporation"
+          disabled={isSubmitting}
+          aria-invalid={Boolean(errors.name)}
+          aria-describedby={errors.name ? "org-name-error" : "org-name-desc"}
+          className="h-11 rounded-xl sm:h-11"
+          {...register("name", {
+            onChange: handleNameChange,
+          })}
+        />
         {errors.name ? (
           <p id="org-name-error" className="text-xs font-medium text-red-500 dark:text-red-400">
             {errors.name.message}
@@ -225,15 +225,18 @@ export function CreateOrgForm() {
           <span className="hidden select-none border-r border-zinc-200/80 bg-zinc-100/70 px-3 py-2.5 font-mono text-xs text-zinc-500 sm:inline-block dark:border-white/10 dark:bg-white/3 dark:text-zinc-400">
             devorbit.com/dashboard/
           </span>
-          <input
+          <Input
+            unstyled
+            nativeInput
             id="org-slug"
             type="text"
+            size="lg"
             placeholder="acme-corp"
             disabled={isSubmitting}
             value={slugValue || ""}
             aria-invalid={Boolean(errors.slug)}
             aria-describedby={errors.slug ? "org-slug-error" : "org-slug-desc"}
-            className="h-11 w-full min-w-0 bg-transparent px-3.5 font-mono text-sm text-zinc-900 outline-none placeholder:font-mono placeholder:text-zinc-400 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-100 dark:placeholder:text-zinc-600"
+            className="min-w-0 flex-1 border-0 bg-transparent font-mono text-sm shadow-none dark:bg-transparent"
             onChange={handleSlugChange}
           />
         </div>
@@ -250,12 +253,11 @@ export function CreateOrgForm() {
 
       {/* Primary Submit Button */}
       <div className="pt-2">
-        <motion.button
+        <Button
           type="submit"
+          size="xl"
           disabled={isSubmitting}
-          whileHover={reducedMotion || isSubmitting ? undefined : { scale: 1.01 }}
-          whileTap={reducedMotion || isSubmitting ? undefined : { scale: 0.985 }}
-          className="group relative flex h-12 w-full items-center justify-between overflow-hidden rounded-xl bg-zinc-900 px-4 text-sm font-semibold text-white shadow-sm transition-all duration-150 hover:bg-zinc-800 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.985] disabled:cursor-not-allowed disabled:opacity-75 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white dark:hover:shadow-md cursor-pointer"
+          className="group h-12 w-full justify-between gap-0 rounded-xl bg-zinc-900 px-4 font-semibold text-white hover:bg-zinc-800 active:scale-[0.985] sm:h-12 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
         >
           {/* Left Slot: Action Glyph & Label */}
           <div className="flex items-center gap-2.5">
@@ -284,7 +286,7 @@ export function CreateOrgForm() {
               </div>
             )}
           </div>
-        </motion.button>
+        </Button>
       </div>
 
       {/* Multi-Agent Swarm Intelligence Status Strip */}

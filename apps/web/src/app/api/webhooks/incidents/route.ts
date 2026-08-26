@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { db, readDb, repos, deployments, incidents, type Incident, type Repo } from "@/db";
 import { isValidUuid } from "@/lib/rbac";
+import { verifyInternalApiSecret } from "@/lib/internal-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -97,8 +98,18 @@ function parseDate(rawDate?: unknown): Date | null {
  * 2. Parses incident metadata (title, status, severity, timestamps).
  * 3. Auto-correlates incident to the most recent deployment within preceding 24 hours.
  * 4. Supports creating new incidents or updating/resolving existing ones.
+ *
+ * Security: gated via X-Internal-Secret (timing-safe compare) so external
+ * monitoring tools cannot forge incidents for arbitrary repositories.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  if (!verifyInternalApiSecret(req)) {
+    return NextResponse.json(
+      { error: "Unauthorized: Missing or invalid X-Internal-Secret header" },
+      { status: 401 }
+    );
+  }
+
   let body: Record<string, any>;
 
   try {

@@ -201,6 +201,7 @@ describe("Task 83: Internal Notification Publisher Preference Enforcement", () =
         user_id: userAId,
         type: "info",
         title: "FYI only",
+        message: "Nothing important happened.",
       })
     );
     expect(infoRes.status).toBe(200);

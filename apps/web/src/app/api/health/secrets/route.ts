@@ -1,10 +1,18 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { secrets, maskSecret } from "@/lib/secrets";
 import { getServerEnv } from "@/lib/env";
+import { verifyInternalApiSecret } from "@/lib/internal-auth";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  if (!verifyInternalApiSecret(req)) {
+    return NextResponse.json(
+      { error: "Unauthorized: Missing or invalid X-Internal-Secret header" },
+      { status: 401 }
+    );
+  }
+
   const env = getServerEnv();
   const vaultHealth = await secrets.checkHealth();
 

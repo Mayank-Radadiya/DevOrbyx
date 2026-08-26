@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { db, orgs, orgMemberships, users, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
+import { hasRequiredRole } from "@/lib/rbac";
 import type { MemberWithUser } from "@/lib/validations/org";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -76,6 +77,11 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
   }
 
   const currentUserRole = userMembership.role as OrgRole;
+
+  // Spec (Task 40): settings page restricted to Owner/Maintainer; lower roles bounced.
+  if (!hasRequiredRole(currentUserRole, "maintainer")) {
+    redirect(`/dashboard/${slug}`);
+  }
 
   // 3. Fetch all organization members with user profile details
   const rawMembers = await db

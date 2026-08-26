@@ -5,6 +5,11 @@ import { POST as handleIncidentWebhook } from "../src/app/api/webhooks/incidents
 import { db, readDb } from "../src/db";
 
 describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
+  const INTERNAL_SECRET = "devorbyx_dev_internal_api_secret_32chars_long!!";
+  const AUTHED_HEADERS = {
+    "Content-Type": "application/json",
+    "X-Internal-Secret": INTERNAL_SECRET,
+  };
   const mockOrgId = "b1111111-1111-1111-1111-111111111111";
   const mockRepoId = "c1111111-1111-1111-1111-111111111111";
   const mockDeploymentId = "d1111111-1111-1111-1111-111111111111";
@@ -34,6 +39,7 @@ describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
   let deploymentFound: boolean = true;
 
   beforeEach(() => {
+    process.env.INTERNAL_API_SECRET = INTERNAL_SECRET;
     insertedIncidents = [];
     updatedIncidents = [];
     existingIncidentRow = null;
@@ -129,7 +135,7 @@ describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
     const req = new NextRequest("http://localhost:3000/api/webhooks/incidents", {
       method: "POST",
       body: JSON.stringify(payload),
-      headers: { "Content-Type": "application/json" },
+      headers: AUTHED_HEADERS,
     });
 
     const res = await handleIncidentWebhook(req);
@@ -156,7 +162,7 @@ describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
     const req = new NextRequest("http://localhost:3000/api/webhooks/incidents", {
       method: "POST",
       body: JSON.stringify(payload),
-      headers: { "Content-Type": "application/json" },
+      headers: AUTHED_HEADERS,
     });
 
     const res = await handleIncidentWebhook(req);
@@ -180,7 +186,7 @@ describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
     const req = new NextRequest("http://localhost:3000/api/webhooks/incidents", {
       method: "POST",
       body: JSON.stringify(payload),
-      headers: { "Content-Type": "application/json" },
+      headers: AUTHED_HEADERS,
     });
 
     const res = await handleIncidentWebhook(req);
@@ -212,7 +218,7 @@ describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
     const req = new NextRequest("http://localhost:3000/api/webhooks/incidents", {
       method: "POST",
       body: JSON.stringify(resolvePayload),
-      headers: { "Content-Type": "application/json" },
+      headers: AUTHED_HEADERS,
     });
 
     const res = await handleIncidentWebhook(req);
@@ -235,7 +241,7 @@ describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
     const req = new NextRequest("http://localhost:3000/api/webhooks/incidents", {
       method: "POST",
       body: JSON.stringify(payload),
-      headers: { "Content-Type": "application/json" },
+      headers: AUTHED_HEADERS,
     });
 
     const res = await handleIncidentWebhook(req);
@@ -246,18 +252,36 @@ describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
     const req = new NextRequest("http://localhost:3000/api/webhooks/incidents", {
       method: "POST",
       body: "{ not-valid-json }",
-      headers: { "Content-Type": "application/json" },
+      headers: AUTHED_HEADERS,
     });
 
     const res = await handleIncidentWebhook(req);
     expect(res.status).toBe(400);
   });
 
+  it("returns 401 when X-Internal-Secret is missing or invalid", async () => {
+    const payload = { repo_id: mockRepoId, title: "Forged Incident" };
+
+    const noHeader = new NextRequest("http://localhost:3000/api/webhooks/incidents", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      headers: { "Content-Type": "application/json" },
+    });
+    expect((await handleIncidentWebhook(noHeader)).status).toBe(401);
+
+    const badHeader = new NextRequest("http://localhost:3000/api/webhooks/incidents", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      headers: { "Content-Type": "application/json", "X-Internal-Secret": "wrong" },
+    });
+    expect((await handleIncidentWebhook(badHeader)).status).toBe(401);
+  });
+
   it("returns 400 when repository identifier is missing", async () => {
     const req = new NextRequest("http://localhost:3000/api/webhooks/incidents", {
       method: "POST",
       body: JSON.stringify({ title: "Incident without repo" }),
-      headers: { "Content-Type": "application/json" },
+      headers: AUTHED_HEADERS,
     });
 
     const res = await handleIncidentWebhook(req);
