@@ -179,7 +179,8 @@ export async function GET(req: NextRequest): Promise<Response> {
     // Refresh the owner's cached memberships so the provisioned org appears instantly
     await invalidateUserMembershipsCache(user.id);
 
-    return NextResponse.redirect(new URL(`/dashboard/${newOrg.slug}/repos/connect`, req.url));
+    // Prompt the owner to name their freshly provisioned organization before continuing
+    return NextResponse.redirect(new URL(`/dashboard/${newOrg.slug}/welcome`, req.url));
   } catch (error: unknown) {
     const err = error as { message?: string };
     return NextResponse.json(

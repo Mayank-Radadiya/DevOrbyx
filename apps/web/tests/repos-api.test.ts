@@ -149,7 +149,11 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
               if (callCount === 1) {
                 return Promise.resolve([{ orgId: testOrgId, role: "owner" }]);
               }
-              return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
+              if (callCount === 2) {
+                return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
+              }
+              // Third select: already-activated repos (none active in this scenario)
+              return Promise.resolve([]);
             },
           }),
         }),
@@ -200,6 +204,63 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       } finally {
         selectSpy.mockRestore();
         mockOctokit.paginate.mockRestore();
+      }
+    });
+
+    it("filters out already-activated repositories server-side", async () => {
+      let callCount = 0;
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => {
+              callCount++;
+              if (callCount === 1) {
+                return Promise.resolve([{ orgId: testOrgId, role: "owner" }]);
+              }
+              if (callCount === 2) {
+                return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
+              }
+              // Third select: repos already activated for this org
+              return Promise.resolve([{ githubRepoId: "101" }]);
+            },
+          }),
+        }),
+      })) as any);
+
+      const octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockReturnValue({
+        paginate: async (_method: any, _options: any) => [
+          {
+            id: 101,
+            full_name: "acme/web-app",
+            default_branch: "main",
+          },
+          {
+            id: 102,
+            full_name: "acme/api-service",
+            default_branch: "develop",
+          },
+        ],
+        rest: {
+          apps: {
+            listReposAccessibleToInstallation: () => {},
+          },
+        },
+      } as any);
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos/available`);
+        const res = await getAvailableRepos(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(data.length).toBe(1);
+        expect(data[0].github_repo_id).toBe(102);
+        expect(data[0].full_name).toBe("acme/api-service");
+      } finally {
+        selectSpy.mockRestore();
+        octokitSpy.mockRestore();
       }
     });
   });

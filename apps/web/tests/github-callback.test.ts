@@ -498,7 +498,7 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
 
         expect(res.status).toBe(307);
         const location = res.headers.get("location");
-        expect(location).toContain("/dashboard/octodev/repos/connect");
+        expect(location).toContain("/dashboard/octodev/welcome");
 
         expect(insertedOrg).toBeDefined();
         expect((insertedOrg as { name: string }).name).toBe("octodev's Org");
@@ -572,7 +572,7 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
         expect(res.status).toBe(307);
         const location = res.headers.get("location");
         expect(location).toContain("/dashboard/");
-        expect(location).toContain("/repos/connect");
+        expect(location).toContain("/welcome");
 
         expect(insertedOrg).toBeDefined();
         const slug = (insertedOrg as { slug: string }).slug;

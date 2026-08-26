@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
-import { db, orgs } from "@/db";
+import { and, eq } from "drizzle-orm";
+import { db, orgs, repos } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { getInstallationOctokit } from "@/lib/github";
 import type { AvailableRepo } from "@/lib/validations/repo";
@@ -17,7 +17,8 @@ export const dynamic = "force-dynamic";
  * 1. Checks `orgs.github_installation_id`. If null or empty, returns 400 Bad Request.
  * 2. Initializes authenticated Octokit client for the target installation ID.
  * 3. Uses Octokit's built-in paginator to fetch all pages of accessible repositories.
- * 4. Maps and returns a sanitized JSON array of available repositories.
+ * 4. Filters out repositories already activated for this organization.
+ * 5. Maps and returns a sanitized JSON array of available repositories.
  */
 export const GET = withRole("maintainer", async (_req: NextRequest, { orgId }) => {
   try {
@@ -51,18 +52,28 @@ export const GET = withRole("maintainer", async (_req: NextRequest, { orgId }) =
       { per_page: 100 }
     );
 
-    // 4. Map to clean response format
+    // 4. Exclude repositories already activated for this organization (server-side filter)
+    const activeRepoRows = await db
+      .select({ githubRepoId: repos.githubRepoId })
+      .from(repos)
+      .where(and(eq(repos.orgId, orgId), eq(repos.isActive, true)))
+      .limit(1000);
+    const activeRepoIds = new Set(activeRepoRows.map((row) => String(row.githubRepoId)));
+
+    // 5. Map to clean response format
     const availableRepos: AvailableRepo[] = (
       accessibleRepos as Array<{
         id: number | string;
         full_name: string;
         default_branch?: string | null;
       }>
-    ).map((repo) => ({
-      github_repo_id: repo.id,
-      full_name: repo.full_name,
-      default_branch: repo.default_branch || "main",
-    }));
+    )
+      .filter((repo) => !activeRepoIds.has(String(repo.id)))
+      .map((repo) => ({
+        github_repo_id: repo.id,
+        full_name: repo.full_name,
+        default_branch: repo.default_branch || "main",
+      }));
 
     return NextResponse.json(availableRepos, { status: 200 });
   } catch (error: unknown) {
