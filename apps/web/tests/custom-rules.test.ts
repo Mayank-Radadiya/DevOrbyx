@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import * as navigation from "next/navigation";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
@@ -20,6 +20,20 @@ import {
   updateCustomRule,
 } from "../src/app/dashboard/[slug]/settings/security/rules/actions";
 import type { CustomRule } from "../src/db";
+
+// bun spyOn mutates the shared module namespace; restore so mocks do not
+// leak into other test files during a full-suite run.
+const spies: any[] = [];
+const trackedSpyOn: typeof spyOn = ((obj: any, key: string) => {
+  const mock = spyOn(obj, key);
+  spies.push(mock);
+  return mock;
+}) as typeof spyOn;
+
+afterEach(() => {
+  for (const mock of spies) mock.mockRestore();
+  spies.length = 0;
+});
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -84,7 +98,7 @@ const mockCustomRules: CustomRule[] = [
 describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
   describe("API Route: POST /api/rules/test", () => {
     it("returns 401 Unauthorized for unauthenticated requests", async () => {
-      spyOn(authApi, "getSession").mockResolvedValueOnce(null);
+      trackedSpyOn(authApi, "getSession").mockResolvedValueOnce(null);
 
       const req = new NextRequest("http://localhost/api/rules/test", {
         method: "POST",
@@ -98,7 +112,7 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
     });
 
     it("evaluates matching patterns and returns line/col locations", async () => {
-      spyOn(authApi, "getSession").mockResolvedValueOnce({
+      trackedSpyOn(authApi, "getSession").mockResolvedValueOnce({
         user: { id: testUserId, email: "dev@example.com" },
         session: { id: "sess_1", userId: testUserId },
       });
@@ -119,7 +133,7 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
     });
 
     it("handles invalid regex patterns gracefully without throwing 500", async () => {
-      spyOn(authApi, "getSession").mockResolvedValueOnce({
+      trackedSpyOn(authApi, "getSession").mockResolvedValueOnce({
         user: { id: testUserId, email: "dev@example.com" },
         session: { id: "sess_1", userId: testUserId },
       });
@@ -182,10 +196,10 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
 
   describe("Page Server Component: CustomRulesSettingsPage", () => {
     it("redirects unauthenticated users to /sign-in", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue(null);
+      trackedSpyOn(authApi, "getSession").mockResolvedValue(null);
 
       let redirectedUrl = "";
-      spyOn(navigation, "redirect").mockImplementation(((url: string) => {
+      trackedSpyOn(navigation, "redirect").mockImplementation(((url: string) => {
         redirectedUrl = url;
         throw new Error(`NEXT_REDIRECT: ${url}`);
       }) as unknown as typeof navigation.redirect);
@@ -205,13 +219,13 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
     });
 
     it("renders page with summary metrics for authorized maintainers", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue({
+      trackedSpyOn(authApi, "getSession").mockResolvedValue({
         user: { id: testUserId, email: "owner@example.com" },
         session: { id: "sess_1", userId: testUserId },
       });
 
       let selectCount = 0;
-      spyOn(dbMock, "select").mockImplementation(() => {
+      trackedSpyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
         if (selectCount === 1) {
           // org
@@ -265,7 +279,7 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
 
   describe("Server Actions: Custom Rule CRUD", () => {
     it("rejects unauthorized create requests", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue(null);
+      trackedSpyOn(authApi, "getSession").mockResolvedValue(null);
 
       const res = await createCustomRule("acme-corp", {
         name: "Test Rule",
@@ -281,13 +295,13 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
     });
 
     it("rejects invalid regex patterns on creation", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue({
+      trackedSpyOn(authApi, "getSession").mockResolvedValue({
         user: { id: testUserId, email: "dev@example.com" },
         session: { id: "sess_1", userId: testUserId },
       });
 
       let selectCount = 0;
-      spyOn(dbMock, "select").mockImplementation(() => {
+      trackedSpyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
         if (selectCount === 1) {
           const chain: MockDbChain = {
@@ -324,7 +338,7 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
     });
 
     it("rejects unauthorized update requests", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue(null);
+      trackedSpyOn(authApi, "getSession").mockResolvedValue(null);
 
       const res = await updateCustomRule("acme-corp", testRuleId, {
         name: "Updated Name",
@@ -340,7 +354,7 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
     });
 
     it("rejects unauthorized toggle requests", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue(null);
+      trackedSpyOn(authApi, "getSession").mockResolvedValue(null);
 
       const res = await toggleCustomRuleActive("acme-corp", testRuleId, false);
       expect(res.ok).toBe(false);
@@ -348,7 +362,7 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
     });
 
     it("rejects unauthorized delete requests", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue(null);
+      trackedSpyOn(authApi, "getSession").mockResolvedValue(null);
 
       const res = await deleteCustomRule("acme-corp", testRuleId);
       expect(res.ok).toBe(false);

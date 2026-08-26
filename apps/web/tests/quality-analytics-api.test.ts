@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, spyOn } from "bun:test";
+import { describe, expect, it, beforeEach, afterEach, spyOn } from "bun:test";
 import { NextRequest } from "next/server";
 import { GET as getQualityMetricsHandler } from "../src/app/api/orgs/[orgId]/analytics/quality/route";
 import { auth } from "../src/lib/auth";
@@ -6,6 +6,19 @@ import * as qualityModule from "../src/lib/quality";
 import * as rbacModule from "../src/lib/rbac";
 
 describe("Quality Analytics API (/api/orgs/[orgId]/analytics/quality)", () => {
+  // bun spyOn mutates the shared module namespace; without restoring, mocks
+  // leak into other test files in a full-suite run.
+  const spies: ReturnType<typeof spyOn>[] = [];
+  const trackedSpyOn: typeof spyOn = (obj: any, key: any) => {
+    const mock = spyOn(obj, key);
+    spies.push(mock);
+    return mock;
+  };
+
+  afterEach(() => {
+    for (const mock of spies) mock.mockRestore();
+    spies.length = 0;
+  });
   const testUserId = "c1111111-1111-1111-1111-111111111111";
   const testOrgId = "c2222222-2222-2222-2222-222222222222";
 
@@ -47,18 +60,18 @@ describe("Quality Analytics API (/api/orgs/[orgId]/analytics/quality)", () => {
   };
 
   beforeEach(() => {
-    spyOn(auth.api, "getSession").mockResolvedValue({
+    trackedSpyOn(auth.api, "getSession").mockResolvedValue({
       user: mockAuthUser,
       session: mockAuthSession,
     } as any);
 
-    spyOn(rbacModule, "getUserOrgRole").mockResolvedValue("maintainer");
-    spyOn(rbacModule, "hasRequiredRole").mockReturnValue(true);
-    spyOn(qualityModule, "getQualityMetrics").mockResolvedValue(mockQualityResult);
+    trackedSpyOn(rbacModule, "getUserOrgRole").mockResolvedValue("maintainer");
+    trackedSpyOn(rbacModule, "hasRequiredRole").mockReturnValue(true);
+    trackedSpyOn(qualityModule, "getQualityMetrics").mockResolvedValue(mockQualityResult);
   });
 
   it("returns 401 Unauthorized if caller is unauthenticated", async () => {
-    spyOn(auth.api, "getSession").mockResolvedValue(null as any);
+    trackedSpyOn(auth.api, "getSession").mockResolvedValue(null as any);
 
     const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/analytics/quality`);
     const res = await getQualityMetricsHandler(req, {
@@ -69,8 +82,8 @@ describe("Quality Analytics API (/api/orgs/[orgId]/analytics/quality)", () => {
   });
 
   it("returns 403 Forbidden for viewers", async () => {
-    spyOn(rbacModule, "getUserOrgRole").mockResolvedValue("viewer");
-    spyOn(rbacModule, "hasRequiredRole").mockReturnValue(false);
+    trackedSpyOn(rbacModule, "getUserOrgRole").mockResolvedValue("viewer");
+    trackedSpyOn(rbacModule, "hasRequiredRole").mockReturnValue(false);
 
     const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/analytics/quality`);
     const res = await getQualityMetricsHandler(req, {

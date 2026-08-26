@@ -1,8 +1,22 @@
-import { describe, expect, it, beforeEach, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, beforeEach, spyOn } from "bun:test";
 import { NextRequest } from "next/server";
 import { getTableName } from "drizzle-orm";
 import { POST as handleIncidentWebhook } from "../src/app/api/webhooks/incidents/route";
 import { db, readDb } from "../src/db";
+
+// bun spyOn mutates the shared module namespace; restore so mocks do not
+// leak into other test files during a full-suite run.
+const spies: any[] = [];
+const trackedSpyOn: typeof spyOn = ((obj: any, key: string) => {
+  const mock = spyOn(obj, key);
+  spies.push(mock);
+  return mock;
+}) as typeof spyOn;
+
+afterEach(() => {
+  for (const mock of spies) mock.mockRestore();
+  spies.length = 0;
+});
 
 describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
   const INTERNAL_SECRET = "devorbyx_dev_internal_api_secret_32chars_long!!";
@@ -47,7 +61,7 @@ describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
     deploymentFound = true;
 
     // Table-aware mock for readDb.select
-    spyOn(readDb, "select").mockImplementation((() => ({
+    trackedSpyOn(readDb, "select").mockImplementation((() => ({
       from: (table: any) => {
         let tableName = "";
         try {
@@ -78,7 +92,7 @@ describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
     })) as any);
 
     // Mock db.insert
-    spyOn(db, "insert").mockImplementation((() => ({
+    trackedSpyOn(db, "insert").mockImplementation((() => ({
       values: (val: any) => {
         const row = {
           id: mockIncidentId,
@@ -99,7 +113,7 @@ describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
     })) as any);
 
     // Mock db.update
-    spyOn(db, "update").mockImplementation((() => ({
+    trackedSpyOn(db, "update").mockImplementation((() => ({
       set: (val: any) => ({
         where: () => {
           const row = {

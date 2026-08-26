@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn, beforeEach } from "bun:test";
+import { afterEach, describe, expect, it, spyOn, beforeEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, orgs, orgMemberships, scimTokens, users } from "@/db";
@@ -8,6 +8,20 @@ import {
   POST as createScimTokenPost,
 } from "@/app/api/orgs/[orgId]/scim/tokens/route";
 import { DELETE as revokeScimTokenDelete } from "@/app/api/orgs/[orgId]/scim/tokens/[tokenId]/route";
+
+// bun spyOn mutates the shared module namespace; restore so mocks do not
+// leak into other test files during a full-suite run.
+const spies: any[] = [];
+const trackedSpyOn: typeof spyOn = ((obj: any, key: string) => {
+  const mock = spyOn(obj, key);
+  spies.push(mock);
+  return mock;
+}) as typeof spyOn;
+
+afterEach(() => {
+  for (const mock of spies) mock.mockRestore();
+  spies.length = 0;
+});
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -118,7 +132,7 @@ describe("Task 117: SCIM Admin Token Management API (/api/orgs/[orgId]/scim/toke
       .onConflictDoNothing();
 
     // Default mock: owner logged in
-    spyOn(authApi, "getSession").mockImplementation(async () => ({
+    trackedSpyOn(authApi, "getSession").mockImplementation(async () => ({
       user: mockOwnerUser,
       session: mockSession,
     }));
@@ -169,7 +183,7 @@ describe("Task 117: SCIM Admin Token Management API (/api/orgs/[orgId]/scim/toke
   });
 
   it("rejects non-owner roles (viewer) with 403 Forbidden", async () => {
-    spyOn(authApi, "getSession").mockImplementation(async () => ({
+    trackedSpyOn(authApi, "getSession").mockImplementation(async () => ({
       user: mockViewerUser,
       session: { ...mockSession, userId: viewerUserId },
     }));

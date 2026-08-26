@@ -57,9 +57,19 @@ describe("upsertBlastRadiusSchema", () => {
     ).toBe(true);
   });
 
-  it("rejects when both limits are null", () => {
-    expect(
-      upsertBlastRadiusSchema.safeParse({ maxFilesChanged: null, maxLinesChanged: null }).success
-    ).toBe(false);
+  it("accepts both limits null (clears all caps — matches Clear action in UI)", () => {
+    const parsed = upsertBlastRadiusSchema.safeParse({
+      maxFilesChanged: null,
+      maxLinesChanged: null,
+    });
+    expect(parsed.success).toBe(true);
+  });
+
+  it("rejects non-integer or out-of-range limits", () => {
+    expect(upsertBlastRadiusSchema.safeParse({ maxFilesChanged: 0 }).success).toBe(false);
+    expect(upsertBlastRadiusSchema.safeParse({ maxFilesChanged: 10001 }).success).toBe(false);
+    expect(upsertBlastRadiusSchema.safeParse({ maxLinesChanged: 1.5 }).success).toBe(false);
+    expect(upsertBlastRadiusSchema.safeParse({ maxLinesChanged: 1000001 }).success).toBe(false);
+    expect(upsertBlastRadiusSchema.safeParse({ maxFilesChanged: "10" }).success).toBe(false);
   });
 });

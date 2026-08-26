@@ -1,9 +1,23 @@
-import { describe, expect, it, beforeEach, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, beforeEach, spyOn } from "bun:test";
 import { NextRequest } from "next/server";
 import { GET as getDoraMetricsHandler } from "../src/app/api/orgs/[orgId]/analytics/dora/route";
 import { auth } from "../src/lib/auth";
 import * as doraModule from "../src/lib/dora";
 import * as rbacModule from "../src/lib/rbac";
+
+// bun spyOn mutates the shared module namespace; restore so mocks do not
+// leak into other test files during a full-suite run.
+const spies: any[] = [];
+const trackedSpyOn: typeof spyOn = ((obj: any, key: string) => {
+  const mock = spyOn(obj, key);
+  spies.push(mock);
+  return mock;
+}) as typeof spyOn;
+
+afterEach(() => {
+  for (const mock of spies) mock.mockRestore();
+  spies.length = 0;
+});
 
 describe("DORA Analytics API (/api/orgs/[orgId]/analytics/dora)", () => {
   const testUserId = "c1111111-1111-1111-1111-111111111111";
@@ -87,21 +101,21 @@ describe("DORA Analytics API (/api/orgs/[orgId]/analytics/dora)", () => {
 
   beforeEach(() => {
     // Mock authentication
-    spyOn(auth.api, "getSession").mockResolvedValue({
+    trackedSpyOn(auth.api, "getSession").mockResolvedValue({
       user: mockAuthUser,
       session: mockAuthSession,
     } as any);
 
     // Mock RBAC
-    spyOn(rbacModule, "getUserOrgRole").mockResolvedValue("maintainer");
-    spyOn(rbacModule, "hasRequiredRole").mockReturnValue(true);
+    trackedSpyOn(rbacModule, "getUserOrgRole").mockResolvedValue("maintainer");
+    trackedSpyOn(rbacModule, "hasRequiredRole").mockReturnValue(true);
 
     // Mock getDoraMetrics
-    spyOn(doraModule, "getDoraMetrics").mockResolvedValue(mockDoraResult);
+    trackedSpyOn(doraModule, "getDoraMetrics").mockResolvedValue(mockDoraResult);
   });
 
   it("returns 401 Unauthorized if caller is unauthenticated", async () => {
-    spyOn(auth.api, "getSession").mockResolvedValue(null as any);
+    trackedSpyOn(auth.api, "getSession").mockResolvedValue(null as any);
 
     const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/analytics/dora`);
     const res = await getDoraMetricsHandler(req, {
@@ -112,8 +126,8 @@ describe("DORA Analytics API (/api/orgs/[orgId]/analytics/dora)", () => {
   });
 
   it("returns 403 Forbidden if user is a viewer without maintainer permissions", async () => {
-    spyOn(rbacModule, "getUserOrgRole").mockResolvedValue("viewer");
-    spyOn(rbacModule, "hasRequiredRole").mockReturnValue(false);
+    trackedSpyOn(rbacModule, "getUserOrgRole").mockResolvedValue("viewer");
+    trackedSpyOn(rbacModule, "hasRequiredRole").mockReturnValue(false);
 
     const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/analytics/dora`);
     const res = await getDoraMetricsHandler(req, {

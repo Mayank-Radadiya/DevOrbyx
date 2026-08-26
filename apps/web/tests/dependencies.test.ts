@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import * as navigation from "next/navigation";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
@@ -14,6 +14,20 @@ import {
 } from "../src/components/dependencies/vulnerability-table";
 import { updateVulnerabilityStatus } from "../src/app/dashboard/[slug]/repos/[repoId]/dependencies/actions";
 import type { DependencyVulnerability } from "../src/db";
+
+// bun spyOn mutates the shared module namespace; restore so mocks do not
+// leak into other test files during a full-suite run.
+const spies: any[] = [];
+const trackedSpyOn: typeof spyOn = ((obj: any, key: string) => {
+  const mock = spyOn(obj, key);
+  spies.push(mock);
+  return mock;
+}) as typeof spyOn;
+
+afterEach(() => {
+  for (const mock of spies) mock.mockRestore();
+  spies.length = 0;
+});
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -187,10 +201,10 @@ describe("Task 131: Software Composition Analysis (SCA) Dashboard & Actions", ()
 
   describe("RepoDependenciesPage Server Component", () => {
     it("redirects unauthenticated users to /sign-in with callbackUrl", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue(null);
+      trackedSpyOn(authApi, "getSession").mockResolvedValue(null);
 
       let redirectedUrl = "";
-      spyOn(navigation, "redirect").mockImplementation(((url: string) => {
+      trackedSpyOn(navigation, "redirect").mockImplementation(((url: string) => {
         redirectedUrl = url;
         throw new Error(`NEXT_REDIRECT: ${url}`);
       }) as unknown as typeof navigation.redirect);
@@ -210,13 +224,13 @@ describe("Task 131: Software Composition Analysis (SCA) Dashboard & Actions", ()
     });
 
     it("renders full dashboard page with summary statistics for authorized users", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue({
+      trackedSpyOn(authApi, "getSession").mockResolvedValue({
         user: { id: testUserId, email: "user@example.com" },
         session: { id: "sess_1", userId: testUserId },
       });
 
       let selectCallCount = 0;
-      spyOn(dbMock, "select").mockImplementation(() => {
+      trackedSpyOn(dbMock, "select").mockImplementation(() => {
         selectCallCount++;
         if (selectCallCount === 1) {
           // org
@@ -277,7 +291,7 @@ describe("Task 131: Software Composition Analysis (SCA) Dashboard & Actions", ()
 
   describe("Server Action: updateVulnerabilityStatus", () => {
     it("rejects unauthenticated requests", async () => {
-      spyOn(authApi, "getSession").mockResolvedValue(null);
+      trackedSpyOn(authApi, "getSession").mockResolvedValue(null);
 
       const result = await updateVulnerabilityStatus(
         testVulnId,
