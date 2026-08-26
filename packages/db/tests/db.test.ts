@@ -443,7 +443,11 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.costDelta).toBeDefined();
 
     expect(columns.id.primary).toBe(true);
-    expect(columns.runId.notNull).toBe(true);
+    // run_id is deliberately nullable: LiteLLM cost hooks record org-scoped,
+    // run-less LLM calls (see infra/litellm_hooks.py run-less cost accounting).
+    expect(columns.runId.notNull).toBe(false);
+    expect(columns.orgId).toBeDefined();
+    expect(columns.repoId).toBeDefined();
     expect(columns.timestamp.notNull).toBe(true);
     expect(columns.eventType.notNull).toBe(true);
     expect(columns.summaryText.notNull).toBe(true);
