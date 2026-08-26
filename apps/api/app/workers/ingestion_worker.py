@@ -96,6 +96,7 @@ from app.activities.run_planning import (
     generate_work_plan_activity,
     get_gate_inputs_activity,
     persist_gate_a_rejection_activity,
+    record_run_event_activity,
     regenerate_work_plan_activity,
     update_run_status_activity,
 )
@@ -180,6 +181,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     update_run_status_activity,
     get_gate_inputs_activity,
     persist_gate_a_rejection_activity,
+    record_run_event_activity,
     provision_sandbox_activity,
     teardown_sandbox_activity,
     cleanup_run_branch_activity,
