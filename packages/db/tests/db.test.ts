@@ -204,6 +204,11 @@ describe("@devorbyx/web db schema suite", () => {
       "warning",
       "error",
       "approval_requested",
+      "budget_exceeded",
+      "run_completed",
+      "run_failed",
+      "takeover",
+      "clarifying_question",
       "guardrail_alert",
       "remediation_complete",
       "pr_reviewed",
@@ -438,7 +443,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.costDelta).toBeDefined();
 
     expect(columns.id.primary).toBe(true);
-    expect(columns.runId.notNull).toBe(false);
+    expect(columns.runId.notNull).toBe(true);
     expect(columns.timestamp.notNull).toBe(true);
     expect(columns.eventType.notNull).toBe(true);
     expect(columns.summaryText.notNull).toBe(true);
@@ -488,7 +493,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.id.primary).toBe(true);
     expect(columns.repoId.notNull).toBe(true);
     expect(columns.filePattern.notNull).toBe(true);
-    expect(columns.createdByUserId.notNull).toBe(false);
+    expect(columns.createdByUserId.notNull).toBe(true);
     expect(columns.reason.notNull).toBe(false);
     expect(columns.createdAt.notNull).toBe(true);
   });
@@ -509,7 +514,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.repoId.isUnique).toBe(true);
     expect(columns.maxFilesChanged.notNull).toBe(false);
     expect(columns.maxLinesChanged.notNull).toBe(false);
-    expect(columns.createdByUserId.notNull).toBe(false);
+    expect(columns.createdByUserId.notNull).toBe(true);
     expect(columns.createdAt.notNull).toBe(true);
     expect(columns.updatedAt.notNull).toBe(true);
   });
@@ -560,7 +565,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.currentSpend.notNull).toBe(true);
     expect(columns.currentSpend.default).toBe("0.000000");
     expect(columns.periodStart.notNull).toBe(false);
-    expect(columns.createdByUserId.notNull).toBe(false);
+    expect(columns.createdByUserId.notNull).toBe(true);
     expect(columns.createdAt.notNull).toBe(true);
     expect(columns.updatedAt.notNull).toBe(true);
   });
@@ -604,7 +609,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.vaultSecretPath.notNull).toBe(true);
     expect(columns.isActive.notNull).toBe(true);
     expect(columns.isActive.default).toBe(true);
-    expect(columns.createdByUserId.notNull).toBe(false);
+    expect(columns.createdByUserId.notNull).toBe(true);
     expect(columns.createdAt.notNull).toBe(true);
     expect(columns.updatedAt.notNull).toBe(true);
   });
@@ -789,7 +794,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.id.primary).toBe(true);
     expect(columns.repoId.notNull).toBe(true);
     expect(columns.issueId.notNull).toBe(false);
-    expect(columns.triggeredByUserId.notNull).toBe(false);
+    expect(columns.triggeredByUserId.notNull).toBe(true);
     expect(columns.approvedByUserId.notNull).toBe(false);
     expect(columns.status.notNull).toBe(true);
     expect(columns.status.default).toBe("queued");
@@ -801,7 +806,8 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.prNumber.notNull).toBe(false);
     expect(columns.branchName.notNull).toBe(false);
     expect(columns.sandboxId.notNull).toBe(false);
-    expect(columns.modelName.notNull).toBe(false);
+    expect(columns.modelName.notNull).toBe(true);
+    expect(columns.modelName.default).toBe("unassigned");
     expect(columns.totalCost.notNull).toBe(true);
     expect(columns.totalCost.default).toBe("0.000000");
     expect(columns.createdAt.notNull).toBe(true);
@@ -903,7 +909,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.githubId.notNull).toBe(true);
     expect(columns.githubId.isUnique).toBe(true);
     expect(columns.githubUsername.notNull).toBe(true);
-    expect(columns.email.notNull).toBe(true);
+    expect(columns.email.notNull).toBe(false);
     expect(columns.avatarUrl.notNull).toBe(false);
     expect(columns.createdAt.notNull).toBe(true);
     expect(columns.updatedAt.notNull).toBe(true);
@@ -1767,7 +1773,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(createdRun.prNumber).toBeNull();
     expect(createdRun.branchName).toBeNull();
     expect(createdRun.sandboxId).toBeNull();
-    expect(createdRun.modelName).toBeNull();
+    expect(createdRun.modelName).toBe("unassigned");
     expect(createdRun.totalCost).toBe("0.000000");
     expect(createdRun.createdAt).toBeInstanceOf(Date);
     expect(createdRun.updatedAt).toBeInstanceOf(Date);
@@ -2282,7 +2288,11 @@ describe("@devorbyx/web db schema suite", () => {
     expect(timeline[2].stepNumber).toBe(3);
 
     // 5. The Cascade Test: Delete event1 -> snapshot1 must be automatically cascade deleted
-    await db.delete(agentEventLogs).where(eq(agentEventLogs.id, event1.id));
+    // (append-only trigger requires explicit bypass for direct event deletion)
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SET LOCAL app.bypass_append_only = 'on'`);
+      await tx.delete(agentEventLogs).where(eq(agentEventLogs.id, event1.id));
+    });
 
     const snapshot1Query = await db
       .select()
@@ -2316,7 +2326,7 @@ describe("@devorbyx/web db schema suite", () => {
     await db.delete(users).where(eq(users.id, triggerUser.id));
   });
 
-  it("enforces compound unique constraint on no_go_zones(repo_id, file_pattern), case preservation, creator set-null, and repo cascade delete in postgres", async () => {
+  it("enforces compound unique constraint on no_go_zones(repo_id, file_pattern), case preservation, creator restrict, and repo cascade delete in postgres", async () => {
     if (!(await isDbAvailable())) {
       console.warn("Postgres database is not reachable. Skipping live database insertion test.");
       return;
@@ -2387,6 +2397,7 @@ describe("@devorbyx/web db schema suite", () => {
       await db.insert(noGoZones).values({
         repoId: repoA.id,
         filePattern: "src/auth.ts",
+        createdByUserId: creatorUser.id,
         reason: "Duplicate pattern attempt",
       });
     } catch (err: unknown) {
@@ -2407,23 +2418,25 @@ describe("@devorbyx/web db schema suite", () => {
       .values({
         repoId: repoA.id,
         filePattern: "src/Auth.ts",
+        createdByUserId: creatorUser.id,
         reason: "Distinct casing path",
       })
       .returning();
     expect(zoneAuthUpper).toBeDefined();
     expect(zoneAuthUpper.filePattern).toBe("src/Auth.ts");
 
-    // 5. Glob wildcard pattern with nullable fields
+    // 5. Glob wildcard pattern with nullable reason
     const [zoneWildcard] = await db
       .insert(noGoZones)
       .values({
         repoId: repoA.id,
         filePattern: ".github/workflows/*",
+        createdByUserId: creatorUser.id,
       })
       .returning();
     expect(zoneWildcard).toBeDefined();
     expect(zoneWildcard.filePattern).toBe(".github/workflows/*");
-    expect(zoneWildcard.createdByUserId).toBeNull();
+    expect(zoneWildcard.createdByUserId).toBe(creatorUser.id);
     expect(zoneWildcard.reason).toBeNull();
 
     // 6. Cross-repo test: Same pattern "src/auth.ts" in repoB should succeed
@@ -2439,16 +2452,15 @@ describe("@devorbyx/web db schema suite", () => {
     expect(zoneRepoB).toBeDefined();
     expect(zoneRepoB.repoId).toBe(repoB.id);
 
-    // 7. Creator account deletion test (onDelete: 'set null')
-    await db.delete(users).where(eq(users.id, creatorUser.id));
+    // 7. Creator protection test (onDelete: 'restrict')
+    await expect(db.delete(users).where(eq(users.id, creatorUser.id)).execute()).rejects.toThrow();
 
-    const [zoneAfterCreatorDeleted] = await db
+    const [zoneAfterCreatorDeleteAttempt] = await db
       .select()
       .from(noGoZones)
       .where(eq(noGoZones.id, zoneAuth.id));
-    expect(zoneAfterCreatorDeleted).toBeDefined();
-    expect(zoneAfterCreatorDeleted.createdByUserId).toBeNull();
-    expect(zoneAfterCreatorDeleted.filePattern).toBe("src/auth.ts");
+    expect(zoneAfterCreatorDeleteAttempt).toBeDefined();
+    expect(zoneAfterCreatorDeleteAttempt.createdByUserId).toBe(creatorUser.id);
 
     // 8. Cascade deletion test (onDelete: 'cascade' from repos)
     await db.delete(repos).where(eq(repos.id, repoA.id));
@@ -2470,7 +2482,7 @@ describe("@devorbyx/web db schema suite", () => {
     await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
   });
 
-  it("enforces unique constraint on blast_radius_rules(repo_id), nullable limits, creator set-null, and repo cascade delete in postgres", async () => {
+  it("enforces unique constraint on blast_radius_rules(repo_id), nullable limits, creator restrict, and repo cascade delete in postgres", async () => {
     if (!(await isDbAvailable())) {
       console.warn("Postgres database is not reachable. Skipping live database insertion test.");
       return;
@@ -2541,6 +2553,7 @@ describe("@devorbyx/web db schema suite", () => {
         repoId: repoA.id,
         maxFilesChanged: 20,
         maxLinesChanged: 1000,
+        createdByUserId: creatorUser.id,
       });
     } catch (err: unknown) {
       duplicateRuleFailed = true;
@@ -2561,6 +2574,7 @@ describe("@devorbyx/web db schema suite", () => {
         repoId: repoB.id,
         maxFilesChanged: null,
         maxLinesChanged: null,
+        createdByUserId: creatorUser.id,
       })
       .returning();
 
@@ -2568,17 +2582,17 @@ describe("@devorbyx/web db schema suite", () => {
     expect(ruleRepoB.repoId).toBe(repoB.id);
     expect(ruleRepoB.maxFilesChanged).toBeNull();
     expect(ruleRepoB.maxLinesChanged).toBeNull();
-    expect(ruleRepoB.createdByUserId).toBeNull();
+    expect(ruleRepoB.createdByUserId).toBe(creatorUser.id);
 
-    // 5. Creator user deletion test (onDelete: 'set null')
-    await db.delete(users).where(eq(users.id, creatorUser.id));
+    // 5. Creator protection test (onDelete: 'restrict')
+    await expect(db.delete(users).where(eq(users.id, creatorUser.id)).execute()).rejects.toThrow();
 
-    const [ruleAfterCreatorDeleted] = await db
+    const [ruleAfterCreatorDeleteAttempt] = await db
       .select()
       .from(blastRadiusRules)
       .where(eq(blastRadiusRules.id, ruleRepoA.id));
-    expect(ruleAfterCreatorDeleted).toBeDefined();
-    expect(ruleAfterCreatorDeleted.createdByUserId).toBeNull();
+    expect(ruleAfterCreatorDeleteAttempt).toBeDefined();
+    expect(ruleAfterCreatorDeleteAttempt.createdByUserId).toBe(creatorUser.id);
 
     // 6. Update limits on RepoB
     const [updatedRuleRepoB] = await db
@@ -2707,7 +2721,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(remainingAllRules.length).toBe(0);
   });
 
-  it("enforces compound unique constraints on budget_caps, handles null repo_id uniqueness, creator set-null, and cascade deletions in postgres", async () => {
+  it("enforces compound unique constraints on budget_caps, handles null repo_id uniqueness, creator restrict, and cascade deletions in postgres", async () => {
     if (!(await isDbAvailable())) {
       console.warn("Postgres database is not reachable. Skipping live database insertion test.");
       return;
@@ -2804,6 +2818,7 @@ describe("@devorbyx/web db schema suite", () => {
         capType: "per_issue",
         capAmount: "5.00",
         currentSpend: "1.250000",
+        createdByUserId: creatorUser.id,
       })
       .returning();
     expect(issueCap).toBeDefined();
@@ -2817,6 +2832,7 @@ describe("@devorbyx/web db schema suite", () => {
         repoId: repoB.id,
         capType: "per_repo_monthly",
         capAmount: "75.00",
+        createdByUserId: creatorUser.id,
       })
       .returning();
     expect(repoBCap).toBeDefined();
@@ -2830,6 +2846,7 @@ describe("@devorbyx/web db schema suite", () => {
         repoId: repoA.id,
         capType: "per_repo_monthly",
         capAmount: "100.00",
+        createdByUserId: creatorUser.id,
       });
     } catch (err: unknown) {
       duplicateRepoCapFailed = true;
@@ -2851,6 +2868,7 @@ describe("@devorbyx/web db schema suite", () => {
         repoId: null,
         capType: "per_org_monthly",
         capAmount: "1000.00",
+        createdByUserId: creatorUser.id,
       });
     } catch (err: unknown) {
       duplicateOrgCapFailed = true;
@@ -2864,15 +2882,15 @@ describe("@devorbyx/web db schema suite", () => {
     }
     expect(duplicateOrgCapFailed).toBe(true);
 
-    // 7. Creator deletion test (onDelete: 'set null')
-    await db.delete(users).where(eq(users.id, creatorUser.id));
+    // 7. Creator protection test (onDelete: 'restrict')
+    await expect(db.delete(users).where(eq(users.id, creatorUser.id)).execute()).rejects.toThrow();
 
-    const [capAfterCreatorDeleted] = await db
+    const [capAfterCreatorDeleteAttempt] = await db
       .select()
       .from(budgetCaps)
       .where(eq(budgetCaps.id, repoCap.id));
-    expect(capAfterCreatorDeleted).toBeDefined();
-    expect(capAfterCreatorDeleted.createdByUserId).toBeNull();
+    expect(capAfterCreatorDeleteAttempt).toBeDefined();
+    expect(capAfterCreatorDeleteAttempt.createdByUserId).toBe(creatorUser.id);
 
     // 8. Cascade deletion test (onDelete: 'cascade' on repo)
     await db.delete(repos).where(eq(repos.id, repoA.id));
@@ -2998,7 +3016,7 @@ describe("@devorbyx/web db schema suite", () => {
     await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
   });
 
-  it("stores BYOK provider secret paths, supports key rotation, handles creator set-null, and cascades org deletion in postgres", async () => {
+  it("stores BYOK provider secret paths, supports key rotation, blocks creator deletion (restrict), and cascades org deletion in postgres", async () => {
     if (!(await isDbAvailable())) {
       console.warn("Postgres database is not reachable. Skipping live database insertion test.");
       return;
@@ -3064,6 +3082,7 @@ describe("@devorbyx/web db schema suite", () => {
         provider: "openai",
         vaultSecretPath: "vault://devorbit/prod/openai",
         isActive: true,
+        createdByUserId: creatorUser.id,
       })
       .returning();
 
@@ -3074,6 +3093,7 @@ describe("@devorbyx/web db schema suite", () => {
         provider: "google",
         vaultSecretPath: "vault://devorbit/prod/google",
         isActive: true,
+        createdByUserId: creatorUser.id,
       })
       .returning();
 
@@ -3084,6 +3104,7 @@ describe("@devorbyx/web db schema suite", () => {
         provider: "custom",
         vaultSecretPath: "vault://devorbit/prod/custom-llm-gateway",
         isActive: true,
+        createdByUserId: creatorUser.id,
       })
       .returning();
 
@@ -3100,15 +3121,15 @@ describe("@devorbyx/web db schema suite", () => {
     const activeKeys = await db.select().from(byokKeys).where(eq(byokKeys.isActive, true));
     expect(activeKeys.length).toBeGreaterThanOrEqual(4);
 
-    // 4. Creator Deletion (onDelete: 'set null')
-    await db.delete(users).where(eq(users.id, creatorUser.id));
+    // 4. Creator Protection (onDelete: 'restrict') — config rows outlive their creators
+    await expect(db.delete(users).where(eq(users.id, creatorUser.id)).execute()).rejects.toThrow();
 
-    const [keyAfterCreatorDeleted] = await db
+    const [keyAfterCreatorDeleteAttempt] = await db
       .select()
       .from(byokKeys)
       .where(eq(byokKeys.id, anthropicKey.id));
-    expect(keyAfterCreatorDeleted).toBeDefined();
-    expect(keyAfterCreatorDeleted.createdByUserId).toBeNull();
+    expect(keyAfterCreatorDeleteAttempt).toBeDefined();
+    expect(keyAfterCreatorDeleteAttempt.createdByUserId).toBe(creatorUser.id);
 
     // 5. Cascade Deletion (onDelete: 'cascade') when org is deleted
     await db.delete(orgs).where(eq(orgs.id, createdOrg.id));
@@ -3698,14 +3719,12 @@ describe("@devorbyx/web db schema suite", () => {
 
     expect(testRun.triggeredByUserId).toBe(testUser.id);
 
-    // Delete the triggering user
+    // Delete the triggering user — run cascades (triggered_by_user_id is NOT NULL)
     await db.delete(users).where(eq(users.id, testUser.id));
 
-    // Verify the run still exists and triggeredByUserId is NULL
+    // Verify the run was deleted along with the user
     const [persistedRun] = await db.select().from(runs).where(eq(runs.id, testRun.id));
-    expect(persistedRun).toBeDefined();
-    expect(persistedRun.id).toBe(testRun.id);
-    expect(persistedRun.triggeredByUserId).toBeNull();
+    expect(persistedRun).toBeUndefined();
 
     // Cleanup
     await db.delete(orgs).where(eq(orgs.id, testOrg.id));

@@ -292,13 +292,13 @@ export function toScimUser(
     id: user.id,
     userName: user.email || user.githubUsername,
     name: {
-      formatted: user.githubUsername || user.email,
+      formatted: user.email || user.githubUsername,
       givenName,
       familyName,
     },
     emails: [
       {
-        value: user.email,
+        value: user.email ?? user.githubUsername,
         type: "work",
         primary: true,
       },

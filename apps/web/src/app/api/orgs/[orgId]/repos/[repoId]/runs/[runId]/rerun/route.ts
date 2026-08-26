@@ -70,7 +70,7 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
         issueId: issue.id,
         status: "queued",
         triggeredByUserId: user.id,
-        modelName: parsed.data.modelName ?? null,
+        modelName: parsed.data.modelName ?? undefined,
       })
       .returning({ id: runs.id });
 

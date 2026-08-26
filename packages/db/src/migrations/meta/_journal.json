@@ -421,6 +421,13 @@
       "when": 1787669276174,
       "tag": "0059_brave_maggott",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1787712098407,
+      "tag": "0060_epic2_spec_conformance",
+      "breakpoints": true
     }
   ]
 }

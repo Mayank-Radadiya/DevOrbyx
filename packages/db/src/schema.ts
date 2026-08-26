@@ -70,7 +70,7 @@ export const users = pgTable(
       .default(sql`gen_random_uuid()`),
     githubId: varchar("github_id", { length: 255 }).notNull().unique(),
     githubUsername: varchar("github_username", { length: 255 }).notNull(),
-    email: varchar("email", { length: 255 }).notNull(),
+    email: varchar("email", { length: 255 }),
     avatarUrl: varchar("avatar_url", { length: 1024 }),
     emailVerified: boolean("email_verified").default(false).notNull(),
     isSuperAdmin: boolean("is_super_admin").default(false).notNull(),
@@ -502,7 +502,7 @@ export const runStatusEnum = pgEnum("run_status", [
 
 /**
  * Runs table — Core state machine record for AI agent execution lifecycle, workflow state, and costs.
- * triggered_by_user_id is nullable and ON DELETE SET NULL to preserve audit trail upon user deletion.
+ * triggered_by_user_id is NOT NULL (every run has a human trigger) with ON DELETE CASCADE.
  */
 export const runs = pgTable(
   "runs",
@@ -514,9 +514,9 @@ export const runs = pgTable(
       .notNull()
       .references(() => repos.id, { onDelete: "cascade" }),
     issueId: uuid("issue_id").references(() => issues.id, { onDelete: "cascade" }),
-    triggeredByUserId: uuid("triggered_by_user_id").references(() => users.id, {
-      onDelete: "set null",
-    }),
+    triggeredByUserId: uuid("triggered_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
     approvedByUserId: uuid("approved_by_user_id").references(() => users.id, {
       onDelete: "set null",
     }),
@@ -529,7 +529,7 @@ export const runs = pgTable(
     prNumber: integer("pr_number"),
     branchName: text("branch_name"),
     sandboxId: text("sandbox_id"),
-    modelName: varchar("model_name", { length: 64 }),
+    modelName: varchar("model_name", { length: 64 }).default("unassigned").notNull(),
     totalCost: numeric("total_cost", { precision: 10, scale: 6 }).default("0.000000").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
@@ -554,7 +554,9 @@ export const agentEventLogs = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`gen_random_uuid()`),
-    runId: uuid("run_id").references(() => runs.id, { onDelete: "cascade" }),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => runs.id, { onDelete: "cascade" }),
     orgId: uuid("org_id").references(() => orgs.id, { onDelete: "set null" }),
     repoId: uuid("repo_id").references(() => repos.id, { onDelete: "set null" }),
     timestamp: timestamp("timestamp", { withTimezone: true, mode: "date" })
@@ -619,9 +621,9 @@ export const noGoZones = pgTable(
       .notNull()
       .references(() => repos.id, { onDelete: "cascade" }),
     filePattern: text("file_pattern").notNull(),
-    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
-      onDelete: "set null",
-    }),
+    createdByUserId: uuid("created_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
     reason: text("reason"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
@@ -645,9 +647,9 @@ export const blastRadiusRules = pgTable("blast_radius_rules", {
     .references(() => repos.id, { onDelete: "cascade" }),
   maxFilesChanged: integer("max_files_changed"),
   maxLinesChanged: integer("max_lines_changed"),
-  createdByUserId: uuid("created_by_user_id").references(() => users.id, {
-    onDelete: "set null",
-  }),
+  createdByUserId: uuid("created_by_user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "restrict" }),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
 });
@@ -717,9 +719,9 @@ export const budgetCaps = pgTable(
       .default("0.000000")
       .notNull(),
     periodStart: timestamp("period_start", { withTimezone: true, mode: "date" }),
-    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
-      onDelete: "set null",
-    }),
+    createdByUserId: uuid("created_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
@@ -789,9 +791,9 @@ export const byokKeys = pgTable(
     provider: modelProviderEnum("provider").notNull(),
     vaultSecretPath: text("vault_secret_path").notNull(),
     isActive: boolean("is_active").default(true).notNull(),
-    createdByUserId: uuid("created_by_user_id").references(() => users.id, {
-      onDelete: "set null",
-    }),
+    createdByUserId: uuid("created_by_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
@@ -893,6 +895,11 @@ export const notificationTypeEnum = pgEnum("notification_type", [
   "warning",
   "error",
   "approval_requested",
+  "budget_exceeded",
+  "run_completed",
+  "run_failed",
+  "takeover",
+  "clarifying_question",
   "guardrail_alert",
   "remediation_complete",
   "pr_reviewed",
@@ -914,7 +921,7 @@ export const notifications = pgTable(
     orgId: uuid("org_id").references(() => orgs.id, { onDelete: "cascade" }),
     type: notificationTypeEnum("type").notNull(),
     title: varchar("title", { length: 255 }).notNull(),
-    message: text("message"),
+    message: text("message").notNull(),
     actionUrl: varchar("action_url", { length: 2048 }),
     isRead: boolean("is_read").default(false).notNull(),
     relatedRunId: uuid("related_run_id").references(() => runs.id, { onDelete: "cascade" }),

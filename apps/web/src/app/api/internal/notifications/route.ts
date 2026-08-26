@@ -23,7 +23,7 @@ const internalNotificationSchema = z.object({
   ]),
   category: z.enum(["pr_review", "issue_triage"]).optional(),
   title: z.string().trim().min(1).max(255),
-  message: z.string().trim().optional().nullable(),
+  message: z.string().trim().min(1).max(4096),
   action_url: z.string().trim().max(2048).optional().nullable(),
 });
 
@@ -138,7 +138,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         orgId: org_id ?? null,
         type,
         title,
-        message: message || null,
+        message,
         actionUrl: action_url || null,
       })
       .returning({ id: notifications.id });

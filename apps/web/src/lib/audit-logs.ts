@@ -1,6 +1,6 @@
 export interface AuditLogActor {
   id: string;
-  email: string;
+  email: string | null;
   name?: string | null;
   githubUsername?: string | null;
   avatarUrl?: string | null;

@@ -1,3 +1,5 @@
+-- pgvector must exist before the embeddings table can reference the vector type.
+CREATE EXTENSION IF NOT EXISTS "vector";--> statement-breakpoint
 CREATE TYPE "public"."chunk_type" AS ENUM('code', 'issue', 'pr', 'commit', 'doc');--> statement-breakpoint
 CREATE TABLE "embeddings" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,

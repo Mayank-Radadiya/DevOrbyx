@@ -301,7 +301,7 @@ export async function getRecentPlatformActivity(limit = 50): Promise<PlatformAct
         id: `user-${u.id}`,
         type: "user_registered",
         title: u.githubUsername,
-        subtitle: u.email,
+        subtitle: u.email ?? u.githubUsername,
         avatarUrl: u.avatarUrl,
         badgeText: u.isSuperAdmin ? "SUPER ADMIN" : "DEVELOPER",
         badgeVariant: u.isSuperAdmin ? "default" : "secondary",

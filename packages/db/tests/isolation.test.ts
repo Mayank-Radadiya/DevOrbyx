@@ -99,6 +99,7 @@ describe("Multi-Tenancy Cross-Tenant Isolation Integration Suite (Check 9)", () 
       orgId: orgAlpha.id,
       provider: "anthropic",
       vaultSecretPath: "devorbyx/alpha/keys/anthropic",
+      createdByUserId: userAlpha.id,
     });
 
     await db.insert(notifications).values({

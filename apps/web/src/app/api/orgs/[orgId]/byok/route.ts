@@ -72,6 +72,7 @@ export const PUT = withRole("owner", async (req: NextRequest, { orgId, user }) =
         orgId,
         provider,
         vaultSecretPath: vaultPath,
+        createdByUserId: user.id,
       });
     }
 

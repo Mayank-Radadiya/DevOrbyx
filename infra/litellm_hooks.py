@@ -309,7 +309,7 @@ async def record_agent_event_log_db(
     Publishes the persisted row to ``run:{id}:events`` for SSE consumers.
     Fail-safe: Returns False on any validation/DB error and never raises exceptions to callers.
     """
-    if not run_id and not org_id:
+    if run_id is None and not org_id:
         return False
 
     def _uuid(val: str | None) -> Any:
@@ -325,10 +325,13 @@ async def record_agent_event_log_db(
     repo_uuid = _uuid(repo_id)
     actor_uuid = _uuid(actor_id)
 
-    if run_uuid is None and org_uuid is None:
+    # agent_event_logs.run_id is NOT NULL (Epic 2 spec): every persisted audit
+    # event must belong to a run. Cost accounting for run-less calls still
+    # happens in record_cost_db; only the event-log row is skipped.
+    if run_uuid is None:
         logger.debug(
-            "Skipping agent_event_logs write: no valid run_id/org_id (run_id=%s)",
-            run_id,
+            "Skipping agent_event_logs write: no valid run_id (org_id=%s)",
+            org_id,
         )
         return False
 
