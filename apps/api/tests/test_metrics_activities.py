@@ -199,6 +199,37 @@ async def test_upsert_repo_metrics_uses_on_conflict_do_update():
 
 
 @pytest.mark.asyncio
+async def test_upsert_repo_metrics_accepts_iso_string_dates():
+    """Temporal JSON round-trip delivers dates as ISO strings; asyncpg needs datetimes."""
+    repo_id = str(uuid.uuid4())
+    date = datetime(2026, 8, 25, tzinfo=UTC)
+    rows = [
+        {
+            "repo_id": repo_id,
+            "date": date.isoformat(),
+            "total_pr_reviews": 1,
+            "approved_prs": 0,
+            "ai_approval_rate": 0.0,
+            "total_guardrail_violations": 0,
+            "critical_violations": 0,
+        }
+    ]
+    conn = _db_conn()
+    pool = _mock_pool(conn)
+
+    with patch(
+        "app.activities.metrics_activities.get_db_pool",
+        new=AsyncMock(return_value=pool),
+    ):
+        count = await upsert_repo_metrics_activity(rows)
+
+    assert count == 1
+    _, params = conn.executemany.await_args.args
+    assert params[0][1] == date
+    assert isinstance(params[0][1], datetime)
+
+
+@pytest.mark.asyncio
 async def test_upsert_empty_rows_skips_db():
     """No rows -> no DB round-trip, returns 0."""
     conn = _db_conn()

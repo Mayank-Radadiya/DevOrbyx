@@ -134,10 +134,14 @@ async def upsert_repo_metrics_activity(rows: list[dict[str, Any]]) -> int:
     if not rows:
         return 0
 
+    def _as_datetime(val: Any) -> datetime:
+        # Temporal JSON round-trip delivers ISO strings; asyncpg needs datetimes.
+        return val if isinstance(val, datetime) else datetime.fromisoformat(str(val))
+
     params = [
         (
             row["repo_id"],
-            row["date"],
+            _as_datetime(row["date"]),
             row["total_pr_reviews"],
             row["approved_prs"],
             # numeric(5,2): asyncpg wants Decimal, not float.
