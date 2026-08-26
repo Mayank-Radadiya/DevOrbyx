@@ -31,7 +31,9 @@ export function WelcomeNameOrgForm({
 
     const parsed = updateOrgSchema.safeParse({ name });
     if (!parsed.success) {
-      setValidationError(parsed.error.flatten().fieldErrors.name?.[0] ?? "Invalid organization name");
+      setValidationError(
+        parsed.error.flatten().fieldErrors.name?.[0] ?? "Invalid organization name"
+      );
       return;
     }
 
@@ -77,8 +79,8 @@ export function WelcomeNameOrgForm({
       </h1>
 
       <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-md leading-relaxed">
-        We provisioned a workspace for your GitHub installation. Give it a recognizable name —
-        you can change it later in organization settings.
+        We provisioned a workspace for your GitHub installation. Give it a recognizable name — you
+        can change it later in organization settings.
       </p>
 
       <div className="space-y-2">
