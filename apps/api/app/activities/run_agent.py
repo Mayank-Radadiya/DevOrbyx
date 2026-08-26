@@ -42,10 +42,16 @@ async def _record_step(
     conn = await pool.acquire()
     try:
         async with conn.transaction():
+            if action.get("parse_error"):
+                kind, detail = "llm_parse_error", str(action.get("error", ""))[:200]
+            elif action.get("done"):
+                kind, detail = "done", str(action.get("summary", ""))
+            else:
+                kind, detail = str(action.get("tool", "step")), json.dumps(action.get("args", {}))
             event_payload = await emit_event(
                 conn,
                 event_type="agent_step",
-                summary_text=f"{action.get('tool', 'done')} {action.get('args', {})}"[:500],
+                summary_text=f"{kind} {detail}"[:500],
                 run_id=run_id,
             )
             event_id = event_payload.get("id")
@@ -82,7 +88,9 @@ async def _record_step(
                 json.dumps(context.get("messages", []))[:100000],
                 model_name[:64],
                 json.dumps(context.get("rag_chunks", [])),
-                json.dumps({"model": model_name, "temperature": 0.1}),
+                # Task 107: params mirror the actual LiteLLM request (see
+                # agent_loop.snapshot_context), not a hand-copied stub.
+                json.dumps(context.get("model_parameters") or {"model": model_name}),
                 (context.get("raw_response") or json.dumps(action))[:100000],
             )
     finally:

@@ -6,6 +6,7 @@ import { db, modelConfigs, repos } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
 import { isValidUuid } from "@/lib/rbac";
+import { isAllowedModel, MODEL_CATALOG } from "@/lib/model-catalog";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,13 @@ const putSchema = z.object({
   modelName: z.string().min(1).max(128),
   isDefault: z.boolean().optional().default(true),
 });
+
+/** Task 115: only catalog-listed non-embedding chat models are selectable. */
+function isSelectableChatModel(provider: string, modelName: string): boolean {
+  if (!isAllowedModel(modelName)) return false;
+  const entry = MODEL_CATALOG.find((m) => m.name === modelName);
+  return !!entry && entry.provider === provider && !entry.embedding;
+}
 
 function resolveTargetRepoId(raw: string | string[] | undefined): string | null {
   if (!raw) return null;
@@ -54,6 +62,13 @@ export const PUT = withRole("maintainer", async (req: NextRequest, { user, orgId
     return NextResponse.json({ error: "Validation failed" }, { status: 400 });
   }
   const { provider, modelName, isDefault } = parsed.data;
+
+  if (!isSelectableChatModel(provider, modelName)) {
+    return NextResponse.json(
+      { error: `Unsupported model for provider ${provider}: ${modelName}` },
+      { status: 400 }
+    );
+  }
 
   const [row] = await db
     .insert(modelConfigs)

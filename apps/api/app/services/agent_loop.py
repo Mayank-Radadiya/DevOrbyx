@@ -63,6 +63,10 @@ Respond with ONLY a JSON object, one of:
 
 Work through the plan step by step; keep changes minimal and focused."""
 
+# Task 107: single source of truth for the request parameters so snapshots
+# record exactly what was sent, not a hand-copied guess.
+AGENT_LLM_TEMPERATURE = 0.1
+
 
 async def _default_llm(
     messages: list[dict[str, str]],
@@ -99,7 +103,7 @@ async def _default_llm(
                 payload: dict[str, Any] = {
                     "model": model_name or settings.RUN_PLAN_MODEL,
                     "messages": messages,
-                    "temperature": 0.1,
+                    "temperature": AGENT_LLM_TEMPERATURE,
                 }
                 if metadata:
                     # LiteLLM hooks (cost/budget) key off metadata.run_id.
@@ -217,6 +221,10 @@ async def run_agent_loop(
         async def llm(msgs: list[dict[str, str]]) -> str:
             return await _default_llm(msgs, model_name=resolved, metadata=llm_metadata)
 
+    # Task 107: resolve once so snapshots record the model actually called.
+    effective_model = model_name or getattr(settings, "RUN_PLAN_MODEL", None) or ""
+    snapshot_params = {"model": effective_model, "temperature": AGENT_LLM_TEMPERATURE}
+
     steps_text = "\n".join(f"- {s.get('description', '')}" for s in plan_payload.get("steps", []))
     user_prompt = f"Plan summary: {plan_payload.get('summary', '')}\nSteps:\n{steps_text}"
     messages: list[dict[str, str]] = [
@@ -228,6 +236,17 @@ async def run_agent_loop(
     # Snapshot fidelity (Task 107): per-step context threaded to on_step so
     # snapshots store the real prompts/conversation/RAG excerpts, not placeholders.
     rag_chunks: list[dict[str, str]] = []
+
+    def snapshot_context(raw: str) -> dict[str, Any]:
+        return {
+            "system_prompt": SYSTEM_PROMPT,
+            "user_prompt": user_prompt,
+            "messages": list(messages),
+            "rag_chunks": rag_chunks,
+            "raw_response": raw,
+            "model": effective_model,
+            "model_parameters": dict(snapshot_params),
+        }
 
     executed = completed_steps
     final_summary = ""
@@ -241,23 +260,21 @@ async def run_agent_loop(
             messages.append(
                 {"role": "user", "content": "Invalid response. Reply with the JSON format."}
             )
+            # Task 107: every LLM call leaves a forensic snapshot, even failed parses.
+            if on_step is not None:
+                await on_step(
+                    idx,
+                    {"parse_error": True, "error": str(exc)[:200]},
+                    "",
+                    snapshot_context(raw),
+                )
             continue
 
         if action.get("done"):
             final_summary = str(action.get("summary", ""))
             if on_step is not None:
                 await on_step(
-                    idx,
-                    {"done": True, "summary": final_summary},
-                    "",
-                    {
-                        "system_prompt": SYSTEM_PROMPT,
-                        "user_prompt": user_prompt,
-                        "messages": list(messages),
-                        "rag_chunks": rag_chunks,
-                        "raw_response": raw,
-                        "model": model_name,
-                    },
+                    idx, {"done": True, "summary": final_summary}, "", snapshot_context(raw)
                 )
             break
 
@@ -283,19 +300,7 @@ async def run_agent_loop(
             )
         executed += 1
         if on_step is not None:
-            await on_step(
-                idx,
-                action,
-                observation[:500],
-                {
-                    "system_prompt": SYSTEM_PROMPT,
-                    "user_prompt": user_prompt,
-                    "messages": list(messages),
-                    "rag_chunks": rag_chunks,
-                    "raw_response": raw,
-                    "model": model_name,
-                },
-            )
+            await on_step(idx, action, observation[:500], snapshot_context(raw))
         messages.append({"role": "user", "content": f"Observation:\n{observation}"})
     else:
         final_summary = f"Stopped at max_steps ({max_steps})"

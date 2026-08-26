@@ -78,11 +78,13 @@ def _camel_payload(summary: str = "Refactor auth module") -> dict:
     return payload
 
 
-def _mock_update(fail_on_status: str | None = None):
+def _mock_update(fail_on_status: str | None = None, track: list[str] | None = None):
     @activity.defn(name="update_run_status_activity")
     async def fn(run_id: str, status: str, rejection_reason: str | None = None):
         if fail_on_status and status == fail_on_status:
             raise ApplicationError(f"Run {run_id} not found", non_retryable=True)
+        if track is not None:
+            track.append(status)
         return {"run_id": run_id, "status": status}
 
     return fn
@@ -670,10 +672,12 @@ async def test_workflow_gate_a_auto_reject_then_steering_recovery():
             return {"run_id": run_id, "persisted": len(violations)}
 
         statuses: list[str] = []
+        transitions: list[tuple[str, str | None]] = []
 
         @activity.defn(name="update_run_status_activity")
         async def mock_update(run_id: str, status: str, rejection_reason: str | None = None):
             statuses.append(status)
+            transitions.append((status, rejection_reason))
             return {"run_id": run_id, "status": status}
 
         async with Worker(
@@ -717,6 +721,12 @@ async def test_workflow_gate_a_auto_reject_then_steering_recovery():
                 await asyncio.sleep(0.05)
             assert "auto_rejected" in statuses
             assert "awaiting_approval" not in statuses
+            # T129: the status machine drove the full rejection sequence; the
+            # violation detail is persisted via persist_gate_a_rejection_activity.
+            first_reject_idx = statuses.index("auto_rejected")
+            assert transitions[0][0] == "plan_generating"
+            assert "gate_a_checking" in statuses[:first_reject_idx]
+            assert transitions[first_reject_idx][0] == "auto_rejected"
             assert len(persisted) == 1
             codes = {v["code"] for v in persisted[0]}
             assert "no_go_zone" in codes
@@ -741,6 +751,7 @@ async def test_workflow_gate_b_rogue_agent_rollback():
     """Gate B catches a plan-conformant diff that violates zones → rollback."""
     persisted: list = []
     rolled: list = []
+    status_track: list[str] = []
     async with await WorkflowEnvironment.start_time_skipping() as env:
         task_queue = f"test-run-tq-{uuid.uuid4()}"
 
@@ -749,7 +760,7 @@ async def test_workflow_gate_b_rogue_agent_rollback():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
-                _mock_update(),
+                _mock_update(track=status_track),
                 _mock_generate(),
                 _mock_record_event(),
                 _mock_notify(),
@@ -782,12 +793,17 @@ async def test_workflow_gate_b_rogue_agent_rollback():
             assert persisted, "Gate B rejection must be persisted"
             assert any(v.get("code") == "gate_b_no_go_zone" for v in persisted[0])
             assert rolled == [RUN_ID]
+            # T130: the pause was driven through the status machine, not just
+            # returned from result().
+            assert "paused_rogue_agent_rollback" in status_track
+            assert status_track[-1] == "paused_rogue_agent_rollback"
 
 
 @pytest.mark.asyncio
 async def test_workflow_budget_pause_then_resume():
     """Task 91/92: budget pause is resumable; loop continues from saved count."""
     calls: list[int] = []
+    status_track: list[str] = []
     async with await WorkflowEnvironment.start_time_skipping() as env:
         task_queue = f"test-run-tq-{uuid.uuid4()}"
         async with Worker(
@@ -795,7 +811,7 @@ async def test_workflow_budget_pause_then_resume():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
-                _mock_update(),
+                _mock_update(track=status_track),
                 _mock_generate(),
                 _mock_record_event(),
                 _mock_notify(),
@@ -826,15 +842,21 @@ async def test_workflow_budget_pause_then_resume():
             await handle.signal("approve", "user-owner")
             # First LLM call raises BudgetLimitExceeded -> paused_budget_exceeded.
             for _ in range(60):
-                if calls:
+                if "paused_budget_exceeded" in status_track:
                     break
                 await asyncio.sleep(0.1)
+            # T131: the pause is a persisted status transition, not just an
+            # in-memory workflow state.
+            assert "paused_budget_exceeded" in status_track, (
+                "budget pause must be written via update_run_status_activity"
+            )
             assert calls and calls[0] == 0, "first attempt should start at 0"
             # Maintainer raises the cap -> workflow resumes from step 1.
             await handle.signal("resume_budget", "user-owner")
             result = await asyncio.wait_for(handle.result(), timeout=30)
             assert result["status"] == "approved"
             assert calls[-1] == 1, "resume must continue from completed_steps=1"
+            assert "approved" in status_track
 
 
 @pytest.mark.asyncio

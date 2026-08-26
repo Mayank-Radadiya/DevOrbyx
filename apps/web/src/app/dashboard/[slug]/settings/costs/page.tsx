@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 import { Building2, ChevronRight, DollarSign } from "lucide-react";
 import { db, agentEventLogs, budgetCaps, issues, orgs, orgMemberships, repos, runs } from "@/db";
 import { getServerSession } from "@/lib/auth";
+import { hasRequiredRole } from "@/lib/rbac";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CostSeriesChart } from "@/components/settings/cost-series-chart";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +41,13 @@ export default async function CostsSettingsPage({ params }: CostsSettingsPagePro
     .where(and(eq(orgMemberships.orgId, org.id), eq(orgMemberships.userId, session.user.id)))
     .limit(1);
   if (!membership) redirect("/dashboard");
+  // Task 110: cost visibility is Maintainer+ (Viewers are redirected).
+  if (!hasRequiredRole(membership.role, "maintainer")) {
+    redirect(`/dashboard/${slug}`);
+  }
+
+  // Task 110: org totals are calendar-month scoped ("spend this month").
+  const thisMonth = sql`${agentEventLogs.timestamp} >= date_trunc('month', now())`;
 
   const [spendByRepo, spendByRun, dailySeries, caps] = await Promise.all([
     db
@@ -50,7 +59,7 @@ export default async function CostsSettingsPage({ params }: CostsSettingsPagePro
       })
       .from(agentEventLogs)
       .leftJoin(repos, eq(agentEventLogs.repoId, repos.id))
-      .where(eq(agentEventLogs.orgId, org.id))
+      .where(and(eq(agentEventLogs.orgId, org.id), thisMonth))
       .groupBy(agentEventLogs.repoId, repos.fullName)
       .orderBy(sql`SUM(${agentEventLogs.costDelta}) DESC`)
       .limit(10),
@@ -66,7 +75,7 @@ export default async function CostsSettingsPage({ params }: CostsSettingsPagePro
       .leftJoin(runs, eq(agentEventLogs.runId, runs.id))
       .leftJoin(issues, eq(runs.issueId, issues.id))
       .leftJoin(repos, eq(runs.repoId, repos.id))
-      .where(eq(agentEventLogs.orgId, org.id))
+      .where(and(eq(agentEventLogs.orgId, org.id), thisMonth))
       .groupBy(agentEventLogs.runId, issues.title, runs.totalCost, repos.fullName)
       .orderBy(sql`SUM(${agentEventLogs.costDelta}) DESC`)
       .limit(10),
@@ -79,7 +88,7 @@ export default async function CostsSettingsPage({ params }: CostsSettingsPagePro
       .where(
         and(
           eq(agentEventLogs.orgId, org.id),
-          sql`${agentEventLogs.timestamp} >= now() - interval '30 days'`
+          gte(agentEventLogs.timestamp, sql`now() - interval '30 days'`)
         )
       )
       .groupBy(sql`date_trunc('day', ${agentEventLogs.timestamp})`)
@@ -100,7 +109,6 @@ export default async function CostsSettingsPage({ params }: CostsSettingsPagePro
   ]);
 
   const grandTotal = spendByRepo.reduce((acc, r) => acc + Number(r.totalSpend), 0);
-  const maxDaily = Math.max(...dailySeries.map((d) => Number(d.total)), 0.000001);
 
   return (
     <div className="min-h-screen bg-background p-4 sm:p-8">
@@ -128,14 +136,14 @@ export default async function CostsSettingsPage({ params }: CostsSettingsPagePro
             <DollarSign className="size-6" /> LLM Spend
           </h1>
           <p className="text-muted-foreground text-sm">
-            Actual cost recorded per LLM call across all runs (last 30 days shown in series).
+            Actual cost recorded per LLM call. Month-to-date totals; series shows the last 30 days.
           </p>
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Total spend</CardTitle>
-            <CardDescription>Sum of all recorded cost deltas</CardDescription>
+            <CardTitle>Spend this month</CardTitle>
+            <CardDescription>Sum of recorded cost deltas since the 1st</CardDescription>
           </CardHeader>
           <CardContent>
             <p className="font-mono text-3xl font-semibold">${grandTotal.toFixed(4)}</p>
@@ -145,26 +153,14 @@ export default async function CostsSettingsPage({ params }: CostsSettingsPagePro
         <Card>
           <CardHeader>
             <CardTitle>Daily spend — last 30 days</CardTitle>
-            <CardDescription>Peak ${maxDaily.toFixed(4)}</CardDescription>
           </CardHeader>
           <CardContent>
             {dailySeries.length === 0 ? (
               <p className="text-muted-foreground text-sm">No recorded spend yet.</p>
             ) : (
-              <div className="flex h-32 items-end gap-1" data-testid="cost-series">
-                {dailySeries.map((d) => (
-                  <div
-                    key={d.day}
-                    className="group relative flex-1"
-                    title={`${d.day}: $${Number(d.total).toFixed(6)}`}
-                  >
-                    <div
-                      className="w-full rounded-t bg-primary/70 transition-colors group-hover:bg-primary"
-                      style={{ height: `${Math.max((Number(d.total) / maxDaily) * 100, 2)}%` }}
-                    />
-                  </div>
-                ))}
-              </div>
+              <CostSeriesChart
+                data={dailySeries.map((d) => ({ day: d.day, total: Number(d.total) }))}
+              />
             )}
           </CardContent>
         </Card>

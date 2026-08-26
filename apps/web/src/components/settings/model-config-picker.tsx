@@ -70,6 +70,9 @@ export function ModelConfigPicker({ orgId, repoId }: { orgId: string; repoId: st
     }
   }
 
+  const chatModels = MODEL_CATALOG.filter((m) => !m.embedding);
+  const providers = [...new Set(chatModels.map((m) => m.provider))];
+
   return (
     <div className="space-y-3" data-testid="model-config-picker">
       <Select value={selected} onValueChange={setSelected}>
@@ -77,18 +80,27 @@ export function ModelConfigPicker({ orgId, repoId }: { orgId: string; repoId: st
           <SelectValue placeholder="Choose default model" />
         </SelectTrigger>
         <SelectContent>
-          {MODEL_CATALOG.filter((m) => !m.embedding).map((m) => {
-            const current = configs.some(
-              (c) => c.provider === m.provider && c.modelName === m.name
-            );
-            return (
-              <SelectItem key={m.name} value={m.name}>
-                {m.label} · {m.provider}
-                {current ? " (current)" : ""}
-                {byok.has(m.provider) ? " · BYOK" : ""}
-              </SelectItem>
-            );
-          })}
+          {providers.map((p) => (
+            <div key={p} role="group" aria-label={`${p} models`}>
+              <div className="px-2.5 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {p}
+                {byok.has(p) ? " · BYOK" : ""}
+              </div>
+              {chatModels
+                .filter((m) => m.provider === p)
+                .map((m) => {
+                  const current = configs.some(
+                    (c) => c.provider === m.provider && c.modelName === m.name
+                  );
+                  return (
+                    <SelectItem key={m.name} value={m.name}>
+                      {m.label}
+                      {current ? " (current)" : ""}
+                    </SelectItem>
+                  );
+                })}
+            </div>
+          ))}
         </SelectContent>
       </Select>
       <div className="flex items-center gap-2">

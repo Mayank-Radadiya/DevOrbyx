@@ -18,13 +18,29 @@ interface UseRunEventsResult {
   events: RunEvent[];
   connected: boolean;
   totalCost: number;
+  loading: boolean;
 }
 
 const MAX_RECONNECT_DELAY_MS = 30_000;
 
-export function useRunEvents(orgId: string, repoId: string, runId: string): UseRunEventsResult {
+/** Statuses after which a run emits no further events — skip live streaming. */
+export const TERMINAL_RUN_STATUSES = new Set([
+  "completed",
+  "cancelled",
+  "auto_rejected",
+  "rejected",
+  "test_failed",
+]);
+
+export function useRunEvents(
+  orgId: string,
+  repoId: string,
+  runId: string,
+  initialStatus?: string
+): UseRunEventsResult {
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [connected, setConnected] = useState(false);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!orgId || !repoId || !runId) return;
@@ -57,6 +73,7 @@ export function useRunEvents(orgId: string, repoId: string, runId: string): UseR
     }
 
     async function openStream() {
+      if (initialStatus && TERMINAL_RUN_STATUSES.has(initialStatus)) return;
       try {
         const res = await fetch(`${base}/token`, { method: "POST" });
         if (!res.ok) throw new Error(`token mint failed: ${res.status}`);
@@ -82,6 +99,8 @@ export function useRunEvents(orgId: string, repoId: string, runId: string): UseR
           es?.close();
           es = null;
           if (disposed) return;
+          // Replay anything emitted while we were disconnected; absorb() dedups.
+          backfill();
           const delay = Math.min(1000 * 2 ** attempt++, MAX_RECONNECT_DELAY_MS);
           reconnectTimer = setTimeout(openStream, delay);
         };
@@ -93,7 +112,12 @@ export function useRunEvents(orgId: string, repoId: string, runId: string): UseR
       }
     }
 
-    backfill().then(openStream);
+    backfill()
+      .catch(() => {
+        /* best-effort */
+      })
+      .finally(() => setLoading(false));
+    openStream();
 
     return () => {
       disposed = true;
@@ -104,5 +128,5 @@ export function useRunEvents(orgId: string, repoId: string, runId: string): UseR
   }, [orgId, repoId, runId]);
 
   const totalCost = events.reduce((sum, e) => sum + (e.cost_delta || 0), 0);
-  return { events, connected, totalCost };
+  return { events, connected, totalCost, loading };
 }

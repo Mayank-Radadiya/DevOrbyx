@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db, issues, orgs, orgMemberships, repos, runs } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { RepoOverviewView } from "@/components/repos/repo-overview-view";
@@ -61,6 +61,8 @@ export default async function RepoOverviewPage({ params }: RepoOverviewPageProps
       defaultBranch: repos.defaultBranch,
       isActive: repos.isActive,
       ingestionStatus: repos.ingestionStatus,
+      ingestionError: repos.ingestionError,
+      updatedAt: repos.updatedAt,
     })
     .from(repos)
     .where(and(eq(repos.id, repoId), eq(repos.orgId, org.id)))
@@ -76,6 +78,26 @@ export default async function RepoOverviewPage({ params }: RepoOverviewPageProps
     and(eq(issues.repoId, repo.id), eq(issues.state, "open"))
   );
 
+  // Task 120: triage-badged open issues + recent runs for the hub page.
+  const openIssues = await db
+    .select({
+      id: issues.id,
+      number: issues.githubIssueNumber,
+      title: issues.title,
+      aiTriage: issues.aiTriage,
+    })
+    .from(issues)
+    .where(and(eq(issues.repoId, repo.id), eq(issues.state, "open")))
+    .orderBy(desc(issues.updatedAt))
+    .limit(5);
+
+  const recentRuns = await db
+    .select({ id: runs.id, status: runs.status, createdAt: runs.createdAt })
+    .from(runs)
+    .where(eq(runs.repoId, repo.id))
+    .orderBy(desc(runs.createdAt))
+    .limit(5);
+
   return (
     <RepoOverviewView
       org={org}
@@ -85,10 +107,25 @@ export default async function RepoOverviewPage({ params }: RepoOverviewPageProps
         defaultBranch: repo.defaultBranch,
         isActive: repo.isActive,
         ingestionStatus: repo.ingestionStatus,
+        ingestionError: repo.ingestionError,
+        updatedAt: repo.updatedAt.toISOString(),
       }}
       userRole={userMembership.role}
       runCount={runCount}
       openIssueCount={openIssueCount}
+      openIssues={openIssues.map((i) => ({
+        id: i.id,
+        number: i.number,
+        title: i.title,
+        classification: i.aiTriage?.classification ?? null,
+        difficulty: i.aiTriage?.difficulty ?? null,
+        confidence: i.aiTriage?.confidence ?? null,
+      }))}
+      recentRuns={recentRuns.map((r) => ({
+        id: r.id,
+        status: r.status,
+        createdAt: r.createdAt.toISOString(),
+      }))}
     />
   );
 }

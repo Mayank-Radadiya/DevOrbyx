@@ -79,6 +79,7 @@ interface RunReviewViewProps {
   repoFullName?: string;
   snapshots?: SnapshotView[];
   costEstimate?: CostEstimate | null;
+  remainingBudget?: number | null;
   /** Task 98: latest lint/test runs pulled from agent_event_logs (tests_run). */
   testResults?: TestingResultsView | null;
 }
@@ -100,13 +101,15 @@ export function RunReviewView({
   repoFullName = "",
   snapshots = [],
   costEstimate = null,
+  remainingBudget = null,
   testResults = null,
 }: RunReviewViewProps) {
-  const { events, connected } = useRunEvents(orgId, repoId, runId);
+  const { events, connected, loading } = useRunEvents(orgId, repoId, runId, initialRun.status);
   const router = useRouter();
   const [run, setRun] = useState<RunDetail>(initialRun);
   const [busy, setBusy] = useState<string | null>(null);
   const [steerInstruction, setSteerInstruction] = useState("");
+  const [detailTab, setDetailTab] = useState<"activity" | "snapshots">("activity");
 
   const refresh = useCallback(async () => {
     const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/runs/${runId}`, {
@@ -328,6 +331,19 @@ export function RunReviewView({
               spent so far: ${Number(run.totalCost).toFixed(4)}
             </span>
           )}
+          {remainingBudget != null && (
+            <span
+              data-testid="run-remaining-budget"
+              className={
+                costEstimate.totalMaxUsd > remainingBudget
+                  ? "font-mono font-semibold text-destructive"
+                  : "font-mono"
+              }
+            >
+              remaining budget: ${remainingBudget.toFixed(2)}
+              {costEstimate.totalMaxUsd > remainingBudget && " — estimate exceeds remaining budget"}
+            </span>
+          )}
         </div>
       )}
 
@@ -353,8 +369,39 @@ export function RunReviewView({
         </Alert>
       )}
 
-      <RunEventFeed events={events} connected={connected} className="max-h-96" />
-      <ContextSnapshots snapshots={snapshots} repoFullName={repoFullName} />
+      <div className="flex gap-1 border-b" role="tablist" aria-label="Run detail views">
+        {(
+          [
+            ["activity", "Live Activity"],
+            ["snapshots", "Context Snapshots"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={detailTab === key}
+            onClick={() => setDetailTab(key)}
+            className={`rounded-t-md px-3 py-1.5 text-sm font-medium ${
+              detailTab === key
+                ? "border-b-2 border-primary text-primary"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {detailTab === "activity" ? (
+        <RunEventFeed
+          events={events}
+          connected={connected}
+          loading={loading}
+          className="max-h-96"
+        />
+      ) : (
+        <ContextSnapshots snapshots={snapshots} repoFullName={repoFullName} />
+      )}
 
       <Card>
         <CardHeader>

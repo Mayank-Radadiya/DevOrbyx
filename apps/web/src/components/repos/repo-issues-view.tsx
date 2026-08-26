@@ -2,8 +2,10 @@
 
 import { Fragment, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronDown, FileCode2, Gauge, ListFilter, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -20,6 +22,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
+import { toastManager } from "@/components/ui/toast";
 
 /**
  * Shape of the ai_triage jsonb column as persisted by Task 64
@@ -127,10 +130,13 @@ function TriageBadges({ triage }: { triage: IssueTriageData | null }) {
  */
 export function RepoIssuesView({
   issues,
+  orgId,
   orgSlug,
   repoId,
 }: {
   issues: RepoIssueRow[];
+  /** Org UUID — required for the inline start-run POST (route validates UUIDs). */
+  orgId?: string;
   orgSlug?: string;
   repoId?: string;
 }) {
@@ -328,7 +334,13 @@ export function RepoIssuesView({
                   {expanded && (
                     <TableRow>
                       <TableCell colSpan={7} className="bg-muted/30">
-                        <IssueDetail issue={issue} triage={triage} />
+                        <IssueDetail
+                          issue={issue}
+                          triage={triage}
+                          orgId={orgId}
+                          orgSlug={orgSlug}
+                          repoId={repoId}
+                        />
                       </TableCell>
                     </TableRow>
                   )}
@@ -342,12 +354,53 @@ export function RepoIssuesView({
   );
 }
 
-function IssueDetail({ issue, triage }: { issue: RepoIssueRow; triage: IssueTriageData | null }) {
+function IssueDetail({
+  issue,
+  triage,
+  orgId,
+  orgSlug,
+  repoId,
+}: {
+  issue: RepoIssueRow;
+  triage: IssueTriageData | null;
+  orgId?: string;
+  orgSlug?: string;
+  repoId?: string;
+}) {
+  const router = useRouter();
+  const [starting, setStarting] = useState(false);
   const stop = (e: React.MouseEvent) => e.stopPropagation();
   const culpritFiles =
     triage?.likely_files && triage.likely_files.length > 0
       ? triage.likely_files
       : triage?.potential_culprit_files || [];
+
+  // Task 125: start a run directly from the issues list. Posts to the org UUID.
+  const startRun = async () => {
+    if (!orgId || !repoId || starting) return;
+    setStarting(true);
+    try {
+      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/runs`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ issueId: issue.id, title: issue.title }),
+      });
+      const data = (await res.json()) as { runId?: string; error?: string };
+      if (res.ok && data.runId) {
+        router.push(`/dashboard/${orgSlug}/repos/${repoId}/runs/${data.runId}`);
+        return;
+      }
+      toastManager.add({
+        title: "Could not start run",
+        description: data.error,
+        type: "error",
+      });
+    } catch {
+      toastManager.add({ title: "Could not start run", type: "error" });
+    } finally {
+      setStarting(false);
+    }
+  };
 
   return (
     <div
@@ -356,6 +409,22 @@ function IssueDetail({ issue, triage }: { issue: RepoIssueRow; triage: IssueTria
       role="region"
       aria-label={`Triage details for issue #${issue.githubIssueNumber}`}
     >
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          href={
+            orgSlug && repoId ? `/dashboard/${orgSlug}/repos/${repoId}/issues/${issue.id}` : "#"
+          }
+          className="text-sm font-medium hover:underline"
+        >
+          Open issue detail
+        </Link>
+        {orgId && orgSlug && repoId && (
+          <Button size="sm" onClick={() => void startRun()} disabled={starting}>
+            <Sparkles className="size-4" />
+            {starting ? "Starting…" : "Start AI run on this issue"}
+          </Button>
+        )}
+      </div>
       {!triage ? (
         <p className="flex items-center gap-1.5 text-muted-foreground text-sm">
           <Sparkles className="size-4" /> No AI triage recorded for this issue yet.

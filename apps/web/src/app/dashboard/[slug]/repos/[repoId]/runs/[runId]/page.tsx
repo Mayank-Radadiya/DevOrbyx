@@ -3,7 +3,16 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
 import { Building2, ChevronRight, GitBranch } from "lucide-react";
-import { db, agentEventLogs, orgs, orgMemberships, repos, runs, runSnapshots } from "@/db";
+import {
+  db,
+  agentEventLogs,
+  budgetCaps,
+  orgs,
+  orgMemberships,
+  repos,
+  runs,
+  runSnapshots,
+} from "@/db";
 import { asc } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
@@ -163,6 +172,15 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
     ragChunkCount
   );
 
+  // Task 127: remaining org monthly budget for the pre-approve estimate block.
+  const [orgCap] = await db
+    .select({ capAmount: budgetCaps.capAmount, currentSpend: budgetCaps.currentSpend })
+    .from(budgetCaps)
+    .where(and(eq(budgetCaps.orgId, org.id), eq(budgetCaps.capType, "per_org_monthly")))
+    .limit(1);
+  const remainingBudget =
+    orgCap != null ? Number(orgCap.capAmount) - Number(orgCap.currentSpend) : null;
+
   return (
     <div className="min-h-screen bg-background p-4 sm:p-8">
       <div className="mx-auto max-w-4xl space-y-6">
@@ -205,6 +223,7 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
           runId={run.id}
           initialRun={runDetail}
           costEstimate={costEstimate}
+          remainingBudget={remainingBudget}
           userRole={userMembership.role}
           repoFullName={repo.fullName}
           snapshots={snapshotRows}

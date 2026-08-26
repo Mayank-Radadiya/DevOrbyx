@@ -11,8 +11,16 @@ const HEARTBEAT_MS = 15_000;
 const secretKey = SSE_TOKEN_SECRET ? new TextEncoder().encode(SSE_TOKEN_SECRET) : null;
 
 // Dedicated connection for pub/sub (a conn in subscriber mode can't run commands).
-const sub = new Redis(REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: null });
-const cmd = new Redis(REDIS_URL, { lazyConnect: true, maxRetriesPerRequest: 1 });
+const redisOptions = {
+  lazyConnect: true as const,
+  retryStrategy: (times: number) => Math.min(times * 1_000, 30_000),
+};
+const sub = new Redis(REDIS_URL, { ...redisOptions, maxRetriesPerRequest: null });
+const cmd = new Redis(REDIS_URL, { ...redisOptions, maxRetriesPerRequest: 1 });
+
+// ioredis emits bare "error" events; without listeners an emit crashes the process.
+sub.on("error", (err) => console.error("[sse-relay] redis sub error:", err.message));
+cmd.on("error", (err) => console.error("[sse-relay] redis cmd error:", err.message));
 
 interface Client {
   runId: string;
@@ -22,9 +30,28 @@ interface Client {
 
 const clients = new Map<Client, string>(); // client -> channel
 
+let subscribed = false;
+
 async function start() {
   await sub.connect();
   await sub.psubscribe("run:*:events");
+  subscribed = true;
+  console.log("[sse-relay] psubscribed to run:*:events");
+
+  // ioredis normally restores pattern subscriptions on reconnect; re-issue
+  // explicitly so restoration never depends on driver internals.
+  sub.on("reconnecting", () => {
+    console.warn("[sse-relay] redis connection lost, reconnecting...");
+  });
+  sub.on("ready", () => {
+    if (!subscribed) return;
+    sub
+      .psubscribe("run:*:events")
+      .catch((err) => console.error("[sse-relay] re-psubscribe failed:", err.message));
+    console.log("[sse-relay] redis ready, patterns restored");
+  });
+  sub.on("close", () => console.warn("[sse-relay] redis connection closed"));
+
   sub.on("pmessage", (_pattern, channel, message) => {
     for (const [client, ch] of clients) {
       if (ch === channel) {

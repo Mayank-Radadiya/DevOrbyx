@@ -4,8 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertCircle,
   BarChart3,
   Bot,
+  ExternalLink,
   GitPullRequest,
   Loader2,
   MessageCircle,
@@ -17,7 +19,9 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import { RepoStatusBadge } from "@/components/repos/repo-status-badge";
+import { RunStatusBadge } from "@/components/runs/run-status-badge";
 import { toastManager } from "@/components/ui/toast";
 
 interface OrgInfo {
@@ -32,6 +36,23 @@ interface RepoInfo {
   defaultBranch: string;
   isActive: boolean;
   ingestionStatus: string;
+  ingestionError?: string | null;
+  updatedAt?: string;
+}
+
+export interface OpenIssueWithTriage {
+  id: string;
+  number: number;
+  title: string;
+  classification: string | null;
+  difficulty: string | null;
+  confidence: number | null;
+}
+
+export interface RecentRunSummary {
+  id: string;
+  status: string;
+  createdAt: string;
 }
 
 interface RepoOverviewViewProps {
@@ -40,6 +61,8 @@ interface RepoOverviewViewProps {
   userRole: string;
   runCount: number;
   openIssueCount: number;
+  openIssues?: OpenIssueWithTriage[];
+  recentRuns?: RecentRunSummary[];
 }
 
 type Role = "owner" | "maintainer" | "contributor" | "viewer";
@@ -66,6 +89,8 @@ export function RepoOverviewView({
   userRole,
   runCount,
   openIssueCount,
+  openIssues = [],
+  recentRuns = [],
 }: RepoOverviewViewProps) {
   const router = useRouter();
   const base = `/dashboard/${org.slug}/repos/${repo.id}`;
@@ -74,7 +99,7 @@ export function RepoOverviewView({
   const [reingesting, setReingesting] = useState(false);
 
   const canStart = repo.isActive && roleAtLeast(userRole, "contributor");
-  const canReindex = roleAtLeast(userRole, "maintainer");
+  const canReindex = roleAtLeast(userRole, "maintainer") && repo.ingestionStatus === "error";
 
   const start = async () => {
     if (!title.trim()) return;
@@ -129,9 +154,15 @@ export function RepoOverviewView({
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="font-mono text-2xl font-bold tracking-tight text-foreground">
+        <a
+          href={`https://github.com/${repo.fullName}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 font-mono text-2xl font-bold tracking-tight text-foreground hover:underline"
+        >
           {repo.fullName}
-        </h1>
+          <ExternalLink className="size-4 text-muted-foreground" />
+        </a>
         <RepoStatusBadge status={repo.ingestionStatus} />
         {!repo.isActive && (
           <span className="rounded-md border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
@@ -141,7 +172,27 @@ export function RepoOverviewView({
         <span className="text-muted-foreground font-mono text-xs">
           branch: {repo.defaultBranch}
         </span>
+        {repo.updatedAt && (
+          <span className="text-muted-foreground font-mono text-xs">
+            last indexed:{" "}
+            {Number.isNaN(new Date(repo.updatedAt).getTime())
+              ? "unknown"
+              : new Date(repo.updatedAt).toLocaleString()}
+          </span>
+        )}
       </div>
+
+      {repo.ingestionStatus === "error" && (
+        <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm">
+          <AlertCircle className="mt-0.5 size-4 shrink-0 text-destructive" />
+          <div className="min-w-0 flex-1" data-testid="ingestion-error-detail">
+            <p className="font-medium text-destructive">Last ingestion failed</p>
+            <p className="mt-1 break-words text-muted-foreground">
+              {repo.ingestionError || "Unknown ingestion error."}
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {sections.map(({ href, icon: Icon, label, hint }) => (
@@ -160,6 +211,74 @@ export function RepoOverviewView({
           </Link>
         ))}
       </div>
+
+      {(openIssues.length > 0 || recentRuns.length > 0) && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {openIssues.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Open issues</CardTitle>
+                <CardDescription>Latest synced issues with AI triage.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2" data-testid="repo-open-issues">
+                {openIssues.map((i) => (
+                  <Link
+                    key={i.id}
+                    href={`${base}/issues/${i.id}`}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2 transition-colors hover:bg-accent"
+                  >
+                    <span className="min-w-0 flex-1 truncate text-sm">
+                      <span className="mr-2 font-mono text-xs text-muted-foreground">
+                        #{i.number}
+                      </span>
+                      {i.title}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1.5">
+                      {i.classification && (
+                        <Badge variant="outline" className="font-mono text-[11px] capitalize">
+                          {i.classification}
+                        </Badge>
+                      )}
+                      {i.difficulty && (
+                        <Badge variant="outline" className="font-mono text-[11px] capitalize">
+                          {i.difficulty}
+                        </Badge>
+                      )}
+                      {typeof i.confidence === "number" && (
+                        <Badge variant="outline" className="font-mono text-[11px]">
+                          {Math.round(i.confidence * 100)}% conf
+                        </Badge>
+                      )}
+                    </span>
+                  </Link>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
+          {recentRuns.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Recent runs</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-2" data-testid="repo-recent-runs">
+                {recentRuns.map((r) => (
+                  <Link
+                    key={r.id}
+                    href={`${base}/runs/${r.id}`}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2 transition-colors hover:bg-accent"
+                  >
+                    <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+                      {new Date(r.createdAt).toLocaleString()}
+                    </span>
+                    <RunStatusBadge status={r.status} />
+                  </Link>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
 
       {canStart && (
         <Card>

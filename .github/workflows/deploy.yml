@@ -1,9 +1,11 @@
 name: Production Deploy
 
+# Task 135: deploys are gated on the CI workflow finishing green on main,
+# then run behind the `production` GitHub Environment.
 on:
-  push:
-    branches:
-      - main
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
 
 concurrency:
   group: production-deploy
@@ -13,17 +15,32 @@ env:
   NODE_ENV: production
 
 jobs:
+  # Gate every deploy on CI success for pushes to main.
+  ci_gate:
+    name: Wait for Green CI
+    runs-on: ubuntu-latest
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main'
+    steps:
+      - name: CI passed
+        run: echo "CI workflow succeeded on main — proceeding with deploy"
+
   # Migrations run FIRST and gate all deploys: if they fail, web + worker never ship.
   # NOTE: PROD_DATABASE_URL must be a DIRECT connection (not PgBouncer/pooler) —
   # drizzle migrations hold locks that pooler transaction mode breaks.
   run_migrations:
     name: Run Database Migrations
+    needs: ci_gate
     runs-on: ubuntu-latest
+    environment: production
     env:
       DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -40,6 +57,7 @@ jobs:
     name: Deploy Web to Vercel
     runs-on: ubuntu-latest
     needs: run_migrations
+    environment: production
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
@@ -48,6 +66,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -61,16 +81,40 @@ jobs:
         working-directory: apps/web
         run: npx vercel@latest deploy --prod --token "$VERCEL_TOKEN"
 
+  # Task 103/135: SSE relay is a persistent long-lived process — deployed to
+  # Fly.io (never serverless). Config lives in fly.sse-relay.toml at repo root.
+  deploy_sse_relay:
+    name: Deploy SSE Relay to Fly.io
+    runs-on: ubuntu-latest
+    needs: run_migrations
+    environment: production
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Setup flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploy SSE relay
+        run: flyctl deploy --config fly.sse-relay.toml --remote-only
+
   deploy_worker:
     name: Build & Push Temporal Worker Image
     runs-on: ubuntu-latest
     needs: run_migrations
+    environment: production
     permissions:
       contents: read
       packages: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3

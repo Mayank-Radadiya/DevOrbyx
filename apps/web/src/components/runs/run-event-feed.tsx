@@ -32,10 +32,11 @@ function formatTimestamp(ts: string): string {
 interface RunEventFeedProps {
   events: RunEvent[];
   connected: boolean;
+  loading?: boolean;
   className?: string;
 }
 
-export function RunEventFeed({ events, connected, className }: RunEventFeedProps) {
+export function RunEventFeed({ events, connected, loading = false, className }: RunEventFeedProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [pinned, setPinned] = useState(true);
@@ -74,7 +75,17 @@ export function RunEventFeed({ events, connected, className }: RunEventFeedProps
         }}
         className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-3"
       >
-        {events.length === 0 ? (
+        {loading && events.length === 0 ? (
+          <div className="space-y-2 py-4" aria-busy="true" aria-label="Loading activity">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex items-center gap-2">
+                <div className="h-3 w-14 shrink-0 animate-pulse rounded bg-muted" />
+                <div className="h-5 w-20 shrink-0 animate-pulse rounded bg-muted" />
+                <div className="h-3 flex-1 animate-pulse rounded bg-muted" />
+              </div>
+            ))}
+          </div>
+        ) : events.length === 0 ? (
           <p className="py-8 text-center text-sm text-muted-foreground">No events yet.</p>
         ) : (
           events.map((e) => (
@@ -94,6 +105,14 @@ export function RunEventFeed({ events, connected, className }: RunEventFeedProps
               <span className="min-w-0 flex-1 break-words text-muted-foreground">
                 {e.summary_text}
               </span>
+              {(e.cost_delta || 0) > 0 && (
+                <span
+                  className="shrink-0 pt-0.5 font-mono text-[11px] tabular-nums text-emerald-600 dark:text-emerald-400"
+                  title="Event cost"
+                >
+                  +${e.cost_delta.toFixed(6)}
+                </span>
+              )}
             </div>
           ))
         )}

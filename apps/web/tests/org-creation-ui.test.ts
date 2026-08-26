@@ -18,7 +18,9 @@ const authApi = auth.api as unknown as MockAuthApi;
 type MockDbChain = {
   from: (table?: unknown) => MockDbChain;
   innerJoin: (table?: unknown, condition?: unknown) => MockDbChain;
+  leftJoin: (table?: unknown, condition?: unknown) => MockDbChain;
   where: (condition?: unknown) => MockDbChain;
+  orderBy: (...args: unknown[]) => MockDbChain;
   limit: (n: number) => Promise<unknown[]>;
 };
 
@@ -156,7 +158,9 @@ describe("Task 39: Org Creation UI & Onboarding Routing", () => {
       const mockQueryChain: MockDbChain = {
         from: () => mockQueryChain,
         innerJoin: () => mockQueryChain,
+        leftJoin: () => mockQueryChain,
         where: () => mockQueryChain,
+        orderBy: () => mockQueryChain,
         limit: async () => [],
       };
       const dbSpy = spyOn(dbMock, "select").mockReturnValue(mockQueryChain);
@@ -189,7 +193,9 @@ describe("Task 39: Org Creation UI & Onboarding Routing", () => {
       const mockQueryChain: MockDbChain = {
         from: () => mockQueryChain,
         innerJoin: () => mockQueryChain,
+        leftJoin: () => mockQueryChain,
         where: () => mockQueryChain,
+        orderBy: () => mockQueryChain,
         limit: async () => [
           {
             id: "org_123",
@@ -267,14 +273,25 @@ describe("Task 39: Org Creation UI & Onboarding Routing", () => {
       });
       activeSpies.push(authSpy);
 
+      const orgRow = {
+        id: "org_123",
+        name: "Acme Corp",
+        slug: "acme-corp",
+        role: "owner",
+      };
+      let selectCall = 0;
       const mockQueryChain: MockDbChain = {
         from: () => mockQueryChain,
         innerJoin: () => mockQueryChain,
+        leftJoin: () => mockQueryChain,
         where: () => mockQueryChain,
-        limit: async () =>
-          [
-            { id: "org_123", name: "Acme Corp", slug: "acme-corp", role: "owner" },
-          ] as unknown as Promise<unknown[]>,
+        orderBy: () => mockQueryChain,
+        limit: async () => {
+          // Calls 1-2: org lookup + membership guard; later calls are the
+          // Task 119 activatedRepos / recentRuns overview queries.
+          selectCall += 1;
+          return selectCall <= 2 ? [orgRow] : [];
+        },
       };
       const dbSpy = spyOn(dbMock, "select").mockReturnValue(mockQueryChain);
       activeSpies.push(dbSpy);

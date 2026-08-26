@@ -22,19 +22,27 @@ interface IssueOption {
   title: string;
 }
 
+interface RepoOption {
+  id: string;
+  fullName: string;
+}
+
 interface StartRunWizardProps {
   orgId: string;
   slug: string;
-  repoId: string;
+  /** Omit to start the flow with a repository-selection step (Task 125). */
+  repoId?: string;
 }
 
-const STEPS = ["Title", "Issue", "Review"] as const;
+const BASE_STEPS = ["Title", "Issue", "Review"] as const;
 
 export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(0);
   const [title, setTitle] = useState("");
+  const [repos, setRepos] = useState<RepoOption[]>([]);
+  const [selectedRepo, setSelectedRepo] = useState<RepoOption | null>(null);
   const [issues, setIssues] = useState<IssueOption[]>([]);
   const [loadingIssues, setLoadingIssues] = useState(false);
   const [query, setQuery] = useState("");
@@ -42,17 +50,35 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const steps = useMemo(
+    () => (repoId ? BASE_STEPS : (["Repository", ...BASE_STEPS] as const)),
+    [repoId]
+  );
+  // Repo step shifts every later index by one when repoId is omitted.
+  const offset = repoId ? 0 : 1;
+  const activeRepoId = repoId ?? selectedRepo?.id ?? "";
+
   useEffect(() => {
-    if (!open || issues.length > 0) return;
+    if (!open || repoId || repos.length > 0) return;
+    fetch(`/api/orgs/${orgId}/repos`)
+      .then((res) => res.json())
+      .then((data: RepoOption[] | { data?: RepoOption[] }) =>
+        setRepos(Array.isArray(data) ? data : (data.data ?? []))
+      )
+      .catch(() => setRepos([]));
+  }, [open, repoId, repos.length, orgId]);
+
+  useEffect(() => {
+    if (!open || !activeRepoId || issues.length > 0) return;
     setLoadingIssues(true);
-    fetch(`/api/orgs/${orgId}/repos/${repoId}/issues?page=1&pageSize=100`)
+    fetch(`/api/orgs/${orgId}/repos/${activeRepoId}/issues?page=1&pageSize=100`)
       .then((res) => res.json())
       .then((data: { success?: boolean; data?: IssueOption[]; issues?: IssueOption[] }) => {
         setIssues(data.data ?? data.issues ?? []);
       })
       .catch(() => setIssues([]))
       .finally(() => setLoadingIssues(false));
-  }, [open, issues.length, orgId, repoId]);
+  }, [open, activeRepoId, issues.length, orgId]);
 
   const filtered = useMemo(
     () =>
@@ -69,15 +95,16 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
     setTitle("");
     setQuery("");
     setSelected(null);
+    setSelectedRepo(null);
     setError(null);
   };
 
   const startRun = async () => {
-    if (!selected || starting) return;
+    if (!selected || !activeRepoId || starting) return;
     setStarting(true);
     setError(null);
     try {
-      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/runs`, {
+      const res = await fetch(`/api/orgs/${orgId}/repos/${activeRepoId}/runs`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ issueId: selected.id, title }),
@@ -88,7 +115,7 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
       }
       setOpen(false);
       reset();
-      router.push(`/dashboard/${slug}/repos/${repoId}/runs/${data.runId}`);
+      router.push(`/dashboard/${slug}/repos/${activeRepoId}/runs/${data.runId}`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Unexpected error.");
     } finally {
@@ -111,12 +138,54 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
           <DialogHeader>
             <DialogTitle>Start a run</DialogTitle>
             <DialogDescription>
-              Step {step + 1} of {STEPS.length} — {STEPS[step]}
+              Step {step + 1} of {steps.length} — {steps[step]}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2" data-testid="start-run-wizard">
-            {step === 0 && (
+            {step === 0 && !repoId && (
+              <div className="space-y-2">
+                <Label htmlFor="run-repo">Repository</Label>
+                {repos.length === 0 ? (
+                  <p className="py-6 text-muted-foreground text-sm">
+                    No active repositories. Connect one first.
+                  </p>
+                ) : (
+                  <ul
+                    className="max-h-56 space-y-1 overflow-y-auto"
+                    data-testid="wizard-repo-options"
+                  >
+                    {repos.map((r) => (
+                      <li key={r.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (selectedRepo?.id !== r.id) {
+                              // Repo switched → the cached issue list belongs to
+                              // the previous repo; drop it and any selection.
+                              setIssues([]);
+                              setSelected(null);
+                            }
+                            setSelectedRepo(r);
+                          }}
+                          data-testid={`wizard-repo-${r.id}`}
+                          className={cn(
+                            "w-full rounded-md border px-3 py-2 text-left font-mono text-sm transition-colors",
+                            selectedRepo?.id === r.id
+                              ? "border-primary bg-primary/10"
+                              : "border-border hover:bg-muted/50"
+                          )}
+                        >
+                          {r.fullName}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {step === offset && (
               <div className="space-y-2">
                 <Label htmlFor="run-title">Run title</Label>
                 <Input
@@ -131,7 +200,7 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
               </div>
             )}
 
-            {step === 1 && (
+            {step === offset + 1 && (
               <div className="space-y-2">
                 <Input
                   value={query}
@@ -173,8 +242,14 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
               </div>
             )}
 
-            {step === 2 && selected && (
+            {step === offset + 2 && selected && (
               <div className="space-y-1 rounded-md border p-3 text-sm">
+                {!repoId && (
+                  <p>
+                    <span className="text-muted-foreground">Repo:</span>{" "}
+                    <span className="font-mono">{selectedRepo?.fullName}</span>
+                  </p>
+                )}
                 <p>
                   <span className="text-muted-foreground">Title:</span> {title}
                 </p>
@@ -200,21 +275,30 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
                 <ArrowLeft className="size-4" /> Back
               </Button>
             )}
-            {step === 0 && (
+            {step === 0 && !repoId && (
+              <Button onClick={() => setStep(1)} disabled={!selectedRepo} data-testid="wizard-next">
+                Next <ArrowRight className="size-4" />
+              </Button>
+            )}
+            {step === offset && repoId !== undefined && (
               <Button
-                onClick={() => setStep(1)}
+                onClick={() => setStep(step + 1)}
                 disabled={title.trim().length === 0}
                 data-testid="wizard-next"
               >
                 Next <ArrowRight className="size-4" />
               </Button>
             )}
-            {step === 1 && (
-              <Button onClick={() => setStep(2)} disabled={!selected} data-testid="wizard-next">
+            {step === offset + 1 && (
+              <Button
+                onClick={() => setStep(step + 1)}
+                disabled={!selected}
+                data-testid="wizard-next"
+              >
                 Review <ArrowRight className="size-4" />
               </Button>
             )}
-            {step === 2 && (
+            {step === offset + 2 && selected && (
               <Button onClick={startRun} disabled={starting} data-testid="wizard-start">
                 {starting ? (
                   <Loader2 className="size-4 animate-spin" />
