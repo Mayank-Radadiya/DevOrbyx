@@ -17,6 +17,8 @@ with workflow.unsafe.imports_passed_through():
         clear_repo_embeddings_activity,
         clone_repo_activity,
         embed_and_store_activity,
+        embed_project_artifacts_activity,
+        emit_ingestion_event_activity,
         extract_and_embed_docs,
         update_repo_status,
     )
@@ -36,6 +38,19 @@ class RepoIngestionInput:
     default_branch: str = "main"
     installation_id: int | None = None
     triggered_by_user_id: str | None = None
+
+
+async def _emit_event(event_type: str, summary_text: str, input: RepoIngestionInput) -> None:
+    """Task 56 — best-effort ingestion event into agent_event_logs (run-less row)."""
+    try:
+        await workflow.execute_activity(
+            emit_ingestion_event_activity,
+            args=[event_type, summary_text, input.org_id, input.repo_id],
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=RetryPolicy(maximum_attempts=3),
+        )
+    except Exception as exc:
+        workflow.logger.warning("Failed to emit %s ingestion event: %s", event_type, exc)
 
 
 @workflow.defn(name="RepoIngestionWorkflow")
@@ -63,6 +78,13 @@ class RepoIngestionWorkflow:
             args=[input.repo_id, "indexing"],
             start_to_close_timeout=timedelta(seconds=30),
             retry_policy=RetryPolicy(maximum_attempts=3),
+        )
+
+        # Task 56: announce ingestion start on the agent event feed
+        await _emit_event(
+            "repo_ingestion_started",
+            f"Indexing {input.repo_full_name} (branch '{input.default_branch}')",
+            input,
         )
 
         clone_path: str | None = None
@@ -143,6 +165,23 @@ class RepoIngestionWorkflow:
                 doc_res.get("doc_files_indexed", 0),
             )
 
+            # Step 5b: Task 58 — index issues, PRs, and commit messages.
+            # Failures here are real ingestion gaps, so they propagate to the
+            # standard error path (status='error', failed event).
+            workflow.logger.info(f"Indexing project artifacts for {input.repo_full_name}")
+            artifact_result = await workflow.execute_activity(
+                embed_project_artifacts_activity,
+                args=[input.repo_id, input.repo_full_name, input.installation_id, commit_sha],
+                start_to_close_timeout=timedelta(minutes=10),
+                heartbeat_timeout=timedelta(seconds=60),
+                retry_policy=RetryPolicy(
+                    initial_interval=timedelta(seconds=2),
+                    backoff_coefficient=2.0,
+                    maximum_interval=timedelta(seconds=60),
+                    maximum_attempts=5,
+                ),
+            )
+
             # Step 6: Generate AI commit summary for initial ingested commit
             if commit_sha:
                 try:
@@ -197,6 +236,14 @@ class RepoIngestionWorkflow:
                     notify_err,
                 )
 
+            # Task 56: announce successful completion on the agent event feed
+            await _emit_event(
+                "repo_ingestion_completed",
+                f"Indexed {input.repo_full_name}: {len(chunks)} code chunk(s), "
+                f"{embed_res.get('embeddings_stored', 0)} embedding(s)",
+                input,
+            )
+
             return {
                 "status": "ready",
                 "repo_id": input.repo_id,
@@ -204,6 +251,7 @@ class RepoIngestionWorkflow:
                 "chunks_count": len(chunks),
                 "embed_result": embed_res,
                 "doc_result": doc_res,
+                "artifact_result": artifact_result,
             }
 
         except Exception as exc:
@@ -223,6 +271,12 @@ class RepoIngestionWorkflow:
                 workflow.logger.error(
                     f"Failed to record error status for repo {input.repo_id}: {update_err}"
                 )
+            # Task 56: announce the failure on the agent event feed before rethrow
+            await _emit_event(
+                "repo_ingestion_failed",
+                f"Ingestion failed for {input.repo_full_name}: {error_detail}"[:500],
+                input,
+            )
             raise
 
         finally:

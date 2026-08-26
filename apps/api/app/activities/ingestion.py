@@ -11,9 +11,16 @@ from temporalio import activity
 
 from app.core.config import settings
 from app.core.database import get_db_pool
+from app.core.events import emit_event
 from app.ingestion.chunker import chunker_instance
 from app.ingestion.doc_parser import extract_doc_chunks
 from app.ingestion.embedder import generate_and_store_embeddings, normalize_uuid
+from app.ingestion.project_artifacts import (
+    build_artifact_chunks,
+    fetch_repo_commits,
+    fetch_repo_issues,
+    fetch_repo_pulls,
+)
 from app.services.github_auth import get_installation_access_token
 from app.services.repo_cloner import (
     cleanup_clone,
@@ -28,8 +35,9 @@ VALID_INGESTION_STATUSES = {"pending", "indexing", "ready", "error"}
 UPDATE_REPO_STATUS_SQL = """
     UPDATE repos
     SET ingestion_status = $1::repo_ingestion_status,
+        ingestion_error = $2,
         updated_at = NOW()
-    WHERE id = $2::uuid
+    WHERE id = $3::uuid
 """
 
 CLEAR_REPO_EMBEDDINGS_SQL = """
@@ -87,19 +95,15 @@ async def update_repo_status(
             masked_err,
         )
     else:
+        masked_err = None
         logger.info("Updating repo %s status to '%s'", repo_id, clean_status)
 
-    try:
-        repo_uuid = normalize_uuid(repo_id)
-        pool = await get_db_pool()
-        async with pool.acquire() as conn:
-            await conn.execute(UPDATE_REPO_STATUS_SQL, clean_status, repo_uuid)
-    except Exception as exc:
-        logger.warning(
-            "Could not update database status for repo %s (might be mock or DB unavailable): %s",
-            repo_id,
-            exc,
-        )
+    # DB errors propagate: Temporal retries the activity, and a swallowed
+    # failure would leave repos stuck in 'indexing' with no persisted detail.
+    repo_uuid = normalize_uuid(repo_id)
+    pool = await get_db_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(UPDATE_REPO_STATUS_SQL, clean_status, masked_err, repo_uuid)
 
     return {
         "repo_id": str(repo_id),
@@ -108,8 +112,12 @@ async def update_repo_status(
     }
 
 
-def _get_git_commit_sha(clone_path: str | Path) -> str:
-    """Safely extracts the HEAD commit SHA from a local git clone."""
+def _get_git_commit_sha(clone_path: str | Path) -> str | None:
+    """Safely extracts the HEAD commit SHA from a local git clone.
+
+    Returns None when the SHA cannot be resolved — callers store '' rather
+    than a fake literal like 'HEAD'.
+    """
     try:
         res = subprocess.run(
             ["git", "rev-parse", "HEAD"],
@@ -124,7 +132,7 @@ def _get_git_commit_sha(clone_path: str | Path) -> str:
             return sha
     except Exception as exc:
         logger.debug("Could not resolve commit SHA via git rev-parse for %s: %s", clone_path, exc)
-    return "HEAD"
+    return None
 
 
 @activity.defn(name="clone_repo_activity")
@@ -162,7 +170,7 @@ async def clone_repo_activity(
         installation_token=installation_token,
     )
 
-    commit_sha = await asyncio.to_thread(_get_git_commit_sha, clone_path)
+    commit_sha = await asyncio.to_thread(_get_git_commit_sha, clone_path) or ""
 
     try:
         activity.heartbeat(f"Cloned successfully to {clone_path} (commit: {commit_sha[:8]})")
@@ -396,3 +404,117 @@ async def cleanup_clone_activity(
         "status": "deleted",
         "clone_path": str(clone_path),
     }
+
+
+@activity.defn(name="emit_ingestion_event_activity")
+async def emit_ingestion_event_activity(
+    event_type: str,
+    summary_text: str,
+    org_id: str | None = None,
+    repo_id: str | None = None,
+) -> dict[str, Any]:
+    """Persists an ingestion event to agent_event_logs (run-less row).
+
+    Task 56 requires the ingestion pipeline to emit agent events like every
+    other agent-facing subsystem. Never raises: observability must not fail
+    an ingestion run.
+    """
+    try:
+        activity.heartbeat(f"Emitting ingestion event {event_type}")
+    except Exception:
+        pass
+
+    try:
+        pool = await get_db_pool()
+        async with pool.acquire() as conn:
+            payload = await emit_event(
+                conn,
+                event_type=event_type,
+                summary_text=summary_text or "",
+                org_id=org_id or None,
+                repo_id=repo_id or None,
+            )
+    except Exception as exc:  # noqa: BLE001 — never fail ingestion over telemetry
+        logger.warning("Ingestion event emission failed for %s: %s", event_type, exc)
+        return {"emitted": False, "event_id": None}
+
+    return {"emitted": bool(payload), "event_id": payload.get("id") if payload else None}
+
+
+CLEAR_ARTIFACT_EMBEDDINGS_SQL = """
+    DELETE FROM embeddings
+    WHERE repo_id = $1::uuid
+      AND chunk_type IN ('issue', 'pr', 'commit')
+"""
+
+
+@activity.defn(name="embed_project_artifacts_activity")
+async def embed_project_artifacts_activity(
+    repo_id: str,
+    repo_full_name: str,
+    installation_id: int | None = None,
+    commit_sha: str | None = None,
+) -> dict[str, Any]:
+    """Task 58 — indexes issues, pull requests, and commit messages as embeddings.
+
+    Fetches the three artifact feeds from the GitHub REST API (best-effort per
+    feed), purges this repo's stale issue/pr/commit rows, and stores fresh
+    chunks with file_path NULL. A failing feed is reported in 'artifact_errors'
+    instead of sinking the whole activity.
+    """
+    try:
+        activity.heartbeat(f"Fetching project artifacts for {repo_full_name}")
+    except Exception:
+        pass
+
+    token = ""
+    if installation_id:
+        try:
+            token = await get_installation_access_token(installation_id)
+        except Exception as exc:
+            logger.warning(
+                "Could not obtain installation token for artifacts (repo %s): %s",
+                repo_id,
+                mask_git_credentials(str(exc)),
+            )
+
+    fetch_errors: list[str] = []
+    results: dict[str, list[dict[str, Any]]] = {}
+    async with httpx.AsyncClient(timeout=httpx.Timeout(30.0)) as client:
+        for label, fetcher in (
+            ("issues", fetch_repo_issues),
+            ("pulls", fetch_repo_pulls),
+            ("commits", fetch_repo_commits),
+        ):
+            try:
+                results[label] = await fetcher(client, repo_full_name, token)
+            except Exception as exc:
+                msg = f"{label}: {mask_git_credentials(str(exc))}"
+                logger.warning("Artifact feed failed for %s (%s)", repo_full_name, msg)
+                fetch_errors.append(msg)
+                results[label] = []
+
+    chunks = build_artifact_chunks(results["issues"], results["pulls"], results["commits"])
+    if not chunks:
+        return {
+            "status": "success",
+            "repo_id": str(repo_id),
+            "chunks_embedded": 0,
+            "embeddings_stored": 0,
+            "artifact_errors": fetch_errors,
+        }
+
+    # Delete-before-insert so re-indexing never duplicates artifact rows.
+    repo_uuid = normalize_uuid(repo_id)
+    pool = await get_db_pool()
+    async with pool.acquire() as conn:
+        await conn.execute(CLEAR_ARTIFACT_EMBEDDINGS_SQL, repo_uuid)
+
+    result = await generate_and_store_embeddings(
+        repo_id=repo_id,
+        commit_sha=commit_sha or "",
+        chunks=chunks,
+    )
+    result["chunks_embedded"] = len(chunks)
+    result["artifact_errors"] = fetch_errors
+    return result

@@ -18,6 +18,7 @@ with workflow.unsafe.imports_passed_through():
         chunk_repo_activity,
         cleanup_clone_activity,
         embed_and_store_activity,
+        emit_ingestion_event_activity,
         extract_and_embed_docs,
     )
     from app.core.config import settings
@@ -39,6 +40,19 @@ class IncrementalIngestInput:
     added_files: list[str] = field(default_factory=list)
     modified_files: list[str] = field(default_factory=list)
     removed_files: list[str] = field(default_factory=list)
+
+
+async def _emit_event(event_type: str, summary_text: str, input: IncrementalIngestInput) -> None:
+    """Task 56 — best-effort ingestion event into agent_event_logs (run-less row)."""
+    try:
+        await workflow.execute_activity(
+            emit_ingestion_event_activity,
+            args=[event_type, summary_text, input.org_id or None, input.repo_id],
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=RetryPolicy(maximum_attempts=3),
+        )
+    except Exception as exc:
+        workflow.logger.warning("Failed to emit %s ingestion event: %s", event_type, exc)
 
 
 @workflow.defn(name="IncrementalIngestWorkflow")
@@ -78,6 +92,28 @@ class IncrementalIngestWorkflow:
             f"+{len(input.added_files)} ~{len(input.modified_files)} -{len(input.removed_files)})"
         )
 
+        # Task 56: announce incremental index start on the agent event feed
+        await _emit_event(
+            "repo_incremental_index_started",
+            f"Incremental update for {input.repo_full_name}: "
+            f"+{len(input.added_files)} ~{len(input.modified_files)} "
+            f"-{len(input.removed_files)} file(s)",
+            input,
+        )
+
+        try:
+            return await self._run_inner(input)
+        except Exception as exc:
+            # Task 56: announce the failure on the agent event feed before rethrow
+            await _emit_event(
+                "repo_incremental_index_failed",
+                f"Incremental indexing failed for {input.repo_full_name}: {exc}"[:500],
+                input,
+            )
+            raise
+
+    async def _run_inner(self, input: IncrementalIngestInput) -> dict[str, Any]:
+        """Steps 1-7 of the incremental pipeline (called from run())."""
         # Step 1: Modified files are deleted then re-indexed; removed files just deleted.
         files_to_delete = sorted({*input.modified_files, *input.removed_files})
 
@@ -97,6 +133,12 @@ class IncrementalIngestWorkflow:
             workflow.logger.info(
                 f"No files to index for repo {input.repo_id}; deletion-only push complete "
                 f"({deleted_count} embedding row(s) removed)"
+            )
+            await _emit_event(
+                "repo_incremental_index_completed",
+                f"Incremental update for {input.repo_full_name} done "
+                f"(deletion-only, {deleted_count} row(s) removed)",
+                input,
             )
             return {
                 "status": "completed",
@@ -194,6 +236,14 @@ class IncrementalIngestWorkflow:
                     input.commit_sha,
                     summary_err,
                 )
+
+            # Task 56: announce successful incremental completion
+            await _emit_event(
+                "repo_incremental_index_completed",
+                f"Incremental update for {input.repo_full_name} done: "
+                f"{len(chunks)} chunk(s) re-indexed",
+                input,
+            )
 
             return {
                 "status": "completed",

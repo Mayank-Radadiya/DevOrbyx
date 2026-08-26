@@ -53,6 +53,8 @@ from app.activities.ingestion import (
     clear_repo_embeddings_activity,
     clone_repo_activity,
     embed_and_store_activity,
+    embed_project_artifacts_activity,
+    emit_ingestion_event_activity,
     extract_and_embed_docs,
     update_repo_status,
 )
@@ -159,6 +161,8 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     clear_repo_embeddings_activity,
     delete_file_embeddings_activity,
     fetch_specific_files_activity,
+    embed_project_artifacts_activity,
+    emit_ingestion_event_activity,
     generate_issue_triage_activity,
     publish_issue_triage_activity,
     fetch_pr_diff_activity,

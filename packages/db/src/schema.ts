@@ -208,6 +208,7 @@ export const repos = pgTable(
     aiIssueTriageEnabled: boolean("ai_issue_triage_enabled").default(true).notNull(),
     aiPrReviewEnabled: boolean("ai_pr_review_enabled").default(true).notNull(),
     ingestionStatus: repoIngestionStatusEnum("ingestion_status").default("pending").notNull(),
+    ingestionError: text("ingestion_error"),
     testCommand: text("test_command"),
     lintCommand: text("lint_command"),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
@@ -554,9 +555,7 @@ export const agentEventLogs = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`gen_random_uuid()`),
-    runId: uuid("run_id")
-      .notNull()
-      .references(() => runs.id, { onDelete: "cascade" }),
+    runId: uuid("run_id").references(() => runs.id, { onDelete: "cascade" }),
     orgId: uuid("org_id").references(() => orgs.id, { onDelete: "set null" }),
     repoId: uuid("repo_id").references(() => repos.id, { onDelete: "set null" }),
     timestamp: timestamp("timestamp", { withTimezone: true, mode: "date" })
