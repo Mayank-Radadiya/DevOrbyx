@@ -75,6 +75,9 @@ async def test_pr_review_workflow_end_to_end_success():
         approval_status: str = "COMMENT",
         installation_id: int | None = None,
         guardrail_violations: list[dict[str, Any]] | None = None,
+        what_changed: str = "",
+        why: str = "",
+        impact: str = "",
     ) -> dict[str, Any]:
         return {"published": True, "comment_id": 1234}
 
@@ -181,6 +184,9 @@ async def test_workflow_cancellation_on_rapid_subsequent_push():
         approval_status: str = "COMMENT",
         installation_id: int | None = None,
         guardrail_violations: list[dict[str, Any]] | None = None,
+        what_changed: str = "",
+        why: str = "",
+        impact: str = "",
     ) -> dict[str, Any]:
         return {"published": True, "comment_id": 1234}
 

@@ -28,7 +28,7 @@ const TERMINAL_STATUSES = new Set([
  * cancellation cooperatively and tears its sandbox down before completing),
  * then marks the row cancelled.
  */
-export const POST = withRole("contributor", async (req, { user, orgId, params }) => {
+export const POST = withRole("maintainer", async (req, { user, orgId, params }) => {
   const resolved = (await params) ?? {};
   const repoId = resolveTargetRepoId(resolved.repoId);
   const runId = resolveTargetRepoId(resolved.runId);

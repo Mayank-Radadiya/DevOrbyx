@@ -41,10 +41,26 @@ class InlineComment(BaseModel):
 
 
 class PRReviewResult(BaseModel):
-    """Structured AI pull request code review result."""
+    """Structured AI pull request code review result.
+
+    Carries the Task 62 commit-summary contract (what_changed / why / impact)
+    alongside review-specific findings so PR summaries match Epic 6 shape.
+    """
 
     summary: str = Field(
         description="High-level overview of PR changes, architectural impact, and review verdict."
+    )
+    what_changed: str = Field(
+        default="",
+        description="Concise description of what the diff changes (Task 62 contract).",
+    )
+    why: str = Field(
+        default="",
+        description="Inferred motivation or intent behind the changes (Task 62 contract).",
+    )
+    impact: str = Field(
+        default="",
+        description="Expected impact on behavior, users, or subsystems (Task 62 contract).",
     )
     guardrail_violations: list[GuardrailViolation] = Field(
         default_factory=list,

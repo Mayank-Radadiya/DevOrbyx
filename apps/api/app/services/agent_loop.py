@@ -138,7 +138,12 @@ def _parse_action(raw: str) -> dict[str, Any]:
 
 
 async def _execute_tool(
-    provider: SandboxProvider, handle: SandboxHandle, name: str, args: dict[str, Any]
+    provider: SandboxProvider,
+    handle: SandboxHandle,
+    name: str,
+    args: dict[str, Any],
+    co_author_trailer: str | None = None,
+    rag_search_fn: Callable[[str], Awaitable[list[dict[str, Any]]]] | None = None,
 ) -> str:
     if name == "read_file":
         out = await tools.read_file(provider, handle, args["path"])
@@ -157,12 +162,27 @@ async def _execute_tool(
             )
         return f"exit={res.exit_code}\n{res.stdout[:1500]}{res.stderr[:500]}"
     if name == "search_codebase":
+        # Task 85: semantic Project-Brain retrieval (Task 59) first; fall back
+        # to literal grep inside the sandbox when RAG has no hits / is down.
+        if rag_search_fn is not None:
+            try:
+                hits = await rag_search_fn(str(args.get("query", "")))
+            except Exception as exc:  # noqa: BLE001 - RAG is best-effort
+                logger.warning("RAG search failed; falling back to grep: %s", exc)
+            else:
+                if hits:
+                    lines = [
+                        f"{h.get('file_path', '?')} (sim={float(h.get('similarity', 0)):.2f}): "
+                        f"{str(h.get('chunk_text', ''))[:400]}"
+                        for h in hits[:8]
+                    ]
+                    return "semantic matches:\n" + "\n---\n".join(lines)
         return (await tools.search_codebase(provider, handle, args["query"]))[:2000]
     if name == "create_branch":
         await tools.create_branch(provider, handle, args["branch"])
         return f"branch {args['branch']} created"
     if name == "git_commit":
-        sha = await tools.git_commit(provider, handle, args["message"])
+        sha = await tools.git_commit(provider, handle, args["message"], co_author_trailer)
         return f"committed {sha}"
     raise ValueError(f"unknown tool: {name}")
 
@@ -178,6 +198,8 @@ async def run_agent_loop(
     llm_metadata: dict[str, Any] | None = None,
     llm_fn: Callable[[list[dict[str, str]]], Awaitable[str]] | None = None,
     on_step: Callable[[int, dict[str, Any], str, dict[str, Any]], Awaitable[None]] | None = None,
+    co_authored_by: str | None = None,
+    rag_search_fn: Callable[[str], Awaitable[list[dict[str, Any]]]] | None = None,
 ) -> dict[str, Any]:
     """Drive tool-selection rounds until the model signals done or cap hits.
 
@@ -243,7 +265,14 @@ async def run_agent_loop(
         tool_args = action.get("args") or {}
         messages.append({"role": "assistant", "content": json.dumps(action)})
         try:
-            observation = await _execute_tool(provider, handle, tool_name, tool_args)
+            observation = await _execute_tool(
+                provider,
+                handle,
+                tool_name,
+                tool_args,
+                co_author_trailer=co_authored_by,
+                rag_search_fn=rag_search_fn,
+            )
         except SandboxCommandTimeoutError:
             raise  # Task 93: a timed-out command kills the run, not just the step.
         except Exception as exc:  # noqa: BLE001 — feed failure back to the model

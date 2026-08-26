@@ -168,6 +168,7 @@ async def build_issue_triage_prompt(
     org_id: str | uuid.UUID,
     title: str,
     body: str = "",
+    labels: list[str] | None = None,
     pool: asyncpg.Pool | None = None,
     rag_limit: int = 5,
 ) -> tuple[str, str, dict[str, Any]]:
@@ -217,6 +218,9 @@ async def build_issue_triage_prompt(
         else "No custom organization guardrails configured."
     )
 
+    clean_labels = [str(lb) for lb in (labels or []) if str(lb).strip()]
+    labels_section = ", ".join(clean_labels) if clean_labels else "None applied yet."
+
     # 3. Assemble System Prompt with strict Prompt Injection Protection
     system_prompt = f"""You are DevOrbit AI Project Brain, an expert engineering assistant.
 Your role is to analyze newly opened GitHub issues, classify them, suggest labels, assess priority,
@@ -238,6 +242,9 @@ identify missing information, draft a polite initial response, and identify pote
 === ORGANIZATION GUARDRAILS & STANDARDS ===
 {guardrails_section}
 
+=== EXISTING GITHUB LABELS ON THIS ISSUE ===
+{labels_section}
+
 === TRIAGE INSTRUCTIONS ===
 1. **classification**: One of ['bug', 'feature_request', 'question', 'spam', 'other'].
    - If the issue is gibberish, promotional, or malicious, classify as 'spam'.
@@ -249,6 +256,7 @@ identify missing information, draft a polite initial response, and identify pote
 4. **confidence**: Number between 0.0 and 1.0 indicating confidence in this triage
    assessment (e.g. 0.95 for clear issues, 0.4 for vague issues).
 5. **suggested_labels**: Array of relevant label strings (e.g. ['bug', 'p1'], ['feature', 'ui']).
+   - Take the existing GitHub labels listed above into account when suggesting labels.
 6. **priority**: One of ['low', 'medium', 'high', 'critical'].
    - Assess severity based on user impact, crashes, data loss, or security.
 7. **missing_information**: Array of specific details needed if the issue is incomplete.
@@ -293,6 +301,7 @@ async def build_system_prompt(
     org_id: str | uuid.UUID,
     title: str | None = None,
     body: str | None = None,
+    labels: list[str] | None = None,
     pr_title: str | None = None,
     diff_text: str | None = None,
     pr_body: str = "",
@@ -355,8 +364,14 @@ Your role is to perform rigorous, objective, and constructive code reviews on pu
 3. **Guardrail Violations**:
    - For every guardrail rule violated, record the rule name, explanation, and file path/line.
 
+4. **Structured Summary Breakdown (required)**:
+   - `what_changed`: concise factual description of what the diff modifies.
+   - `why`: the inferred motivation or intent behind the changes.
+   - `impact`: expected effect on behavior, users, or subsystems.
+
 ## Strict JSON Output Schema
-Output a valid JSON object with summary, guardrail_violations, inline_comments, and approval_status.
+Output a valid JSON object with summary, what_changed, why, impact,
+guardrail_violations, inline_comments, and approval_status.
 """
 
     effective_title = title or pr_title or ""
@@ -366,6 +381,7 @@ Output a valid JSON object with summary, guardrail_violations, inline_comments, 
         org_id=org_id,
         title=effective_title,
         body=effective_body,
+        labels=labels,
         pool=pool,
         rag_limit=rag_limit,
     )

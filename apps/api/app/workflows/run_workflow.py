@@ -19,9 +19,13 @@ with workflow.unsafe.imports_passed_through():
     from temporalio.common import RetryPolicy
     from temporalio.exceptions import CancelledError as TemporalCancelledError
 
-    from app.activities.notifications import send_in_app_notification_activity
+    from app.activities.notifications import (
+        get_maintainer_recipients_activity,
+        send_in_app_notification_activity,
+    )
     from app.activities.run_agent import execute_agent_loop_activity
     from app.activities.run_execution import (
+        cleanup_run_branch_activity,
         provision_sandbox_activity,
         teardown_sandbox_activity,
     )
@@ -34,6 +38,7 @@ with workflow.unsafe.imports_passed_through():
         generate_work_plan_activity,
         get_gate_inputs_activity,
         persist_gate_a_rejection_activity,
+        record_run_event_activity,
         regenerate_work_plan_activity,
         run_workflow_input_from_dict,
         update_run_status_activity,
@@ -134,10 +139,24 @@ class RunWorkflow:
                 retry_policy=DEFAULT_RETRY,
             )
 
+            # Task 68: the generated plan is visible while Gate A re-checks it.
+            await workflow.execute_activity(
+                update_run_status_activity,
+                args=[input.run_id, "plan_generated"],
+                start_to_close_timeout=timedelta(minutes=1),
+                retry_policy=DEFAULT_RETRY,
+            )
+
             # Stage 3 (Tasks 75/76): deterministic Gate A — no LLM call.
             # A failing plan is auto-rejected and never reaches awaiting_approval;
             # steering regenerates and every regeneration re-runs the gate.
             while True:
+                await workflow.execute_activity(
+                    update_run_status_activity,
+                    args=[input.run_id, "gate_a_checking"],
+                    start_to_close_timeout=timedelta(minutes=1),
+                    retry_policy=DEFAULT_RETRY,
+                )
                 gate_inputs = await workflow.execute_activity(
                     get_gate_inputs_activity,
                     args=[input.repo_id],
@@ -201,28 +220,41 @@ class RunWorkflow:
                     start_to_close_timeout=timedelta(minutes=1),
                     retry_policy=DEFAULT_RETRY,
                 )
-                # Task 81: notify the requester through the existing pipeline.
-                # Best-effort side effect — a notification failure must not
+                # Task 81: notify EVERY Owner/Maintainer of the org (the
+                # requester is included when they hold one of those roles).
+                # Best-effort side effects — a notification failure must not
                 # kill the run.
                 try:
-                    await workflow.execute_activity(
-                        send_in_app_notification_activity,
-                        args=[
-                            {
-                                "user_id": input.triggered_by_user_id,
-                                "org_id": input.org_id,
-                                "type": "approval_requested",
-                                "title": "Plan awaiting your approval",
-                                "message": (
-                                    f'The agent drafted a work plan for "{input.title}" '
-                                    "and needs a maintainer decision."
-                                ),
-                                "action_url": f"/runs/{input.run_id}",
-                            }
-                        ],
+                    recipient_ids = await workflow.execute_activity(
+                        get_maintainer_recipients_activity,
+                        args=[input.org_id],
                         start_to_close_timeout=timedelta(seconds=30),
                         retry_policy=DEFAULT_RETRY,
                     )
+                    if input.triggered_by_user_id and input.triggered_by_user_id not in (
+                        recipient_ids or []
+                    ):
+                        # Requester always hears about their own run.
+                        recipient_ids = list(recipient_ids or []) + [input.triggered_by_user_id]
+                    for recipient in recipient_ids or []:
+                        await workflow.execute_activity(
+                            send_in_app_notification_activity,
+                            args=[
+                                {
+                                    "user_id": recipient,
+                                    "org_id": input.org_id,
+                                    "type": "approval_requested",
+                                    "title": "Plan awaiting your approval",
+                                    "message": (
+                                        f'The agent drafted a work plan for "{input.title}" '
+                                        "and needs a maintainer decision."
+                                    ),
+                                    "action_url": f"/runs/{input.run_id}",
+                                }
+                            ],
+                            start_to_close_timeout=timedelta(seconds=30),
+                            retry_policy=DEFAULT_RETRY,
+                        )
                 except Exception as notify_exc:
                     workflow.logger.warning(
                         "approval_requested notification failed for run %s: %s",
@@ -357,8 +389,60 @@ class RunWorkflow:
                             start_to_close_timeout=timedelta(minutes=1),
                             retry_policy=DEFAULT_RETRY,
                         )
+                        # T91: dedicated pause event (beyond status_changed).
+                        await workflow.execute_activity(
+                            record_run_event_activity,
+                            args=[
+                                input.run_id,
+                                "budget_paused",
+                                f"Budget cap exceeded after {steps_done} completed step(s)",
+                            ],
+                            start_to_close_timeout=timedelta(seconds=30),
+                            retry_policy=DEFAULT_RETRY,
+                        )
+                        # Task 91: PRD hard caps auto-pause AND alert — never a
+                        # silent pause. Best-effort like the approval notify.
+                        try:
+                            await workflow.execute_activity(
+                                send_in_app_notification_activity,
+                                args=[
+                                    {
+                                        "user_id": input.triggered_by_user_id,
+                                        "org_id": input.org_id,
+                                        "type": "budget_exceeded",
+                                        "title": "Run paused: budget exceeded",
+                                        "message": (
+                                            f'The agent hit the budget cap on "{input.title}" '
+                                            f"after {steps_done} step(s). Raise the cap and "
+                                            "resume to continue."
+                                        ),
+                                        "action_url": f"/runs/{input.run_id}",
+                                    }
+                                ],
+                                start_to_close_timeout=timedelta(seconds=30),
+                                retry_policy=DEFAULT_RETRY,
+                            )
+                        except Exception as notify_exc:
+                            workflow.logger.warning(
+                                "budget_exceeded notification failed for run %s: %s",
+                                input.run_id,
+                                notify_exc,
+                            )
                         await workflow.wait_condition(lambda: self._budget_resumed_by is not None)
                         completed_steps = steps_done
+                        # T92: dedicated resume event.
+                        await workflow.execute_activity(
+                            record_run_event_activity,
+                            args=[
+                                input.run_id,
+                                "budget_resumed",
+                                f"Budget raised by {self._budget_resumed_by}; "
+                                f"resuming from step {steps_done}",
+                            ],
+                            start_to_close_timeout=timedelta(seconds=30),
+                            retry_policy=DEFAULT_RETRY,
+                        )
+                        self._budget_resumed_by = None
                         await workflow.execute_activity(
                             update_run_status_activity,
                             args=[input.run_id, "executing"],
@@ -417,6 +501,17 @@ class RunWorkflow:
                         "run_id": input.run_id,
                         "gate_b_violations": [v.as_dict() for v in gb.violations],
                     }
+                # T88: dedicated pass event (fail path has gate_b_rejected).
+                await workflow.execute_activity(
+                    record_run_event_activity,
+                    args=[
+                        input.run_id,
+                        "gate_b_passed",
+                        "Actual diff passed No-Go Zones + Blast Radius checks",
+                    ],
+                    start_to_close_timeout=timedelta(seconds=30),
+                    retry_policy=DEFAULT_RETRY,
+                )
 
                 # Stage 9 (Tasks 95-98): testing guardrail - run the repo's
                 # configured test/lint commands in the sandbox; a failure pauses
@@ -452,9 +547,30 @@ class RunWorkflow:
                             start_to_close_timeout=timedelta(minutes=1),
                             retry_policy=DEFAULT_RETRY,
                         )
+                        # Task 100: test_failed is a teardown state — never hold
+                        # a sandbox hostage while paused for a human retry.
+                        await workflow.execute_activity(
+                            teardown_sandbox_activity,
+                            args=[input.run_id],
+                            start_to_close_timeout=timedelta(minutes=5),
+                            retry_policy=DEFAULT_RETRY,
+                        )
                         # Recoverable only by a maintainer-driven retry.
                         await workflow.wait_condition(lambda: self._retry_tests_requested)
                         self._retry_tests_requested = False
+                        # Fresh sandbox — the old one was torn down above.
+                        await workflow.execute_activity(
+                            update_run_status_activity,
+                            args=[input.run_id, "sandbox_provisioning"],
+                            start_to_close_timeout=timedelta(minutes=1),
+                            retry_policy=DEFAULT_RETRY,
+                        )
+                        await workflow.execute_activity(
+                            provision_sandbox_activity,
+                            args=[input.run_id, input.repo_id, self._decision_by],
+                            start_to_close_timeout=timedelta(minutes=5),
+                            retry_policy=DEFAULT_RETRY,
+                        )
                         await workflow.execute_activity(
                             update_run_status_activity,
                             args=[input.run_id, "testing"],
@@ -470,12 +586,20 @@ class RunWorkflow:
                     retry_policy=DEFAULT_RETRY,
                 )
                 try:
-                    await workflow.execute_activity(
+                    pr_result = await workflow.execute_activity(
                         create_pr_activity,
                         args=[input.run_id, input.repo_id],
                         start_to_close_timeout=timedelta(minutes=10),
                         retry_policy=DEFAULT_RETRY,
                     )
+                    if pr_result.get("pr_url"):
+                        # Task 99/101: the PR is actually open — record it.
+                        await workflow.execute_activity(
+                            update_run_status_activity,
+                            args=[input.run_id, "pr_opened"],
+                            start_to_close_timeout=timedelta(minutes=1),
+                            retry_policy=DEFAULT_RETRY,
+                        )
                 except Exception:  # noqa: BLE001 - a PR failure must not kill a finished run
                     workflow.logger.warning(
                         "PR creation failed for run %s; completing without a PR.",
@@ -538,9 +662,33 @@ class RunWorkflow:
                 )
             except Exception:  # noqa: BLE001 - best-effort during cancellation
                 pass
+            # Task 94: cancellation also removes any pushed branch / open PR.
+            try:
+                await workflow.execute_activity(
+                    cleanup_run_branch_activity,
+                    args=[input.run_id],
+                    start_to_close_timeout=timedelta(minutes=2),
+                )
+            except Exception:  # noqa: BLE001 - best-effort during cancellation
+                pass
             raise
         except Exception as exc:
             logger.error("RunWorkflow failed for run %s: %s", input.run_id, exc, exc_info=True)
+            # Task 86: never leave runs.status stale at 'executing' — persist a
+            # terminal state before surfacing the failure. Best-effort: if even
+            # this write fails, re-raise with the original error intact.
+            try:
+                await workflow.execute_activity(
+                    update_run_status_activity,
+                    args=[
+                        input.run_id,
+                        "cancelled",
+                        f"Failed: {str(exc)[:300]}",
+                    ],
+                    start_to_close_timeout=timedelta(minutes=1),
+                )
+            except Exception:  # noqa: BLE001
+                pass
             raise ApplicationError(f"RunWorkflow failed: {exc}") from exc
 
 

@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
@@ -136,6 +136,7 @@ class IssueTriageInput:
     issue_id: str | None = None
     installation_id: int | None = None
     repo_full_name: str | None = None
+    labels: list[str] = field(default_factory=list)
 
 
 class IssueTriageActivityOutput(BaseModel):

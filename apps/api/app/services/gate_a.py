@@ -125,7 +125,10 @@ def _plan_files(plan_payload: dict[str, Any]) -> list[tuple[int, str]]:
     for si, step in enumerate(plan_payload.get("steps") or []):
         if not isinstance(step, dict):
             continue
-        for f in step.get("files") or []:
+        raw = step.get("filesToModify")
+        if raw is None:  # legacy plans persisted before the Task 67 rename
+            raw = step.get("files")
+        for f in raw or []:
             if isinstance(f, str) and f.strip():
                 files.append((si, f))
     return files

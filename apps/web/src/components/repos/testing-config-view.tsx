@@ -61,7 +61,8 @@ export function TestingConfigView({
       <CardHeader>
         <CardTitle className="text-base">Testing commands</CardTitle>
         <CardDescription>
-          Executed inside the run sandbox before a PR is opened. Leave empty to skip.
+          Enter the commands to run linting and tests (e.g., `npm run lint`, `npm test`). Executed
+          inside the run sandbox before a PR is opened.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">

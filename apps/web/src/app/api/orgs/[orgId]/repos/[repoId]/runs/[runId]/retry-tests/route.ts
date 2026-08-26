@@ -16,7 +16,7 @@ function resolveTargetRepoId(raw: string | string[] | undefined): string | null 
  * Task 98 — Retry a failed testing phase. Signals the paused workflow to
  * re-run the test/lint commands after a maintainer fixed them.
  */
-export const POST = withRole("contributor", async (req: NextRequest, { user, orgId, params }) => {
+export const POST = withRole("maintainer", async (req: NextRequest, { user, orgId, params }) => {
   const resolved = (await params) ?? {};
   const repoId = resolveTargetRepoId(resolved.repoId);
   const runId = resolveTargetRepoId(resolved.runId);

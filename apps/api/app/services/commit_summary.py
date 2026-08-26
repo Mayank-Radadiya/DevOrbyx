@@ -38,11 +38,16 @@ def create_safe_fallback_commit_summary(
 ) -> CommitSummaryResult:
     """Constructs a deterministic fallback summary when the LLM call fails."""
     first_line = (commit_message or "").strip().splitlines()
-    summary = first_line[0][:500] if first_line else "No commit message provided."
+    what_changed = first_line[0][:500] if first_line else "No commit message provided."
+    why = "Determined from the commit message; AI analysis unavailable."
+    impact = "Unknown."
     if error_reason:
-        summary = f"{summary} (AI summary unavailable: {error_reason})"
+        what_changed = f"{what_changed} (AI summary unavailable: {error_reason})"
+        why = f"AI analysis failed ({error_reason}); intent inferred from commit message only."
     return CommitSummaryResult(
-        summary=summary,
+        what_changed=what_changed,
+        why=why,
+        impact=impact,
         change_type=CommitChangeType.OTHER,
         risk_level=CommitRiskLevel.LOW,
         affected_areas=[],
@@ -62,7 +67,9 @@ def build_commit_summary_prompts(
     safe_diff = diff[:MAX_DIFF_CHARS]
     system_prompt = (
         "You are DevOrbit's commit summarizer. Analyze the provided git diff and commit "
-        "message, then produce a concise structured summary. Base your analysis ONLY on "
+        "message, then produce a concise structured summary with exactly three parts: "
+        "what_changed (WHAT the diff changes), why (the intent or motivation), and impact "
+        "(effects on behavior, APIs, performance, or risk). Base your analysis ONLY on "
         "the provided diff and message; never invent changes that are not present."
     )
     user_prompt = (
@@ -288,9 +295,10 @@ async def generate_commit_summary(
     )
 
     logger.info(
-        "Commit %s summarized: change_type=%s, risk_level=%s",
+        "Commit %s summarized: change_type=%s, risk_level=%s, impact_len=%d",
         sha_fingerprint,
         result.change_type.value,
         result.risk_level.value,
+        len(result.impact),
     )
     return result

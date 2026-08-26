@@ -31,6 +31,10 @@ class SandboxSpec:
     cpus: float = 1.0
     memory_mb: int = 512
     pids_limit: int = 128
+    # Host path bind-mounted at /workspace by the docker provider. The repo is
+    # cloned host-side (the container has no network); e2b ignores this and
+    # starts empty — ponytail: e2b file upload when a cloud provider is needed.
+    workspace_dir: str | None = None
 
 
 @dataclass
@@ -75,6 +79,8 @@ def get_sandbox_provider() -> SandboxProvider:
         from app.services.sandbox.e2b_provider import E2BSandboxProvider
 
         return E2BSandboxProvider()
+    # 'docker' and its spec-literal alias 'local' (Task 82) both mean the
+    # local Docker fallback.
     from app.services.sandbox.docker_provider import DockerSandboxProvider
 
     return DockerSandboxProvider()

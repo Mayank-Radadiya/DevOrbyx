@@ -31,10 +31,10 @@ async function resolveTargetRepoId(params?: RouteParams): Promise<string | null>
  * POST /api/orgs/[orgId]/repos/[repoId]/chat
  *
  * Interactive "Project Brain" conversational chat API route.
- * Protected with `withRole('viewer')` (viewers, contributors, maintainers, and owners).
+ * Protected with `withRole('contributor')` per Task 60 spec (Contributor+ only).
  *
  * Execution flow:
- * 1. Validates caller authentication and organization role (>= viewer).
+ * 1. Validates caller authentication and organization role (>= contributor).
  * 2. Resolves repoId from params and validates UUID format (400 if invalid).
  * 3. Verifies repository belongs to orgId and isActive = true (404 if not found or inactive).
  * 4. Parses and validates messages array in request body (400 on invalid input).
@@ -47,7 +47,7 @@ async function resolveTargetRepoId(params?: RouteParams): Promise<string | null>
  * 10. Streams LLM completion via LiteLLM proxy / OpenAI using Vercel AI SDK (toDataStreamResponse);
  *     onFinish persists the assistant reply with cited file paths and auto-titles new sessions.
  */
-export const POST = withRole("viewer", async (req, { user, orgId, params }) => {
+export const POST = withRole("contributor", async (req, { user, orgId, params }) => {
   const targetRepoId = await resolveTargetRepoId(params);
   if (!targetRepoId) {
     return NextResponse.json({ error: "Invalid repository ID format" }, { status: 400 });

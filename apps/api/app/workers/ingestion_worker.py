@@ -67,7 +67,10 @@ from app.activities.metrics_activities import (
     fetch_active_repo_ids_activity,
     upsert_repo_metrics_activity,
 )
-from app.activities.notifications import send_in_app_notification_activity
+from app.activities.notifications import (
+    get_maintainer_recipients_activity,
+    send_in_app_notification_activity,
+)
 from app.activities.pr_review import (
     fetch_pr_diff_activity,
     generate_ai_review_activity,
@@ -80,6 +83,7 @@ from app.activities.retention_activities import (
 )
 from app.activities.run_agent import execute_agent_loop_activity
 from app.activities.run_execution import (
+    cleanup_run_branch_activity,
     provision_sandbox_activity,
     teardown_sandbox_activity,
 )
@@ -170,6 +174,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     publish_pr_review_activity,
     generate_commit_summary_activity,
     send_in_app_notification_activity,
+    get_maintainer_recipients_activity,
     generate_work_plan_activity,
     regenerate_work_plan_activity,
     update_run_status_activity,
@@ -177,6 +182,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     persist_gate_a_rejection_activity,
     provision_sandbox_activity,
     teardown_sandbox_activity,
+    cleanup_run_branch_activity,
     execute_agent_loop_activity,
     collect_sandbox_diff_activity,
     persist_gate_b_rejection_activity,

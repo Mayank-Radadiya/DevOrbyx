@@ -1,13 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { Building2, ChevronRight, GitBranch } from "lucide-react";
-import { db, orgs, orgMemberships, repos, runs, runSnapshots } from "@/db";
+import { db, agentEventLogs, orgs, orgMemberships, repos, runs, runSnapshots } from "@/db";
 import { asc } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
-import { RunReviewView, type RunDetail } from "@/components/repos/run-review-view";
+import {
+  RunReviewView,
+  type RunDetail,
+  type TestResultView,
+  type TestingResultsView,
+} from "@/components/repos/run-review-view";
 import { estimateRunCost } from "@/lib/cost-estimator";
 
 export const dynamic = "force-dynamic";
@@ -108,6 +113,26 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
     .where(eq(runSnapshots.runId, run.id))
     .orderBy(asc(runSnapshots.stepNumber));
 
+  // Task 98: latest lint/test outcomes for the Testing section. Each command
+  // emits a tests_run event whose summary starts with "[lint]"/"[test] exit=…".
+  const testEventRows = await db
+    .select({ summaryText: agentEventLogs.summaryText })
+    .from(agentEventLogs)
+    .where(and(eq(agentEventLogs.runId, run.id), eq(agentEventLogs.eventType, "tests_run")))
+    .orderBy(desc(agentEventLogs.timestamp))
+    .limit(8);
+
+  function parseTestResult(kind: "lint" | "test"): TestResultView | null {
+    const row = testEventRows.find((r) => (r.summaryText ?? "").startsWith(`[${kind}]`));
+    if (!row) return null;
+    const text = row.summaryText ?? "";
+    return { passed: /exit=0(?!\d)/.test(text) && !text.includes("timed_out=True"), output: text };
+  }
+  const testResults: TestingResultsView = {
+    lint: parseTestResult("lint"),
+    test: parseTestResult("test"),
+  };
+
   const runDetail: RunDetail = {
     id: run.id,
     status: run.status,
@@ -183,6 +208,7 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
           userRole={userMembership.role}
           repoFullName={repo.fullName}
           snapshots={snapshotRows}
+          testResults={testResults}
         />
       </div>
     </div>

@@ -456,7 +456,7 @@ async def test_triage_issue_orchestration(monkeypatch):
     repo_id = str(uuid.uuid4())
     org_id = str(uuid.uuid4())
 
-    async def mock_build_prompt(repo_id, org_id, title, body, pool=None):
+    async def mock_build_prompt(repo_id, org_id, title, body, labels=None, pool=None):
         return "system prompt", "user prompt", {"potential_culprit_files": ["src/app.ts"]}
 
     async def mock_call_litellm(*args, **kwargs):
@@ -491,7 +491,7 @@ async def test_triage_issue_does_not_log_raw_title(monkeypatch, caplog):
     org_id = str(uuid.uuid4())
     canary = "CANARY-SUPER-SECRET-TOKEN"
 
-    async def mock_build_prompt(repo_id, org_id, title, body, pool=None):
+    async def mock_build_prompt(repo_id, org_id, title, body, labels=None, pool=None):
         return "system prompt", "user prompt", {}
 
     async def mock_call_litellm(*args, **kwargs):
@@ -788,6 +788,7 @@ async def test_temporal_workflow_environment_execution():
         title: str,
         body: str = "",
         issue_id: str | None = None,
+        labels: list[str] | None = None,
     ):
         return {
             "status": "success",

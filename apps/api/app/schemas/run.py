@@ -33,9 +33,22 @@ class WorkPlanStep(BaseModel):
 
     id: str = Field(description="Stable identifier for the step, e.g. 'step-1'")
     description: str = Field(description="What this step does and why")
-    files: list[str] = Field(
-        default_factory=list, description="Repo-relative file paths touched by this step"
+    files_to_modify: list[str] = Field(
+        default_factory=list,
+        alias="files_to_modify",
+        description="Repo-relative file paths this step modifies",
     )
+    estimated_lines: int = Field(
+        default=0,
+        ge=0,
+        description="Estimated lines changed by this step",
+    )
+
+    model_config = {"populate_by_name": True}
+
+    @property
+    def legacy_files(self) -> list[str]:
+        return self.files_to_modify
 
 
 class WorkPlanRiskAssessment(BaseModel):
@@ -64,14 +77,21 @@ class WorkPlanResult(BaseModel):
     estimated_total_lines: int = Field(default=0, ge=0)
 
     def to_camel_payload(self) -> dict[str, Any]:
-        """Convert to the camelCase PlanPayload schema stored in runs.plan."""
+        """Convert to the camelCase PlanPayload schema stored in runs.plan.
+
+        Steps carry the Task 67 contract fields (filesToModify, estimatedLines);
+        a mirrored legacy ``files`` key keeps older consumers (Gate A fallback,
+        existing TS readers) working on plans persisted before the rename.
+        """
         return {
             "summary": self.summary,
             "steps": [
                 {
                     "id": s.id,
                     "description": s.description,
-                    "files": s.files,
+                    "filesToModify": s.files_to_modify,
+                    "estimatedLines": s.estimated_lines,
+                    "files": s.files_to_modify,
                 }
                 for s in self.steps
             ],

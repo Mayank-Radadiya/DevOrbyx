@@ -42,14 +42,12 @@ export const createNoGoZoneSchema = z.object({
   reason: z.string().trim().max(1000).optional(),
 });
 
-export const upsertBlastRadiusSchema = z
-  .object({
-    maxFilesChanged: z.number().int().positive().max(10000).nullable(),
-    maxLinesChanged: z.number().int().positive().max(1000000).nullable(),
-  })
-  .refine((v) => v.maxFilesChanged !== null || v.maxLinesChanged !== null, {
-    message: "At least one limit must be set",
-  });
+// Task 73: partial updates supported — omit a field to leave it unchanged;
+// send null to clear a limit ("no limit"). Both-null clears all caps.
+export const upsertBlastRadiusSchema = z.object({
+  maxFilesChanged: z.number().int().positive().max(10000).nullable().optional(),
+  maxLinesChanged: z.number().int().positive().max(1000000).nullable().optional(),
+});
 
 export type CreateNoGoZoneInput = z.infer<typeof createNoGoZoneSchema>;
 export type UpsertBlastRadiusInput = z.infer<typeof upsertBlastRadiusSchema>;

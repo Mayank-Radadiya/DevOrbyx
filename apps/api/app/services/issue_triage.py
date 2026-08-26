@@ -330,6 +330,7 @@ async def triage_issue(
     body: str = "",
     issue_number: int = 0,
     issue_id: str | None = None,
+    labels: list[str] | None = None,
     pool: asyncpg.Pool | None = None,
     client: httpx.AsyncClient | None = None,
     model: str = DEFAULT_TRIAGE_MODEL,
@@ -352,6 +353,7 @@ async def triage_issue(
         org_id=org_id,
         title=title,
         body=body,
+        labels=labels,
         pool=pool,
     )
 

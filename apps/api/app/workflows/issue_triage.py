@@ -36,6 +36,7 @@ class IssueTriageWorkflow:
                 issue_id=input.get("issue_id"),
                 installation_id=input.get("installation_id"),
                 repo_full_name=input.get("repo_full_name"),
+                labels=list(input.get("labels") or []),
             )
 
         logger.info(
@@ -54,6 +55,7 @@ class IssueTriageWorkflow:
                     input.title,
                     input.body,
                     input.issue_id,
+                    input.labels,
                 ],
                 start_to_close_timeout=timedelta(minutes=5),
                 retry_policy=RetryPolicy(

@@ -270,8 +270,11 @@ async def publish_pr_review_activity(
     approval_status: str = "COMMENT",
     installation_id: int | None = None,
     guardrail_violations: list[dict[str, Any]] | None = None,
+    what_changed: str = "",
+    why: str = "",
+    impact: str = "",
 ) -> dict[str, Any]:
-    """Publishes AI pull request review, verdict, and comments back to GitHub."""
+    """Publishes AI pull request summary as a PR comment (Task 63: issues:write scope)."""
     logger.info(
         "Starting publish_pr_review_activity for %s PR #%d (commit: %s, approval: %s)",
         repo_full_name,
@@ -371,6 +374,9 @@ async def publish_pr_review_activity(
         "pr_number": pr_number,
         "commit_sha": commit_sha,
         "summary": summary,
+        "what_changed": what_changed,
+        "why": why,
+        "impact": impact,
         "inline_comments": inline_comments or [],
         "guardrail_violations": guardrail_violations or [],
         "approval_status": approval_status,

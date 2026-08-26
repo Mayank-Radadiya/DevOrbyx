@@ -1,14 +1,14 @@
 import { describe, expect, test, beforeEach, afterEach, mock, spyOn } from "bun:test";
 import { POST } from "@/app/api/internal/github/pulls/review/route";
 import * as githubLib from "@/lib/github";
-import { AI_FOOTER, mapToGitHubReviewEvent } from "@/lib/internal-auth";
+import { AI_FOOTER, mapToGitHubReviewEvent, prReviewIdempotencyMarker } from "@/lib/internal-auth";
 import { mapApprovalStatusToActionStatus } from "@/lib/ai-actions";
 import { db } from "@/db";
 
 type MockDbChain = Record<string, any>;
 const dbMock = db as unknown as Record<string, any>;
 
-describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github/pulls/review)", () => {
+describe("Task 63: Internal GitHub PR Summary Publisher API (/api/internal/github/pulls/review)", () => {
   const originalEnv = { ...process.env };
   const VALID_SECRET = "devorbyx_dev_internal_api_secret_32chars_long!!";
   let octokitSpy: ReturnType<typeof spyOn> | null = null;
@@ -59,6 +59,43 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
     );
   }
 
+  function stubGuardrailLookups() {
+    dbSpies.push(
+      spyOn(dbMock, "select").mockImplementation(() => {
+        const whereObj = {
+          limit: async () => [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
+          then: (resolve: any) =>
+            resolve([
+              {
+                id: "guardrail-uuid-1",
+                name: "No Hardcoded Secrets",
+                severity: "critical",
+              },
+            ]),
+        };
+        return {
+          from: () => ({
+            where: () => whereObj,
+          }),
+        } as unknown as MockDbChain;
+      })
+    );
+
+    dbSpies.push(
+      spyOn(dbMock, "insert").mockImplementation(() => {
+        return {
+          values: (vals: any) => {
+            const valsArray = Array.isArray(vals) ? vals : [vals];
+            insertCalls.push(vals);
+            return {
+              returning: async () => valsArray.map((v, i) => ({ id: `inserted-id-${i}` })),
+            };
+          },
+        } as unknown as MockDbChain;
+      })
+    );
+  }
+
   function createRequest(body: unknown, headers: Record<string, string> = {}): Request {
     return new Request("http://localhost:3000/api/internal/github/pulls/review", {
       method: "POST",
@@ -68,6 +105,27 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
       },
       body: typeof body === "string" ? body : JSON.stringify(body),
     });
+  }
+
+  function mockOctokitWithComments(opts: {
+    existingComments?: Array<{ id: number; body?: string }>;
+    onCreate?: (args: any) => void;
+    createdId?: number;
+  }) {
+    let createCommentPayload: any = null;
+    const octokit = {
+      rest: {
+        issues: {
+          listComments: mock(async () => ({ data: opts.existingComments ?? [] })),
+          createComment: mock(async (args: any) => {
+            createCommentPayload = args;
+            opts.onCreate?.(args);
+            return { data: { id: opts.createdId ?? 776655 } };
+          }),
+        },
+      },
+    };
+    return { octokit, getPayload: () => createCommentPayload };
   }
 
   describe("AI Action Status Mapping", () => {
@@ -129,25 +187,13 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
     });
   });
 
-  describe("Review Submission & Inline Comments", () => {
-    test("successfully publishes review with inline comments and APPROVE verdict", async () => {
-      let createReviewPayload: any = null;
+  describe("Summary Comment Publication (Task 63: posted as PR comment via issues:write)", () => {
+    test("successfully posts structured summary comment with Task 62 breakdown and inline findings", async () => {
       stubAiActionLedger();
 
-      const mockOctokit = {
-        rest: {
-          pulls: {
-            listReviews: mock(async () => ({ data: [] })),
-            createReview: mock(async (args: any) => {
-              createReviewPayload = args;
-              return { data: { id: 776655 } };
-            }),
-          },
-        },
-      };
-
+      const { octokit, getPayload } = mockOctokitWithComments({ createdId: 776655 });
       octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockImplementation(
-        () => mockOctokit as any
+        () => octokit as any
       );
 
       const req = createRequest(
@@ -157,6 +203,9 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
           pr_number: 123,
           commit_sha: "9f8e7d6c",
           summary: "Excellent architectural refactor. All guardrails passed.",
+          what_changed: "Extracted the data layer into a shared package.",
+          why: "Reduces duplication between web and api apps.",
+          impact: "No runtime behavior change; build graph updated.",
           inline_comments: [
             {
               path: "src/index.ts",
@@ -174,28 +223,29 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
 
       const data = await res.json();
       expect(data.success).toBe(true);
-      expect(data.review_id).toBe(776655);
-      expect(data.event).toBe("APPROVE");
-      expect(data.fallback_used).toBe(false);
+      expect(data.comment_id).toBe(776655);
+      expect(data.idempotent_skipped).toBe(false);
       expect(data.inline_comments_count).toBe(1);
 
-      expect(createReviewPayload).toBeDefined();
-      expect(createReviewPayload.owner).toBe("facebook");
-      expect(createReviewPayload.repo).toBe("react");
-      expect(createReviewPayload.pull_number).toBe(123);
-      expect(createReviewPayload.commit_id).toBe("9f8e7d6c");
-      expect(createReviewPayload.event).toBe("APPROVE");
-      expect(createReviewPayload.body).toContain(
-        "Excellent architectural refactor. All guardrails passed."
+      const payload = getPayload();
+      expect(payload).toBeDefined();
+      expect(payload.owner).toBe("facebook");
+      expect(payload.repo).toBe("react");
+      expect(payload.issue_number).toBe(123);
+      // Task 63 spec: summary posted as a PR comment containing the AI footer
+      expect(payload.body).toContain("## 🤖 AI Pull Request Summary");
+      expect(payload.body).toContain("Excellent architectural refactor. All guardrails passed.");
+      expect(payload.body).toContain(
+        "### What changed\nExtracted the data layer into a shared package."
       );
-      expect(createReviewPayload.body).toContain(AI_FOOTER);
-      expect(createReviewPayload.comments).toEqual([
-        {
-          path: "src/index.ts",
-          line: 42,
-          body: "Consider using Object.freeze here.",
-        },
-      ]);
+      expect(payload.body).toContain("### Why\nReduces duplication between web and api apps.");
+      expect(payload.body).toContain(
+        "### Impact\nNo runtime behavior change; build graph updated."
+      );
+      expect(payload.body).toContain("### 📝 Inline Findings");
+      expect(payload.body).toContain("- **`src/index.ts:42`**: Consider using Object.freeze here.");
+      expect(payload.body).toContain(AI_FOOTER);
+      expect(payload.body).toContain(prReviewIdempotencyMarker("9f8e7d6c"));
 
       // Task 81: successful publish must append exactly one ledger row
       expect(insertCalls).toHaveLength(1);
@@ -211,17 +261,9 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
     });
 
     test("Telemetry Isolation: database logging failure still returns 200 to the Temporal worker", async () => {
-      const mockOctokit = {
-        rest: {
-          pulls: {
-            listReviews: mock(async () => ({ data: [] })),
-            createReview: mock(async () => ({ data: { id: 24680 } })),
-          },
-        },
-      };
-
+      const { octokit } = mockOctokitWithComments({ createdId: 24680 });
       octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockImplementation(
-        () => mockOctokit as any
+        () => octokit as any
       );
 
       // Repo lookup succeeds, but the insert blows up
@@ -257,35 +299,28 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
 
       const data = await res.json();
       expect(data.success).toBe(true);
-      expect(data.review_id).toBe(24680);
+      expect(data.comment_id).toBe(24680);
     });
 
-    test("Idempotency: skips duplicate review on the same commit SHA", async () => {
-      let createReviewCalled = false;
+    test("Idempotency: skips duplicate summary on the same commit SHA via hidden marker", async () => {
       stubAiActionLedger();
 
-      const mockOctokit = {
-        rest: {
-          pulls: {
-            listReviews: mock(async () => ({
-              data: [
-                {
-                  id: 998811,
-                  commit_id: "sha_already_reviewed",
-                  body: `Initial summary\n\n---\n${AI_FOOTER}`,
-                },
-              ],
-            })),
-            createReview: mock(async () => {
-              createReviewCalled = true;
-              return { data: { id: 111111 } };
-            }),
+      let createCalled = false;
+      const { octokit } = mockOctokitWithComments({
+        createdId: 111111,
+        existingComments: [
+          {
+            id: 998811,
+            body: `${prReviewIdempotencyMarker("sha_already_reviewed")}\n\nOlder summary\n\n---\n${AI_FOOTER}`,
           },
+        ],
+        onCreate: () => {
+          createCalled = true;
         },
-      };
+      });
 
       octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockImplementation(
-        () => mockOctokit as any
+        () => octokit as any
       );
 
       const req = createRequest(
@@ -305,47 +340,60 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
 
       const data = await res.json();
       expect(data.success).toBe(true);
-      expect(data.review_id).toBe(998811);
+      expect(data.comment_id).toBe(998811);
       expect(data.idempotent_skipped).toBe(true);
-      expect(createReviewCalled).toBe(false);
+      expect(createCalled).toBe(false);
 
       // Task 81: idempotent skip must NOT append a duplicate ledger row
       expect(insertCalls).toHaveLength(0);
     });
-  });
 
-  describe("The Strict Diff Fallback Test (HTTP 422 Unprocessable Entity)", () => {
-    test("catches 422 'Line Not In Diff' error, embeds inline comments into body, and retries review with comments: []", async () => {
-      let attemptCount = 0;
-      const reviewCalls: any[] = [];
+    test("New commit SHA on synchronize publishes a fresh comment (marker is per-commit)", async () => {
       stubAiActionLedger();
 
-      const mockOctokit = {
-        rest: {
-          pulls: {
-            listReviews: mock(async () => ({ data: [] })),
-            createReview: mock(async (args: any) => {
-              attemptCount++;
-              reviewCalls.push(args);
-
-              if (attemptCount === 1) {
-                // Simulating GitHub rejecting invalid diff line number
-                const error: any = new Error(
-                  "Validation Failed: line is not part of the pull request diff"
-                );
-                error.status = 422;
-                throw error;
-              }
-
-              // Second attempt (fallback without inline comments array) succeeds
-              return { data: { id: 54321 } };
-            }),
+      const { octokit, getPayload } = mockOctokitWithComments({
+        createdId: 222333,
+        existingComments: [
+          {
+            id: 111000,
+            body: `${prReviewIdempotencyMarker("older_commit_sha")}\n\nPrevious summary\n\n---\n${AI_FOOTER}`,
           },
-        },
-      };
+        ],
+      });
 
       octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockImplementation(
-        () => mockOctokit as any
+        () => octokit as any
+      );
+
+      const req = createRequest(
+        {
+          installation_id: 12345,
+          repo_full_name: "org/repo",
+          pr_number: 55,
+          commit_sha: "new_commit_sha",
+          summary: "Fresh review for the newly pushed commit.",
+          approval_status: "COMMENT",
+        },
+        { "X-Internal-Secret": VALID_SECRET }
+      );
+
+      const res = await POST(req as any);
+      expect(res.status).toBe(200);
+
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.idempotent_skipped).toBe(false);
+      expect(getPayload().body).toContain(prReviewIdempotencyMarker("new_commit_sha"));
+    });
+  });
+
+  describe("Inline Findings Embedding", () => {
+    test("embeds all normalized inline comments as markdown bullets in the summary comment", async () => {
+      stubAiActionLedger();
+
+      const { octokit, getPayload } = mockOctokitWithComments({ createdId: 54321 });
+      octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockImplementation(
+        () => octokit as any
       );
 
       const req = createRequest(
@@ -353,18 +401,18 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
           installation_id: 998800,
           repo_full_name: "org/repo",
           pr_number: 88,
-          commit_sha: "sha_with_invalid_diff_line",
+          commit_sha: "sha_with_findings",
           summary: "Summary of changes requiring attention.",
           inline_comments: [
             {
               path: "src/auth/jwt.ts",
-              line: 999, // Non-existent or unmodified diff line
+              line: 999,
               body: "Potential token expiration bug here.",
             },
             {
-              path: "src/db/client.ts",
-              line: 15,
-              body: "Missing connection timeout config.",
+              file_path: "src/db/client.ts",
+              line_number: 15,
+              comment: "Missing connection timeout config.",
             },
           ],
           approval_status: "REQUEST_CHANGES",
@@ -377,27 +425,17 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
 
       const data = await res.json();
       expect(data.success).toBe(true);
-      expect(data.review_id).toBe(54321);
-      expect(data.event).toBe("REQUEST_CHANGES");
-      expect(data.fallback_used).toBe(true);
-      expect(attemptCount).toBe(2);
+      expect(data.comment_id).toBe(54321);
+      expect(data.inline_comments_count).toBe(2);
 
-      // Verify first attempt passed the comments array
-      expect(reviewCalls[0].comments).toHaveLength(2);
+      const body = getPayload().body;
+      expect(body).toContain("Summary of changes requiring attention.");
+      expect(body).toContain("### 📝 Inline Findings");
+      expect(body).toContain("- **`src/auth/jwt.ts:999`**: Potential token expiration bug here.");
+      expect(body).toContain("- **`src/db/client.ts:15`**: Missing connection timeout config.");
+      expect(body).toContain(AI_FOOTER);
 
-      // Verify second attempt had empty comments array and formatted markdown bullets in the body
-      expect(reviewCalls[1].comments).toEqual([]);
-      expect(reviewCalls[1].body).toContain("Summary of changes requiring attention.");
-      expect(reviewCalls[1].body).toContain("### 📝 Inline Findings (Fallback)");
-      expect(reviewCalls[1].body).toContain(
-        "- **`src/auth/jwt.ts:999`**: Potential token expiration bug here."
-      );
-      expect(reviewCalls[1].body).toContain(
-        "- **`src/db/client.ts:15`**: Missing connection timeout config."
-      );
-      expect(reviewCalls[1].body).toContain(AI_FOOTER);
-
-      // Task 81: fallback path still logs exactly one ledger row with changes_requested
+      // Task 81: publish logs exactly one ledger row with changes_requested
       expect(insertCalls).toHaveLength(1);
       expect(insertCalls[0]).toMatchObject({
         actionType: "pr_review",
@@ -409,60 +447,14 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
 
   describe("Task 94: Guardrail Observability Integration", () => {
     test("The Integration Trigger Test: Triggering a violation logs to guardrail_logs and writes guardrail.violation_detected to audit_logs", async () => {
-      let createReviewPayload: any = null;
       insertCalls = [];
 
-      const mockOctokit = {
-        rest: {
-          pulls: {
-            listReviews: mock(async () => ({ data: [] })),
-            createReview: mock(async (args: any) => {
-              createReviewPayload = args;
-              return { data: { id: 889900 } };
-            }),
-          },
-        },
-      };
-
+      const { octokit, getPayload } = mockOctokitWithComments({ createdId: 889900 });
       octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockImplementation(
-        () => mockOctokit as any
+        () => octokit as any
       );
 
-      // Stub DB select queries for repo and active guardrails
-      dbSpies.push(
-        spyOn(dbMock, "select").mockImplementation(() => {
-          const whereObj = {
-            limit: async () => [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
-            then: (resolve: any) =>
-              resolve([
-                {
-                  id: "guardrail-uuid-1",
-                  name: "No Hardcoded Secrets",
-                  severity: "critical",
-                },
-              ]),
-          };
-          return {
-            from: () => ({
-              where: () => whereObj,
-            }),
-          } as unknown as MockDbChain;
-        })
-      );
-
-      dbSpies.push(
-        spyOn(dbMock, "insert").mockImplementation(() => {
-          return {
-            values: (vals: any) => {
-              const valsArray = Array.isArray(vals) ? vals : [vals];
-              insertCalls.push(vals);
-              return {
-                returning: async () => valsArray.map((v, i) => ({ id: `inserted-id-${i}` })),
-              };
-            },
-          } as unknown as MockDbChain;
-        })
-      );
+      stubGuardrailLookups();
 
       const req = createRequest(
         {
@@ -497,9 +489,8 @@ describe("Task 65: Internal GitHub PR Review Publisher API (/api/internal/github
 
       const data = await res.json();
       expect(data.success).toBe(true);
-      expect(data.review_id).toBe(889900);
-      expect(createReviewPayload).toBeDefined();
-      expect(createReviewPayload.pull_number).toBe(77);
+      expect(data.comment_id).toBe(889900);
+      expect(getPayload().issue_number).toBe(77);
 
       // Verify that guardrailLogs and auditLogs were captured
       expect(insertCalls.length).toBeGreaterThanOrEqual(2);

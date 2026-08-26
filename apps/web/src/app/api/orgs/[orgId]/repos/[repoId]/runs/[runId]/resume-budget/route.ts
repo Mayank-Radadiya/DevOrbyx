@@ -1,9 +1,15 @@
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
-import { db, repos, runs } from "@/db";
+import { db, budgetCaps, repos, runs } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
 import { signalRunWorkflow } from "@/lib/temporal";
+import { z } from "zod";
+
+const resumeBudgetSchema = z.object({
+  // Task 92: optionally raise the per-repo monthly cap before resuming.
+  newCapAmount: z.number().positive().max(1_000_000).optional(),
+});
 
 function resolveTargetRepoId(raw: string | string[] | undefined): string | null {
   if (typeof raw === "string") return raw;
@@ -41,7 +47,46 @@ export const POST = withRole("maintainer", async (req, { user, orgId, params }) 
     );
   }
 
-  await signalRunWorkflow(runId, "resume_budget", user.id);
+  const body = await req.json().catch(() => ({}));
+  const parsed = resumeBudgetSchema.safeParse(body ?? {});
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Validation failed", details: parsed.error.flatten().fieldErrors },
+      { status: 400 }
+    );
+  }
+
+  // Task 92: raise the repo's per-repo monthly cap when requested, so the
+  // resumed run does not immediately re-trip the same budget hook.
+  if (parsed.data.newCapAmount !== undefined) {
+    const updated = await db
+      .update(budgetCaps)
+      .set({ capAmount: String(parsed.data.newCapAmount), updatedAt: new Date() })
+      .where(
+        and(
+          eq(budgetCaps.orgId, orgId),
+          eq(budgetCaps.repoId, repoId),
+          eq(budgetCaps.capType, "per_repo_monthly")
+        )
+      )
+      .returning({ id: budgetCaps.id });
+    if (updated.length === 0) {
+      return NextResponse.json(
+        { error: "No per-repo monthly budget cap exists for this repository" },
+        { status: 404 }
+      );
+    }
+  }
+
+  try {
+    await signalRunWorkflow(runId, "resume_budget", user.id);
+  } catch (error: unknown) {
+    const err = error as { name?: string; message?: string };
+    if (err?.name === "WorkflowNotFoundError") {
+      return NextResponse.json({ error: "Run workflow is no longer active" }, { status: 409 });
+    }
+    throw error;
+  }
   await db
     .update(runs)
     .set({ status: "executing", updatedAt: new Date() })

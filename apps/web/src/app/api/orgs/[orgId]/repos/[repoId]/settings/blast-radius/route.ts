@@ -70,30 +70,30 @@ export const PUT = withRole("maintainer", async (req, { user, orgId, params }) =
     return NextResponse.json({ error: "Repository not found" }, { status: 404 });
   }
 
-  const values = {
+  // Task 73: atomic upsert on the repo-unique row; partial semantics — only
+  // keys present in the body are written (absent = unchanged, null = cleared).
+  const updateSet: Record<string, unknown> = { updatedAt: new Date() };
+  if (parsed.data.maxFilesChanged !== undefined) {
+    updateSet.maxFilesChanged = parsed.data.maxFilesChanged;
+  }
+  if (parsed.data.maxLinesChanged !== undefined) {
+    updateSet.maxLinesChanged = parsed.data.maxLinesChanged;
+  }
+  const insertValues = {
+    repoId,
     maxFilesChanged: parsed.data.maxFilesChanged ?? null,
     maxLinesChanged: parsed.data.maxLinesChanged ?? null,
+    createdByUserId: user.id,
   };
 
-  const [existing] = await db
-    .select({ id: blastRadiusRules.id })
-    .from(blastRadiusRules)
-    .where(eq(blastRadiusRules.repoId, repoId))
-    .limit(1);
-
-  let rule;
-  if (existing) {
-    [rule] = await db
-      .update(blastRadiusRules)
-      .set({ ...values, updatedAt: new Date() })
-      .where(eq(blastRadiusRules.id, existing.id))
-      .returning();
-  } else {
-    [rule] = await db
-      .insert(blastRadiusRules)
-      .values({ repoId, ...values, createdByUserId: user.id })
-      .returning();
-  }
+  const [rule] = await db
+    .insert(blastRadiusRules)
+    .values(insertValues)
+    .onConflictDoUpdate({
+      target: blastRadiusRules.repoId,
+      set: updateSet,
+    })
+    .returning();
 
   await logAuditAction({
     orgId,
@@ -101,7 +101,10 @@ export const PUT = withRole("maintainer", async (req, { user, orgId, params }) =
     action: "blast_radius.updated",
     targetType: "repo_guardrail",
     targetId: repoId,
-    metadata: { ...values },
+    metadata: {
+      maxFilesChanged: rule.maxFilesChanged,
+      maxLinesChanged: rule.maxLinesChanged,
+    },
   });
 
   return NextResponse.json({ rule });

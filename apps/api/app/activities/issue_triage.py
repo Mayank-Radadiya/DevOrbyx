@@ -67,6 +67,7 @@ async def generate_issue_triage_activity(
     title: str,
     body: str = "",
     issue_id: str | None = None,
+    labels: list[str] | None = None,
 ) -> dict[str, Any]:
     """Generates AI triage classification, labels, priority, and draft response for an issue."""
     logger.info(
@@ -83,6 +84,7 @@ async def generate_issue_triage_activity(
             body=body,
             issue_number=issue_number,
             issue_id=issue_id,
+            labels=labels,
         )
 
         # Persist triage to issues table in background DB

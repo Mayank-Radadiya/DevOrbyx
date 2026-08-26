@@ -4,6 +4,7 @@ import { db, repos, runs } from "@/db";
 import { withRole, type RouteParams } from "@/lib/api-middlewares";
 import { isValidUuid } from "@/lib/rbac";
 import { signalRunWorkflow } from "@/lib/temporal";
+import { approveRunSchema } from "@/lib/validations/run";
 import { logAuditAction } from "@/lib/audit-logger";
 
 export const dynamic = "force-dynamic";
@@ -29,11 +30,20 @@ async function resolveIds(
  * RunWorkflow (`approve`) and records the approver. Guarded to
  * `awaiting_approval` only.
  */
-export const POST = withRole("maintainer", async (_req: NextRequest, ctx) => {
+export const POST = withRole("maintainer", async (req: NextRequest, ctx) => {
   const { user, orgId } = ctx;
   const { repoId: targetRepoId, runId } = await resolveIds(ctx.params);
   if (!targetRepoId || !runId) {
     return NextResponse.json({ error: "Invalid ID format" }, { status: 400 });
+  }
+
+  const body = await req.json().catch(() => ({}));
+  const parsed = approveRunSchema.safeParse(body ?? {});
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Validation failed", details: parsed.error.flatten().fieldErrors },
+      { status: 400 }
+    );
   }
 
   try {
@@ -72,7 +82,11 @@ export const POST = withRole("maintainer", async (_req: NextRequest, ctx) => {
 
     return NextResponse.json({ success: true, status: "approved" }, { status: 200 });
   } catch (error: unknown) {
-    const err = error as { message?: string };
+    // Task 70/80: workflow already completed/expired → structured 409, not a 500.
+    const err = error as { name?: string; message?: string };
+    if (err?.name === "WorkflowNotFoundError") {
+      return NextResponse.json({ error: "Run workflow is no longer active" }, { status: 409 });
+    }
     return NextResponse.json(
       { error: "Failed to approve run", details: err?.message || "Internal error" },
       { status: 500 }

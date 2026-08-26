@@ -15,8 +15,11 @@ from app.services.sandbox.base import (
     SandboxProvider,
 )
 
-# Task 85 / Task 99: every agent-authored commit carries this trailer.
-CO_AUTHORED_TRAILER = "Co-authored-by: DevOrbyx Agent <noreply@devorbyx.dev>"
+
+def co_authored_trailer(name: str, email: str) -> str:
+    """Build the Co-authored-by trailer for an approver (Task 85)."""
+    safe_name = name.replace("\r", " ").replace("\n", " ").strip()
+    return f"Co-authored-by: {safe_name} <{email}>"
 
 
 async def read_file(provider: SandboxProvider, handle: SandboxHandle, path: str) -> str:
@@ -64,18 +67,22 @@ async def create_branch(provider: SandboxProvider, handle: SandboxHandle, branch
         raise RuntimeError(f"create_branch failed ({branch}): {res.stderr[:300]}")
 
 
-async def git_commit(provider: SandboxProvider, handle: SandboxHandle, message: str) -> str:
-    """Stage everything and commit with the Co-authored-by trailer.
+async def git_commit(
+    provider: SandboxProvider,
+    handle: SandboxHandle,
+    message: str,
+    co_author_trailer: str | None = None,
+) -> str:
+    """Stage everything and commit; appends the approver Co-authored-by
+    trailer when provided (Task 85). No approver → no trailer.
 
     Returns the resulting commit SHA.
     """
     msg = shlex.quote(message)
-    trailer = shlex.quote(CO_AUTHORED_TRAILER)
-    res = await provider.exec(
-        handle,
-        f"git add -A && git commit -m {msg} -m {trailer} && git rev-parse HEAD",
-        timeout_s=60,
-    )
+    cmd = f"git add -A && git commit -m {msg}"
+    if co_author_trailer:
+        cmd += f" -m {shlex.quote(co_author_trailer)}"
+    res = await provider.exec(handle, f"{cmd} && git rev-parse HEAD", timeout_s=60)
     if res.exit_code != 0:
         raise RuntimeError(f"git_commit failed: {res.stderr[:300]}")
     return res.stdout.strip().splitlines()[-1]

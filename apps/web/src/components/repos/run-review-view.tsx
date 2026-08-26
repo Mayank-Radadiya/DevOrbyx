@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useActionState, useCallback, useOptimistic, useState, startTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, RefreshCw, X } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,6 +18,7 @@ export interface RunPlanStep {
   id: string;
   description: string;
   files?: string[];
+  estimatedLines?: number;
   estimatedCost?: number;
   status?: string;
 }
@@ -29,6 +30,17 @@ export interface GateAViolation {
   file_path?: string;
   estimated?: number;
   limit?: number;
+}
+
+export interface TestResultView {
+  /** true = exit 0, false = failed/timed out, null = unknown */
+  passed: boolean | null;
+  output: string;
+}
+
+export interface TestingResultsView {
+  lint?: TestResultView | null;
+  test?: TestResultView | null;
 }
 
 export interface RunDetail {
@@ -67,6 +79,8 @@ interface RunReviewViewProps {
   repoFullName?: string;
   snapshots?: SnapshotView[];
   costEstimate?: CostEstimate | null;
+  /** Task 98: latest lint/test runs pulled from agent_event_logs (tests_run). */
+  testResults?: TestingResultsView | null;
 }
 
 const ACTIVE_ROLES = new Set(["owner", "maintainer", "contributor"]);
@@ -86,6 +100,7 @@ export function RunReviewView({
   repoFullName = "",
   snapshots = [],
   costEstimate = null,
+  testResults = null,
 }: RunReviewViewProps) {
   const { events, connected } = useRunEvents(orgId, repoId, runId);
   const router = useRouter();
@@ -104,29 +119,51 @@ export function RunReviewView({
     }
   }, [orgId, repoId, runId, router]);
 
-  const act = useCallback(
-    async (action: "approve" | "reject", body?: Record<string, unknown>) => {
-      setBusy(action);
+  // Task 71: optimistic status — flips immediately on click, reverted
+  // automatically if the server action errors.
+  const [optimisticStatus, setOptimisticStatus] = useOptimistic(
+    run.status,
+    (_current: string, next: string) => next
+  );
+  const status = optimisticStatus;
+
+  // Task 71: useActionState-driven decisions with inline Zod/API errors.
+  const [decisionState, decisionAction, decisionPending] = useActionState(
+    async (
+      _prev: { action: "approve" | "reject"; error?: string } | null,
+      formData: FormData
+    ): Promise<{ action: "approve" | "reject"; error?: string } | null> => {
+      const action = formData.get("action") === "reject" ? "reject" : "approve";
+      const reason = String(formData.get("reason") ?? "");
+      startTransition(() => setOptimisticStatus(action === "approve" ? "approved" : "rejected"));
       try {
         const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/runs/${runId}/${action}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body ?? {}),
+          body: JSON.stringify(action === "reject" ? { reason: reason || undefined } : {}),
         });
-        const data = (await res.json()) as { error?: string };
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          details?: Record<string, string[]>;
+        };
         if (!res.ok) {
-          toastManager.add({ title: "Action failed", description: data.error, type: "error" });
-          return;
+          const fieldErrors = data.details
+            ? Object.values(data.details).flat().filter(Boolean).join(", ")
+            : "";
+          return {
+            action,
+            error: [data.error, fieldErrors].filter(Boolean).join(": ") || `HTTP ${res.status}`,
+          };
         }
-        await refresh();
         toastManager.add({ title: `Run ${action}d`, type: "success" });
-      } finally {
-        setBusy(null);
+        await refresh();
+        return null;
+      } catch (err) {
+        return { action, error: err instanceof Error ? err.message : "Network error" };
       }
     },
-    [orgId, repoId, runId, refresh]
+    null
   );
-
   const steer = useCallback(async () => {
     if (!steerInstruction.trim()) return;
     setBusy("steer");
@@ -182,8 +219,8 @@ export function RunReviewView({
     }
   }, [orgId, repoId, runId, refresh]);
 
-  const awaiting = run.status === "awaiting_approval";
-  const autoRejected = run.status === "auto_rejected";
+  const awaiting = status === "awaiting_approval";
+  const autoRejected = status === "auto_rejected";
   const canDecide = awaiting && DECIDER_ROLES.has(userRole);
   const canRerun = DECIDER_ROLES.has(userRole) && run.issueId !== null;
 
@@ -209,9 +246,9 @@ export function RunReviewView({
   }, [orgId, repoId, runId]);
 
   const canSteer = (awaiting || autoRejected) && ACTIVE_ROLES.has(userRole);
-  const testFailed = run.status === "test_failed";
-  const budgetPaused = run.status === "paused_budget_exceeded";
-  const rogueRollback = run.status === "paused_rogue_agent_rollback";
+  const testFailed = status === "test_failed";
+  const budgetPaused = status === "paused_budget_exceeded";
+  const rogueRollback = status === "paused_rogue_agent_rollback";
 
   const resumeBudget = useCallback(async () => {
     setBusy("resume-budget");
@@ -339,6 +376,12 @@ export function RunReviewView({
                       </p>
                     )}
                   </div>
+                  {/* Task 71: per-step estimate from the generated plan. */}
+                  {typeof step.estimatedLines === "number" && (
+                    <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-muted-foreground text-[10px]">
+                      ~{step.estimatedLines} lines
+                    </span>
+                  )}
                 </div>
               </li>
             ))}
@@ -362,6 +405,53 @@ export function RunReviewView({
           </div>
         </CardContent>
       </Card>
+
+      {status === "testing" && (
+        <Card data-testid="testing-section">
+          <CardHeader>
+            <CardTitle className="text-base">Testing</CardTitle>
+            <CardDescription>Lint and test commands are running in the sandbox…</CardDescription>
+          </CardHeader>
+        </Card>
+      )}
+
+      {(testResults?.lint || testResults?.test) && status !== "testing" && (
+        <Card data-testid="testing-section">
+          <CardHeader>
+            <CardTitle className="text-base">Testing</CardTitle>
+            <CardDescription>Latest lint/test runs from this run&apos;s sandbox.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {(["lint", "test"] as const).map((kind) => {
+              const r = testResults?.[kind];
+              if (!r && kind === "lint" && !testResults?.test) return null;
+              return (
+                <div key={kind} className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] uppercase ${
+                        r?.passed === true
+                          ? "bg-emerald-500/15 text-emerald-600"
+                          : r?.passed === false
+                            ? "bg-destructive/15 text-destructive"
+                            : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {kind} {r?.passed === true ? "pass" : r?.passed === false ? "fail" : "n/a"}
+                    </span>
+                    <span className="text-muted-foreground text-xs capitalize">{kind}</span>
+                  </div>
+                  {r?.output ? (
+                    <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-muted/50 p-2 font-mono text-[11px]">
+                      {r.output}
+                    </pre>
+                  ) : null}
+                </div>
+              );
+            })}
+          </CardContent>
+        </Card>
+      )}
 
       {budgetPaused && (
         <Alert variant="destructive">
@@ -465,24 +555,45 @@ export function RunReviewView({
       )}
 
       {canDecide && (
-        <div className="flex gap-3">
-          <Button onClick={() => void act("approve")} disabled={busy !== null}>
-            {busy === "approve" ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Check className="size-4" />
+        <form
+          action={decisionAction}
+          className="flex flex-wrap items-start gap-3"
+          data-testid="run-decision-form"
+        >
+          <div className="space-y-1">
+            <input type="hidden" name="action" value="approve" />
+            <Button type="submit" disabled={decisionPending}>
+              {decisionPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Check className="size-4" />
+              )}
+              <span>Approve plan</span>
+            </Button>
+            {decisionState?.action === "approve" && decisionState.error && (
+              <p data-testid="approve-error" className="max-w-xs text-xs text-destructive">
+                {decisionState.error}
+              </p>
             )}
-            <span>Approve plan</span>
-          </Button>
-          <Button variant="outline" onClick={() => void act("reject", {})} disabled={busy !== null}>
-            {busy === "reject" ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <X className="size-4" />
+          </div>
+          <div className="space-y-1">
+            <input type="hidden" name="action" value="reject" />
+            <input type="hidden" name="reason" value="" />
+            <Button type="submit" variant="outline" disabled={decisionPending}>
+              {decisionPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <X className="size-4" />
+              )}
+              <span>Reject</span>
+            </Button>
+            {decisionState?.action === "reject" && decisionState.error && (
+              <p data-testid="reject-error" className="max-w-xs text-xs text-destructive">
+                {decisionState.error}
+              </p>
             )}
-            <span>Reject</span>
-          </Button>
-        </div>
+          </div>
+        </form>
       )}
 
       {(run.planEditHistory?.length ?? 0) > 0 && (
@@ -494,6 +605,7 @@ export function RunReviewView({
             {run.planEditHistory!.map((h, i) => (
               <p key={i} className="text-muted-foreground text-xs">
                 <span className="font-mono">{new Date(h.timestamp).toLocaleString()}</span>
+                {h.editorUserId ? ` — ${h.editorUserId.slice(0, 8)}` : ""}
                 {h.comment ? ` — ${h.comment}` : ""}
               </p>
             ))}

@@ -1,13 +1,15 @@
 """E2B cloud sandbox provider (Task 83).
 
 Same interface as the Docker fallback. Requires the `e2b` package and an
-E2B_API_KEY; network egress policy is delegated to E2B's secure sandbox
-defaults. Not exercised in local CI (no account key) — the interface contract
-matches docker_provider so it can be swapped via SANDBOX_PROVIDER=e2b.
+E2B_API_KEY. CPU/memory caps come from SandboxSpec; lifetime comes from
+SANDBOX_TIMEOUT_SECONDS (default 30 min per PRD).
 
-# ponytail: no live E2B key available — provider implemented against the
-# published SDK surface, untested until a key exists. Docker path is the
-# verified default.
+Egress ceiling (# ponytail): E2B's SDK exposes no per-domain allowlist, so
+fine-grained egress policy cannot be enforced from our code. SANDBOX_PROVIDER
+therefore defaults to docker (`network_mode='none'` — zero egress); choose
+e2b only when platform-level network isolation is acceptable for the org.
+Not exercised in local CI (no account key) — implemented against the published
+SDK surface.
 """
 
 import asyncio
@@ -37,7 +39,15 @@ class E2BSandboxProvider(SandboxProvider):
             raise SandboxError("Sandbox provisioning requires an authenticated user identity")
         from e2b import AsyncSandbox
 
-        sandbox = await asyncio.to_thread(lambda: AsyncSandbox(timeout=3600))
+        from app.core.config import settings
+
+        sandbox = await asyncio.to_thread(
+            lambda: AsyncSandbox(
+                timeout=settings.SANDBOX_TIMEOUT_SECONDS,
+                cpu_count=max(1, int(spec.cpus)),
+                memory_mb=int(spec.memory_mb),
+            )
+        )
         return SandboxHandle(
             provider=self.name,
             name=sandbox.sandbox_id,

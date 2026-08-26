@@ -26,11 +26,23 @@ class CommitRiskLevel(StrEnum):
 
 
 class CommitSummaryResult(BaseModel):
-    """Structured LLM output schema for AI commit summaries."""
+    """Structured LLM output schema for AI commit summaries.
 
-    summary: str = Field(
+    Core contract per Task.md: {what_changed, why, impact}. The extra
+    classification fields are a deliberate superset retained for logging.
+    """
+
+    what_changed: str = Field(
         ...,
-        description="1-3 sentence summary of what the commit changes and why",
+        description="1-2 sentences describing WHAT the commit changes, grounded in the diff",
+    )
+    why: str = Field(
+        ...,
+        description="1-2 sentences describing WHY the change was made (intent/motivation)",
+    )
+    impact: str = Field(
+        ...,
+        description="1-2 sentences describing the IMPACT on behavior, APIs, performance, or risk",
     )
     change_type: CommitChangeType = Field(
         default=CommitChangeType.OTHER,

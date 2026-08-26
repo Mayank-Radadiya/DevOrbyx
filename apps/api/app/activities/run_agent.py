@@ -17,12 +17,14 @@ from app.core.config import settings
 from app.core.database import get_db_pool
 from app.core.events import emit_event
 from app.core.litellm import resolve_run_model
+from app.retrieval.search import embed_query, search_repository
 from app.services.agent_loop import (
     AgentBudgetExceededError,
     SandboxCommandTimeoutError,
     run_agent_loop,
 )
 from app.services.sandbox.base import SandboxHandle, get_sandbox_provider
+from app.services.tools import co_authored_trailer
 
 logger = logging.getLogger(__name__)
 
@@ -100,8 +102,13 @@ async def execute_agent_loop_activity(
     conn = await pool.acquire()
     try:
         row = await conn.fetchrow(
-            "SELECT r.sandbox_id, r.model_name, r.repo_id, p.org_id AS org_id"
-            " FROM runs r JOIN repos p ON p.id = r.repo_id WHERE r.id=$1",
+            "SELECT r.sandbox_id, r.model_name, r.repo_id, p.org_id AS org_id,"
+            " u.github_id AS approver_github_id,"
+            " u.github_username AS approver_github_username"
+            " FROM runs r"
+            " JOIN repos p ON p.id = r.repo_id"
+            " LEFT JOIN users u ON u.id = r.approved_by_user_id"
+            " WHERE r.id=$1",
             uuid.UUID(run_id),
         )
     finally:
@@ -125,6 +132,17 @@ async def execute_agent_loop_activity(
 
     step_counter = {"n": completed_steps}
 
+    # Task 85: attribute agent commits to the human approver via the
+    # Co-authored-by trailer; omit when no approver exists rather than
+    # writing a blank attribution.
+    co_author_trailer: str | None = None
+    if row["approver_github_username"]:
+        email = (
+            f"{row['approver_github_id']}+{row['approver_github_username']}"
+            "@users.noreply.github.com"
+        )
+        co_author_trailer = co_authored_trailer(row["approver_github_username"], email)
+
     async def on_step(
         idx: int, action: dict[str, Any], observation: str, context: dict[str, Any]
     ) -> None:
@@ -132,6 +150,15 @@ async def execute_agent_loop_activity(
         step_counter["n"] += 1
         await _record_step(pool, run_id, n, action, observation, context)
         activity.heartbeat()
+
+    # Task 85: search_codebase hits Project-Brain semantic retrieval (Task 59)
+    # first; the loop falls back to literal grep when RAG has no hits.
+    _rag_org = str(row["org_id"]) if row["org_id"] else None
+    _rag_repo = row["repo_id"]
+
+    async def rag_search_fn(query: str) -> list[dict[str, Any]]:
+        vector = await embed_query(query[:2000], org_id=_rag_org)
+        return await search_repository(_rag_repo, vector, limit=8)
 
     try:
         result = await run_agent_loop(
@@ -146,6 +173,8 @@ async def execute_agent_loop_activity(
                 "org_id": str(row["org_id"]) if row["org_id"] else None,
                 "repo_id": str(row["repo_id"]),
             },
+            co_authored_by=co_author_trailer,
+            rag_search_fn=rag_search_fn,
         )
     except AgentBudgetExceededError:
         # Task 91: surface as typed non-retryable so the workflow can pause

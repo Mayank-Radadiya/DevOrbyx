@@ -10,6 +10,7 @@ Security posture:
 """
 
 import asyncio
+import shlex
 
 from app.services.sandbox.base import (
     ExecResult,
@@ -27,6 +28,27 @@ class DockerSandboxProvider(SandboxProvider):
         import docker
 
         self._client = docker.from_env()
+        self._lifetime_tasks: dict[str, asyncio.Task] = {}
+
+    def _arm_lifetime_timer(self, container_name: str) -> None:
+        """Task 93: host-side lifetime cap. The docker engine cannot stop a
+        `sleep infinity` container on its own, so a watchdog force-removes it
+        at SANDBOX_TIMEOUT_SECONDS even if the activity timeout never fires."""
+        from app.core.config import settings
+
+        async def _kill() -> None:
+            await asyncio.sleep(settings.SANDBOX_TIMEOUT_SECONDS)
+            try:
+                await asyncio.to_thread(
+                    self._client.containers.get(container_name).remove, force=True
+                )
+            except Exception:  # noqa: BLE001 - already gone
+                pass
+
+        old = self._lifetime_tasks.pop(container_name, None)
+        if old and not old.done():
+            old.cancel()
+        self._lifetime_tasks[container_name] = asyncio.create_task(_kill())
 
     @staticmethod
     def container_name(run_id: str) -> str:
@@ -41,6 +63,11 @@ class DockerSandboxProvider(SandboxProvider):
                 self._client.containers.get(self.container_name(spec.run_id)).remove(force=True)
             except Exception:
                 pass
+            volumes = None
+            if spec.workspace_dir:
+                # Host-side clone bind-mounted read-write; the container itself
+                # has no network, so all GitHub traffic stays host-side.
+                volumes = {spec.workspace_dir: {"bind": "/workspace", "mode": "rw"}}
             return self._client.containers.run(
                 spec.image,
                 command=["sleep", "infinity"],
@@ -50,6 +77,7 @@ class DockerSandboxProvider(SandboxProvider):
                 nano_cpus=int(spec.cpus * 1e9),
                 mem_limit=f"{spec.memory_mb}m",
                 pids_limit=spec.pids_limit,
+                volumes=volumes,
                 labels={
                     "devorbyx.sandbox": "run",
                     "devorbyx.run_id": spec.run_id,
@@ -59,6 +87,8 @@ class DockerSandboxProvider(SandboxProvider):
             )
 
         container = await asyncio.to_thread(_create)
+        # docker-py types name as str | None; containers.run always sets it.
+        self._arm_lifetime_timer(str(container.name))
         return SandboxHandle(
             provider=self.name,
             name=container.name,
@@ -71,25 +101,35 @@ class DockerSandboxProvider(SandboxProvider):
         container = await asyncio.to_thread(self._client.containers.get, handle.name)
 
         async def _run() -> ExecResult:
+            # GNU coreutils `timeout` kills ONLY the wrapped command's process;
+            # the container init (sleep infinity) and sibling processes survive.
+            wrapped = f"timeout -k 5 {int(timeout_s)} sh -c {shlex.quote(command)}"
             result = await asyncio.to_thread(
-                container.exec_run, ["sh", "-c", command], demux=True, workdir="/workspace"
+                container.exec_run, ["sh", "-c", wrapped], demux=True, workdir="/workspace"
             )
             stdout = (result.output[0] or b"").decode("utf-8", errors="replace")
             stderr = (result.output[1] or b"").decode("utf-8", errors="replace")
-            return ExecResult(exit_code=result.exit_code or 0, stdout=stdout, stderr=stderr)
-
-        try:
-            return await asyncio.wait_for(_run(), timeout=timeout_s)
-        except TimeoutError:
-            # Kill in-flight exec processes so a hanging command cannot pin the
-            # container forever (Task 93 relies on this).
-            await asyncio.to_thread(
-                container.exec_run,
-                ["sh", "-c", "pkill -9 -f 'sleep infinity' >/dev/null 2>&1 || true"],
+            exit_code = result.exit_code or 0
+            # 124 = SIGTERM by timeout, 137 = SIGKILL by `timeout -k`.
+            return ExecResult(
+                exit_code=exit_code,
+                stdout=stdout,
+                stderr=stderr,
+                timed_out=exit_code in (124, 137),
             )
+
+        # Grace beyond the inner timeout so the kernel kill lands first.
+        try:
+            return await asyncio.wait_for(_run(), timeout=timeout_s + 30)
+        except TimeoutError:
+            # Watchdog for a wedged docker exec ONLY — never kill container
+            # init (`sleep infinity`); teardown handles container lifecycle.
             return ExecResult(exit_code=-1, timed_out=True, stderr=f"command exceeded {timeout_s}s")
 
     async def teardown(self, handle: SandboxHandle) -> None:
+        timer = self._lifetime_tasks.pop(handle.name, None)
+        if timer and not timer.done():
+            timer.cancel()
         try:
             container = await asyncio.to_thread(self._client.containers.get, handle.name)
         except Exception:

@@ -13,9 +13,11 @@ from app.services.sandbox.docker_provider import DockerSandboxProvider
 async def run_tests_activity(run_id: str) -> dict:
     """Execute the repo's configured test and lint commands in the sandbox.
 
-    Returns {'skipped': True} when no commands are configured. Raises a
-    non-retryable TestsFailed application error (with captured output in the
-    message) on the first failing or timed-out command.
+    Raises a non-retryable TestsFailed application error (with captured output
+    in the message) on the first failing or timed-out command — and also when
+    NO commands are configured: PRD Section 4 bullet 8 makes the testing
+    guardrail mandatory, so an unconfigured repo can never silently reach a PR.
+    Maintainers configure commands, then hit Retry.
     """
     pool = await get_db_pool()
     async with pool.acquire() as conn:
@@ -31,14 +33,31 @@ async def run_tests_activity(run_id: str) -> dict:
             raise RuntimeError(f"Run {run_id} not found")
 
         sandbox_id = row["sandbox_id"]
+        # PRD Section 4 bullet 8: lint/formatter gates the test suite.
         commands = [
-            ("test", row["test_command"]),
             ("lint", row["lint_command"]),
+            ("test", row["test_command"]),
         ]
         commands = [(kind, cmd) for kind, cmd in commands if cmd]
 
         if not commands:
-            return {"skipped": True, "output": ""}
+            detail = (
+                "Testing guardrail not satisfied: this repo has no lint/test "
+                "commands configured. Set them under Repo Settings → Testing, "
+                "then retry this run."
+            )
+            await emit_event(
+                conn,
+                event_type="tests_run",
+                summary_text=f"[guardrail] {detail}",
+                run_id=run_id,
+            )
+            await conn.execute(
+                "UPDATE runs SET rejection_reason=$2, updated_at=now() WHERE id=$1::uuid",
+                run_id,
+                detail[:1000],
+            )
+            raise ApplicationError(detail[:300], non_retryable=True, type="TestsFailed")
         if not sandbox_id:
             raise RuntimeError("Run has no sandbox to execute tests in")
 

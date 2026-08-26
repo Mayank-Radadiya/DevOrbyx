@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { and, eq, gte } from "drizzle-orm";
 import { z } from "zod";
-import { db, notifications, userPreferences } from "@/db";
+import { db, notificationTypeZodSchema, notifications, userPreferences } from "@/db";
 import { verifyInternalApiSecret } from "@/lib/internal-auth";
 import { DEFAULT_USER_PREFERENCES } from "@/lib/notifications";
 
@@ -10,17 +10,8 @@ export const dynamic = "force-dynamic";
 const internalNotificationSchema = z.object({
   user_id: z.string().uuid("user_id must be a valid UUID"),
   org_id: z.string().uuid("org_id must be a valid UUID").optional().nullable(),
-  type: z.enum([
-    "success",
-    "info",
-    "warning",
-    "error",
-    "approval_requested",
-    "guardrail_alert",
-    "remediation_complete",
-    "pr_reviewed",
-    "system",
-  ]),
+  // Single source of truth: the DB enum (includes budget_exceeded etc. — T91).
+  type: notificationTypeZodSchema,
   category: z.enum(["pr_review", "issue_triage"]).optional(),
   title: z.string().trim().min(1).max(255),
   message: z.string().trim().min(1).max(4096),

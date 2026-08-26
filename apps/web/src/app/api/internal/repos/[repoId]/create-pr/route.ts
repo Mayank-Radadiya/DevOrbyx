@@ -1,12 +1,20 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { db, orgs, repos } from "@/db";
+import { db, orgs, repos, runs, users } from "@/db";
 import { getInstallationOctokit } from "@/lib/github";
 import { verifyInternalApiSecret } from "@/lib/internal-auth";
 
 export const dynamic = "force-dynamic";
 
-const CO_AUTHORED_TRAILER = "Co-authored-by: DevOrbyx Agent <noreply@devorbyx.dev>";
+/**
+ * Task 85/99: attribute the squashed commit to the human approver via
+ * Co-authored-by. No approver (unapproved run) → no trailer.
+ */
+function buildCoAuthoredTrailer(approver: { githubId: string; githubUsername: string }): string {
+  const displayName = approver.githubUsername.replace(/[\r\n]+/g, " ").trim();
+  const email = `${approver.githubId}+${approver.githubUsername}@users.noreply.github.com`;
+  return `Co-authored-by: ${displayName} <${email}>`;
+}
 
 interface CreatePrBody {
   runId?: string;
@@ -75,6 +83,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ skipped: true, reason: "repo not synced to GitHub" });
   }
 
+  const [approver] = await db
+    .select({
+      githubId: users.githubId,
+      githubUsername: users.githubUsername,
+    })
+    .from(runs)
+    .innerJoin(users, eq(users.id, runs.approvedByUserId))
+    .where(eq(runs.id, body.runId))
+    .limit(1);
+  const coAuthoredTrailer = approver ? buildCoAuthoredTrailer(approver) : null;
+
   try {
     const octokit = getInstallationOctokit(row.installationId);
 
@@ -117,7 +136,7 @@ export async function POST(req: Request) {
       tree: treeEntries,
     });
 
-    const commitMessage = `${body.title}\n\n${CO_AUTHORED_TRAILER}`;
+    const commitMessage = coAuthoredTrailer ? `${body.title}\n\n${coAuthoredTrailer}` : body.title;
     const commit = await octokit.git.createCommit({
       owner,
       repo: name,
@@ -141,6 +160,31 @@ export async function POST(req: Request) {
       head: body.branchName,
       base: row.defaultBranch,
     });
+
+    // Task 99: tag every agent PR with the `devorbit` label (create it when
+    // the repo does not have it yet).
+    try {
+      await octokit.issues.addLabels({
+        owner,
+        repo: name,
+        issue_number: pr.data.number,
+        labels: ["devorbit"],
+      });
+    } catch {
+      await octokit.issues.createLabel({
+        owner,
+        repo: name,
+        name: "devorbit",
+        color: "5319e7",
+        description: "Opened by the DevOrbyx autonomous agent",
+      });
+      await octokit.issues.addLabels({
+        owner,
+        repo: name,
+        issue_number: pr.data.number,
+        labels: ["devorbit"],
+      });
+    }
 
     return NextResponse.json({
       prUrl: pr.data.html_url,

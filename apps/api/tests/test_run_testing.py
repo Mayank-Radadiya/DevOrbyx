@@ -23,14 +23,19 @@ def _mock_pool(row):
 async def test_skips_when_no_commands_configured():
     from app.activities.run_testing import run_tests_activity
 
+    # PRD Section 4 bullet 8: the testing guardrail is mandatory — an
+    # unconfigured repo must FAIL LOUD (test_failed), never silently skip to a PR.
     row = {"sandbox_id": "devorbyx-run-x", "test_command": None, "lint_command": None}
     with (
         patch("app.activities.run_testing.get_db_pool") as gp,
+        patch("app.activities.run_testing.emit_event", new=AsyncMock(return_value={})),
         patch("app.activities.run_testing.DockerSandboxProvider"),
     ):
         gp.return_value = _mock_pool(row)
-        out = await run_tests_activity(RUN_ID)
-    assert out == {"skipped": True, "output": ""}
+        with pytest.raises(ApplicationError) as exc_info:
+            await run_tests_activity(RUN_ID)
+    assert exc_info.value.type == "TestsFailed"
+    assert "guardrail" in str(exc_info.value.message).lower()
 
 
 @pytest.mark.asyncio

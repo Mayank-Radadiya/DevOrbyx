@@ -153,7 +153,26 @@ async def test_git_commit_returns_sha_observation(handle):
 
     assert result["steps"] == 1
     commit_cmd = next(c for c in provider.commands if "commit" in c)
-    assert "Co-authored-by: DevOrbyx Agent" in commit_cmd
+    # No approver resolved → trailer omitted, never a blank attribution.
+    assert "Co-authored-by" not in commit_cmd
+
+    trailer = "Co-authored-by: Ada <1+ada@users.noreply.github.com>"
+    provider.commands.clear()
+    await run_agent_loop(
+        provider,
+        handle,
+        PLAN,
+        max_steps=3,
+        llm_fn=_llm_script(
+            [
+                json.dumps({"tool": "git_commit", "args": {"message": "add feature"}}),
+                json.dumps({"done": True, "summary": "committed"}),
+            ]
+        ),
+        co_authored_by=trailer,
+    )
+    commit_cmd = next(c for c in provider.commands if "commit" in c)
+    assert trailer in commit_cmd
 
 
 @pytest.mark.asyncio

@@ -40,6 +40,7 @@ def scoped_ids(db):
         "issue_a": str(uuid_pkg.uuid4()),
         "issue_b": str(uuid_pkg.uuid4()),
         "cap": str(uuid_pkg.uuid4()),
+        "user": str(uuid_pkg.uuid4()),
     }
     yield ids
 
@@ -98,6 +99,12 @@ async def test_per_issue_cap_blocks_only_matching_issue(db, scoped_ids, hooks_en
             org,
             f"captest-{org.hex[:10]}",
         )
+        # budget_caps.created_by_user_id is NOT NULL + FK → users.
+        await db.execute(
+            "INSERT INTO users (id, github_id, github_username) VALUES ($1, $2, 'captest-user')",
+            uuid_pkg.UUID(scoped_ids["user"]),
+            f"captest-{scoped_ids['user'][:10]}",
+        )
         await db.execute(
             "INSERT INTO repos (id, org_id, github_repo_id, full_name, default_branch) "
             "VALUES ($1, $2, $3, 'cap/test', 'main')",
@@ -118,11 +125,13 @@ async def test_per_issue_cap_blocks_only_matching_issue(db, scoped_ids, hooks_en
         # Per-issue cap on issue A, already exhausted
         await db.execute(
             "INSERT INTO budget_caps (id, org_id, repo_id, issue_id, cap_type, "
-            "cap_amount, current_spend) VALUES ($1, $2, $3, $4, 'per_issue', 1.00, 1.01)",
+            "cap_amount, current_spend, created_by_user_id) "
+            "VALUES ($1, $2, $3, $4, 'per_issue', 1.00, 1.01, $5)",
             uuid_pkg.UUID(scoped_ids["cap"]),
             org,
             repo,
             issue_a,
+            uuid_pkg.UUID(scoped_ids["user"]),
         )
 
         metadata = {"org_id": str(org), "repo_id": str(repo)}
@@ -152,6 +161,11 @@ async def test_record_cost_accrues_only_to_matching_issue(db, scoped_ids, hooks_
             f"capcost-{org.hex[:10]}",
         )
         await db.execute(
+            "INSERT INTO users (id, github_id, github_username) VALUES ($1, $2, 'capcost-user')",
+            uuid_pkg.UUID(scoped_ids["user"]),
+            f"capcost-{scoped_ids['user'][:10]}",
+        )
+        await db.execute(
             "INSERT INTO repos (id, org_id, github_repo_id, full_name, default_branch) "
             "VALUES ($1, $2, $3, 'cap/cost', 'main')",
             repo,
@@ -169,12 +183,13 @@ async def test_record_cost_accrues_only_to_matching_issue(db, scoped_ids, hooks_
                 num,
             )
         await db.execute(
-            "INSERT INTO budget_caps (id, org_id, repo_id, issue_id, cap_type, cap_amount) "
-            "VALUES ($1, $2, $3, $4, 'per_issue', 5.00)",
+            "INSERT INTO budget_caps (id, org_id, repo_id, issue_id, cap_type, cap_amount, "
+            "created_by_user_id) VALUES ($1, $2, $3, $4, 'per_issue', 5.00, $5)",
             uuid_pkg.UUID(scoped_ids["cap"]),
             org,
             repo,
             issue_a,
+            uuid_pkg.UUID(scoped_ids["user"]),
         )
 
         metadata = {"org_id": str(org), "repo_id": str(repo), "issue_id": str(issue_b)}

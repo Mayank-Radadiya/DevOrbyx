@@ -12,12 +12,14 @@ from app.core.database import get_db_pool
 from app.core.events import emit_event
 from app.core.litellm import resolve_run_model
 from app.ingestion.embedder import normalize_uuid
+from app.retrieval.search import embed_query, search_repository
 from app.schemas.run import RunWorkflowInput
 from app.services.plan_generator import PLAN_SYSTEM_PROMPT, generate_work_plan
 
 logger = logging.getLogger("devorbyx.activities.run_planning")
 
 _PLAN_COMMIT_SHA_PLACEHOLDER = "plan-phase-no-commit-yet-00000000"  # ≤40 chars
+_RAG_CHUNK_LIMIT = 8
 
 
 async def _fetch_repo_context(repo_id: str) -> str:
@@ -25,7 +27,7 @@ async def _fetch_repo_context(repo_id: str) -> str:
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT full_name, default_branch
+            SELECT full_name, default_branch, test_command, lint_command
             FROM repos
             WHERE id = $1::uuid
             """,
@@ -33,7 +35,80 @@ async def _fetch_repo_context(repo_id: str) -> str:
         )
     if not row:
         return "Repository context unavailable."
-    return f"Repo {row['full_name']} (default branch: {row['default_branch']})."
+    cmds = []
+    if row.get("lint_command"):
+        cmds.append(f"Lint: `{row['lint_command']}`")
+    else:
+        cmds.append("Lint: not configured")
+    if row.get("test_command"):
+        cmds.append(f"Tests: `{row['test_command']}`")
+    else:
+        cmds.append("Tests: not configured")
+    return f"Repo {row['full_name']} (default branch: {row['default_branch']}). " + " ".join(cmds)
+
+
+async def _build_plan_context(
+    repo_id: str, org_id: str | None, title: str, body: str
+) -> tuple[str, list[dict[str, Any]]]:
+    """Task 67 inputs: RAG chunks + No-Go Zones + Blast Radius limits for the prompt."""
+    sections: list[str] = []
+    rag_chunks: list[dict[str, Any]] = []
+
+    # RAG retrieval (Project Brain) — best-effort, an empty index is normal.
+    try:
+        query = f"{title}\n{body[:2000]}"[:4000]
+        vector = await embed_query(query, org_id=org_id)
+        rag_chunks = await search_repository(repo_id, vector, limit=_RAG_CHUNK_LIMIT)
+        if rag_chunks:
+            rendered = "\n\n".join(
+                f"[{c['file_path']}] (similarity {c['similarity']:.2f})\n"
+                f"{(c['chunk_text'] or '')[:1200]}"
+                for c in rag_chunks
+            )
+            sections.append(f"Relevant code from the indexed repository:\n{rendered}")
+        else:
+            sections.append("No indexed code chunks available for this repository yet.")
+    except Exception as exc:  # noqa: BLE001 - planning must survive a dead index
+        logger.warning("RAG retrieval failed for repo %s: %s", repo_id, exc)
+        sections.append("Codebase retrieval unavailable for this plan.")
+
+    # Guardrail context so the LLM can self-limit before Gate A runs.
+    try:
+        pool = await get_db_pool()
+        async with pool.acquire() as conn:
+            zone_rows = await conn.fetch(
+                """
+                SELECT file_pattern FROM no_go_zones
+                WHERE repo_id = $1::uuid ORDER BY created_at ASC
+                """,
+                normalize_uuid(repo_id),
+            )
+            rule = await conn.fetchrow(
+                """
+                SELECT max_files_changed, max_lines_changed
+                FROM blast_radius_rules WHERE repo_id = $1::uuid
+                """,
+                normalize_uuid(repo_id),
+            )
+        zones = [r["file_pattern"] for r in zone_rows]
+        if zones:
+            sections.append(
+                "FORBIDDEN No-Go Zone patterns (plans touching these are auto-rejected):\n"
+                + "\n".join(f"- {z}" for z in zones)
+            )
+        limits = []
+        if rule and rule["max_files_changed"] is not None:
+            limits.append(f"- max files changed: {rule['max_files_changed']}")
+        if rule and rule["max_lines_changed"] is not None:
+            limits.append(f"- max lines changed: {rule['max_lines_changed']}")
+        if limits:
+            sections.append(
+                "Blast Radius caps (exceeding them auto-rejects the plan):\n" + "\n".join(limits)
+            )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Guardrail context fetch failed for repo %s: %s", repo_id, exc)
+
+    return ("\n\n".join(sections) if sections else ""), rag_chunks
 
 
 async def _persist_plan(
@@ -44,6 +119,7 @@ async def _persist_plan(
     actor_user_id: str | None,
     system_prompt: str,
     user_prompt: str,
+    rag_chunks: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Write plan to runs, append agent_event_logs + run_snapshots row (Task 67)."""
     model_name = (meta or {}).get("model") or "fallback"
@@ -93,7 +169,7 @@ async def _persist_plan(
                 _PLAN_COMMIT_SHA_PLACEHOLDER,
                 system_prompt,
                 user_prompt,
-                json.dumps([]),
+                json.dumps(rag_chunks or []),
                 model_name[:64],
                 json.dumps(
                     {"prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens}
@@ -102,6 +178,21 @@ async def _persist_plan(
             )
 
     return {"run_id": run_id, "plan": plan_payload, "model_name": model_name}
+
+
+@activity.defn(name="record_run_event_activity")
+async def record_run_event_activity(run_id: str, event_type: str, summary: str = "") -> dict:
+    """Dedicated agent_event_logs event (T88/T91): gate passes, budget
+    pause/resume — beyond the generic status_changed rows."""
+    pool = await get_db_pool()
+    async with pool.acquire() as conn:
+        payload = await emit_event(
+            conn,
+            event_type=event_type,
+            summary_text=(summary or event_type)[:500],
+            run_id=run_id,
+        )
+    return {"run_id": run_id, "event_id": payload.get("id")}
 
 
 @activity.defn(name="update_run_status_activity")
@@ -128,6 +219,18 @@ async def update_run_status_activity(
     if result == "UPDATE 0":
         raise ApplicationError(f"Run {run_id} not found", non_retryable=True)
     logger.info("Run %s status → %s", run_id, status)
+    # Every transition publishes to agent_event_logs + Redis (Epic 8 feed);
+    # emit_event is best-effort — a logging failure must not fail the run.
+    try:
+        async with pool.acquire() as conn:
+            await emit_event(
+                conn,
+                event_type="status_changed",
+                summary_text=(f"{status}" + (f" — {rejection_reason}" if rejection_reason else "")),
+                run_id=run_id,
+            )
+    except Exception as exc:  # noqa: BLE001 - observability must not kill runs
+        logger.warning("status event failed for run %s → %s: %s", run_id, status, exc)
     return {"run_id": run_id, "status": status}
 
 
@@ -142,8 +245,10 @@ async def generate_work_plan_activity(
 ) -> dict[str, Any]:
     """Generate the AI work plan and persist it with snapshot + event log."""
     repo_context = await _fetch_repo_context(repo_id)
+    extra_context, rag_chunks = await _build_plan_context(repo_id, org_id, title, body)
     user_prompt = (
         f"Issue title: {title}\n\nIssue body:\n{body}\n\nRepository context:\n{repo_context}"
+        + (f"\n\n{extra_context}" if extra_context else "")
     )
     resolved_model = await resolve_run_model(org_id, repo_id)
     plan, meta = await generate_work_plan(
@@ -152,15 +257,11 @@ async def generate_work_plan_activity(
         repo_context,
         model_name=resolved_model,
         metadata={"run_id": run_id, "org_id": org_id, "repo_id": repo_id},
+        extra_context=extra_context,
     )
     payload = plan.to_camel_payload()
-
-    if not payload.get("testingStrategy"):
-        # Task 67 acceptance: testing_strategy must ALWAYS be populated.
-        payload["testingStrategy"] = (
-            "Run the repository test suite against each step's touched files."
-        )
-        plan.testing_strategy = payload["testingStrategy"]
+    # Task 67: a missing testing_strategy never reaches persistence — the
+    # generator raises PlanValidationError and the fallback plan carries one.
 
     return await _persist_plan(
         run_id=run_id,
@@ -170,6 +271,7 @@ async def generate_work_plan_activity(
         actor_user_id=triggered_by_user_id,
         system_prompt=PLAN_SYSTEM_PROMPT,
         user_prompt=user_prompt,
+        rag_chunks=rag_chunks,
     )
 
 
@@ -197,9 +299,11 @@ async def regenerate_work_plan_activity(
     previous_summary = str(previous_plan.get("summary") or "")
 
     repo_context = await _fetch_repo_context(repo_id)
+    extra_context, rag_chunks = await _build_plan_context(repo_id, org_id, title, body)
     user_prompt = (
-        f"Issue title: {title}\n\nIssue body:\n{body}\n\nRepository context:\n{repo_context}\n\n"
-        f"Steering instruction:\n{steering_instruction}"
+        f"Issue title: {title}\n\nIssue body:\n{body}\n\nRepository context:\n{repo_context}"
+        + (f"\n\n{extra_context}" if extra_context else "")
+        + f"\n\nSteering instruction:\n{steering_instruction}"
     )
     plan, meta = await generate_work_plan(
         title,
@@ -209,13 +313,9 @@ async def regenerate_work_plan_activity(
         previous_summary=previous_summary,
         model_name=await resolve_run_model(org_id, repo_id),
         metadata={"run_id": run_id, "org_id": org_id, "repo_id": repo_id},
+        extra_context=extra_context,
     )
     payload = plan.to_camel_payload()
-    if not payload.get("testingStrategy"):
-        payload["testingStrategy"] = (
-            "Run the repository test suite against each step's touched files."
-        )
-        plan.testing_strategy = payload["testingStrategy"]
 
     history.append(
         {
@@ -243,6 +343,7 @@ async def regenerate_work_plan_activity(
         actor_user_id=editor_user_id,
         system_prompt=PLAN_SYSTEM_PROMPT,
         user_prompt=user_prompt,
+        rag_chunks=rag_chunks,
     )
     out["plan_edit_history"] = history
     return out

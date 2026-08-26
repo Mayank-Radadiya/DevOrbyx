@@ -35,13 +35,16 @@ def test_commit_summary_result_schema_valid():
     """Verifies that CommitSummaryResult validates all schema fields."""
     result = CommitSummaryResult.model_validate(
         {
-            "summary": "Adds JWT refresh handling to the auth middleware.",
+            "what_changed": "Adds JWT refresh handling to the auth middleware.",
+            "why": "Access tokens expired mid-session causing 401s.",
+            "impact": "Sessions now renew transparently; no client changes needed.",
             "change_type": "bugfix",
             "risk_level": "medium",
             "affected_areas": ["auth", "api/middleware"],
         }
     )
-    assert result.summary.startswith("Adds JWT")
+    assert result.what_changed.startswith("Adds JWT")
+    assert result.why and result.impact
     assert result.change_type == CommitChangeType.BUGFIX
     assert result.risk_level == CommitRiskLevel.MEDIUM
     assert result.affected_areas == ["auth", "api/middleware"]
@@ -50,12 +53,14 @@ def test_commit_summary_result_schema_valid():
 def test_commit_summary_result_schema_invalid_enum():
     """Verifies that invalid enum values raise ValidationError."""
     with pytest.raises(pydantic.ValidationError):
-        CommitSummaryResult.model_validate({"summary": "test", "change_type": "nonsense"})
+        CommitSummaryResult.model_validate(
+            {"what_changed": "t", "why": "w", "impact": "i", "change_type": "nonsense"}
+        )
 
 
 def test_commit_summary_result_defaults():
     """Verifies defaults for optional fields."""
-    result = CommitSummaryResult(summary="Only a summary is required.")
+    result = CommitSummaryResult(what_changed="w", why="y", impact="i")
     assert result.change_type == CommitChangeType.OTHER
     assert result.risk_level == CommitRiskLevel.LOW
     assert result.affected_areas == []
@@ -71,7 +76,7 @@ def test_create_safe_fallback_uses_first_line_of_message():
         commit_message="Fix race condition in SSE relay\n\nLong body...",
         error_reason=None,
     )
-    assert fallback.summary == "Fix race condition in SSE relay"
+    assert fallback.what_changed == "Fix race condition in SSE relay"
     assert fallback.change_type == CommitChangeType.OTHER
 
 
@@ -80,7 +85,8 @@ def test_create_safe_fallback_includes_error_reason():
         commit_message="chore: bump deps",
         error_reason="Rate limit exceeded",
     )
-    assert "AI summary unavailable: Rate limit exceeded" in fallback.summary
+    assert "AI summary unavailable: Rate limit exceeded" in fallback.what_changed
+    assert "Rate limit exceeded" in fallback.why
 
 
 def test_build_prompts_fences_diff_and_truncates():
@@ -118,7 +124,9 @@ def _mock_success_response(result: dict) -> AsyncMock:
 async def test_call_litellm_commit_summary_success():
     mock_client = _mock_success_response(
         {
-            "summary": "Refactors the embedder retry loop into one shared helper.",
+            "what_changed": "Refactors the embedder retry loop into one shared helper.",
+            "why": "Deduplicates retry logic across embedder call sites.",
+            "impact": "No behavior change; fewer duplicate paths to maintain.",
             "change_type": "refactor",
             "risk_level": "low",
             "affected_areas": ["apps/api/app/ingestion"],
@@ -137,7 +145,7 @@ async def test_call_litellm_commit_summary_success():
 
     assert result.change_type == CommitChangeType.REFACTOR
     assert result.risk_level == CommitRiskLevel.LOW
-    assert "embedder" in result.summary
+    assert "embedder" in result.what_changed
 
     payload = mock_client.post.call_args.kwargs["json"]
     assert payload["response_format"]["json_schema"]["strict"] is True
@@ -164,8 +172,8 @@ async def test_call_litellm_commit_summary_fallback_on_http_error():
         fallback_message="fix: the thing",
     )
 
-    assert result.summary.startswith("fix: the thing")
-    assert "Server error 503" in result.summary
+    assert result.what_changed.startswith("fix: the thing")
+    assert "Server error 503" in result.what_changed
 
 
 @pytest.mark.asyncio
@@ -186,14 +194,16 @@ async def test_call_litellm_commit_summary_fallback_on_invalid_json():
         fallback_message="docs: readme",
     )
 
-    assert result.summary.startswith("docs: readme")
+    assert result.what_changed.startswith("docs: readme")
 
 
 @pytest.mark.asyncio
 async def test_generate_commit_summary_end_to_end_with_mock_client():
     mock_client = _mock_success_response(
         {
-            "summary": "Adds a per-repo toggle for AI PR review.",
+            "what_changed": "Adds a per-repo toggle for AI PR review.",
+            "why": "Teams want to opt out of automated reviews per repository.",
+            "impact": "Webhook handler skips enqueueing when the toggle is off.",
             "change_type": "feature",
             "risk_level": "medium",
             "affected_areas": ["webhooks", "db/schema"],
@@ -211,7 +221,7 @@ async def test_generate_commit_summary_end_to_end_with_mock_client():
 
     assert isinstance(result, CommitSummaryResult)
     assert result.change_type == CommitChangeType.FEATURE
-    assert "toggle" in result.summary
+    assert "toggle" in result.what_changed
 
 
 # =============================================================================
@@ -222,7 +232,9 @@ async def test_generate_commit_summary_end_to_end_with_mock_client():
 @pytest.mark.asyncio
 async def test_generate_commit_summary_activity_success(monkeypatch):
     expected = CommitSummaryResult(
-        summary="Patches XSS vector in markdown renderer.",
+        what_changed="Patches XSS vector in markdown renderer.",
+        why="Unsanitized HTML reached the DOM via user markdown.",
+        impact="Rendered markdown is now escaped; closes the reported XSS vector.",
         change_type=CommitChangeType.BUGFIX,
         risk_level=CommitRiskLevel.HIGH,
         affected_areas=["ui/markdown"],
@@ -262,7 +274,7 @@ async def test_generate_commit_summary_activity_fallback_is_never_raised(monkeyp
     )
 
     assert output["status"] == "fallback_error"
-    assert output["summary_result"]["summary"].startswith("fix: login flow")
+    assert output["summary_result"]["what_changed"].startswith("fix: login flow")
     assert "LLM exploded" in output["error"]
 
 

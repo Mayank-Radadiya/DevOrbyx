@@ -188,11 +188,12 @@ export function RepoAskView({
                       className="rounded-md border border-border/60 bg-background/80 p-2.5 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyCitation(src.citationLabel)}
-                          title="Click to copy citation path"
-                          className="flex items-center gap-1.5 font-mono text-foreground hover:text-primary transition-colors text-left"
+                        <a
+                          href={citationUrl(repoFullName, src.filePath, src.startLine, src.endLine)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title={`Open ${src.citationLabel} on GitHub`}
+                          className="flex items-center gap-1.5 font-mono text-foreground hover:text-primary hover:underline transition-colors text-left"
                         >
                           <FileCode2 className="size-3.5 shrink-0 text-muted-foreground" />
                           <span className="font-semibold">{src.filePath}</span>
@@ -204,7 +205,7 @@ export function RepoAskView({
                                 : ""}
                             </Badge>
                           )}
-                        </button>
+                        </a>
                         <div className="flex items-center gap-2">
                           {typeof src.similarity === "number" && (
                             <span className="text-[10px] text-muted-foreground">
@@ -236,20 +237,32 @@ export function RepoAskView({
                     </div>
                   ))
                 : citations.map((file) => (
-                    <button
+                    <span
                       key={file}
-                      type="button"
-                      onClick={() => handleCopyCitation(file)}
-                      className="inline-flex max-w-full items-center gap-1.5 rounded border border-input bg-background px-2 py-1 font-mono text-xs hover:border-primary/50 transition-colors mr-1.5 mb-1.5"
+                      className="inline-flex max-w-full items-center gap-1.5 rounded border border-input bg-background px-2 py-1 font-mono text-xs mr-1.5 mb-1.5"
                     >
-                      <FileCode2 className="size-3 shrink-0 text-muted-foreground" />
-                      <span className="truncate">{file}</span>
-                      {copiedFile === file ? (
-                        <Check className="size-3 text-success shrink-0" />
-                      ) : (
-                        <Copy className="size-3 text-muted-foreground shrink-0" />
-                      )}
-                    </button>
+                      <a
+                        href={citationUrl(repoFullName, file)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Open ${file} on GitHub`}
+                        className="inline-flex items-center gap-1.5 truncate hover:text-primary hover:underline transition-colors"
+                      >
+                        <FileCode2 className="size-3 shrink-0 text-muted-foreground" />
+                        <span className="truncate">{file}</span>
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyCitation(file)}
+                        aria-label="Copy citation path"
+                      >
+                        {copiedFile === file ? (
+                          <Check className="size-3 text-success shrink-0" />
+                        ) : (
+                          <Copy className="size-3 text-muted-foreground shrink-0" />
+                        )}
+                      </button>
+                    </span>
                   ))}
             </div>
           )}
@@ -301,6 +314,19 @@ export function RepoAskView({
       </form>
     </div>
   );
+}
+
+function citationUrl(
+  repoFullName: string,
+  filePath: string,
+  startLine?: number | null,
+  endLine?: number | null
+): string {
+  const anchor =
+    startLine != null && startLine > 0
+      ? `#L${startLine}${endLine && endLine !== startLine ? `-L${endLine}` : ""}`
+      : "";
+  return `https://github.com/${repoFullName}/blob/HEAD/${filePath}${anchor}`;
 }
 
 function extractLatestCitationData(data: unknown[] | undefined): {

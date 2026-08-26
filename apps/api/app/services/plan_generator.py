@@ -14,12 +14,17 @@ logger = logging.getLogger("devorbyx.services.plan_generator")
 PLAN_SYSTEM_PROMPT = (
     "You are a senior software engineer producing an implementation work plan for a GitHub "
     "issue. Respond ONLY with JSON matching the requested schema. The 'testing_strategy' "
-    "field MUST always be populated with a concrete verification approach. Estimate scope "
-    "realistically in estimated_total_files / estimated_total_lines. Keep steps small and "
-    "ordered; list every repo-relative file path each step will touch."
+    "field MUST always be populated with a concrete verification approach — plans without "
+    "one are rejected. Estimate scope realistically in estimated_total_files / "
+    "estimated_total_lines and per-step estimated_lines. Keep steps small and ordered; for "
+    "each step list every repo-relative path in files_to_modify."
 )
 
 RETRY_POLICY_ATTEMPTS = 2
+
+
+class PlanValidationError(ValueError):
+    """Raised when the LLM returns a plan missing required fields (Task 67)."""
 
 
 def _litellm_base_url() -> str:
@@ -34,14 +39,18 @@ async def call_litellm_plan(
     previous_summary: str | None = None,
     model_name: str | None = None,
     metadata: dict | None = None,
+    extra_context: str | None = None,
 ) -> tuple[WorkPlanResult, dict]:
     """Call the LiteLLM proxy for a structured work plan (issue_triage pattern).
 
     Returns (plan, meta) where meta carries model/raw usage for snapshot logging.
+    Raises PlanValidationError when the LLM omits testing_strategy.
     """
     user_content = (
         f"Issue title: {title}\n\nIssue body:\n{body}\n\nRepository context:\n{repo_context}"
     )
+    if extra_context:
+        user_content += f"\n\n{extra_context}"
     if steering_instruction:
         user_content += (
             f"\n\nThe user steers this regeneration with the following instruction:\n"
@@ -69,9 +78,18 @@ async def call_litellm_plan(
                             "properties": {
                                 "id": {"type": "string"},
                                 "description": {"type": "string"},
-                                "files": {"type": "array", "items": {"type": "string"}},
+                                "files_to_modify": {
+                                    "type": "array",
+                                    "items": {"type": "string"},
+                                },
+                                "estimated_lines": {"type": "integer", "minimum": 0},
                             },
-                            "required": ["id", "description", "files"],
+                            "required": [
+                                "id",
+                                "description",
+                                "files_to_modify",
+                                "estimated_lines",
+                            ],
                         },
                     },
                     "risk_assessment": {
@@ -133,6 +151,10 @@ async def call_litellm_plan(
                 choice = data["choices"][0]
                 content = choice["message"]["content"]
                 parsed = WorkPlanResult.model_validate(json.loads(content))
+                # Task 67 acceptance: testing_strategy is NOT optional — a plan
+                # without one is a hard error (never a null-strategy plan).
+                if not (parsed.testing_strategy or "").strip():
+                    raise PlanValidationError("LLM returned a work plan without testing_strategy")
                 usage = data.get("usage") or {}
                 meta = {
                     "model": data.get("model") or payload["model"],
@@ -157,7 +179,7 @@ def create_safe_fallback_plan(title: str) -> WorkPlanResult:
             WorkPlanStep(
                 id="step-1",
                 description="Investigate the issue and implement a fix manually.",
-                files=[],
+                files_to_modify=[],
             )
         ],
         risk_assessment=None,
@@ -179,10 +201,13 @@ async def generate_work_plan(
     previous_summary: str | None = None,
     model_name: str | None = None,
     metadata: dict | None = None,
+    extra_context: str | None = None,
 ) -> tuple[WorkPlanResult, dict | None]:
     """Generate a work plan; never raises — falls back deterministically.
 
     Returns (plan, meta) — meta is None when the deterministic fallback was used.
+    A missing testing_strategy from the LLM is a PlanValidationError inside
+    call_litellm_plan; the fallback below always carries a strategy.
     """
     try:
         result, meta = await call_litellm_plan(
@@ -193,6 +218,7 @@ async def generate_work_plan(
             previous_summary=previous_summary,
             model_name=model_name,
             metadata=metadata,
+            extra_context=extra_context,
         )
         return result, meta
     except Exception as exc:

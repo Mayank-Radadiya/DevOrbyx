@@ -131,6 +131,12 @@ async def rogue_agent_rollback_activity(run_id: str, org_id: str) -> dict:
     # 1. Tear down the sandbox unconditionally.
     torn = await teardown_sandbox_activity(run_id)
 
+    # 1b. Tasks 89: delete the remote branch / close any PR via Octokit
+    #     (web internal API). Best-effort — never masks the rollback.
+    from app.activities.run_execution import cleanup_run_branch_activity
+
+    cleaned = await cleanup_run_branch_activity(run_id)
+
     # 2. Notify the triggering user, falling back to an org owner. The
     #    notifications activity REQUIRES a user_id — it does not resolve one.
     #    Best-effort: must not mask the rollback itself.
@@ -165,4 +171,9 @@ async def rogue_agent_rollback_activity(run_id: str, org_id: str) -> dict:
     except Exception as exc:  # noqa: BLE001
         activity.logger.warning("rollback notification failed for run %s: %s", run_id, exc)
 
-    return {"rolled_back": True, "torn_down": torn.get("torn_down"), "run_id": run_id}
+    return {
+        "rolled_back": True,
+        "torn_down": torn.get("torn_down"),
+        "branch_cleanup": cleaned,
+        "run_id": run_id,
+    }

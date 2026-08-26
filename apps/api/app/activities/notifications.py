@@ -40,6 +40,24 @@ async def resolve_notification_recipient(org_id: str) -> str | None:
         return None
 
 
+@activity.defn(name="get_maintainer_recipients_activity")
+async def get_maintainer_recipients_activity(org_id: str) -> list[str]:
+    """Task 81: user_ids of every Owner/Maintainer in the org (approval recipients)."""
+    pool = await get_db_pool()
+    if pool is None:
+        return []
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT DISTINCT user_id
+            FROM org_memberships
+            WHERE org_id = $1::uuid AND role IN ('owner', 'maintainer')
+            """,
+            normalize_uuid(org_id),
+        )
+    return [str(r["user_id"]) for r in rows]
+
+
 @activity.defn(name="send_in_app_notification_activity")
 async def send_in_app_notification_activity(payload: dict[str, Any]) -> dict[str, Any]:
     """Sends an in-app notification to a user via the Next.js internal notifications API.

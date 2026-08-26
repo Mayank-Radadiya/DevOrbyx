@@ -1006,12 +1006,13 @@ async def test_async_pre_call_hook_live_postgres_budget_enforcement():
             await conn.execute(
                 """
                 INSERT INTO budget_caps (
-                    org_id, repo_id, cap_type, cap_amount, current_spend
-                ) VALUES ($1, NULL, 'per_org_monthly', $2, $3)
+                    org_id, repo_id, cap_type, cap_amount, current_spend, created_by_user_id
+                ) VALUES ($1, NULL, 'per_org_monthly', $2, $3, $4)
                 """,
                 org_id,
                 Decimal("100.00"),
                 Decimal("100.500000"),
+                user_id,
             )
 
         # Org-level check should now trigger budget exceeded

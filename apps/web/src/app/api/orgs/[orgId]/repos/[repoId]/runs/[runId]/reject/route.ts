@@ -82,7 +82,11 @@ export const POST = withRole("maintainer", async (req: NextRequest, ctx) => {
 
     return NextResponse.json({ success: true, status: "rejected" }, { status: 200 });
   } catch (error: unknown) {
-    const err = error as { message?: string };
+    // Task 70/80: workflow already completed/expired → structured 409, not a 500.
+    const err = error as { name?: string; message?: string };
+    if (err?.name === "WorkflowNotFoundError") {
+      return NextResponse.json({ error: "Run workflow is no longer active" }, { status: 409 });
+    }
     return NextResponse.json(
       { error: "Failed to reject run", details: err?.message || "Internal error" },
       { status: 500 }

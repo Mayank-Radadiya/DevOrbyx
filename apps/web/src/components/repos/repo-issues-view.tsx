@@ -66,6 +66,14 @@ const PRIORITY_BADGE: Record<string, "destructive" | "warning" | "info" | "secon
   low: "secondary",
 };
 
+const TYPE_BADGE: Record<string, "error" | "info" | "secondary" | "warning" | "outline"> = {
+  bug: "error",
+  feature: "info",
+  docs: "secondary",
+  chore: "warning",
+  other: "outline",
+};
+
 const DIFFICULTY_BADGE: Record<string, "success" | "warning" | "destructive" | "secondary"> = {
   easy: "success",
   medium: "warning",
@@ -73,6 +81,7 @@ const DIFFICULTY_BADGE: Record<string, "success" | "warning" | "destructive" | "
 };
 
 const CLASSIFICATIONS = ["bug", "feature_request", "question", "spam", "other"] as const;
+const TYPES = ["bug", "feature", "docs", "chore", "other"] as const;
 const PRIORITIES = ["low", "medium", "high", "critical"] as const;
 const DIFFICULTIES = ["easy", "medium", "hard"] as const;
 const CONFIDENCE_THRESHOLDS = [
@@ -93,6 +102,7 @@ function TriageBadges({ triage }: { triage: IssueTriageData | null }) {
           {triage.classification}
         </Badge>
       )}
+      {triage.type && <Badge variant={TYPE_BADGE[triage.type] ?? "outline"}>{triage.type}</Badge>}
       {triage.difficulty && (
         <Badge variant={DIFFICULTY_BADGE[triage.difficulty] ?? "secondary"}>
           {triage.difficulty}
@@ -126,6 +136,7 @@ export function RepoIssuesView({
 }) {
   const [stateFilter, setStateFilter] = useState("all");
   const [classificationFilter, setClassificationFilter] = useState("all");
+  const [typeFilter, setTypeFilter] = useState("all");
   const [difficultyFilter, setDifficultyFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [confidenceThreshold, setConfidenceThreshold] = useState("all");
@@ -139,6 +150,9 @@ export function RepoIssuesView({
         classificationFilter !== "all" &&
         (!triage || triage.classification !== classificationFilter)
       ) {
+        return false;
+      }
+      if (typeFilter !== "all" && (!triage || triage.type !== typeFilter)) {
         return false;
       }
       if (difficultyFilter !== "all" && (!triage || triage.difficulty !== difficultyFilter)) {
@@ -159,6 +173,7 @@ export function RepoIssuesView({
     issues,
     stateFilter,
     classificationFilter,
+    typeFilter,
     difficultyFilter,
     priorityFilter,
     confidenceThreshold,
@@ -187,6 +202,19 @@ export function RepoIssuesView({
             {CLASSIFICATIONS.map((c) => (
               <SelectItem key={c} value={c}>
                 {c.replace("_", " ")}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={typeFilter} onValueChange={setTypeFilter}>
+          <SelectTrigger className="w-[120px]">
+            <SelectValue placeholder="Type" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All types</SelectItem>
+            {TYPES.map((t) => (
+              <SelectItem key={t} value={t}>
+                {t}
               </SelectItem>
             ))}
           </SelectContent>

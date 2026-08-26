@@ -50,8 +50,8 @@ def _make_plan(summary: str = "Refactor auth module") -> WorkPlanResult:
     return WorkPlanResult(
         summary=summary,
         steps=[
-            WorkPlanStep(id="s1", description="Update middleware", files=["src/auth.ts"]),
-            WorkPlanStep(id="s2", description="Add tests", files=["tests/auth.test.ts"]),
+            WorkPlanStep(id="s1", description="Update middleware", files_to_modify=["src/auth.ts"]),
+            WorkPlanStep(id="s2", description="Add tests", files_to_modify=["tests/auth.test.ts"]),
         ],
         risk_assessment=WorkPlanRiskAssessment(
             blast_radius="low", modified_files_count=2, critical_files_count=0
@@ -124,6 +124,16 @@ def _mock_notify(track: list | None = None):
         if track is not None:
             track.append(payload)
         return {"success": True}
+
+    return inner
+
+
+def _mock_record_event(track: list | None = None):
+    @activity.defn(name="record_run_event_activity")
+    async def inner(run_id: str, event_type: str, summary: str):
+        if track is not None:
+            track.append({"event_type": event_type, "summary": summary})
+        return {"event_id": str(uuid.uuid4())}
 
     return inner
 
@@ -319,7 +329,9 @@ async def test_generate_work_plan_activity_persists_and_backfills_testing_strate
     mock_pool = _mock_db(mock_conn)
 
     fallback_plan = _make_plan()
-    fallback_plan.testing_strategy = ""  # force backfill path
+    # Task 67: testing_strategy is validated at the LLM boundary (PlanValidationError);
+    # activity persists whatever validated plan it receives.
+    fallback_plan.testing_strategy = "Run pytest suite"
     meta = {
         "model": "gpt-4o-mini",
         "raw_content": "{}",
@@ -332,6 +344,12 @@ async def test_generate_work_plan_activity_persists_and_backfills_testing_strate
         patch(
             "app.activities.run_planning.generate_work_plan",
             AsyncMock(return_value=(fallback_plan, meta)),
+        ),
+        # Task 67: context builder + emit_event hit extra queries; stub the
+        # event writer so the snapshot's event_id is deterministic here.
+        patch(
+            "app.activities.run_planning.emit_event",
+            AsyncMock(return_value={"id": str(event_row["id"])}),
         ),
     ):
         out = await generate_work_plan_activity(
@@ -356,6 +374,16 @@ async def test_generate_work_plan_activity_persists_and_backfills_testing_strate
 # =============================================================================
 
 
+def _mock_recipients():
+    """Task 81 fan-out source; empty list keeps notify loop to the requester."""
+
+    @activity.defn(name="get_maintainer_recipients_activity")
+    async def fn(org_id: str):
+        return []
+
+    return fn
+
+
 @pytest.mark.asyncio
 async def test_workflow_approve_happy_path():
     """Generate plan → awaiting_approval → approve signal → approved."""
@@ -369,7 +397,9 @@ async def test_workflow_approve_happy_path():
             activities=[
                 _mock_update(),
                 _mock_generate(),
+                _mock_record_event(),
                 _mock_notify(),
+                _mock_recipients(),
                 _mock_provision(),
                 _mock_execute_loop(),
                 _mock_teardown(),
@@ -412,7 +442,9 @@ async def test_workflow_reject_path_records_reason():
             activities=[
                 _mock_update(),
                 _mock_generate(),
+                _mock_record_event(),
                 _mock_notify(),
+                _mock_recipients(),
                 _mock_provision(),
                 _mock_execute_loop(),
                 _mock_teardown(),
@@ -458,7 +490,9 @@ async def test_workflow_steering_regenerates_before_decision():
             activities=[
                 _mock_update(),
                 _mock_generate(),
+                _mock_record_event(),
                 _mock_notify(),
+                _mock_recipients(),
                 _mock_provision(),
                 _mock_execute_loop(),
                 _mock_teardown(),
@@ -512,7 +546,9 @@ async def test_workflow_first_signal_wins():
             activities=[
                 _mock_update(),
                 _mock_generate(),
+                _mock_record_event(),
                 _mock_notify(),
+                _mock_recipients(),
                 _mock_provision(),
                 _mock_execute_loop(),
                 _mock_teardown(),
@@ -556,7 +592,9 @@ async def test_workflow_missing_run_fails_with_application_error():
             activities=[
                 _mock_update(fail_on_status="awaiting_approval"),
                 _mock_generate(),
+                _mock_record_event(),
                 _mock_notify(),
+                _mock_recipients(),
                 _mock_provision(),
                 _mock_execute_loop(),
                 _mock_teardown(),
@@ -645,7 +683,9 @@ async def test_workflow_gate_a_auto_reject_then_steering_recovery():
             activities=[
                 mock_update,
                 _mock_generate(),
+                _mock_record_event(),
                 _mock_notify(),
+                _mock_recipients(),
                 _mock_provision(),
                 _mock_execute_loop(),
                 _mock_teardown(),
@@ -669,9 +709,10 @@ async def test_workflow_gate_a_auto_reject_then_steering_recovery():
                 task_queue=task_queue,
             )
 
-            # Wait for the auto-rejection to land.
+            # Wait for the auto-rejection to land. The status write happens
+            # before the violation persist, so wait for both before asserting.
             for _ in range(100):
-                if "auto_rejected" in statuses:
+                if "auto_rejected" in statuses and persisted:
                     break
                 await asyncio.sleep(0.05)
             assert "auto_rejected" in statuses
@@ -710,7 +751,9 @@ async def test_workflow_gate_b_rogue_agent_rollback():
             activities=[
                 _mock_update(),
                 _mock_generate(),
+                _mock_record_event(),
                 _mock_notify(),
+                _mock_recipients(),
                 _mock_provision(),
                 _mock_execute_loop(),
                 _mock_teardown(),
@@ -754,7 +797,9 @@ async def test_workflow_budget_pause_then_resume():
             activities=[
                 _mock_update(),
                 _mock_generate(),
+                _mock_record_event(),
                 _mock_notify(),
+                _mock_recipients(),
                 _mock_provision(),
                 _mock_execute_loop_budget(calls),
                 _mock_teardown(),
@@ -811,7 +856,9 @@ async def test_workflow_command_timeout_kills_run():
             activities=[
                 _mock_update(),
                 _mock_generate(),
+                _mock_record_event(),
                 _mock_notify(),
+                _mock_recipients(),
                 _mock_provision(),
                 _mock_execute_loop_timeout(),
                 mock_teardown,
