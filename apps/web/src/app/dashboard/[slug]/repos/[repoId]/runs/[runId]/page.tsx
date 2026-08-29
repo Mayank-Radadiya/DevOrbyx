@@ -181,6 +181,35 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
   const remainingBudget =
     orgCap != null ? Number(orgCap.capAmount) - Number(orgCap.currentSpend) : null;
 
+  const initialEventRows = await db
+    .select({
+      id: agentEventLogs.id,
+      runId: agentEventLogs.runId,
+      orgId: agentEventLogs.orgId,
+      repoId: agentEventLogs.repoId,
+      timestamp: agentEventLogs.timestamp,
+      eventType: agentEventLogs.eventType,
+      summaryText: agentEventLogs.summaryText,
+      actorId: agentEventLogs.actorId,
+      costDelta: agentEventLogs.costDelta,
+    })
+    .from(agentEventLogs)
+    .where(eq(agentEventLogs.runId, run.id))
+    .orderBy(asc(agentEventLogs.timestamp))
+    .limit(500);
+
+  const initialEvents = initialEventRows.map((r) => ({
+    id: r.id,
+    run_id: r.runId,
+    org_id: r.orgId,
+    repo_id: r.repoId,
+    timestamp: r.timestamp.toISOString(),
+    event_type: r.eventType,
+    summary_text: r.summaryText,
+    actor_id: r.actorId,
+    cost_delta: Number(r.costDelta),
+  }));
+
   return (
     <div className="min-h-screen bg-background p-4 sm:p-8">
       <div className="mx-auto max-w-4xl space-y-6">
@@ -228,6 +257,7 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
           repoFullName={repo.fullName}
           snapshots={snapshotRows}
           testResults={testResults}
+          initialEvents={initialEvents}
         />
       </div>
     </div>

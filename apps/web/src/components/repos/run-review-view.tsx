@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { RunStatusBadge } from "@/components/runs/run-status-badge";
 import { RunEventFeed } from "@/components/runs/run-event-feed";
 import { ContextSnapshots, type SnapshotView } from "@/components/runs/context-snapshots";
-import { useRunEvents } from "@/lib/hooks/use-run-events";
+import { useRunEvents, type RunEvent } from "@/lib/hooks/use-run-events";
 import type { CostEstimate } from "@/lib/cost-estimator";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
@@ -82,6 +82,7 @@ interface RunReviewViewProps {
   remainingBudget?: number | null;
   /** Task 98: latest lint/test runs pulled from agent_event_logs (tests_run). */
   testResults?: TestingResultsView | null;
+  initialEvents?: RunEvent[];
 }
 
 const ACTIVE_ROLES = new Set(["owner", "maintainer", "contributor"]);
@@ -103,8 +104,15 @@ export function RunReviewView({
   costEstimate = null,
   remainingBudget = null,
   testResults = null,
+  initialEvents = [],
 }: RunReviewViewProps) {
-  const { events, connected, loading } = useRunEvents(orgId, repoId, runId, initialRun.status);
+  const { events, connected, loading } = useRunEvents(
+    orgId,
+    repoId,
+    runId,
+    initialRun.status,
+    initialEvents
+  );
   const router = useRouter();
   const [run, setRun] = useState<RunDetail>(initialRun);
   const [busy, setBusy] = useState<string | null>(null);

@@ -195,6 +195,7 @@ services:
       - devorbyx
 
   sse-relay:
+    profiles: ["services"]
     build:
       context: ..
       dockerfile: services/sse-relay/Dockerfile

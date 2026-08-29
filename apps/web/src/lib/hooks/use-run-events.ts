@@ -36,11 +36,12 @@ export function useRunEvents(
   orgId: string,
   repoId: string,
   runId: string,
-  initialStatus?: string
+  initialStatus?: string,
+  initialEvents: RunEvent[] = []
 ): UseRunEventsResult {
-  const [events, setEvents] = useState<RunEvent[]>([]);
+  const [events, setEvents] = useState<RunEvent[]>(initialEvents);
   const [connected, setConnected] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initialEvents.length === 0);
 
   useEffect(() => {
     if (!orgId || !repoId || !runId) return;

@@ -13,6 +13,7 @@ const TEST_ENV_KEYS = [
   "BETTER_AUTH_SECRET",
   "BETTER_AUTH_URL",
   "NEXT_PUBLIC_APP_URL",
+  "SSE_TOKEN_SECRET",
 ] as const;
 
 /** Minimal .env.test parser (KEY=VALUE lines, # comments). */

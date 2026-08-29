@@ -1,0 +1,133 @@
+import { expect, test } from "@playwright/test";
+import { mockExternalApis } from "./helpers/mocks";
+
+const billingState = "tests/e2e/.auth/billing.json";
+const REPO_ID = "aaaaaaaa-bbbb-cccc-dddd-111111111111";
+const RUN_AWAITING_ID = "11111111-aaaa-bbbb-cccc-111111111111";
+const RUN_ACTIVE_ID = "22222222-aaaa-bbbb-cccc-222222222222";
+const RUN_COMPLETED_ID = "33333333-aaaa-bbbb-cccc-333333333333";
+
+test.describe("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
+  test.use({ storageState: billingState });
+
+  test.beforeEach(({ page }) => mockExternalApis(page));
+
+  test("displays connected repository and issue triage metadata", async ({ page }) => {
+    await page.goto("/dashboard/billing-org");
+
+    // Repository is listed in org overview
+    await expect(page.getByText("billing-org/sample-repo")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("Ready")).toBeVisible();
+
+    // Visit the repo's issues page directly
+    await page.goto(`/dashboard/billing-org/repos/${REPO_ID}/issues`);
+    await expect(page.getByRole("heading", { name: /Issues/i })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("Fix authentication timeout bug")).toBeVisible();
+    await expect(page.getByText("Bug").first()).toBeVisible();
+  });
+
+  test("launches Start Run Wizard and fills run details", async ({ page }) => {
+    test.setTimeout(60000);
+    await page.goto(`/dashboard/billing-org/repos/${REPO_ID}/runs`);
+
+    const startButton = page.getByTestId("start-run-button");
+    await expect(startButton).toBeVisible({ timeout: 15000 });
+    await startButton.click();
+
+    const wizard = page.getByTestId("start-run-wizard");
+    await expect(wizard).toBeVisible();
+
+    const titleInput = page.getByTestId("run-title-input");
+    await titleInput.fill("Automated E2E Test Run");
+
+    const nextButton = page.getByTestId("wizard-next");
+    await nextButton.click();
+
+    // Step 2: Issue selection
+    const searchInput = page.getByTestId("issue-search-input");
+    await expect(searchInput).toBeVisible();
+
+    const issueOption = page.locator('button[data-testid^="issue-option-"]').first();
+    await expect(issueOption).toBeVisible({ timeout: 30000 });
+    await issueOption.click();
+
+    await page.getByTestId("wizard-next").click();
+
+    // Step 3: Review step
+    await expect(page.getByText(/Step 3 of 3/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("Automated E2E Test Run")).toBeVisible();
+    await expect(page.getByTestId("wizard-start")).toBeVisible();
+  });
+
+  test("renders work plan, pre-run cost estimation, and approval controls for awaiting_approval run", async ({
+    page,
+  }) => {
+    await page.goto(`/dashboard/billing-org/repos/${REPO_ID}/runs/${RUN_AWAITING_ID}`);
+
+    // Status badge is Awaiting approval
+    await expect(page.getByText("Awaiting approval")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("model: gpt-4o").first()).toBeVisible();
+
+    // Pre-flight cost estimate
+    const costBanner = page.getByTestId("run-cost-estimate");
+    await expect(costBanner).toBeVisible();
+    await expect(costBanner).toContainText("Estimated cost:");
+
+    // Work plan card
+    await expect(page.getByText("Work Plan")).toBeVisible();
+    await expect(page.getByText("Update session expiration and refresh token logic")).toBeVisible();
+    await expect(page.getByText("1. Refactor session timeout duration")).toBeVisible();
+    await expect(page.getByText("2. Add unit tests for expiration")).toBeVisible();
+    await expect(page.getByText("Testing Strategy")).toBeVisible();
+    await expect(page.getByText("Run vitest auth test suite")).toBeVisible();
+
+    // Decision form with Approve and Reject actions
+    const decisionForm = page.getByTestId("run-decision-form");
+    await expect(decisionForm).toBeVisible();
+    await expect(decisionForm.getByRole("button", { name: "Approve plan" })).toBeVisible();
+    await expect(decisionForm.getByRole("button", { name: "Reject" })).toBeVisible();
+
+    // Steering textarea
+    await expect(page.getByPlaceholder(/Skip the database migration/i)).toBeVisible();
+  });
+
+  test("renders live activity feed and context snapshots for active run", async ({ page }) => {
+    await page.goto(`/dashboard/billing-org/repos/${REPO_ID}/runs/${RUN_ACTIVE_ID}`);
+
+    await expect(page.getByText("Executing")).toBeVisible({ timeout: 15000 });
+
+    // Live Activity Feed tab
+    await expect(page.getByText("Cloning repository into sandbox")).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("Applying patch to src/auth/session.ts")).toBeVisible();
+    await expect(page.getByText("Running vitest test suite")).toBeVisible();
+
+    // Switch to Snapshots tab
+    const snapshotsTab = page.getByRole("tab", { name: /Snapshots/i });
+    await expect(snapshotsTab).toBeVisible();
+    await snapshotsTab.click();
+
+    // Expand Step 1 accordion
+    const step1Button = page.getByRole("button", { name: /Step 1/i });
+    await expect(step1Button).toBeVisible();
+    await step1Button.click();
+
+    // Verify snapshot step 1 details
+    await expect(page.getByText("system prompt")).toBeVisible();
+    await expect(page.getByText("You are an autonomous AI coding agent.")).toBeVisible();
+    await expect(page.getByText("src/auth/session.ts")).toBeVisible();
+  });
+
+  test("renders completed run status and GitHub PR link", async ({ page }) => {
+    await page.goto(`/dashboard/billing-org/repos/${REPO_ID}/runs/${RUN_COMPLETED_ID}`);
+
+    await expect(page.getByText("Completed")).toBeVisible({ timeout: 15000 });
+
+    const prLink = page.getByTestId("run-pr-link");
+    await expect(prLink).toBeVisible();
+    await expect(prLink).toHaveAttribute(
+      "href",
+      "https://github.com/billing-org/sample-repo/pull/42"
+    );
+    await expect(prLink).toContainText("PR#42 ↗");
+  });
+});

@@ -69,16 +69,36 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
   }, [open, repoId, repos.length, orgId]);
 
   useEffect(() => {
-    if (!open || !activeRepoId || issues.length > 0) return;
+    if (!open || !activeRepoId) return;
+    let cancelled = false;
     setLoadingIssues(true);
     fetch(`/api/orgs/${orgId}/repos/${activeRepoId}/issues?page=1&pageSize=100`)
-      .then((res) => res.json())
-      .then((data: { success?: boolean; data?: IssueOption[]; issues?: IssueOption[] }) => {
-        setIssues(data.data ?? data.issues ?? []);
+      .then(async (res) => {
+        if (!res.ok) throw new Error("Failed to load issues");
+        return res.json();
       })
-      .catch(() => setIssues([]))
-      .finally(() => setLoadingIssues(false));
-  }, [open, activeRepoId, issues.length, orgId]);
+      .then((data: { success?: boolean; data?: IssueOption[]; issues?: any[] }) => {
+        if (cancelled) return;
+        const raw = (data.data ?? data.issues ?? []) as any[];
+        setIssues(
+          raw.map((i: any) => ({
+            id: i.id,
+            number: i.number ?? i.githubIssueNumber ?? i.github_issue_number ?? 0,
+            title: i.title,
+          }))
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setIssues([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingIssues(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, activeRepoId, orgId]);
 
   const filtered = useMemo(
     () =>
@@ -124,9 +144,12 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
   };
 
   return (
-    <Button onClick={() => setOpen(true)} data-testid="start-run-button" className="gap-1.5">
-      <Sparkles className="size-4" />
-      Start run
+    <>
+      <Button onClick={() => setOpen(true)} data-testid="start-run-button" className="gap-1.5">
+        <Sparkles className="size-4" />
+        Start run
+      </Button>
+
       <Dialog
         open={open}
         onOpenChange={(next: boolean) => {
@@ -311,6 +334,6 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </Button>
+    </>
   );
 }

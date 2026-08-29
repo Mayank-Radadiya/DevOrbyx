@@ -53,6 +53,7 @@ export default defineConfig({
       NEXT_PUBLIC_APP_URL: baseURL,
       DISABLE_REDIS_CACHE: "true",
       JACKSON_DB_ENGINE: "mem",
+      SSE_TOKEN_SECRET: testEnv.SSE_TOKEN_SECRET || "e2e-sse-token-secret-0123456789abcdef",
     },
   },
 });
