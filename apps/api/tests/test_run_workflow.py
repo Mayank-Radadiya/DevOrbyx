@@ -283,6 +283,23 @@ def _mock_regen(track: list | None = None):
     return fn
 
 
+def _mock_dispatch_takeover(track: list | None = None):
+    @activity.defn(name="dispatch_takeover_notification_activity")
+    async def fn(run_id: str, org_id: str, repo_id: str, user_id: str | None = None):
+        res = {
+            "notified_count": 2,
+            "recipients": ["user-maintainer-1", "user-maintainer-2"],
+            "summary": "Agent modified 3 files and successfully passed Gate B, but failed testing",
+            "action_url": f"https://github.com/org/repo/compare/main...devorbit/run-{run_id}",
+            "branch_name": f"devorbit/run-{run_id}",
+        }
+        if track is not None:
+            track.append(res)
+        return res
+
+    return fn
+
+
 # =============================================================================
 # 1. Activity unit tests
 # =============================================================================
@@ -916,7 +933,7 @@ async def test_workflow_human_takeover_from_test_failed_preserves_branch():
     """Task 143: The Handoff Preservation Test.
 
     When tests fail, maintainer initiates human_takeover.
-    Assert teardown_sandbox_activity is called, delete_github_branch_activity is called 0 times,
+    Assert teardown_sandbox_activity is called, branch deletion is called 0 times,
     and DB status transitions to human_takeover.
     """
     torn_sandboxes: list[str] = []
@@ -942,6 +959,8 @@ async def test_workflow_human_takeover_from_test_failed_preserves_branch():
             type="TestsFailed",
         )
 
+    takeover_track: list[dict] = []
+
     async with await WorkflowEnvironment.start_time_skipping() as env:
         task_queue = f"test-run-tq-{uuid.uuid4()}"
 
@@ -966,6 +985,7 @@ async def test_workflow_human_takeover_from_test_failed_preserves_branch():
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
                 _mock_regen_never(),
+                _mock_dispatch_takeover(track=takeover_track),
             ],
         ):
             await start_run_workflow(
@@ -1012,6 +1032,16 @@ async def test_workflow_human_takeover_from_test_failed_preserves_branch():
             # 4. Dedicated event was logged
             assert any(e["event_type"] == "human_takeover_initiated" for e in event_track)
 
+            # 5. Task 145: Takeover notification dispatched to maintainers
+            assert len(takeover_track) == 1
+            assert takeover_track[0]["notified_count"] == 2
+            assert "devorbit/run-" in takeover_track[0]["action_url"]
+            assert result["branch_name"] == f"devorbit/run-{RUN_ID}"
+            assert (
+                result["action_url"]
+                == f"https://github.com/org/repo/compare/main...devorbit/run-{RUN_ID}"
+            )
+
 
 @pytest.mark.asyncio
 async def test_workflow_human_takeover_from_budget_pause_preserves_branch():
@@ -1020,6 +1050,7 @@ async def test_workflow_human_takeover_from_budget_pause_preserves_branch():
     deleted_branches: list[str] = []
     status_track: list[str] = []
     calls: list[int] = []
+    takeover_track: list[dict] = []
 
     @activity.defn(name="teardown_sandbox_activity")
     async def mock_teardown(run_id: str):
@@ -1055,6 +1086,7 @@ async def test_workflow_human_takeover_from_budget_pause_preserves_branch():
                 _mock_gate_inputs(),
                 _mock_persist_rejection(),
                 _mock_regen_never(),
+                _mock_dispatch_takeover(track=takeover_track),
             ],
         ):
             await start_run_workflow(
@@ -1085,3 +1117,5 @@ async def test_workflow_human_takeover_from_budget_pause_preserves_branch():
             assert RUN_ID in torn_sandboxes
             assert len(deleted_branches) == 0
             assert status_track[-1] == "human_takeover"
+            assert len(takeover_track) == 1
+            assert takeover_track[0]["notified_count"] == 2

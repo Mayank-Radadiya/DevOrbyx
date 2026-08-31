@@ -20,6 +20,7 @@ with workflow.unsafe.imports_passed_through():
     from temporalio.exceptions import CancelledError as TemporalCancelledError
 
     from app.activities.notifications import (
+        dispatch_takeover_notification_activity,
         get_maintainer_recipients_activity,
         send_in_app_notification_activity,
     )
@@ -113,10 +114,15 @@ class RunWorkflow:
         """Task 98: maintainer fixed the commands; run tests again."""
         self._retry_tests_requested = True
 
-    async def _handle_human_takeover(self, run_id: str) -> dict[str, Any]:
-        """Handle human takeover (Task 143): tear down sandbox, update DB status,
-        log event; DO NOT delete branch.
+    async def _handle_human_takeover(self, input: RunWorkflowInput) -> dict[str, Any]:
+        """Handle human takeover (Tasks 143 & 145):
+        1. Tear down sandbox compute (preserving GitHub branch).
+        2. Update DB status to 'human_takeover'.
+        3. Record human_takeover_initiated event.
+        4. Aggregate progress summary & construct GitHub compare URL.
+        5. Dispatch takeover notification to org Maintainers and Owners.
         """
+        run_id = input.run_id
         try:
             await workflow.execute_activity(
                 teardown_sandbox_activity,
@@ -148,10 +154,29 @@ class RunWorkflow:
         except Exception:  # noqa: BLE001
             pass
 
+        takeover_notify_result = {}
+        try:
+            takeover_notify_result = await workflow.execute_activity(
+                dispatch_takeover_notification_activity,
+                args=[run_id, input.org_id, input.repo_id, self._human_takeover_by],
+                start_to_close_timeout=timedelta(minutes=1),
+                retry_policy=DEFAULT_RETRY,
+            )
+        except Exception as notify_exc:
+            workflow.logger.warning(
+                "dispatch_takeover_notification failed for run %s: %s",
+                run_id,
+                notify_exc,
+            )
+
         return {
             "status": "human_takeover",
             "run_id": run_id,
             "decided_by": self._human_takeover_by,
+            "branch_name": takeover_notify_result.get("branch_name"),
+            "summary": takeover_notify_result.get("summary"),
+            "action_url": takeover_notify_result.get("action_url"),
+            "notified_count": takeover_notify_result.get("notified_count", 0),
         }
 
     @workflow.run
@@ -242,7 +267,7 @@ class RunWorkflow:
                         )
                     )
                     if self._human_takeover_requested:
-                        return await self._handle_human_takeover(input.run_id)
+                        return await self._handle_human_takeover(input)
                     if self._decision is not None:
                         break
                     req, self._edit_request = self._edit_request, None
@@ -325,7 +350,7 @@ class RunWorkflow:
                     )
                 )
                 if self._human_takeover_requested:
-                    return await self._handle_human_takeover(input.run_id)
+                    return await self._handle_human_takeover(input)
                 if self._decision is not None:
                     break
                 req, self._edit_request = self._edit_request, None
@@ -496,7 +521,7 @@ class RunWorkflow:
                             )
                         )
                         if self._human_takeover_requested:
-                            return await self._handle_human_takeover(input.run_id)
+                            return await self._handle_human_takeover(input)
                         completed_steps = steps_done
                         # T92: dedicated resume event.
                         await workflow.execute_activity(
@@ -559,7 +584,7 @@ class RunWorkflow:
                         retry_policy=DEFAULT_RETRY,
                     )
                     if self._human_takeover_requested:
-                        return await self._handle_human_takeover(input.run_id)
+                        return await self._handle_human_takeover(input)
                     await workflow.execute_activity(
                         rogue_agent_rollback_activity,
                         args=[input.run_id, input.org_id],
@@ -630,7 +655,7 @@ class RunWorkflow:
                             lambda: self._retry_tests_requested or self._human_takeover_requested
                         )
                         if self._human_takeover_requested:
-                            return await self._handle_human_takeover(input.run_id)
+                            return await self._handle_human_takeover(input)
                         self._retry_tests_requested = False
                         # Fresh sandbox — the old one was torn down above.
                         await workflow.execute_activity(
@@ -654,7 +679,7 @@ class RunWorkflow:
 
                 # Stage 10 (Task 99): open the PR. Non-fatal on failure.
                 if self._human_takeover_requested:
-                    return await self._handle_human_takeover(input.run_id)
+                    return await self._handle_human_takeover(input)
 
                 await workflow.execute_activity(
                     update_run_status_activity,

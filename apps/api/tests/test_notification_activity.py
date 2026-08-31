@@ -1,7 +1,7 @@
 """Tests for in-app notification Temporal activity (Task 77)."""
 
 import uuid
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from temporalio.exceptions import ApplicationError
@@ -134,3 +134,182 @@ async def test_send_in_app_notification_activity_raises_on_http_error():
             await send_in_app_notification_activity(
                 {"user_id": str(uuid.uuid4()), "type": "error", "title": "Failure path"}
             )
+
+
+# =============================================================================
+# Task 145: Takeover Notification & Summary Tests
+# =============================================================================
+
+
+def test_build_github_diff_url():
+    """Constructs direct GitHub compare / diff URL."""
+    from app.services.notifications import build_github_diff_url
+
+    url = build_github_diff_url("org/repo", "main", "devorbit/run-12345678")
+    assert url == "https://github.com/org/repo/compare/main...devorbit/run-12345678"
+
+    # Fallback to main branch if empty
+    url2 = build_github_diff_url("owner/project", "", "feature-branch")
+    assert url2 == "https://github.com/owner/project/compare/main...feature-branch"
+
+    # Empty repo/branch handling
+    assert build_github_diff_url("", "main", "b1") == ""
+    assert build_github_diff_url("org/repo", "main", "") == "https://github.com/org/repo"
+
+
+def test_generate_takeover_summary_empty_commits():
+    """Edge case: Empty commits before takeover -> exact phrasing."""
+    from app.services.notifications import generate_takeover_summary
+
+    # No events
+    assert generate_takeover_summary([]) == "No code changes were made prior to handoff"
+
+    # Only plan events
+    events = [
+        {"event_type": "plan_generated", "summary_text": "Refactor auth"},
+        {"event_type": "status_changed", "summary_text": "awaiting_approval"},
+    ]
+    assert generate_takeover_summary(events) == "No code changes were made prior to handoff"
+
+
+def test_generate_takeover_summary_modified_files_gate_b_and_test_failed():
+    """Matches brief: Agent modified 3 files and successfully passed Gate B,
+    but failed testing.
+    """
+    from app.services.notifications import generate_takeover_summary
+
+    events = [
+        {"event_type": "agent_step", "summary_text": 'write_to_file {"TargetFile": "src/auth.ts"}'},
+        {
+            "event_type": "agent_step",
+            "summary_text": 'write_to_file {"TargetFile": "src/session.ts"}',
+        },
+        {
+            "event_type": "agent_step",
+            "summary_text": 'write_to_file {"TargetFile": "tests/auth.test.ts"}',
+        },
+        {
+            "event_type": "gate_b_passed",
+            "summary_text": "Actual diff passed No-Go Zones + Blast Radius checks",
+        },
+        {"event_type": "test_failed", "summary_text": "pytest failed: 1 failure"},
+    ]
+    summary = generate_takeover_summary(events)
+    assert summary == "Agent modified 3 files and successfully passed Gate B, but failed testing"
+
+
+def test_generate_takeover_summary_gate_b_passed_only():
+    """Modified files and passed Gate B without testing failure."""
+    from app.services.notifications import generate_takeover_summary
+
+    events = [
+        {
+            "event_type": "agent_step",
+            "summary_text": 'write_to_file {"TargetFile": "src/utils.ts"}',
+        },
+        {
+            "event_type": "agent_step",
+            "summary_text": 'write_to_file {"TargetFile": "src/index.ts"}',
+        },
+        {"event_type": "gate_b_passed", "summary_text": "Passed checks"},
+    ]
+    summary = generate_takeover_summary(events)
+    assert summary == "Agent modified 2 files and successfully passed Gate B"
+
+
+def test_generate_takeover_summary_gate_b_failed():
+    """Modified files but failed Gate B."""
+    from app.services.notifications import generate_takeover_summary
+
+    events = [
+        {"event_type": "agent_step", "summary_text": 'write_to_file {"TargetFile": "secrets.env"}'},
+        {
+            "event_type": "gate_b_rejected",
+            "summary_text": "Gate B rejected: touched forbidden zone",
+        },
+    ]
+    summary = generate_takeover_summary(events)
+    assert summary == "Agent modified 1 file, but failed Gate B"
+
+
+@pytest.mark.asyncio
+async def test_dispatch_takeover_notification_activity():
+    """Task 145: Aggregates summary, formats GitHub diff URL, and notifies maintainers."""
+    from app.activities.notifications import dispatch_takeover_notification_activity
+
+    run_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+    repo_id = str(uuid.uuid4())
+    maintainer1_id = str(uuid.uuid4())
+    maintainer2_id = str(uuid.uuid4())
+
+    mock_conn = AsyncMock()
+    mock_conn.fetchrow.return_value = {
+        "branch_name": "devorbit/run-test1234",
+        "status": "human_takeover",
+        "plan": {},
+        "full_name": "acme/backend",
+        "default_branch": "main",
+    }
+    mock_conn.fetch.side_effect = [
+        # agent_event_logs query
+        [
+            {
+                "event_type": "agent_step",
+                "summary_text": 'write_to_file {"TargetFile": "src/app.py"}',
+            },
+            {"event_type": "gate_b_passed", "summary_text": "Passed gate b"},
+            {"event_type": "test_failed", "summary_text": "Tests failed"},
+        ],
+        # org_memberships maintainers query
+        [
+            {"user_id": uuid.UUID(maintainer1_id)},
+            {"user_id": uuid.UUID(maintainer2_id)},
+        ],
+    ]
+
+    mock_pool = MagicMock()
+    ctx = AsyncMock()
+    ctx.__aenter__.return_value = mock_conn
+    ctx.__aexit__.return_value = False
+    mock_pool.acquire.return_value = ctx
+
+    mock_client = _mock_http_client(
+        status_code=200, json_data={"success": True, "deduplicated": False}
+    )
+
+    with (
+        patch("app.activities.notifications.get_db_pool", AsyncMock(return_value=mock_pool)),
+        patch("httpx.AsyncClient", return_value=mock_client),
+    ):
+        result = await dispatch_takeover_notification_activity(
+            run_id=run_id,
+            org_id=org_id,
+            repo_id=repo_id,
+            user_id=maintainer1_id,
+        )
+
+    assert result["notified_count"] == 2
+    assert maintainer1_id in result["recipients"]
+    assert maintainer2_id in result["recipients"]
+    assert result["branch_name"] == "devorbit/run-test1234"
+    assert (
+        result["action_url"]
+        == "https://github.com/acme/backend/compare/main...devorbit/run-test1234"
+    )
+    assert (
+        "Agent modified 1 file and successfully passed Gate B, but failed testing"
+        in result["summary"]
+    )
+
+    # Verify HTTP calls sent to internal notifications API
+    assert mock_client.post.await_count == 2
+    call_args = mock_client.post.call_args_list[0]
+    payload = call_args.kwargs["json"]
+    assert payload["type"] == "takeover"
+    assert payload["title"] == "Human Takeover Initiated"
+    assert "devorbit/run-test1234" in payload["message"]
+    assert (
+        payload["action_url"]
+        == "https://github.com/acme/backend/compare/main...devorbit/run-test1234"
+    )

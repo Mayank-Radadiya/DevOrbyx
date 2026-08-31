@@ -135,3 +135,103 @@ async def send_in_app_notification_activity(payload: dict[str, Any]) -> dict[str
         "notification_id": result_data.get("notification_id"),
         "user_id": str(user_id),
     }
+
+
+@activity.defn(name="dispatch_takeover_notification_activity")
+async def dispatch_takeover_notification_activity(
+    run_id: str,
+    org_id: str,
+    repo_id: str,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """Task 145: Aggregates progress summary from agent_event_logs and dispatches
+    handoff notification to all organization Maintainers and Owners.
+    """
+    from app.services.notifications import build_github_diff_url, generate_takeover_summary
+
+    pool = await get_db_pool()
+    if pool is None:
+        return {
+            "notified_count": 0,
+            "recipients": [],
+            "summary": "No code changes were made prior to handoff",
+            "action_url": "",
+            "branch_name": "",
+        }
+
+    async with pool.acquire() as conn:
+        run_row = await conn.fetchrow(
+            """
+            SELECT r.branch_name, r.status, r.plan,
+                   repos.full_name, repos.default_branch
+            FROM runs r
+            JOIN repos ON repos.id = r.repo_id
+            WHERE r.id = $1::uuid
+            """,
+            normalize_uuid(run_id),
+        )
+        if not run_row:
+            logger.warning("Run %s not found for takeover notification", run_id)
+            return {
+                "notified_count": 0,
+                "recipients": [],
+                "summary": "No code changes were made prior to handoff",
+                "action_url": "",
+                "branch_name": "",
+            }
+
+        branch_name = run_row["branch_name"] or f"devorbit/run-{run_id[:8]}"
+        default_branch = run_row["default_branch"] or "main"
+        full_name = run_row["full_name"] or ""
+
+        event_rows = await conn.fetch(
+            """
+            SELECT event_type, summary_text, timestamp
+            FROM agent_event_logs
+            WHERE run_id = $1::uuid
+            ORDER BY timestamp ASC
+            """,
+            normalize_uuid(run_id),
+        )
+        events = [dict(r) for r in event_rows]
+
+        member_rows = await conn.fetch(
+            """
+            SELECT DISTINCT user_id
+            FROM org_memberships
+            WHERE org_id = $1::uuid AND role IN ('owner', 'maintainer')
+            """,
+            normalize_uuid(org_id),
+        )
+        recipients = [str(r["user_id"]) for r in member_rows]
+
+    summary = generate_takeover_summary(events)
+    diff_url = build_github_diff_url(full_name, default_branch, branch_name)
+
+    title = "Human Takeover Initiated"
+    message = f"Human takeover initiated for branch {branch_name}.\n\n{summary}"
+
+    notified: list[str] = []
+    for recipient in recipients:
+        try:
+            await send_in_app_notification_activity(
+                {
+                    "user_id": recipient,
+                    "org_id": org_id,
+                    "type": "takeover",
+                    "title": title,
+                    "message": message,
+                    "action_url": diff_url,
+                }
+            )
+            notified.append(recipient)
+        except Exception as exc:
+            logger.warning("Failed to deliver takeover notification to %s: %s", recipient, exc)
+
+    return {
+        "notified_count": len(notified),
+        "recipients": notified,
+        "summary": summary,
+        "action_url": diff_url,
+        "branch_name": branch_name,
+    }

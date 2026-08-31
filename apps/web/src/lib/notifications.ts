@@ -1,6 +1,13 @@
 import { and, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
-import { db, notifications, orgMemberships, type Notification, type NotificationType } from "@/db";
+import {
+  db,
+  notifications,
+  orgMemberships,
+  agentEventLogs,
+  type Notification,
+  type NotificationType,
+} from "@/db";
 
 export const NOTIFICATION_TYPES = [
   "success",
@@ -253,5 +260,252 @@ export async function notifyRemediationComplete(
   } catch (error) {
     console.error("[Notifications] Failed to notify remediation completion:", error);
     return null;
+  }
+}
+
+export interface EventItem {
+  eventType: string;
+  summaryText?: string | null;
+}
+
+export function generateTakeoverSummary(events: EventItem[], diffFiles?: string[]): string {
+  const modifiedFiles = new Set<string>(diffFiles || []);
+
+  for (const event of events) {
+    const summaryText = event.summaryText || "";
+    const eventType = event.eventType || "";
+
+    if (eventType === "agent_step") {
+      const jsonMatch = summaryText.match(/\{.*\}/);
+      if (jsonMatch) {
+        try {
+          const args = JSON.parse(jsonMatch[0]);
+          if (typeof args === "object" && args !== null) {
+            const target =
+              args.TargetFile || args.target_file || args.path || args.file_path || args.file;
+            if (typeof target === "string") {
+              const clean = target.replace("/workspace/", "").replace(/^\/+/, "");
+              if (clean) modifiedFiles.add(clean);
+            }
+            const filesList = args.files || args.files_to_modify;
+            if (Array.isArray(filesList)) {
+              for (const f of filesList) {
+                if (typeof f === "string" && f.trim()) {
+                  modifiedFiles.add(f.replace("/workspace/", "").replace(/^\/+/, ""));
+                }
+              }
+            }
+          }
+        } catch {
+          // Ignore json parse error
+        }
+      }
+
+      if (
+        summaryText.includes("write_to_file") ||
+        summaryText.includes("modify_file") ||
+        summaryText.includes("edit_file") ||
+        summaryText.includes("replace_file_content") ||
+        summaryText.includes("create_file")
+      ) {
+        const fileMatches = summaryText.match(/['"]([a-zA-Z0-9_\-./\\]+\.[a-zA-Z0-9]+)['"]/g);
+        if (fileMatches) {
+          for (const fm of fileMatches) {
+            const clean = fm.replace(/['"]/g, "").replace("/workspace/", "").replace(/^\/+/, "");
+            if (clean && !clean.startsWith("http")) {
+              modifiedFiles.add(clean);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  let filesCount = modifiedFiles.size;
+  if (filesCount === 0) {
+    for (const event of events) {
+      const text = event.summaryText || "";
+      const match = text.match(/(\d+)\s+files?\s+changed/i);
+      if (match) {
+        filesCount = Math.max(filesCount, parseInt(match[1], 10));
+      }
+    }
+  }
+
+  let passedGateB = false;
+  let failedGateB = false;
+  let failedTesting = false;
+  let passedTesting = false;
+  let testingInProgress = false;
+  let budgetPaused = false;
+
+  for (const event of events) {
+    const evType = (event.eventType || "").toLowerCase();
+    const summary = (event.summaryText || "").toLowerCase();
+
+    if (
+      evType === "gate_b_passed" ||
+      summary.includes("gate_b_passed") ||
+      summary.includes("passed gate b")
+    ) {
+      passedGateB = true;
+    } else if (
+      evType === "gate_b_rejected" ||
+      summary.includes("gate_b_rejected") ||
+      evType.includes("paused_rogue_agent_rollback") ||
+      summary.includes("paused_rogue_agent_rollback")
+    ) {
+      failedGateB = true;
+    }
+
+    if (
+      evType === "test_failed" ||
+      summary.includes("test_failed") ||
+      summary.includes("testsfailed") ||
+      summary.includes("test failed")
+    ) {
+      failedTesting = true;
+    } else if (evType === "tests_passed" || summary.includes("tests passed")) {
+      passedTesting = true;
+    } else if (evType === "testing" || summary === "testing") {
+      testingInProgress = true;
+    }
+
+    if (
+      evType === "budget_paused" ||
+      evType.includes("paused_budget_exceeded") ||
+      summary.includes("paused_budget_exceeded")
+    ) {
+      budgetPaused = true;
+    }
+  }
+
+  if (filesCount === 0) {
+    return "No code changes were made prior to handoff";
+  }
+
+  const fileStr = `Agent modified ${filesCount} file${filesCount !== 1 ? "s" : ""}`;
+
+  if (passedGateB && failedTesting) {
+    return `${fileStr} and successfully passed Gate B, but failed testing`;
+  } else if (passedGateB && passedTesting) {
+    return `${fileStr} and successfully passed Gate B and testing`;
+  } else if (passedGateB) {
+    return `${fileStr} and successfully passed Gate B`;
+  } else if (failedGateB) {
+    return `${fileStr}, but failed Gate B`;
+  } else if (failedTesting) {
+    return `${fileStr}, but failed testing`;
+  } else if (testingInProgress) {
+    return `${fileStr}, testing in progress`;
+  } else if (budgetPaused) {
+    return `${fileStr}, but paused due to budget cap`;
+  } else {
+    return `${fileStr} prior to handoff`;
+  }
+}
+
+export interface NotifyTakeoverInput {
+  runId: string;
+  orgId: string;
+  repoId?: string;
+  repoFullName?: string;
+  branchName: string;
+  defaultBranch?: string;
+  actorId?: string | null;
+  summary?: string;
+  diffFiles?: string[];
+}
+
+export async function notifyTakeover(
+  input: NotifyTakeoverInput
+): Promise<{ count: number; notifiedUsers: string[]; summary: string; actionUrl: string }> {
+  const {
+    runId,
+    orgId,
+    repoFullName = "",
+    branchName,
+    defaultBranch = "main",
+    actorId: _actorId,
+    diffFiles,
+  } = input;
+
+  const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!orgId || typeof orgId !== "string" || !UUID_REGEX.test(orgId)) {
+    return { count: 0, notifiedUsers: [], summary: "", actionUrl: "" };
+  }
+
+  const actionUrl = repoFullName
+    ? `https://github.com/${repoFullName}/compare/${defaultBranch || "main"}...${branchName}`
+    : "";
+
+  let summary = input.summary;
+  if (!summary) {
+    try {
+      const eventRows = await db
+        .select({
+          eventType: agentEventLogs.eventType,
+          summaryText: agentEventLogs.summaryText,
+        })
+        .from(agentEventLogs)
+        .where(eq(agentEventLogs.runId, runId));
+
+      summary = generateTakeoverSummary(eventRows, diffFiles);
+    } catch {
+      summary = "No code changes were made prior to handoff";
+    }
+  }
+
+  const title = "Human Takeover Initiated";
+  const message = `Human takeover initiated for branch ${branchName}.\n\n${summary}`;
+
+  try {
+    const members = await db
+      .select({ userId: orgMemberships.userId })
+      .from(orgMemberships)
+      .where(
+        and(eq(orgMemberships.orgId, orgId), inArray(orgMemberships.role, ["owner", "maintainer"]))
+      );
+
+    if (!Array.isArray(members) || members.length === 0) {
+      return { count: 0, notifiedUsers: [], summary, actionUrl };
+    }
+
+    const recipientUserIds = Array.from(new Set(members.map((m) => m.userId)));
+    const fiveMinutesAgo = new Date(Date.now() - DEBOUNCE_WINDOW_MS);
+    const notifiedUsers: string[] = [];
+
+    for (const userId of recipientUserIds) {
+      const [duplicate] = await db
+        .select({ id: notifications.id })
+        .from(notifications)
+        .where(
+          and(
+            eq(notifications.userId, userId),
+            eq(notifications.type, "takeover"),
+            eq(notifications.title, title),
+            gte(notifications.createdAt, fiveMinutesAgo)
+          )
+        )
+        .limit(1);
+
+      if (!duplicate) {
+        await db.insert(notifications).values({
+          userId,
+          orgId,
+          type: "takeover",
+          title,
+          message,
+          actionUrl: actionUrl || null,
+          relatedRunId: runId,
+        });
+        notifiedUsers.push(userId);
+      }
+    }
+
+    return { count: notifiedUsers.length, notifiedUsers, summary, actionUrl };
+  } catch (error) {
+    console.error("[Notifications] Failed to notify takeover:", error);
+    return { count: 0, notifiedUsers: [], summary, actionUrl };
   }
 }

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { agentEventLogs, db, repos, runs } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
+import { notifyTakeover } from "@/lib/notifications";
 import { isValidUuid } from "@/lib/rbac";
 import { signalRunWorkflow } from "@/lib/temporal";
 
@@ -17,11 +18,12 @@ function resolveRunId(raw: string | string[] | undefined): string | null {
 }
 
 /**
- * Task 143: Human Takeover API (POST /api/runs/:runId/takeover)
+ * Task 143/145: Human Takeover API (POST /api/runs/:runId/takeover)
  *
  * Soft handoff mechanism for maintainers to take over stuck/failed runs.
  * Signals Temporal workflow, preserves GitHub branch, terminates sandbox compute,
- * transitions DB status to `human_takeover`, and logs audit and agent events.
+ * transitions DB status to `human_takeover`, logs audit/agent events, and dispatches
+ * handoff notification to organization maintainers and owners with progress summary.
  */
 export const POST = withRole("maintainer", async (req: NextRequest, { user, params }) => {
   const resolved = (await params) ?? {};
@@ -39,6 +41,8 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, para
       temporalWorkflowId: runs.temporalWorkflowId,
       repoId: runs.repoId,
       orgId: repos.orgId,
+      fullName: repos.fullName,
+      defaultBranch: repos.defaultBranch,
     })
     .from(runs)
     .innerJoin(repos, eq(runs.repoId, repos.id))
@@ -131,11 +135,31 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, para
     },
   });
 
+  // Dispatch takeover notification to organization Maintainers & Owners (Task 145)
+  let notificationResult = { count: 0, summary: "", actionUrl: "" };
+  try {
+    notificationResult = await notifyTakeover({
+      runId: row.id,
+      orgId: row.orgId,
+      repoId: row.repoId,
+      repoFullName: row.fullName,
+      branchName: row.branchName,
+      defaultBranch: row.defaultBranch,
+      actorId: user.id,
+    });
+  } catch (notifyErr) {
+    // Non-fatal if notification delivery fails
+    console.error("[Takeover Route] notifyTakeover error:", notifyErr);
+  }
+
   return NextResponse.json(
     {
       success: true,
       status: "human_takeover",
       branchName: row.branchName,
+      summary: notificationResult.summary,
+      actionUrl: notificationResult.actionUrl,
+      notifiedCount: notificationResult.count,
     },
     { status: 200 }
   );
