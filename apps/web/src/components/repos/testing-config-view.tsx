@@ -20,7 +20,7 @@ interface TestingConfigViewProps {
  * inside the sandbox after execution). Empty value clears the stored command.
  */
 export function TestingConfigView({
-  orgId,
+  orgId: _orgId,
   repoId,
   initialTestCommand,
   initialLintCommand,
@@ -33,23 +33,38 @@ export function TestingConfigView({
   const save = async () => {
     setSaving(true);
     try {
-      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/settings/testing`, {
-        method: "PUT",
+      const res = await fetch(`/api/repos/${repoId}/settings/config`, {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          testCommand: testCommand.trim() || null,
-          lintCommand: lintCommand.trim() || null,
+          testing: {
+            test_command: testCommand.trim() || null,
+            lint_command: lintCommand.trim() || null,
+          },
+          title: "chore: update testing commands in .devorbit.yml",
         }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as { prUrl?: string; error?: string };
       if (!res.ok) {
-        toastManager.add({ title: "Save failed", description: data.error, type: "error" });
+        toastManager.add({
+          title: "Could not propose testing update",
+          description: data.error,
+          type: "error",
+        });
         return;
       }
       toastManager.add({
-        title: "Testing commands saved",
-        description: "Runs will execute these in the sandbox.",
+        title: "Configuration update proposed!",
+        description: data.prUrl ? `Pull request created: ${data.prUrl}` : "Pull request created.",
         type: "success",
+        ...(data.prUrl
+          ? {
+              action: {
+                label: "View PR",
+                onClick: () => window.open(data.prUrl, "_blank"),
+              },
+            }
+          : {}),
       });
     } finally {
       setSaving(false);

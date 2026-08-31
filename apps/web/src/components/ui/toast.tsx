@@ -7,8 +7,12 @@ type ToastType = "error" | "info" | "loading" | "success" | "warning";
 
 export interface ToastAddOptions {
   title?: string;
-  description?: string;
+  description?: React.ReactNode | string;
   type?: ToastType;
+  action?: {
+    label: string;
+    onClick: () => void;
+  };
 }
 
 const TYPE_METHODS = {
@@ -21,14 +25,15 @@ const TYPE_METHODS = {
 
 /**
  * Sonner-backed toast manager. Keeps the previous `toastManager.add({title,
- * description, type})` call signature so the 18 consumer files stay untouched.
+ * description, type, action})` call signature so existing consumer files stay untouched.
  */
 export const toastManager = {
-  add({ title, description, type }: ToastAddOptions): string {
+  add({ title, description, type, action }: ToastAddOptions): string {
+    const opts = { description, action };
     if (type && type in TYPE_METHODS) {
-      return String(TYPE_METHODS[type](title ?? "", { description }));
+      return String(TYPE_METHODS[type](title ?? "", opts));
     }
-    return String(sonnerToast(title ?? "", { description }));
+    return String(sonnerToast(title ?? "", opts));
   },
 };
 

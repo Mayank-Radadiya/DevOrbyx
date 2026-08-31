@@ -35,7 +35,7 @@ interface GuardrailsConfigViewProps {
  * Distinct feature from the org-level Custom Guardrails (PR-review rules).
  */
 export function GuardrailsConfigView({
-  orgId,
+  orgId: _orgId,
   repoId,
   initialZones,
   initialRule,
@@ -55,72 +55,143 @@ export function GuardrailsConfigView({
     if (!pattern.trim()) return;
     setBusy("add");
     try {
-      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/settings/no-go-zones`, {
+      const updatedPatterns = [...zones.map((z) => z.filePattern), pattern.trim()];
+      const res = await fetch(`/api/repos/${repoId}/settings/config`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          filePattern: pattern.trim(),
-          ...(reason.trim() ? { reason: reason.trim() } : {}),
+          no_go_zones: updatedPatterns,
+          title: `chore: add No-Go Zone ${pattern.trim()}`,
         }),
       });
-      const data = (await res.json()) as { zone?: NoGoZoneRow; error?: string };
+      const data = (await res.json()) as { prUrl?: string; error?: string };
       if (!res.ok) {
-        toastManager.add({ title: "Could not add zone", description: data.error, type: "error" });
+        toastManager.add({
+          title: "Could not propose zone update",
+          description: data.error,
+          type: "error",
+        });
         return;
       }
-      setZones((z) => [...z, data.zone!]);
+      setZones((z) => [
+        ...z,
+        {
+          id: crypto.randomUUID(),
+          filePattern: pattern.trim(),
+          reason: reason.trim() || null,
+          createdAt: new Date().toISOString(),
+        },
+      ]);
       setPattern("");
       setReason("");
-      toastManager.add({ title: "No-Go Zone added", type: "success" });
+      toastManager.add({
+        title: "Configuration update proposed!",
+        description: data.prUrl ? `Pull request created: ${data.prUrl}` : "Pull request created.",
+        type: "success",
+        ...(data.prUrl
+          ? {
+              action: {
+                label: "View PR",
+                onClick: () => window.open(data.prUrl, "_blank"),
+              },
+            }
+          : {}),
+      });
     } finally {
       setBusy(null);
     }
-  }, [orgId, repoId, pattern, reason]);
+  }, [repoId, zones, pattern, reason]);
 
   const deleteZone = useCallback(
     async (zoneId: string) => {
       setBusy(zoneId);
       try {
-        const res = await fetch(
-          `/api/orgs/${orgId}/repos/${repoId}/settings/no-go-zones/${zoneId}`,
-          { method: "DELETE" }
-        );
+        const remaining = zones.filter((z) => z.id !== zoneId);
+        const updatedPatterns = remaining.map((z) => z.filePattern);
+        const res = await fetch(`/api/repos/${repoId}/settings/config`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            no_go_zones: updatedPatterns,
+            title: "chore: remove No-Go Zone pattern",
+          }),
+        });
+        const data = (await res.json()) as { prUrl?: string; error?: string };
         if (!res.ok) {
-          toastManager.add({ title: "Delete failed", type: "error" });
+          toastManager.add({
+            title: "Could not propose zone deletion",
+            description: data.error,
+            type: "error",
+          });
           return;
         }
-        setZones((z) => z.filter((zone) => zone.id !== zoneId));
-        toastManager.add({ title: "Zone deleted", type: "success" });
+        setZones(remaining);
+        toastManager.add({
+          title: "Configuration update proposed!",
+          description: data.prUrl ? `Pull request created: ${data.prUrl}` : "Pull request created.",
+          type: "success",
+          ...(data.prUrl
+            ? {
+                action: {
+                  label: "View PR",
+                  onClick: () => window.open(data.prUrl, "_blank"),
+                },
+              }
+            : {}),
+        });
       } finally {
         setBusy(null);
       }
     },
-    [orgId, repoId]
+    [repoId, zones]
   );
 
   const saveBlastRadius = useCallback(async () => {
     setBusy("blast");
     try {
       const body = {
-        maxFilesChanged: maxFiles ? Number(maxFiles) : null,
-        maxLinesChanged: maxLines ? Number(maxLines) : null,
+        blast_radius: {
+          max_files: maxFiles ? Number(maxFiles) : null,
+          max_lines: maxLines ? Number(maxLines) : null,
+        },
+        title: "chore: update blast radius limits in .devorbit.yml",
       };
-      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/settings/blast-radius`, {
-        method: "PUT",
+      const res = await fetch(`/api/repos/${repoId}/settings/config`, {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const data = (await res.json()) as { rule?: BlastRadiusRuleRow; error?: string };
+      const data = (await res.json()) as { prUrl?: string; error?: string };
       if (!res.ok) {
-        toastManager.add({ title: "Save failed", description: data.error, type: "error" });
+        toastManager.add({
+          title: "Could not propose blast radius update",
+          description: data.error,
+          type: "error",
+        });
         return;
       }
-      setRule(data.rule!);
-      toastManager.add({ title: "Blast radius limits saved", type: "success" });
+      setRule({
+        id: rule?.id || crypto.randomUUID(),
+        maxFilesChanged: maxFiles ? Number(maxFiles) : null,
+        maxLinesChanged: maxLines ? Number(maxLines) : null,
+      });
+      toastManager.add({
+        title: "Configuration update proposed!",
+        description: data.prUrl ? `Pull request created: ${data.prUrl}` : "Pull request created.",
+        type: "success",
+        ...(data.prUrl
+          ? {
+              action: {
+                label: "View PR",
+                onClick: () => window.open(data.prUrl, "_blank"),
+              },
+            }
+          : {}),
+      });
     } finally {
       setBusy(null);
     }
-  }, [orgId, repoId, maxFiles, maxLines]);
+  }, [repoId, rule, maxFiles, maxLines]);
 
   return (
     <div className="space-y-6">
