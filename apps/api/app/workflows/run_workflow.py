@@ -71,6 +71,8 @@ class RunWorkflow:
         self._decision_by: str | None = None
         self._reject_reason: str | None = None
         self._edit_request: dict[str, str] | None = None
+        self._human_takeover_requested = False  # Task 143 human takeover signal
+        self._human_takeover_by: str | None = None
 
     # ---- Signals ---------------------------------------------------------
 
@@ -93,6 +95,12 @@ class RunWorkflow:
         if self._decision is None and instruction:
             self._edit_request = {"instruction": instruction, "user_id": user_id}
 
+    @workflow.signal
+    async def human_takeover(self, user_id: str = "") -> None:
+        """Task 143: maintainer soft handoff signal to take over active run."""
+        self._human_takeover_requested = True
+        self._human_takeover_by = user_id or None
+
     # ---- Main ------------------------------------------------------------
 
     @workflow.signal
@@ -104,6 +112,47 @@ class RunWorkflow:
     async def retry_tests(self) -> None:
         """Task 98: maintainer fixed the commands; run tests again."""
         self._retry_tests_requested = True
+
+    async def _handle_human_takeover(self, run_id: str) -> dict[str, Any]:
+        """Handle human takeover (Task 143): tear down sandbox, update DB status,
+        log event; DO NOT delete branch.
+        """
+        try:
+            await workflow.execute_activity(
+                teardown_sandbox_activity,
+                args=[run_id],
+                start_to_close_timeout=timedelta(minutes=5),
+                retry_policy=DEFAULT_RETRY,
+            )
+        except Exception:  # noqa: BLE001 - best-effort teardown
+            pass
+
+        await workflow.execute_activity(
+            update_run_status_activity,
+            args=[run_id, "human_takeover"],
+            start_to_close_timeout=timedelta(minutes=1),
+            retry_policy=DEFAULT_RETRY,
+        )
+
+        try:
+            await workflow.execute_activity(
+                record_run_event_activity,
+                args=[
+                    run_id,
+                    "human_takeover_initiated",
+                    f"Human takeover initiated by {self._human_takeover_by or 'maintainer'}",
+                ],
+                start_to_close_timeout=timedelta(seconds=30),
+                retry_policy=DEFAULT_RETRY,
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
+        return {
+            "status": "human_takeover",
+            "run_id": run_id,
+            "decided_by": self._human_takeover_by,
+        }
 
     @workflow.run
     async def run(self, input: RunWorkflowInput | dict[str, Any]) -> dict[str, Any]:
@@ -184,10 +233,16 @@ class RunWorkflow:
                         retry_policy=DEFAULT_RETRY,
                     )
                     # Approve/reject endpoints 409 on auto_rejected runs; only
-                    # steering (or a manual decision) moves us forward.
+                    # steering (or a manual decision/takeover) moves us forward.
                     await workflow.wait_condition(
-                        lambda: self._edit_request is not None or self._decision is not None
+                        lambda: (
+                            self._edit_request is not None
+                            or self._decision is not None
+                            or self._human_takeover_requested
+                        )
                     )
+                    if self._human_takeover_requested:
+                        return await self._handle_human_takeover(input.run_id)
                     if self._decision is not None:
                         break
                     req, self._edit_request = self._edit_request, None
@@ -263,8 +318,14 @@ class RunWorkflow:
                     )
 
                 await workflow.wait_condition(
-                    lambda: self._edit_request is not None or self._decision is not None
+                    lambda: (
+                        self._edit_request is not None
+                        or self._decision is not None
+                        or self._human_takeover_requested
+                    )
                 )
+                if self._human_takeover_requested:
+                    return await self._handle_human_takeover(input.run_id)
                 if self._decision is not None:
                     break
                 req, self._edit_request = self._edit_request, None
@@ -428,7 +489,14 @@ class RunWorkflow:
                                 input.run_id,
                                 notify_exc,
                             )
-                        await workflow.wait_condition(lambda: self._budget_resumed_by is not None)
+                        await workflow.wait_condition(
+                            lambda: (
+                                self._budget_resumed_by is not None
+                                or self._human_takeover_requested
+                            )
+                        )
+                        if self._human_takeover_requested:
+                            return await self._handle_human_takeover(input.run_id)
                         completed_steps = steps_done
                         # T92: dedicated resume event.
                         await workflow.execute_activity(
@@ -490,6 +558,8 @@ class RunWorkflow:
                         start_to_close_timeout=timedelta(minutes=1),
                         retry_policy=DEFAULT_RETRY,
                     )
+                    if self._human_takeover_requested:
+                        return await self._handle_human_takeover(input.run_id)
                     await workflow.execute_activity(
                         rogue_agent_rollback_activity,
                         args=[input.run_id, input.org_id],
@@ -555,8 +625,12 @@ class RunWorkflow:
                             start_to_close_timeout=timedelta(minutes=5),
                             retry_policy=DEFAULT_RETRY,
                         )
-                        # Recoverable only by a maintainer-driven retry.
-                        await workflow.wait_condition(lambda: self._retry_tests_requested)
+                        # Recoverable only by a maintainer-driven retry or human takeover.
+                        await workflow.wait_condition(
+                            lambda: self._retry_tests_requested or self._human_takeover_requested
+                        )
+                        if self._human_takeover_requested:
+                            return await self._handle_human_takeover(input.run_id)
                         self._retry_tests_requested = False
                         # Fresh sandbox — the old one was torn down above.
                         await workflow.execute_activity(
@@ -579,6 +653,9 @@ class RunWorkflow:
                         )
 
                 # Stage 10 (Task 99): open the PR. Non-fatal on failure.
+                if self._human_takeover_requested:
+                    return await self._handle_human_takeover(input.run_id)
+
                 await workflow.execute_activity(
                     update_run_status_activity,
                     args=[input.run_id, "pr_opening"],

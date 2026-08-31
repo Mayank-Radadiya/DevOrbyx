@@ -909,3 +909,179 @@ async def test_workflow_command_timeout_kills_run():
             assert result["status"] == "cancelled"
             assert "Auto-killed" in (result.get("rejection_reason") or "")
             assert torn == [RUN_ID], "sandbox must be torn down on timeout kill"
+
+
+@pytest.mark.asyncio
+async def test_workflow_human_takeover_from_test_failed_preserves_branch():
+    """Task 143: The Handoff Preservation Test.
+
+    When tests fail, maintainer initiates human_takeover.
+    Assert teardown_sandbox_activity is called, delete_github_branch_activity is called 0 times,
+    and DB status transitions to human_takeover.
+    """
+    torn_sandboxes: list[str] = []
+    deleted_branches: list[str] = []
+    status_track: list[str] = []
+    event_track: list[dict] = []
+
+    @activity.defn(name="teardown_sandbox_activity")
+    async def mock_teardown(run_id: str):
+        torn_sandboxes.append(run_id)
+        return {"torn_down": True, "sandbox_id": f"devorbyx-run-{run_id}"}
+
+    @activity.defn(name="cleanup_run_branch_activity")
+    async def mock_cleanup_branch(run_id: str):
+        deleted_branches.append(run_id)
+        return {"cleaned": True}
+
+    @activity.defn(name="run_tests_activity")
+    async def mock_fail_tests(run_id: str):
+        raise ApplicationError(
+            "Test suite failed (1 failed, 12 passed)",
+            non_retryable=True,
+            type="TestsFailed",
+        )
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_update(track=status_track),
+                _mock_generate(),
+                _mock_record_event(track=event_track),
+                _mock_notify(),
+                _mock_recipients(),
+                _mock_provision(),
+                _mock_execute_loop(),
+                mock_teardown,
+                mock_cleanup_branch,
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
+                mock_fail_tests,
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+                _mock_regen_never(),
+            ],
+        ):
+            await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Handoff preservation test",
+                body="body",
+                triggered_by_user_id=None,
+                task_queue=task_queue,
+            )
+            handle = env.client.get_workflow_handle(f"run-{RUN_ID}")
+            await handle.signal("approve", "user-owner")
+
+            # Wait until the run reaches test_failed pause
+            for _ in range(60):
+                if "test_failed" in status_track:
+                    break
+                await asyncio.sleep(0.1)
+
+            assert "test_failed" in status_track
+
+            # Maintainer initiates soft handoff takeover
+            await handle.signal("human_takeover", "user-maintainer")
+            result = await asyncio.wait_for(handle.result(), timeout=30)
+
+            # Assertions:
+            # 1. Terminal status is human_takeover
+            assert result["status"] == "human_takeover"
+            assert result["decided_by"] == "user-maintainer"
+            assert "human_takeover" in status_track
+            assert status_track[-1] == "human_takeover"
+
+            # 2. Teardown sandbox was executed
+            assert RUN_ID in torn_sandboxes
+
+            # 3. Crucial: Branch deletion activity was called exactly ZERO times
+            assert len(deleted_branches) == 0, (
+                f"Branch deletion must not be called on takeover, "
+                f"called {len(deleted_branches)} times"
+            )
+
+            # 4. Dedicated event was logged
+            assert any(e["event_type"] == "human_takeover_initiated" for e in event_track)
+
+
+@pytest.mark.asyncio
+async def test_workflow_human_takeover_from_budget_pause_preserves_branch():
+    """Task 143: Human takeover from budget-exceeded pause preserves branch and halts compute."""
+    torn_sandboxes: list[str] = []
+    deleted_branches: list[str] = []
+    status_track: list[str] = []
+    calls: list[int] = []
+
+    @activity.defn(name="teardown_sandbox_activity")
+    async def mock_teardown(run_id: str):
+        torn_sandboxes.append(run_id)
+        return {"torn_down": True, "sandbox_id": f"devorbyx-run-{run_id}"}
+
+    @activity.defn(name="cleanup_run_branch_activity")
+    async def mock_cleanup_branch(run_id: str):
+        deleted_branches.append(run_id)
+        return {"cleaned": True}
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_update(track=status_track),
+                _mock_generate(),
+                _mock_record_event(),
+                _mock_notify(),
+                _mock_recipients(),
+                _mock_provision(),
+                _mock_execute_loop_budget(calls),
+                mock_teardown,
+                mock_cleanup_branch,
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
+                _mock_tests(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+                _mock_regen_never(),
+            ],
+        ):
+            await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Budget takeover test",
+                body="body",
+                triggered_by_user_id=None,
+                task_queue=task_queue,
+            )
+            handle = env.client.get_workflow_handle(f"run-{RUN_ID}")
+            await handle.signal("approve", "user-owner")
+
+            for _ in range(60):
+                if "paused_budget_exceeded" in status_track:
+                    break
+                await asyncio.sleep(0.1)
+
+            assert "paused_budget_exceeded" in status_track
+
+            # Maintainer takes over instead of raising budget
+            await handle.signal("human_takeover", "user-maintainer")
+            result = await asyncio.wait_for(handle.result(), timeout=30)
+
+            assert result["status"] == "human_takeover"
+            assert RUN_ID in torn_sandboxes
+            assert len(deleted_branches) == 0
+            assert status_track[-1] == "human_takeover"

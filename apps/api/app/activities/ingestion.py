@@ -9,6 +9,10 @@ import asyncpg
 import httpx
 from temporalio import activity
 
+from app.activities.config_sync import (
+    sync_incremental_repo_config_activity,
+    sync_repo_config_activity,
+)
 from app.core.config import settings
 from app.core.database import get_db_pool
 from app.core.events import emit_event
@@ -520,108 +524,16 @@ async def embed_project_artifacts_activity(
     return result
 
 
-@activity.defn(name="sync_repo_config_activity")
-async def sync_repo_config_activity(
-    repo_id: str,
-    clone_path: str,
-    org_id: str | None = None,
-    user_id: str | None = None,
-    branch: str = "main",
-) -> dict[str, Any]:
-    """Parses .devorbit.yml from the local clone and syncs configuration to PostgreSQL tables.
-
-    Acts as a read-through cache sync for default branch ingestion.
-    """
-    from app.services.config_sync import sync_devorbit_config_to_db
-    from app.utils.config_parser import DevOrbitConfigError, parse_devorbit_config
-
-    path = Path(clone_path).resolve()
-    if not path.exists() or not path.is_dir():
-        logger.warning("sync_repo_config_activity: clone path %s does not exist", clone_path)
-        return {"synced": False, "reason": "clone_path_missing"}
-
-    try:
-        config = parse_devorbit_config(path)
-        res = await sync_devorbit_config_to_db(repo_id, config, user_id=user_id)
-        return {"synced": True, "details": res}
-    except DevOrbitConfigError as err:
-        logger.warning(
-            "Malformed .devorbit.yml in %s for repo %s; keeping existing DB cache: %s",
-            clone_path,
-            repo_id,
-            err,
-        )
-        return {"synced": False, "reason": f"malformed_config: {err}"}
-    except Exception as exc:
-        logger.warning("Failed to sync .devorbit.yml config for repo %s: %s", repo_id, exc)
-        return {"synced": False, "reason": str(exc)}
-
-
-@activity.defn(name="sync_incremental_repo_config_activity")
-async def sync_incremental_repo_config_activity(
-    repo_id: str,
-    sparse_path: str | None = None,
-    branch: str = "main",
-    default_branch: str = "main",
-    user_id: str | None = None,
-    removed_files: list[str] | None = None,
-) -> dict[str, Any]:
-    """Synchronizes .devorbit.yml during push webhook events if on default branch."""
-    # Synchronization must only update the global DB cache on the default branch
-    if branch != default_branch:
-        logger.info(
-            "Skipping DB cache sync for push to non-default branch '%s' (default='%s')",
-            branch,
-            default_branch,
-        )
-        return {"synced": False, "reason": "non_default_branch"}
-
-    from app.schemas.config import DevOrbitConfig
-    from app.services.config_sync import sync_devorbit_config_to_db
-    from app.utils.config_parser import DevOrbitConfigError, parse_devorbit_config
-
-    removed = removed_files or []
-    config_removed = any(f in (".devorbit.yml", ".devorbit.yaml") for f in removed)
-
-    if config_removed and not (sparse_path and Path(sparse_path).exists()):
-        # Configuration was deleted: safely sync safe defaults to DB cache
-        try:
-            default_cfg = DevOrbitConfig()
-            res = await sync_devorbit_config_to_db(repo_id, default_cfg, user_id=user_id)
-            return {"synced": True, "reason": "config_deleted", "details": res}
-        except Exception as exc:
-            logger.warning(
-                "Failed to sync default config on deletion for repo %s: %s",
-                repo_id,
-                exc,
-            )
-            return {"synced": False, "reason": str(exc)}
-
-    if not sparse_path:
-        return {"synced": False, "reason": "no_sparse_path"}
-
-    path = Path(sparse_path).resolve()
-    if not path.exists() or not path.is_dir():
-        return {"synced": False, "reason": "sparse_path_missing"}
-
-    if not ((path / ".devorbit.yml").is_file() or (path / ".devorbit.yaml").is_file()):
-        return {"synced": False, "reason": "no_config_in_sparse_path"}
-
-    try:
-        config = parse_devorbit_config(path)
-        res = await sync_devorbit_config_to_db(repo_id, config, user_id=user_id)
-        return {"synced": True, "details": res}
-    except DevOrbitConfigError as err:
-        logger.warning(
-            "Malformed .devorbit.yml in sparse path for repo %s; keeping existing DB cache: %s",
-            repo_id,
-            err,
-        )
-        return {"synced": False, "reason": f"malformed_config: {err}"}
-    except Exception as exc:
-        logger.warning(
-            "Failed to sync incremental .devorbit.yml config for repo %s: %s",
-            repo_id,
-            exc,
-        )
-        return {"synced": False, "reason": str(exc)}
+__all__ = [
+    "chunk_repo_activity",
+    "cleanup_clone_activity",
+    "clear_repo_embeddings_activity",
+    "clone_repo_activity",
+    "embed_and_store_activity",
+    "embed_project_artifacts_activity",
+    "emit_ingestion_event_activity",
+    "extract_and_embed_docs",
+    "sync_incremental_repo_config_activity",
+    "sync_repo_config_activity",
+    "update_repo_status",
+]

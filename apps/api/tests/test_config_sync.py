@@ -1,5 +1,9 @@
-"""Unit and integration tests for .devorbit.yml config sync and priority (Task 140)."""
+"""Unit and integration tests for .devorbit.yml config sync, priority, and push change detection.
 
+Covers Task 140 and Task 142.
+"""
+
+import datetime
 import uuid
 from pathlib import Path
 from typing import Any
@@ -7,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.activities.ingestion import (
+from app.activities.config_sync import (
     sync_incremental_repo_config_activity,
     sync_repo_config_activity,
 )
@@ -15,6 +19,7 @@ from app.activities.run_planning import get_gate_inputs_activity
 from app.activities.run_testing import run_tests_activity
 from app.core.litellm import resolve_run_model
 from app.schemas.config import BlastRadiusConfig, DevOrbitConfig, ModelConfig, TestingConfig
+from app.schemas.events import AgentEventType
 from app.services.config_sync import (
     load_cached_guardrails_from_db,
     resolve_effective_config,
@@ -22,6 +27,10 @@ from app.services.config_sync import (
 )
 from app.services.gate_a import evaluate_gate_a
 from app.services.gate_b import evaluate_gate_b
+from app.utils.config_parser import (
+    DevOrbitConfigError,
+    parse_devorbit_config_yaml,
+)
 
 REPO_ID = "11111111-1111-1111-1111-111111111111"
 ORG_ID = "22222222-2222-2222-2222-222222222222"
@@ -62,7 +71,21 @@ class _FakeConn:
 
     async def fetchrow(self, query: str, *args):
         self.executed_statements.append((query, args))
-        return self.fetchrow_return
+        if self.fetchrow_return is not None:
+            return self.fetchrow_return
+        if "INSERT INTO agent_event_logs" in query:
+            return {
+                "id": uuid.uuid4(),
+                "run_id": args[0] if len(args) > 0 else None,
+                "org_id": args[1] if len(args) > 1 else None,
+                "repo_id": args[2] if len(args) > 2 else None,
+                "timestamp": datetime.datetime.now(datetime.UTC),
+                "event_type": args[3] if len(args) > 3 else "unknown",
+                "summary_text": args[4] if len(args) > 4 else "",
+                "actor_id": args[5] if len(args) > 5 else None,
+                "cost_delta": args[6] if len(args) > 6 else 0.0,
+            }
+        return None
 
     async def fetchval(self, query: str, *args):
         self.executed_statements.append((query, args))
@@ -208,7 +231,7 @@ async def test_resolve_effective_config_missing_yaml_falls_back_to_db(tmp_path: 
     assert resolved["no_go_zones"] == ["src/db/**"]
 
 
-# ---- 3. The Config Priority Test (Suggested Brief Test) ---------------------
+# ---- 3. The Config Priority Test --------------------------------------------
 
 
 @pytest.mark.asyncio
@@ -220,7 +243,6 @@ async def test_gate_a_and_b_config_priority_ignores_stale_db_cache(tmp_path: Pat
     - `secrets.json` is BLOCKED.
     - `src/auth.ts` is ALLOWED (stale DB cache is ignored).
     """
-    # 1. Mock YAML in workspace
     (tmp_path / ".devorbit.yml").write_text(
         """
 no_go_zones:
@@ -232,7 +254,6 @@ blast_radius:
         encoding="utf-8",
     )
 
-    # 2. Database contains stale No-Go Zone "src/auth.ts"
     conn = _FakeConn()
     conn.fetch_return = [{"file_pattern": "src/auth.ts"}]
     conn.fetchrow_return = {"max_files_changed": 20, "max_lines_changed": 1000}
@@ -250,8 +271,7 @@ blast_radius:
     assert gate_inputs["no_go_zones"] == ["secrets.json"]
     assert "src/auth.ts" not in gate_inputs["no_go_zones"]
 
-    # 3. Gate A Plan Evaluation
-    # Plan touching stale DB rule src/auth.ts -> PASSES
+    # Gate A Plan Evaluation
     plan_touching_auth = {
         "summary": "Update auth helper",
         "steps": [{"id": "s1", "description": "edit auth", "files": ["src/auth.ts"]}],
@@ -267,7 +287,6 @@ blast_radius:
     )
     assert res_auth.passed is True
 
-    # Plan touching YAML rule secrets.json -> BLOCKED
     plan_touching_secrets = {
         "summary": "Update secrets",
         "steps": [{"id": "s1", "description": "edit secrets", "files": ["secrets.json"]}],
@@ -285,7 +304,7 @@ blast_radius:
     assert res_secrets.violations[0].code == "no_go_zone"
     assert res_secrets.violations[0].file_path == "secrets.json"
 
-    # 4. Gate B Diff Evaluation
+    # Gate B Diff Evaluation
     gb_auth = evaluate_gate_b(
         "src/auth.ts",
         "1 file changed, 5 insertions(+)",
@@ -398,12 +417,12 @@ testing:
     assert "cd /workspace && pytest --override" in executed_commands
 
 
-# ---- 6. Ingestion & Push Webhook Activities Tests ----------------------------
+# ---- 6. Ingestion & Push Webhook Activities Tests (Task 142) -----------------
 
 
 @pytest.mark.asyncio
 async def test_sync_repo_config_activity_ingestion(tmp_path: Path):
-    """Full repo ingestion syncs valid .devorbit.yml into DB cache."""
+    """Full repo ingestion syncs valid .devorbit.yml and emits config_updated event."""
     (tmp_path / ".devorbit.yml").write_text(
         """
 no_go_zones:
@@ -419,45 +438,294 @@ blast_radius:
     conn.fetchval_return = uuid.UUID(USER_ID)
     pool = _FakePool(conn)
 
-    with patch("app.services.config_sync.get_db_pool", new=AsyncMock(return_value=pool)):
+    with (
+        patch("app.core.database.get_db_pool", new=AsyncMock(return_value=pool)),
+        patch("app.activities.config_sync.get_db_pool", new=AsyncMock(return_value=pool)),
+        patch("app.services.config_sync.get_db_pool", new=AsyncMock(return_value=pool)),
+    ):
         result = await sync_repo_config_activity(
-            REPO_ID, str(tmp_path), org_id=ORG_ID, branch="main"
+            REPO_ID, str(tmp_path), org_id=ORG_ID, branch="main", pool=pool
         )
 
     assert result["synced"] is True
     assert result["details"]["no_go_zones_count"] == 1
+    assert result["details"]["max_files_changed"] == 8
+    assert result["details"]["max_lines_changed"] == 300
+
+    # Assert success event was emitted into agent_event_logs
+    event_inserts = [
+        stmt for stmt in conn.executed_statements if "INSERT INTO agent_event_logs" in stmt[0]
+    ]
+    assert len(event_inserts) >= 1
+    assert event_inserts[0][1][3] == AgentEventType.CONFIG_UPDATED
+
+
+@pytest.mark.asyncio
+async def test_sync_repo_config_activity_invalid_yaml_safe_failure(tmp_path: Path):
+    """Full repo ingestion with malformed YAML catches error and emits config_invalid_warning."""
+    (tmp_path / ".devorbit.yml").write_text(
+        "no_go_zones: [unclosed list",
+        encoding="utf-8",
+    )
+
+    conn = _FakeConn()
+    conn.fetchval_return = uuid.UUID(USER_ID)
+    pool = _FakePool(conn)
+
+    result = await sync_repo_config_activity(
+        REPO_ID, str(tmp_path), org_id=ORG_ID, branch="main", pool=pool
+    )
+
+    assert result["synced"] is False
+    assert "malformed_config" in result["reason"]
+
+    # Assert warning event was recorded in agent_event_logs
+    event_inserts = [
+        stmt for stmt in conn.executed_statements if "INSERT INTO agent_event_logs" in stmt[0]
+    ]
+    assert len(event_inserts) == 1
+    assert event_inserts[0][1][3] == AgentEventType.CONFIG_INVALID_WARNING
 
 
 @pytest.mark.asyncio
 async def test_sync_incremental_repo_config_activity_ignores_feature_branch(tmp_path: Path):
-    """Push to feature branch must not update global database cache."""
+    """Push to feature branch must not update global database cache or emit warning events."""
     (tmp_path / ".devorbit.yml").write_text("no_go_zones: ['feature-zone']\n", encoding="utf-8")
+
+    conn = _FakeConn()
+    pool = _FakePool(conn)
 
     result = await sync_incremental_repo_config_activity(
         repo_id=REPO_ID,
         sparse_path=str(tmp_path),
         branch="feature/experiment",
         default_branch="main",
+        pool=pool,
     )
     assert result["synced"] is False
     assert result["reason"] == "non_default_branch"
 
+    # No events inserted on feature branch
+    event_inserts = [
+        stmt for stmt in conn.executed_statements if "INSERT INTO agent_event_logs" in stmt[0]
+    ]
+    assert len(event_inserts) == 0
+
 
 @pytest.mark.asyncio
 async def test_sync_incremental_repo_config_activity_syncs_on_default_branch(tmp_path: Path):
-    """Push to default branch updates global database cache."""
-    (tmp_path / ".devorbit.yml").write_text("no_go_zones: ['main-zone']\n", encoding="utf-8")
+    """Push to default branch updates global database cache and emits config_updated event."""
+    (tmp_path / ".devorbit.yml").write_text(
+        """
+no_go_zones:
+  - "main-zone/**"
+blast_radius:
+  max_files: 12
+  max_lines: 450
+""",
+        encoding="utf-8",
+    )
 
     conn = _FakeConn()
     conn.fetchval_return = uuid.UUID(USER_ID)
     pool = _FakePool(conn)
 
-    with patch("app.services.config_sync.get_db_pool", new=AsyncMock(return_value=pool)):
-        result = await sync_incremental_repo_config_activity(
-            repo_id=REPO_ID,
-            sparse_path=str(tmp_path),
-            branch="main",
-            default_branch="main",
-        )
+    result = await sync_incremental_repo_config_activity(
+        repo_id=REPO_ID,
+        sparse_path=str(tmp_path),
+        branch="main",
+        default_branch="main",
+        org_id=ORG_ID,
+        pool=pool,
+    )
     assert result["synced"] is True
     assert result["details"]["no_go_zones_count"] == 1
+    assert result["details"]["max_files_changed"] == 12
+
+    # Assert config_updated event was emitted
+    event_inserts = [
+        stmt for stmt in conn.executed_statements if "INSERT INTO agent_event_logs" in stmt[0]
+    ]
+    assert len(event_inserts) >= 1
+    assert event_inserts[0][1][3] == AgentEventType.CONFIG_UPDATED
+
+
+@pytest.mark.asyncio
+async def test_sync_incremental_repo_config_activity_invalid_syntax_safe_failure(tmp_path: Path):
+    """Pushing syntax error on main catches DevOrbitConfigError, keeps DB cache,
+    and logs warning.
+    """
+    (tmp_path / ".devorbit.yml").write_text(
+        "no_go_zones: [missing closing bracket",
+        encoding="utf-8",
+    )
+
+    conn = _FakeConn()
+    conn.fetchval_return = uuid.UUID(USER_ID)
+    pool = _FakePool(conn)
+
+    result = await sync_incremental_repo_config_activity(
+        repo_id=REPO_ID,
+        sparse_path=str(tmp_path),
+        branch="main",
+        default_branch="main",
+        org_id=ORG_ID,
+        pool=pool,
+    )
+
+    assert result["synced"] is False
+    assert "malformed_config" in result["reason"]
+
+    # Assert DB update statements were NOT executed
+    queries = [stmt[0] for stmt in conn.executed_statements]
+    assert not any("DELETE FROM no_go_zones" in q for q in queries)
+    assert not any("INSERT INTO blast_radius_rules" in q for q in queries)
+
+    # Assert exactly one warning event was emitted into agent_event_logs
+    event_inserts = [
+        stmt for stmt in conn.executed_statements if "INSERT INTO agent_event_logs" in stmt[0]
+    ]
+    assert len(event_inserts) == 1
+    assert event_inserts[0][1][3] == AgentEventType.CONFIG_INVALID_WARNING
+    assert "Malformed .devorbit.yml" in event_inserts[0][1][4]
+
+
+@pytest.mark.asyncio
+async def test_sync_incremental_repo_config_activity_schema_violation_safe_failure(tmp_path: Path):
+    """The Invalid Config Safe-Failure Test (Suggested Test):
+    Provide mock payload where .devorbit.yml has schema error (max_files: "a lot").
+    Assert database cache remains unchanged and exactly one warning event is recorded.
+    """
+    (tmp_path / ".devorbit.yml").write_text(
+        """
+blast_radius:
+  max_files: "a lot"
+""",
+        encoding="utf-8",
+    )
+
+    conn = _FakeConn()
+    conn.fetchval_return = uuid.UUID(USER_ID)
+    pool = _FakePool(conn)
+
+    result = await sync_incremental_repo_config_activity(
+        repo_id=REPO_ID,
+        sparse_path=str(tmp_path),
+        branch="main",
+        default_branch="main",
+        org_id=ORG_ID,
+        pool=pool,
+    )
+
+    assert result["synced"] is False
+    assert "malformed_config" in result["reason"]
+
+    # Assert DB cache is not overwritten
+    queries = [stmt[0] for stmt in conn.executed_statements]
+    assert not any("DELETE FROM no_go_zones" in q for q in queries)
+    assert not any("INSERT INTO blast_radius_rules" in q for q in queries)
+
+    # Assert exactly one warning event was recorded
+    event_inserts = [
+        stmt for stmt in conn.executed_statements if "INSERT INTO agent_event_logs" in stmt[0]
+    ]
+    assert len(event_inserts) == 1
+    assert event_inserts[0][1][3] == AgentEventType.CONFIG_INVALID_WARNING
+
+
+@pytest.mark.asyncio
+async def test_sync_incremental_repo_config_activity_file_deletion_resets_defaults():
+    """File Deletion Edge Case:
+    When .devorbit.yml is deleted on default branch, system clears DB cache to defaults
+    and emits config_deleted event.
+    """
+    conn = _FakeConn()
+    conn.fetchval_return = uuid.UUID(USER_ID)
+    pool = _FakePool(conn)
+
+    result = await sync_incremental_repo_config_activity(
+        repo_id=REPO_ID,
+        sparse_path=None,
+        branch="main",
+        default_branch="main",
+        removed_files=[".devorbit.yml"],
+        org_id=ORG_ID,
+        pool=pool,
+    )
+
+    assert result["synced"] is True
+    assert result["reason"] == "config_deleted"
+    assert result["details"]["no_go_zones_count"] == 0
+    assert result["details"]["max_files_changed"] == 10
+    assert result["details"]["max_lines_changed"] == 500
+
+    # Assert DB update reset defaults
+    queries = [stmt[0] for stmt in conn.executed_statements]
+    assert any("DELETE FROM no_go_zones" in q for q in queries)
+    assert any("INSERT INTO blast_radius_rules" in q for q in queries)
+
+    # Assert config_deleted event was emitted
+    event_inserts = [
+        stmt for stmt in conn.executed_statements if "INSERT INTO agent_event_logs" in stmt[0]
+    ]
+    assert len(event_inserts) == 1
+    assert event_inserts[0][1][3] == AgentEventType.CONFIG_DELETED
+
+
+@pytest.mark.asyncio
+async def test_sync_incremental_repo_config_activity_direct_yaml_content():
+    """Verify sync_incremental_repo_config_activity supports direct YAML string content."""
+    conn = _FakeConn()
+    conn.fetchval_return = uuid.UUID(USER_ID)
+    pool = _FakePool(conn)
+
+    valid_yaml = "no_go_zones: ['direct.ts']\nblast_radius:\n  max_files: 5\n"
+    res_valid = await sync_incremental_repo_config_activity(
+        repo_id=REPO_ID,
+        branch="main",
+        default_branch="main",
+        config_content=valid_yaml,
+        pool=pool,
+    )
+    assert res_valid["synced"] is True
+    assert res_valid["details"]["no_go_zones_count"] == 1
+
+    invalid_yaml = "no_go_zones: [broken"
+    res_invalid = await sync_incremental_repo_config_activity(
+        repo_id=REPO_ID,
+        branch="main",
+        default_branch="main",
+        config_content=invalid_yaml,
+        pool=pool,
+    )
+    assert res_invalid["synced"] is False
+    assert "malformed_config" in res_invalid["reason"]
+
+
+# ---- 7. Raw Parser Helper Unit Tests ----------------------------------------
+
+
+def test_parse_devorbit_config_yaml_valid_and_invalid():
+    """Verify parse_devorbit_config_yaml validates configurations correctly."""
+    # 1. Valid YAML
+    raw = "no_go_zones: ['src/secret.ts']\nblast_radius:\n  max_files: 7\n"
+    cfg = parse_devorbit_config_yaml(raw)
+    assert cfg.no_go_zones == ["src/secret.ts"]
+    assert cfg.blast_radius.max_files == 7
+
+    # 2. Empty YAML yields default config
+    empty_cfg = parse_devorbit_config_yaml("")
+    assert empty_cfg.no_go_zones == []
+    assert empty_cfg.blast_radius.max_files == 10
+
+    # 3. Syntax error raises DevOrbitConfigError
+    with pytest.raises(DevOrbitConfigError, match="Malformed YAML syntax"):
+        parse_devorbit_config_yaml("no_go_zones: [unclosed")
+
+    # 4. Non-dict structure raises DevOrbitConfigError
+    with pytest.raises(DevOrbitConfigError, match="Invalid structure"):
+        parse_devorbit_config_yaml("- list element not dict")
+
+    # 5. Schema validation error raises DevOrbitConfigError
+    with pytest.raises(DevOrbitConfigError, match="Configuration validation error"):
+        parse_devorbit_config_yaml("blast_radius:\n  max_files: 'not a number'\n")

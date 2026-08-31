@@ -77,22 +77,40 @@ def parse_devorbit_config(repo_path: Path | str) -> DevOrbitConfig:
             f"Failed to read configuration file '{config_file.name}': {exc}"
         ) from exc
 
-    # Empty / whitespace-only files evaluate cleanly to default configuration
-    if not content.strip():
+    return parse_devorbit_config_yaml(content, filename=config_file.name)
+
+
+def parse_devorbit_config_yaml(
+    yaml_content: str,
+    filename: str = ".devorbit.yml",
+) -> DevOrbitConfig:
+    """Parses and validates raw YAML string content into a DevOrbitConfig instance.
+
+    Args:
+        yaml_content: Raw YAML text content of the configuration file.
+        filename: Optional filename label used for error reporting.
+
+    Returns:
+        DevOrbitConfig: Validated strongly typed configuration instance.
+
+    Raises:
+        DevOrbitConfigError: If the content is malformed YAML, contains invalid types,
+            or violates the schema.
+    """
+    if not yaml_content or not yaml_content.strip():
         return DevOrbitConfig()
 
     try:
-        # Safe deserialization to prevent arbitrary code execution
-        raw_data = yaml.safe_load(content)
+        raw_data = yaml.safe_load(yaml_content)
     except yaml.YAMLError as exc:
-        raise DevOrbitConfigError(f"Malformed YAML syntax in '{config_file.name}': {exc}") from exc
+        raise DevOrbitConfigError(f"Malformed YAML syntax in '{filename}': {exc}") from exc
 
     if raw_data is None:
         return DevOrbitConfig()
 
     if not isinstance(raw_data, dict):
         raise DevOrbitConfigError(
-            f"Invalid structure in '{config_file.name}': top-level configuration "
+            f"Invalid structure in '{filename}': top-level configuration "
             f"must be a mapping (dictionary), got {type(raw_data).__name__}."
         )
 
@@ -106,5 +124,5 @@ def parse_devorbit_config(repo_path: Path | str) -> DevOrbitConfig:
             error_details.append(f"[{loc}]: {msg}" if loc else msg)
         formatted_errors = "; ".join(error_details)
         raise DevOrbitConfigError(
-            f"Configuration validation error in '{config_file.name}': {formatted_errors}"
+            f"Configuration validation error in '{filename}': {formatted_errors}"
         ) from exc

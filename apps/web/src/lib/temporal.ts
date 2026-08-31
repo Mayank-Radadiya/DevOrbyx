@@ -302,7 +302,8 @@ export async function startIssueTriageWorkflow({
   }
 }
 
-export type RunSignalName = "approve" | "reject" | "edit_plan" | "resume_budget" | "retry_tests";
+export type RunSignalName =
+  "approve" | "reject" | "edit_plan" | "resume_budget" | "retry_tests" | "human_takeover";
 
 export interface StartRunWorkflowOptions {
   runId: string;

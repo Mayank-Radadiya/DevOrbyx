@@ -536,4 +536,121 @@ describe("Task 50: GitHub Push Webhook Handler & File Extraction Pipeline", () =
       startMock.mockRestore();
     });
   });
+
+  describe("Task 142: .devorbit.yml Change Detection on Push", () => {
+    let selectSpy: ReturnType<typeof spyOn>;
+    let enqueueSpy: ReturnType<typeof spyOn>;
+
+    beforeEach(() => {
+      selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => Promise.resolve([mockActiveRepo]),
+          }),
+        }),
+      })) as any);
+
+      enqueueSpy = spyOn(pushModule, "enqueueReindexJob").mockResolvedValue();
+    });
+
+    afterEach(() => {
+      selectSpy.mockRestore();
+      enqueueSpy.mockRestore();
+    });
+
+    it("detects .devorbit.yml modification on default branch and enqueues reindex job", async () => {
+      const configPushPayload: GitHubPushPayload = {
+        ref: "refs/heads/main",
+        after: "config_commit_sha_123",
+        repository: {
+          id: 987654321,
+          name: "project-brain",
+          full_name: "acme-corp/project-brain",
+          default_branch: "main",
+        },
+        commits: [
+          {
+            id: "config_commit_sha_123",
+            added: [],
+            modified: [".devorbit.yml"],
+            removed: [],
+          },
+        ],
+      };
+
+      const result = await handlePushEvent(configPushPayload);
+
+      expect(result.status).toBe("processed");
+      expect(result.modifiedFiles).toContain(".devorbit.yml");
+      expect(enqueueSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          repoId: mockRepoId,
+          commitSha: "config_commit_sha_123",
+          branch: "main",
+          modifiedFiles: [".devorbit.yml"],
+        })
+      );
+    });
+
+    it("detects .devorbit.yml deletion on default branch and enqueues reindex job with removed file", async () => {
+      const deletePushPayload: GitHubPushPayload = {
+        ref: "refs/heads/main",
+        after: "delete_config_sha_456",
+        repository: {
+          id: 987654321,
+          name: "project-brain",
+          full_name: "acme-corp/project-brain",
+          default_branch: "main",
+        },
+        commits: [
+          {
+            id: "delete_config_sha_456",
+            added: [],
+            modified: [],
+            removed: [".devorbit.yml"],
+          },
+        ],
+      };
+
+      const result = await handlePushEvent(deletePushPayload);
+
+      expect(result.status).toBe("processed");
+      expect(result.removedFiles).toContain(".devorbit.yml");
+      expect(enqueueSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          repoId: mockRepoId,
+          commitSha: "delete_config_sha_456",
+          branch: "main",
+          removedFiles: [".devorbit.yml"],
+        })
+      );
+    });
+
+    it("skips .devorbit.yml changes on feature branch without enqueuing reindex job", async () => {
+      const featurePushPayload: GitHubPushPayload = {
+        ref: "refs/heads/feature/update-config",
+        after: "feature_sha_789",
+        repository: {
+          id: 987654321,
+          name: "project-brain",
+          full_name: "acme-corp/project-brain",
+          default_branch: "main",
+        },
+        commits: [
+          {
+            id: "feature_sha_789",
+            added: [],
+            modified: [".devorbit.yml"],
+            removed: [],
+          },
+        ],
+      };
+
+      const result = await handlePushEvent(featurePushPayload);
+
+      expect(result.status).toBe("ignored");
+      expect(result.reason).toContain("Push to non-default branch");
+      expect(enqueueSpy).not.toHaveBeenCalled();
+    });
+  });
 });

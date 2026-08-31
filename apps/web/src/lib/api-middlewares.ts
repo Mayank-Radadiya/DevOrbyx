@@ -85,7 +85,50 @@ export async function extractOrgId(params?: RouteParams): Promise<string | null>
       resolvedParams.id;
 
     const candidate = Array.isArray(rawParam) ? rawParam[0] : rawParam;
-    return candidate && isValidUuid(candidate) ? candidate : null;
+    if (candidate && isValidUuid(candidate)) {
+      return candidate;
+    }
+
+    const rawRunId = resolvedParams.runId || resolvedParams.run_id;
+    const runIdCandidate = Array.isArray(rawRunId) ? rawRunId[0] : rawRunId;
+    if (runIdCandidate && isValidUuid(runIdCandidate)) {
+      try {
+        const { db, repos, runs } = await import("@/db");
+        const { eq } = await import("drizzle-orm");
+        const [row] = await db
+          .select({ orgId: repos.orgId })
+          .from(runs)
+          .innerJoin(repos, eq(runs.repoId, repos.id))
+          .where(eq(runs.id, runIdCandidate))
+          .limit(1);
+        if (row?.orgId) {
+          return row.orgId;
+        }
+      } catch {
+        // Fail closed
+      }
+    }
+
+    const rawRepoId = resolvedParams.repoId || resolvedParams.repo_id;
+    const repoIdCandidate = Array.isArray(rawRepoId) ? rawRepoId[0] : rawRepoId;
+    if (repoIdCandidate && isValidUuid(repoIdCandidate)) {
+      try {
+        const { db, repos } = await import("@/db");
+        const { eq } = await import("drizzle-orm");
+        const [row] = await db
+          .select({ orgId: repos.orgId })
+          .from(repos)
+          .where(eq(repos.id, repoIdCandidate))
+          .limit(1);
+        if (row?.orgId) {
+          return row.orgId;
+        }
+      } catch {
+        // Fail closed
+      }
+    }
+
+    return null;
   } catch {
     // Fail closed on params resolution error
     return null;
