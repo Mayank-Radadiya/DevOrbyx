@@ -35,7 +35,7 @@ const mockUsageRow = {
   activeRepos: 1,
   monthlyPrReviews: 8,
   monthlyChatQueries: 40,
-  billingCycleStart: new Date("2026-08-01"),
+  billingCycleStart: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
 };
 
 const mockAuthSession = {

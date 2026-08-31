@@ -41,6 +41,7 @@ automation/
 .agents/
 .claude/
 CLAUDE.md
+AGENTS.md
 
 # graphify
 graphify-out/
