@@ -23,7 +23,7 @@ async def run_tests_activity(run_id: str) -> dict:
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT r.sandbox_id, repos.test_command, repos.lint_command
+            SELECT r.sandbox_id, r.repo_id, repos.test_command, repos.lint_command
             FROM runs r JOIN repos ON repos.id = r.repo_id
             WHERE r.id = $1::uuid
             """,
@@ -33,10 +33,33 @@ async def run_tests_activity(run_id: str) -> dict:
             raise RuntimeError(f"Run {run_id} not found")
 
         sandbox_id = row["sandbox_id"]
+
+        from app.activities.run_execution import workspace_dir_for
+        from app.services.config_sync import resolve_effective_config
+
+        repo_id_val: str | None = None
+        try:
+            if row["repo_id"]:
+                repo_id_val = str(row["repo_id"])
+        except (KeyError, IndexError):
+            pass
+
+        eff_config = await resolve_effective_config(
+            repo_id=repo_id_val,
+            repo_path=workspace_dir_for(run_id),
+            pool=pool,
+        )
+        lint_cmd = eff_config.get("lint_command")
+        test_cmd = eff_config.get("test_command")
+        if lint_cmd is None:
+            lint_cmd = row.get("lint_command") if hasattr(row, "get") else row["lint_command"]
+        if test_cmd is None:
+            test_cmd = row.get("test_command") if hasattr(row, "get") else row["test_command"]
+
         # PRD Section 4 bullet 8: lint/formatter gates the test suite.
         commands = [
-            ("lint", row["lint_command"]),
-            ("test", row["test_command"]),
+            ("lint", lint_cmd),
+            ("test", test_cmd),
         ]
         commands = [(kind, cmd) for kind, cmd in commands if cmd]
 

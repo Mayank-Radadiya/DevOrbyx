@@ -20,6 +20,7 @@ with workflow.unsafe.imports_passed_through():
         embed_and_store_activity,
         emit_ingestion_event_activity,
         extract_and_embed_docs,
+        sync_incremental_repo_config_activity,
     )
     from app.core.config import settings
 
@@ -134,6 +135,22 @@ class IncrementalIngestWorkflow:
                 f"No files to index for repo {input.repo_id}; deletion-only push complete "
                 f"({deleted_count} embedding row(s) removed)"
             )
+            try:
+                await workflow.execute_activity(
+                    sync_incremental_repo_config_activity,
+                    args=[
+                        input.repo_id,
+                        None,
+                        input.branch,
+                        "main",
+                        None,
+                        input.removed_files,
+                    ],
+                    start_to_close_timeout=timedelta(minutes=2),
+                    retry_policy=RetryPolicy(maximum_attempts=3),
+                )
+            except Exception as sync_err:
+                workflow.logger.warning("Failed to sync config on deletion: %s", sync_err)
             await _emit_event(
                 "repo_incremental_index_completed",
                 f"Incremental update for {input.repo_full_name} done "
@@ -167,6 +184,24 @@ class IncrementalIngestWorkflow:
                 retry_policy=RetryPolicy(maximum_attempts=2),
             )
             sparse_path = fetch_res["path"]
+
+            # Step 3b: Synchronize .devorbit.yml if modified on default branch
+            try:
+                await workflow.execute_activity(
+                    sync_incremental_repo_config_activity,
+                    args=[
+                        input.repo_id,
+                        sparse_path,
+                        input.branch,
+                        "main",
+                        None,
+                        input.removed_files,
+                    ],
+                    start_to_close_timeout=timedelta(minutes=2),
+                    retry_policy=RetryPolicy(maximum_attempts=3),
+                )
+            except Exception as sync_err:
+                workflow.logger.warning("Failed to sync incremental config: %s", sync_err)
 
             # Step 4: Chunk the sparse directory (re-used from Task 56).
             chunks = await workflow.execute_activity(

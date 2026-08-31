@@ -56,6 +56,8 @@ from app.activities.ingestion import (
     embed_project_artifacts_activity,
     emit_ingestion_event_activity,
     extract_and_embed_docs,
+    sync_incremental_repo_config_activity,
+    sync_repo_config_activity,
     update_repo_status,
 )
 from app.activities.issue_triage import (
@@ -162,6 +164,8 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     chunk_repo_activity,
     embed_and_store_activity,
     extract_and_embed_docs,
+    sync_repo_config_activity,
+    sync_incremental_repo_config_activity,
     cleanup_clone_activity,
     clear_repo_embeddings_activity,
     delete_file_embeddings_activity,

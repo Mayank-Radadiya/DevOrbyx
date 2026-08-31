@@ -20,6 +20,7 @@ with workflow.unsafe.imports_passed_through():
         embed_project_artifacts_activity,
         emit_ingestion_event_activity,
         extract_and_embed_docs,
+        sync_repo_config_activity,
         update_repo_status,
     )
     from app.activities.notifications import send_in_app_notification_activity
@@ -108,6 +109,27 @@ class RepoIngestionWorkflow:
             )
             clone_path = clone_res["clone_path"]
             commit_sha = clone_res.get("commit_sha", "")
+
+            # Step 2b: Synchronize .devorbit.yml configuration into database cache
+            try:
+                await workflow.execute_activity(
+                    sync_repo_config_activity,
+                    args=[
+                        input.repo_id,
+                        clone_path,
+                        input.org_id,
+                        input.triggered_by_user_id,
+                        input.default_branch,
+                    ],
+                    start_to_close_timeout=timedelta(minutes=2),
+                    retry_policy=RetryPolicy(maximum_attempts=3),
+                )
+            except Exception as sync_err:
+                workflow.logger.warning(
+                    "Failed to synchronize .devorbit.yml config for repo %s: %s",
+                    input.repo_id,
+                    sync_err,
+                )
 
             # Step 3: Run Tree-sitter code chunking
             workflow.logger.info(f"Executing chunk_repo_activity on {clone_path}")

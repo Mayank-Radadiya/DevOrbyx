@@ -48,7 +48,11 @@ async def _fetch_repo_context(repo_id: str) -> str:
 
 
 async def _build_plan_context(
-    repo_id: str, org_id: str | None, title: str, body: str
+    repo_id: str,
+    org_id: str | None,
+    title: str,
+    body: str,
+    run_id: str | None = None,
 ) -> tuple[str, list[dict[str, Any]]]:
     """Task 67 inputs: RAG chunks + No-Go Zones + Blast Radius limits for the prompt."""
     sections: list[str] = []
@@ -74,33 +78,23 @@ async def _build_plan_context(
 
     # Guardrail context so the LLM can self-limit before Gate A runs.
     try:
-        pool = await get_db_pool()
-        async with pool.acquire() as conn:
-            zone_rows = await conn.fetch(
-                """
-                SELECT file_pattern FROM no_go_zones
-                WHERE repo_id = $1::uuid ORDER BY created_at ASC
-                """,
-                normalize_uuid(repo_id),
-            )
-            rule = await conn.fetchrow(
-                """
-                SELECT max_files_changed, max_lines_changed
-                FROM blast_radius_rules WHERE repo_id = $1::uuid
-                """,
-                normalize_uuid(repo_id),
-            )
-        zones = [r["file_pattern"] for r in zone_rows]
+        from app.activities.run_execution import workspace_dir_for
+        from app.services.config_sync import resolve_effective_config
+
+        target_workspace = workspace_dir_for(run_id) if run_id else None
+        eff_config = await resolve_effective_config(repo_id=repo_id, repo_path=target_workspace)
+
+        zones = eff_config.get("no_go_zones") or []
         if zones:
             sections.append(
                 "FORBIDDEN No-Go Zone patterns (plans touching these are auto-rejected):\n"
                 + "\n".join(f"- {z}" for z in zones)
             )
         limits = []
-        if rule and rule["max_files_changed"] is not None:
-            limits.append(f"- max files changed: {rule['max_files_changed']}")
-        if rule and rule["max_lines_changed"] is not None:
-            limits.append(f"- max lines changed: {rule['max_lines_changed']}")
+        if eff_config.get("max_files_changed") is not None:
+            limits.append(f"- max files changed: {eff_config['max_files_changed']}")
+        if eff_config.get("max_lines_changed") is not None:
+            limits.append(f"- max lines changed: {eff_config['max_lines_changed']}")
         if limits:
             sections.append(
                 "Blast Radius caps (exceeding them auto-rejects the plan):\n" + "\n".join(limits)
@@ -244,13 +238,19 @@ async def generate_work_plan_activity(
     triggered_by_user_id: str | None = None,
 ) -> dict[str, Any]:
     """Generate the AI work plan and persist it with snapshot + event log."""
+    from app.activities.run_execution import workspace_dir_for
+
     repo_context = await _fetch_repo_context(repo_id)
-    extra_context, rag_chunks = await _build_plan_context(repo_id, org_id, title, body)
+    extra_context, rag_chunks = await _build_plan_context(
+        repo_id, org_id, title, body, run_id=run_id
+    )
     user_prompt = (
         f"Issue title: {title}\n\nIssue body:\n{body}\n\nRepository context:\n{repo_context}"
         + (f"\n\n{extra_context}" if extra_context else "")
     )
-    resolved_model = await resolve_run_model(org_id, repo_id)
+    resolved_model = await resolve_run_model(
+        org_id, repo_id, workspace_path=workspace_dir_for(run_id)
+    )
     plan, meta = await generate_work_plan(
         title,
         body,
@@ -286,6 +286,8 @@ async def regenerate_work_plan_activity(
     editor_user_id: str,
 ) -> dict[str, Any]:
     """Regenerate plan honoring steering instruction; append plan_edit_history (Task 69)."""
+    from app.activities.run_execution import workspace_dir_for
+
     pool = await get_db_pool()
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
@@ -299,7 +301,9 @@ async def regenerate_work_plan_activity(
     previous_summary = str(previous_plan.get("summary") or "")
 
     repo_context = await _fetch_repo_context(repo_id)
-    extra_context, rag_chunks = await _build_plan_context(repo_id, org_id, title, body)
+    extra_context, rag_chunks = await _build_plan_context(
+        repo_id, org_id, title, body, run_id=run_id
+    )
     user_prompt = (
         f"Issue title: {title}\n\nIssue body:\n{body}\n\nRepository context:\n{repo_context}"
         + (f"\n\n{extra_context}" if extra_context else "")
@@ -311,7 +315,9 @@ async def regenerate_work_plan_activity(
         repo_context,
         steering_instruction=steering_instruction,
         previous_summary=previous_summary,
-        model_name=await resolve_run_model(org_id, repo_id),
+        model_name=await resolve_run_model(
+            org_id, repo_id, workspace_path=workspace_dir_for(run_id)
+        ),
         metadata={"run_id": run_id, "org_id": org_id, "repo_id": repo_id},
         extra_context=extra_context,
     )
@@ -350,29 +356,34 @@ async def regenerate_work_plan_activity(
 
 
 @activity.defn(name="get_gate_inputs_activity")
-async def get_gate_inputs_activity(repo_id: str) -> dict[str, Any]:
-    """Load No-Go Zone patterns + Blast Radius limits for a repo (Task 75 inputs)."""
-    pool = await get_db_pool()
-    async with pool.acquire() as conn:
-        zone_rows = await conn.fetch(
-            """
-            SELECT file_pattern FROM no_go_zones
-            WHERE repo_id = $1::uuid
-            ORDER BY created_at ASC
-            """,
-            normalize_uuid(repo_id),
-        )
-        rule = await conn.fetchrow(
-            """
-            SELECT max_files_changed, max_lines_changed FROM blast_radius_rules
-            WHERE repo_id = $1::uuid
-            """,
-            normalize_uuid(repo_id),
-        )
+async def get_gate_inputs_activity(
+    repo_id: str,
+    run_id: str | None = None,
+    workspace_path: str | None = None,
+) -> dict[str, Any]:
+    """Load No-Go Zone patterns + Blast Radius limits for a repo (Task 75/140 inputs).
+
+    Prefers live .devorbit.yml parsed directly from the local cloned file system first,
+    falling back to cached database rules.
+    """
+    from app.activities.run_execution import workspace_dir_for
+    from app.services.config_sync import resolve_effective_config
+
+    target_path = workspace_path
+    if not target_path and run_id:
+        target_path = workspace_dir_for(run_id)
+
+    config = await resolve_effective_config(repo_id=repo_id, repo_path=target_path)
     return {
-        "no_go_zones": [r["file_pattern"] for r in zone_rows],
-        "max_files_changed": rule["max_files_changed"] if rule else None,
-        "max_lines_changed": rule["max_lines_changed"] if rule else None,
+        "no_go_zones": config.get("no_go_zones") or [],
+        "max_files_changed": config.get("max_files_changed"),
+        "max_lines_changed": config.get("max_lines_changed"),
+        "test_command": config.get("test_command"),
+        "lint_command": config.get("lint_command"),
+        "model_provider": config.get("model_provider"),
+        "model_name": config.get("model_name"),
+        "style_guide_paths": config.get("style_guide_paths", []),
+        "source": config.get("source", "db"),
     }
 
 

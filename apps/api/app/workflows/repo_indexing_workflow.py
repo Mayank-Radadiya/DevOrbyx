@@ -24,7 +24,11 @@ with workflow.unsafe.imports_passed_through():
         fetch_and_filter_activity,
         fetch_and_filter_specific_files_activity,
     )
-    from app.activities.ingestion import update_repo_status
+    from app.activities.ingestion import (
+        sync_incremental_repo_config_activity,
+        sync_repo_config_activity,
+        update_repo_status,
+    )
     from app.core.config import settings
 
 logger = logging.getLogger("devorbyx.workflows.repo_indexing")
@@ -101,6 +105,27 @@ class RepositoryIndexWorkflow:
             clone_path = fetch_res["clone_path"]
             commit_sha = fetch_res.get("commit_sha", "HEAD")
             eligible_files = fetch_res.get("eligible_files", [])
+
+            # Step 2b: Synchronize .devorbit.yml configuration into database cache
+            try:
+                await workflow.execute_activity(
+                    sync_repo_config_activity,
+                    args=[
+                        input.repo_id,
+                        clone_path,
+                        input.org_id,
+                        input.triggered_by_user_id,
+                        input.default_branch,
+                    ],
+                    start_to_close_timeout=timedelta(minutes=2),
+                    retry_policy=RetryPolicy(maximum_attempts=3),
+                )
+            except Exception as sync_err:
+                workflow.logger.warning(
+                    "Failed to synchronize .devorbit.yml config for repo %s: %s",
+                    input.repo_id,
+                    sync_err,
+                )
 
             # Step 3: Clear existing code embeddings for full re-index
             workflow.logger.info(f"Clearing old code embeddings for repo {input.repo_id}")
@@ -246,6 +271,22 @@ class IncrementalIndexWorkflow:
         if not files_to_index:
             msg = f"No files to index for repo {input.repo_id}; deletion-only ({deleted_count})"
             workflow.logger.info(msg)
+            try:
+                await workflow.execute_activity(
+                    sync_incremental_repo_config_activity,
+                    args=[
+                        input.repo_id,
+                        None,
+                        input.branch,
+                        "main",
+                        None,
+                        input.removed_files,
+                    ],
+                    start_to_close_timeout=timedelta(minutes=2),
+                    retry_policy=RetryPolicy(maximum_attempts=3),
+                )
+            except Exception as sync_err:
+                workflow.logger.warning("Failed to sync config on deletion: %s", sync_err)
             return {
                 "status": "completed",
                 "repo_id": input.repo_id,
@@ -273,6 +314,25 @@ class IncrementalIndexWorkflow:
 
             clone_path = fetch_res.get("clone_path")
             eligible_files = fetch_res.get("eligible_files", [])
+
+            # Step 2b: Synchronize .devorbit.yml if modified on default branch
+            if clone_path:
+                try:
+                    await workflow.execute_activity(
+                        sync_incremental_repo_config_activity,
+                        args=[
+                            input.repo_id,
+                            clone_path,
+                            input.branch,
+                            "main",
+                            None,
+                            input.removed_files,
+                        ],
+                        start_to_close_timeout=timedelta(minutes=2),
+                        retry_policy=RetryPolicy(maximum_attempts=3),
+                    )
+                except Exception as sync_err:
+                    workflow.logger.warning("Failed to sync incremental config: %s", sync_err)
 
             if clone_path and eligible_files:
                 chunks = await workflow.execute_activity(

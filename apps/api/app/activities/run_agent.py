@@ -124,10 +124,13 @@ async def execute_agent_loop_activity(
     if not row or not row["sandbox_id"]:
         raise RuntimeError(f"Run {run_id} has no sandbox_id; provision first")
 
+    from app.activities.run_execution import workspace_dir_for
+
     resolved_model = await resolve_run_model(
         str(row["org_id"]) if row["org_id"] else None,
         str(row["repo_id"]),
         explicit=str(row["model_name"]) if row["model_name"] else None,
+        workspace_path=workspace_dir_for(run_id),
     )
 
     provider = get_sandbox_provider()

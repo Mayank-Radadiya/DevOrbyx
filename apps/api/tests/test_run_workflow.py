@@ -100,7 +100,7 @@ def _mock_generate():
 
 def _mock_gate_inputs(no_go_zones=None):
     @activity.defn(name="get_gate_inputs_activity")
-    async def _inner(repo_id: str) -> dict:
+    async def _inner(repo_id: str, *args, **kwargs) -> dict:
         return {
             "no_go_zones": no_go_zones if no_go_zones is not None else [],
             "max_files_changed": None,
@@ -659,7 +659,7 @@ async def test_workflow_gate_a_auto_reject_then_steering_recovery():
         task_queue = f"test-run-tq-{uuid.uuid4()}"
 
         @activity.defn(name="get_gate_inputs_activity")
-        async def mock_gate_inputs(repo_id: str) -> dict:
+        async def mock_gate_inputs(repo_id: str, *args, **kwargs) -> dict:
             return {
                 "no_go_zones": gate_config["zones"],
                 "max_files_changed": gate_config["max_files"],

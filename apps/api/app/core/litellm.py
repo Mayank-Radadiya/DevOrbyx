@@ -122,15 +122,49 @@ async def resolve_run_model(
     org_id: str | None,
     repo_id: str | None,
     explicit: str | None = None,
+    workspace_path: str | Any | None = None,
 ) -> str:
-    """Resolution chain (Task 117): explicit > run.model_name (passed as explicit)
-    > model_configs repo default > settings.RUN_PLAN_MODEL."""
-    return (
-        explicit
-        or await get_repo_default_model(repo_id)
-        or getattr(settings, "RUN_PLAN_MODEL", None)
-        or "gpt-4o-mini"
-    )
+    """Resolution chain (Task 117/140):
+    explicit > .devorbit.yml model > model_configs repo default > settings.RUN_PLAN_MODEL."""
+    if explicit:
+        return explicit
+
+    # 1. Attempt to read model selection from live .devorbit.yml
+    if workspace_path:
+        from pathlib import Path
+
+        from app.utils.config_parser import DevOrbitConfigError, parse_devorbit_config
+
+        wpath = Path(workspace_path).resolve()
+        if (
+            wpath.exists()
+            and wpath.is_dir()
+            and ((wpath / ".devorbit.yml").is_file() or (wpath / ".devorbit.yaml").is_file())
+        ):
+            try:
+                config = parse_devorbit_config(wpath)
+                if config.model and config.model.name:
+                    return config.model.name
+            except DevOrbitConfigError as err:
+                logger.warning(
+                    "Malformed .devorbit.yml when resolving model in %s: %s",
+                    wpath,
+                    err,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Error reading .devorbit.yml when resolving model in %s: %s",
+                    wpath,
+                    exc,
+                )
+
+    # 2. Fallback to cached default model in database
+    db_model = await get_repo_default_model(repo_id)
+    if db_model:
+        return db_model
+
+    # 3. Fallback to settings / global default
+    return getattr(settings, "RUN_PLAN_MODEL", None) or "gpt-4o-mini"
 
 
 async def call_litellm_json[T: BaseModel](

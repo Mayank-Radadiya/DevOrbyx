@@ -159,7 +159,7 @@ class RunWorkflow:
                 )
                 gate_inputs = await workflow.execute_activity(
                     get_gate_inputs_activity,
-                    args=[input.repo_id],
+                    args=[input.repo_id, input.run_id],
                     start_to_close_timeout=timedelta(seconds=30),
                     retry_policy=DEFAULT_RETRY,
                 )
@@ -466,7 +466,7 @@ class RunWorkflow:
                 )
                 gate_inputs = await workflow.execute_activity(
                     get_gate_inputs_activity,
-                    args=[input.repo_id],
+                    args=[input.repo_id, input.run_id],
                     start_to_close_timeout=timedelta(seconds=30),
                     retry_policy=DEFAULT_RETRY,
                 )
