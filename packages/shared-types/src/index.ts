@@ -1,4 +1,5 @@
 export * from "./local-scan";
+export * from "./config";
 
 import { z } from "zod";
 
