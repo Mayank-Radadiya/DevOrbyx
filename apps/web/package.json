@@ -16,7 +16,7 @@
     "db:studio": "bun run --filter=@devorbyx/db db:studio"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^1.1.0",
+    "@ai-sdk/openai": "^4.0.51",
     "@base-ui/react": "^1.7.0",
     "@boxyhq/saml-jackson": "^26.2.0",
     "@devorbyx/configs": "*",
