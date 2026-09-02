@@ -17,7 +17,7 @@
     "@clack/prompts": "^0.11.0",
     "@devorbyx/shared-types": "*",
     "chalk": "^5.4.0",
-    "commander": "^12.1.0"
+    "commander": "^15.0.0"
   },
   "devDependencies": {
     "@devorbyx/configs": "*",
