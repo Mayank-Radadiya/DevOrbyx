@@ -37,7 +37,7 @@
     "highlight.js": "^11.11.2",
     "ioredis": "^5.4.1",
     "ipaddr.js": "^2.5.0",
-    "jose": "6.2.2",
+    "jose": "6.2.10",
     "js-yaml": "^5.4.1",
     "lucide-react": "^1.31.0",
     "motion": "^13.1.0",
