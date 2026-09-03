@@ -1,14 +1,18 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { motion, useReducedMotion } from "motion/react";
-import { ArrowRight, Terminal } from "lucide-react";
+import {
+  motion,
+  useMotionTemplate,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+} from "motion/react";
+import { ArrowRight, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { HeroBackground } from "@/components/landing/hero-background";
-import { HeroLine } from "@/components/landing/hero-copy";
-import { PolicyTerminal } from "@/components/landing/policy-terminal";
-import { HeroTicker } from "@/components/landing/hero-ticker";
+import { Reveal } from "@/components/landing/reveal";
 import { useHoverCapable } from "@/lib/hooks/use-hover-capable";
+import { EASE_OUT } from "@/lib/ease";
 
 function MagneticCta({ children }: { children: React.ReactNode }) {
   const reduce = useReducedMotion();
@@ -40,133 +44,171 @@ function MagneticCta({ children }: { children: React.ReactNode }) {
   );
 }
 
+function HeroBackdrop() {
+  const reduce = useReducedMotion();
+  const mx = useMotionValue(0.5);
+  const my = useMotionValue(0.3);
+  const sx = useSpring(mx, { stiffness: 80, damping: 22, mass: 0.8 });
+  const sy = useSpring(my, { stiffness: 80, damping: 22, mass: 0.8 });
+  const spotlight = useMotionTemplate`radial-gradient(520px circle at calc(${sx} * 100%) calc(${sy} * 100%), oklch(1 0 0 / 0.07), transparent 65%)`;
+  return (
+    <div
+      aria-hidden
+      onMouseMove={(e) => {
+        if (reduce) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        mx.set((e.clientX - r.left) / r.width);
+        my.set((e.clientY - r.top) / r.height);
+      }}
+      className="absolute inset-0 overflow-hidden bg-[#0d0b0f]"
+    >
+      {/* Original CSS beam field — indigo cluster left, amber cluster right */}
+      <div className="hero-beam-field absolute inset-0" />
+      <div className="hero-grid-dark absolute inset-0" />
+      {/* Readability vignette: keep left copy legible */}
+      <div className="absolute inset-0 bg-gradient-to-t from-[#0d0b0f]/85 via-transparent to-[#0d0b0f]/40" />
+      <div className="absolute inset-0 bg-gradient-to-r from-[#0d0b0f]/70 via-transparent to-transparent" />
+      {!reduce && (
+        <motion.div
+          className="absolute inset-0 hidden [@media(pointer:fine)]:block"
+          style={{ background: spotlight }}
+        />
+      )}
+      <div className="signin-noise absolute inset-0" style={{ opacity: 0.07 }} />
+      <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0d0b0f] to-transparent" />
+    </div>
+  );
+}
+
+function StaggerLine({ words, delay }: { words: string[]; delay: number }) {
+  const reduce = useReducedMotion();
+  if (reduce) return <span className="block">{words.join(" ")}</span>;
+  return (
+    <span className="block overflow-hidden pb-[0.08em] -mb-[0.08em]">
+      {words.map((word, i) => (
+        <motion.span
+          key={`${word}-${i}`}
+          className="mr-[0.28em] inline-block will-change-transform last:mr-0"
+          initial={{ y: "115%", opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ duration: 0.85, delay: delay + i * 0.09, ease: EASE_OUT }}
+        >
+          {word}
+        </motion.span>
+      ))}
+    </span>
+  );
+}
+
+const LEDGER = [
+  { n: "01", label: "Reviews", text: "Every AI diff read before it merges." },
+  { n: "02", label: "Guardrails", text: "Spend caps and No-Go Zones, enforced." },
+  { n: "03", label: "Analytics", text: "Velocity and quality, measured." },
+];
+
 export function Hero() {
   return (
-    <section id="top" className="relative min-h-screen overflow-hidden">
-      <HeroBackground />
+    <section className="group relative overflow-hidden bg-[#0d0b0f] text-white">
+      <HeroBackdrop />
+      <div className="relative mx-auto flex min-h-[100svh] w-full max-w-7xl flex-col px-6 pt-32 pb-14 lg:px-12 lg:pt-40">
+        <Reveal>
+          <span className="relative inline-flex items-center gap-2 overflow-hidden rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-[12px] font-medium text-white/85 backdrop-blur-sm md:text-[13px]">
+            <span aria-hidden className="hero-shimmer pointer-events-none absolute inset-0" />
+            <span aria-hidden className="text-white/60">
+              ✦
+            </span>
+            <span className="relative">Trusted by industry leaders</span>
+          </span>
+        </Reveal>
 
-      {/* === Main grid: left copy + right terminal === */}
-      <div className="relative mx-auto max-w-7xl px-6 pt-28 pb-20 lg:px-12 lg:pt-36 lg:pb-32">
-        <div className="grid grid-cols-1 items-center gap-16 lg:grid-cols-2 lg:gap-12">
-          {/* ─── Left column: Copy ─── */}
-          <div className="flex flex-col">
-            {/* Status badge */}
-            <HeroLine>
-              <p className="mb-8 inline-flex items-center gap-2 self-start rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1.5 font-mono text-[11px] text-white/50 backdrop-blur-sm">
-                <span aria-hidden className="relative flex size-1.5">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-                  <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" />
+        <h1 className="mt-8 max-w-5xl text-[clamp(2.75rem,7vw,5.5rem)] leading-[1.02] font-light tracking-[-0.02em] text-balance">
+          <StaggerLine words={["Ship", "software"]} delay={0.15} />
+          <StaggerLine words={["with", "agents"]} delay={0.35} />
+          <Reveal delay={0.55} y={16}>
+            <span className="mt-1 block font-serif font-normal italic tracking-normal text-white/60">
+              kept on rails.
+            </span>
+          </Reveal>
+        </h1>
+
+        <Reveal delay={0.65}>
+          <div
+            aria-hidden
+            className="mt-8 h-px max-w-sm bg-gradient-to-r from-white/40 via-white/15 to-transparent"
+          />
+        </Reveal>
+
+        <Reveal delay={0.72}>
+          <p className="mt-6 max-w-md text-sm leading-relaxed text-white/55 md:text-[15px]">
+            PR reviews, guardrails, and analytics — one platform for AI coding agents to do real
+            engineering work.
+          </p>
+        </Reveal>
+
+        <Reveal delay={0.8}>
+          <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <MagneticCta>
+              <Button
+                size="lg"
+                render={<Link href="/sign-in" />}
+                className="group/btn rounded-full border-white bg-white px-7 text-[14px] font-semibold text-[#0d0b0f] shadow-none hover:bg-white"
+              >
+                <span
+                  aria-hidden
+                  className="absolute inset-0 translate-y-full rounded-full bg-[#0d0b0f] transition-transform duration-300 ease-out group-hover/btn:translate-y-0"
+                />
+                <span className="relative z-10 flex items-center gap-2 transition-colors duration-300 group-hover/btn:text-white">
+                  Start building
+                  <ArrowRight className="size-4" />
                 </span>
-                governance plane for ai coding agents
-              </p>
-            </HeroLine>
-
-            {/* Hero headline */}
-            <h1 className="text-[clamp(3rem,6vw,5.5rem)] font-semibold leading-[1.0] tracking-tight">
-              <HeroLine delay={0.06}>
-                <span className="block text-white">Give agents</span>
-              </HeroLine>
-              <HeroLine delay={0.12}>
-                <span className="block text-white">a role.</span>
-              </HeroLine>
-              <HeroLine delay={0.18}>
-                <span className="hero-italic-line mt-1 block font-serif font-normal italic text-white/35">
-                  Not the keys.
-                </span>
-              </HeroLine>
-            </h1>
-
-            {/* Subheading */}
-            <HeroLine delay={0.26}>
-              <p className="mt-7 max-w-md text-base leading-relaxed text-white/40 sm:text-[17px]">
-                Spend caps, No-Go Zones, and blast-radius limits — enforced before a single line of
-                AI code touches your repo.
-              </p>
-            </HeroLine>
-
-            {/* CTA row */}
-            <HeroLine delay={0.34}>
-              <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:items-center">
-                <MagneticCta>
-                  <Button
-                    size="lg"
-                    render={<Link href="/sign-in" />}
-                    className="hero-cta-primary group relative overflow-hidden"
-                  >
-                    <span className="relative z-10 flex items-center gap-2">
-                      Start governed
-                      <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-                    </span>
-                  </Button>
-                </MagneticCta>
-
-                <Button
-                  size="lg"
-                  variant="outline"
-                  render={<Link href="/developers" />}
-                  className="hero-cta-secondary group"
-                >
-                  <Terminal className="size-4 opacity-60 group-hover:opacity-100 transition-opacity" />
-                  See guardrails
-                </Button>
-              </div>
-            </HeroLine>
-
-            {/* Social proof / trust strip */}
-            <HeroLine delay={0.42}>
-              <div className="mt-10 flex items-center gap-4">
-                <div className="h-px flex-1 max-w-[64px] bg-white/10" />
-                <p className="font-mono text-[10px] tracking-widest text-white/20 uppercase">
-                  trusted by engineering leads
-                </p>
-                <div className="h-px flex-1 max-w-[64px] bg-white/10" />
-              </div>
-            </HeroLine>
+              </Button>
+            </MagneticCta>
+            <Button
+              size="lg"
+              variant="outline"
+              render={<Link href="/developers" />}
+              className="rounded-full border-white/10 bg-white/8 px-6 text-[14px] font-medium text-white shadow-none backdrop-blur-sm hover:border-white/20 hover:bg-white/14 hover:text-white"
+            >
+              See how it works
+              <span className="flex size-5 items-center justify-center rounded-full bg-white/15">
+                <Play className="ml-px size-2.5 fill-white text-white" />
+              </span>
+            </Button>
           </div>
+        </Reveal>
 
-          {/* ─── Right column: Policy Terminal ─── */}
-          <HeroLine delay={0.2}>
-            <div className="relative lg:pl-4">
-              {/* Glow halo behind the card */}
-              <div
-                aria-hidden
-                className="pointer-events-none absolute -inset-10 rounded-[30px]"
-                style={{
-                  background:
-                    "radial-gradient(ellipse 60% 60% at 50% 50%, oklch(0.6315 0.1974 263.2789 / 0.12), transparent 70%)",
-                }}
-              />
-
-              <PolicyTerminal />
-
-              {/* Stat pills below the terminal */}
-              <div className="mt-4 grid grid-cols-3 gap-2">
-                {[
-                  { label: "Requests intercepted", value: "2.4M+" },
-                  { label: "Zones enforced", value: "18k" },
-                  { label: "Blast radius avg.", value: "−91%" },
-                ].map((stat) => (
-                  <div
-                    key={stat.label}
-                    className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-center"
-                  >
-                    <p className="font-mono text-sm font-semibold text-white/80">{stat.value}</p>
-                    <p className="mt-0.5 font-mono text-[9px] text-white/25 uppercase tracking-wider">
-                      {stat.label}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </HeroLine>
+        <div className="mt-auto">
+          <Reveal delay={0.9}>
+            <dl className="mt-20 grid grid-cols-1 gap-px overflow-hidden border-y border-white/10 bg-white/10 sm:grid-cols-3">
+              {LEDGER.map((item) => (
+                <div key={item.n} className="bg-[#0d0b0f] px-6 py-6">
+                  <dt className="flex items-baseline gap-3 font-mono text-[11px] tracking-[0.2em] text-white/40 uppercase">
+                    <span className="text-white">{item.n}</span>
+                    {item.label}
+                  </dt>
+                  <dd className="mt-2 text-sm text-white/55">{item.text}</dd>
+                </div>
+              ))}
+            </dl>
+          </Reveal>
         </div>
       </div>
 
-      {/* Scrolling ticker at the bottom */}
-      <HeroTicker />
-      <a href="#trusted" className="hero-scroll-cue">
-        scroll
-      </a>
+      {/* Decorative corner frames */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute top-24 right-6 hidden h-12 w-12 md:block lg:right-12"
+      >
+        <span className="absolute top-0 right-0 h-px w-full bg-gradient-to-l from-white/20 to-transparent" />
+        <span className="absolute top-0 right-0 h-full w-px bg-gradient-to-b from-white/20 to-transparent" />
+      </div>
+      <div
+        aria-hidden
+        className="pointer-events-none absolute bottom-6 left-6 hidden h-12 w-12 md:block lg:left-12"
+      >
+        <span className="absolute bottom-0 left-0 h-px w-full bg-gradient-to-r from-white/20 to-transparent" />
+        <span className="absolute bottom-0 left-0 h-full w-px bg-gradient-to-t from-white/20 to-transparent" />
+      </div>
     </section>
   );
 }

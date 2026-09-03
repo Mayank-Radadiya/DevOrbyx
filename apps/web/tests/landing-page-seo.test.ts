@@ -159,14 +159,15 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
   });
 
   describe("3. Public Landing Page (/)", () => {
-    it("renders the minimal premium hero with governance copy and CTAs", () => {
+    it("renders the editorial platform hero with copy and CTAs", () => {
       const html = renderToString(React.createElement(HomePage));
 
-      expect(html).toContain("Give agents a role.");
-      expect(html).toContain("Not the keys.");
-      expect(html).toContain("Spend caps, No-Go Zones");
-      expect(html).toContain("Start governed");
-      expect(html).toContain("See guardrails");
+      expect(html).toContain("Ship");
+      expect(html).toContain("software");
+      expect(html).toContain("kept on rails.");
+      expect(html).toContain("PR reviews, guardrails, and analytics");
+      expect(html).toContain("Start building");
+      expect(html).toContain("See how it works");
       expect(html).toContain('href="/sign-in"');
       expect(html).toContain('href="/developers"');
     });
