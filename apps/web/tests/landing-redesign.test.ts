@@ -69,3 +69,21 @@ describe("landing how and demo", () => {
     expect(renderToString(React.createElement(LiveDemo))).toContain("policy engine");
   });
 });
+
+describe("landing full page", () => {
+  it("home renders all sections", async () => {
+    const { default: HomePage } = await import("../src/app/page");
+    const html = renderToString(React.createElement(HomePage));
+    for (const s of [
+      "Give agents",
+      "No-Go Zones",
+      "Connect",
+      "policy engine",
+      "Pricing",
+      "Questions",
+      "Start governed",
+    ]) {
+      expect(html).toContain(s);
+    }
+  });
+});
