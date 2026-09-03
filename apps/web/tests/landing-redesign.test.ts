@@ -56,3 +56,16 @@ describe("landing proof sections", () => {
     expect(f).toContain("Audit log");
   });
 });
+
+describe("landing how and demo", () => {
+  it("renders steps and demo", async () => {
+    const { HowItWorks } = await import("../src/components/landing/how-it-works");
+    const { LiveDemo } = await import("../src/components/landing/live-demo");
+    const h = renderToString(React.createElement(HowItWorks));
+    expect(h).toContain("Connect");
+    expect(h).toContain("Set policy");
+    expect(h).toContain("Agents work");
+    expect(h).toContain("Review");
+    expect(renderToString(React.createElement(LiveDemo))).toContain("policy engine");
+  });
+});
