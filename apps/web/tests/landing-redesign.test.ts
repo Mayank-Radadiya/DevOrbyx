@@ -41,3 +41,18 @@ describe("landing hero polish", () => {
     expect(html).toContain("scroll");
   });
 });
+
+describe("landing proof sections", () => {
+  it("logo strip and features render", async () => {
+    const { LogoStrip } = await import("../src/components/landing/logo-strip");
+    const { Features } = await import("../src/components/landing/features");
+    expect(renderToString(React.createElement(LogoStrip))).toContain(
+      "trusted by engineering leads"
+    );
+    const f = renderToString(React.createElement(Features));
+    expect(f).toContain("No-Go Zones");
+    expect(f).toContain("Spend caps");
+    expect(f).toContain("Blast-radius limits");
+    expect(f).toContain("Audit log");
+  });
+});
