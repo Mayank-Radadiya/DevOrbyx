@@ -52,7 +52,7 @@ export function Nav() {
           </Button>
         </div>
         <Sheet>
-          <SheetTrigger className="md:hidden text-white">
+          <SheetTrigger aria-label="Open menu" className="md:hidden text-white">
             <Menu className="size-5" />
           </SheetTrigger>
           <SheetContent side="right">

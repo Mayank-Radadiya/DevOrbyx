@@ -20,7 +20,7 @@ const PLANS = [
 
 export function PricingTeaser() {
   return (
-    <section id="pricing" className="bg-white text-neutral-900">
+    <section id="pricing" className="scroll-mt-20 bg-white text-neutral-900">
       <div className="mx-auto max-w-7xl px-6 py-20 lg:px-12 lg:py-28">
         <Reveal>
           <p className="font-mono text-[11px] uppercase tracking-widest text-neutral-400">

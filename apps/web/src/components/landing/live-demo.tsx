@@ -9,12 +9,12 @@ export function LiveDemo() {
   const [zone, setZone] = useState("/infra/prod/**");
 
   return (
-    <section className="bg-white text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100">
+    <section className="bg-white text-neutral-900">
       <div className="mx-auto max-w-7xl px-6 py-20 lg:px-12 lg:py-28">
         <Reveal>
           <div
             id="demo"
-            className="grid grid-cols-1 gap-10 rounded-3xl bg-neutral-950 p-8 text-neutral-100 sm:p-12 lg:grid-cols-2 lg:gap-12"
+            className="grid scroll-mt-20 grid-cols-1 gap-10 rounded-3xl bg-neutral-950 p-8 text-neutral-100 sm:p-12 lg:grid-cols-2 lg:gap-12"
           >
             <div>
               <p className="font-mono text-[11px] uppercase tracking-widest text-neutral-500">
