@@ -30,3 +30,14 @@ describe("landing nav footer", () => {
     expect(html).toContain('href="/status"');
   });
 });
+
+describe("landing hero polish", () => {
+  it("hero keeps governance copy and CTAs", async () => {
+    const { Hero } = await import("../src/components/landing/hero");
+    const html = renderToString(React.createElement(Hero));
+    expect(html).toContain("Give agents");
+    expect(html).toContain("Not the keys.");
+    expect(html).toContain("Start governed");
+    expect(html).toContain("scroll");
+  });
+});
