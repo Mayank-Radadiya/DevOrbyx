@@ -16,8 +16,6 @@ import { metadata as pricingMetadata } from "../src/app/pricing/page";
 import HomePage from "../src/app/page";
 import PricingPage from "../src/app/pricing/page";
 import { PricingView } from "../src/app/pricing/pricing-view";
-import { MarketingHeader } from "../src/components/marketing/marketing-header";
-import { MarketingFooter } from "../src/components/marketing/marketing-footer";
 import * as authClient from "../src/lib/auth-client";
 import { PLAN_LIMITS } from "../src/lib/billing/plans";
 
@@ -161,50 +159,16 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
   });
 
   describe("3. Public Landing Page (/)", () => {
-    it("renders the public landing page with Hero headline, CTAs, and PR review mockup", () => {
+    it("renders the minimal premium hero with governance copy and CTAs", () => {
       const html = renderToString(React.createElement(HomePage));
 
-      // Brand & Hero
-      expect(html).toContain("DevOrbit");
-      expect(html).toContain("Autonomous AI Engineering");
-      expect(html).toContain("Faster Reviews. Zero Breaches.");
-      expect(html).toContain("Start Free with GitHub");
-      expect(html).toContain("Explore API Docs");
-
-      // Interactive PR review mockup
-      expect(html).toContain("devorbit-agent-engine");
-      expect(html).toContain("Secret Redaction");
-      expect(html).toContain("OWASP Guardrails");
-      expect(html).toContain("DevOrbit AI Bot");
-
-      // Metrics & Guarantees
-      expect(html).toContain("10x");
-      expect(html).toContain("99.4%");
-      expect(html).toContain("&lt;150ms");
-      expect(html).toContain("Zero-Retention Code Privacy");
-    });
-
-    it("renders core features grid and architecture pipeline sections", () => {
-      const html = renderToString(React.createElement(HomePage));
-
-      // Core Features Grid
-      expect(html).toContain("Autonomous AI PR Reviews");
-      expect(html).toContain("Deterministic Security Guardrails");
-      expect(html).toContain("Telemetry &amp; Engineering Velocity");
-      expect(html).toContain("Project Brain &amp; Codebase RAG");
-      expect(html).toContain("Multi-Agent Swarm Intelligence");
-      expect(html).toContain("Enterprise Audit Logs &amp; PAT");
-
-      // How it Works & Architecture
-      expect(html).toContain("Connect GitHub Repositories");
-      expect(html).toContain("Set Security Guardrails");
-      expect(html).toContain("Ship with Full Confidence");
-      expect(html).toContain("Temporal Orchestrator");
-      expect(html).toContain("Live SSE Stream Relay");
-
-      // Testimonials & Final CTA
-      expect(html).toContain("Loved by Modern Engineering Teams");
-      expect(html).toContain("Ready to Accelerate Your Engineering Workflow?");
+      expect(html).toContain("Give agents a role.");
+      expect(html).toContain("Not the keys.");
+      expect(html).toContain("Spend caps, No-Go Zones");
+      expect(html).toContain("Start governed");
+      expect(html).toContain("See guardrails");
+      expect(html).toContain('href="/sign-in"');
+      expect(html).toContain('href="/developers"');
     });
   });
 
@@ -251,62 +215,6 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
       expect(html).toContain('href="/sign-in?plan=free"');
       expect(html).toContain('href="/sign-in?plan=pro"');
       expect(html).toContain("mailto:sales@devorbit.io");
-    });
-  });
-
-  describe("5. Marketing Navigation & Footer Components", () => {
-    it("renders MarketingHeader with public navigation links and sign-in CTA for guests", () => {
-      const html = renderToString(React.createElement(MarketingHeader));
-
-      expect(html).toContain("DevOrbit");
-      expect(html).toContain('href="/#features"');
-      expect(html).toContain('href="/#how-it-works"');
-      expect(html).toContain('href="/pricing"');
-      expect(html).toContain('href="/developers/api"');
-      expect(html).toContain('href="/status"');
-      expect(html).toContain("Sign In");
-      expect(html).toContain("Get Started");
-    });
-
-    it("renders MarketingHeader with Dashboard CTA when user is authenticated", () => {
-      // Mock authenticated session
-      activeSpies.forEach((s) => s.mockRestore());
-      activeSpies = [];
-
-      spyOn(authClient, "useSession").mockReturnValue({
-        data: {
-          user: {
-            id: "user-123",
-            email: "alex@example.com",
-            name: "Alex",
-          },
-          session: {
-            id: "session-123",
-            userId: "user-123",
-            expiresAt: new Date(Date.now() + 3600000),
-          },
-        },
-        isPending: false,
-        error: null,
-      } as unknown as ReturnType<typeof authClient.useSession>);
-
-      const html = renderToString(React.createElement(MarketingHeader));
-
-      expect(html).toContain("Dashboard");
-      expect(html).toContain('href="/dashboard"');
-      expect(html).not.toContain("Sign In");
-    });
-
-    it("renders MarketingFooter with product, developer docs, status indicator, and copyright", () => {
-      const html = renderToString(React.createElement(MarketingFooter));
-
-      expect(html).toContain("DevOrbit");
-      expect(html).toContain("All Systems Operational");
-      expect(html).toContain('href="/status"');
-      expect(html).toContain('href="/developers/api"');
-      expect(html).toContain('href="/openapi.yaml"');
-      expect(html).toContain('href="/settings/tokens"');
-      expect(html).toContain("Zero-Retention Code Privacy Guaranteed");
     });
   });
 });
