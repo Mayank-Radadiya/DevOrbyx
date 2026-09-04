@@ -62,20 +62,33 @@ function HeroBackdrop() {
       }}
       className="absolute inset-0 overflow-hidden bg-[#0d0b0f]"
     >
-      {/* Original CSS beam field — indigo cluster left, amber cluster right */}
-      <div className="hero-beam-field absolute inset-0" />
+      {/* Beam artwork — self-hosted, exact registry look. Slow Ken Burns drift. */}
+      <div className="hero-photo absolute inset-0">
+        <picture>
+          <source srcSet="/images/hero-beams.avif" type="image/avif" />
+          <img
+            src="/images/hero-beams.jpg"
+            alt=""
+            fetchPriority="high"
+            className="absolute inset-0 h-full w-full object-cover object-center"
+          />
+        </picture>
+      </div>
+      {/* Light sheen sweep across beams */}
+      <div aria-hidden className="hero-sheen absolute inset-0" />
+      <div className="hero-scanlines absolute inset-0" />
       <div className="hero-grid-dark absolute inset-0" />
-      {/* Readability vignette: keep left copy legible */}
-      <div className="absolute inset-0 bg-gradient-to-t from-[#0d0b0f]/85 via-transparent to-[#0d0b0f]/40" />
-      <div className="absolute inset-0 bg-gradient-to-r from-[#0d0b0f]/70 via-transparent to-transparent" />
+      {/* Overlays: keep beams vibrant, text readable */}
+      <div className="absolute inset-0 bg-gradient-to-t from-[#0d0b0f]/80 via-transparent to-[#0d0b0f]/25" />
+      <div className="absolute inset-0 bg-gradient-to-r from-[#0d0b0f]/60 via-transparent to-transparent" />
       {!reduce && (
         <motion.div
           className="absolute inset-0 hidden [@media(pointer:fine)]:block"
           style={{ background: spotlight }}
         />
       )}
-      <div className="signin-noise absolute inset-0" style={{ opacity: 0.07 }} />
-      <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0d0b0f] to-transparent" />
+      <div className="signin-noise absolute inset-0 mix-blend-overlay" style={{ opacity: 0.035 }} />
+      <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0d0b0f]/60 to-transparent" />
     </div>
   );
 }

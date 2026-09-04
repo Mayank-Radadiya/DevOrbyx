@@ -279,69 +279,61 @@
   }
 }
 
-/* --- Hero "Cinematic Beams" dark utilities (original CSS, no image asset) --- */
+/* --- Hero beam artwork: slow Ken Burns drift + periodic light sheen --- */
 
-.hero-beam-field {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
+.hero-photo {
+  animation: hero-kenburns 28s ease-in-out infinite alternate;
+  will-change: transform;
 }
-.hero-beam-field::before,
-.hero-beam-field::after {
-  content: "";
-  position: absolute;
-  top: -12%;
-  bottom: -12%;
-  filter: blur(28px);
-  mask-image: linear-gradient(
-    to bottom,
-    black 0%,
-    black 45%,
-    transparent 88%
-  );
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    black 0%,
-    black 45%,
-    transparent 88%
-  );
-}
-/* Indigo/blue cluster, left of the beam column */
-.hero-beam-field::before {
-  left: 36%;
-  width: 30%;
-  opacity: 0.5;
-  background: repeating-linear-gradient(
-    90deg,
-    rgb(64 96 254 / 0.6) 0 26px,
-    transparent 26px 54px,
-    rgb(43 62 255 / 0.38) 54px 66px,
-    transparent 66px 112px
-  );
-  animation: hero-beam-drift 26s ease-in-out infinite alternate;
-}
-/* Amber cluster, right of the beam column */
-.hero-beam-field::after {
-  left: 62%;
-  width: 26%;
-  opacity: 0.55;
-  background: repeating-linear-gradient(
-    90deg,
-    rgb(245 158 11 / 0.55) 0 30px,
-    transparent 30px 62px,
-    rgb(251 191 36 / 0.4) 62px 76px,
-    transparent 76px 122px
-  );
-  filter: blur(32px);
-  animation: hero-beam-drift 32s ease-in-out infinite alternate-reverse;
-}
-@keyframes hero-beam-drift {
+@keyframes hero-kenburns {
   from {
-    transform: translate3d(0, 0, 0) scaleY(1);
+    transform: scale(1) translate3d(0, 0, 0);
   }
   to {
-    transform: translate3d(-22px, 14px, 0) scaleY(1.03);
+    transform: scale(1.08) translate3d(-1.5%, -1%, 0);
   }
+}
+
+/* Diagonal sheen sweeping across the beams every few seconds */
+.hero-sheen {
+  background: linear-gradient(
+    105deg,
+    transparent 42%,
+    rgb(255 255 255 / 0.07) 50%,
+    transparent 58%
+  );
+  background-size: 280% 100%;
+  animation: hero-sheen 8s ease-in-out infinite;
+  will-change: background-position;
+}
+@keyframes hero-sheen {
+  0% {
+    background-position: 120% 0;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  55% {
+    background-position: -20% 0;
+    opacity: 1;
+  }
+  70%,
+  100% {
+    background-position: -20% 0;
+    opacity: 0;
+  }
+}
+
+/* Scanline texture over beams — echoes photographic grain of original artwork */
+.hero-scanlines {
+  background: repeating-linear-gradient(
+    to bottom,
+    rgb(255 255 255 / 0.07) 0 1px,
+    transparent 1px 3px
+  );
+  mask-image: linear-gradient(to bottom, black 0%, transparent 78%);
+  -webkit-mask-image: linear-gradient(to bottom, black 0%, transparent 78%);
 }
 
 /* Hairline grid for dark hero */
@@ -372,14 +364,6 @@
 }
 
 @media (max-width: 640px) {
-  .hero-beam-field::before {
-    left: 18%;
-    width: 56%;
-  }
-  .hero-beam-field::after {
-    left: 58%;
-    width: 48%;
-  }
   .hero-grid-dark {
     background-size: 44px 44px;
   }
