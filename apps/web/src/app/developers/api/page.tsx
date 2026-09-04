@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+
+// swagger-ui-react ships client-only CSS; prevent static prerendering
+export const dynamic = "force-dynamic";
 import { Header } from "@/components/layout/header";
 import { AuthGuide } from "@/components/developers/auth-guide";
 import { SwaggerViewer } from "@/components/developers/swagger-viewer";
