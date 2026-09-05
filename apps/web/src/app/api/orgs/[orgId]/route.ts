@@ -6,6 +6,7 @@ import { updateOrgSchema } from "@/lib/validations/org";
 import { hasRequiredRole } from "@/lib/rbac";
 import { logAuditAction } from "@/lib/audit-logger";
 import { getStripeClient } from "@/lib/stripe";
+import { startOrgPurgeWorkflow } from "@/lib/temporal";
 
 export const dynamic = "force-dynamic";
 
@@ -151,10 +152,13 @@ export const PATCH = withRole("viewer", async (req: NextRequest, { user, orgId, 
 /**
  * DELETE /api/orgs/[orgId]
  *
- * GDPR/data-retention soft delete (owner only): instantly cancels any live
- * Stripe subscription first (billing must never outlive deletion), then stamps
- * deleted_at, downgrades plan to free, and clears the subscription reference.
+ * GDPR/data-retention delete (owner only): instantly cancels any live
+ * Stripe subscription first (billing must never outlive deletion), stamps
+ * deleted_at, then enqueues the OrgPurgeWorkflow for full hard-purge
+ * (Vault keys, Postgres rows, embeddings, clone dirs) within 24h.
  * On Stripe failure the org is left untouched so the caller can retry.
+ * If purge enqueue fails the soft-delete stands and the retention sweep
+ * hard-deletes the org after the grace window (purgeEnqueued: false).
  */
 export const DELETE = withRole("owner", async (_req: NextRequest, { user, orgId }) => {
   try {
@@ -213,7 +217,20 @@ export const DELETE = withRole("owner", async (_req: NextRequest, { user, orgId 
       targetId: orgId,
     });
 
-    return NextResponse.json({ success: true, graceDays: 30 }, { status: 200 });
+    let purgeEnqueued = true;
+    let workflowId: string | null = null;
+    try {
+      const handle = await startOrgPurgeWorkflow({ orgId });
+      workflowId = handle.workflowId;
+    } catch (error: unknown) {
+      purgeEnqueued = false;
+      console.error("[Org Delete API] Failed to enqueue org purge workflow:", error);
+    }
+
+    return NextResponse.json(
+      { success: true, graceDays: 30, purgeEnqueued, workflowId },
+      { status: 202 }
+    );
   } catch (error: unknown) {
     const err = error as { message?: string };
     return NextResponse.json(

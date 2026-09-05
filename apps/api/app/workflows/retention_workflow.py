@@ -29,6 +29,8 @@ with workflow.unsafe.imports_passed_through():
         delete_expired_tokens_activity,
         hard_delete_expired_accounts_activity,
         prune_old_logs_activity,
+        purge_org_data_activity,
+        purge_user_data_activity,
     )
     from app.core.config import settings
 
@@ -80,6 +82,42 @@ class DataRetentionWorkflow:
         return {"status": "success", "logs": logs, "tokens": tokens, "accounts": accounts}
 
 
+_PURGE_RETRY_POLICY = RetryPolicy(
+    initial_interval=timedelta(seconds=5),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(minutes=5),
+    maximum_attempts=10,  # Vault blips retry; activity raises until Vault confirms destroy
+)
+
+
+@workflow.defn(name="OrgPurgeWorkflow")
+class OrgPurgeWorkflow:
+    """Hard-purges one org (user-triggered). Must finish within 24h of trigger."""
+
+    @workflow.run
+    async def run(self, input: dict[str, Any]) -> dict[str, Any]:
+        return await workflow.execute_activity(
+            purge_org_data_activity,
+            input,
+            start_to_close_timeout=timedelta(hours=12),
+            retry_policy=_PURGE_RETRY_POLICY,
+        )
+
+
+@workflow.defn(name="UserPurgeWorkflow")
+class UserPurgeWorkflow:
+    """Hard-purges one user account (user-triggered). 24h SLA."""
+
+    @workflow.run
+    async def run(self, input: dict[str, Any]) -> dict[str, Any]:
+        return await workflow.execute_activity(
+            purge_user_data_activity,
+            input,
+            start_to_close_timeout=timedelta(hours=12),
+            retry_policy=_PURGE_RETRY_POLICY,
+        )
+
+
 def _retention_schedule(task_queue: str) -> Schedule:
     return Schedule(
         action=ScheduleActionStartWorkflow(
@@ -109,3 +147,17 @@ async def ensure_retention_schedule(
         await handle.update(lambda inp: ScheduleUpdate(schedule=schedule))
         logger.info("Updated existing schedule '%s'", SCHEDULE_ID)
         return handle
+
+
+# Re-export repo disconnect cleanup workflow (Task 146)
+from app.workflows.retention_workflows import (  # noqa: E402
+    RepoDisconnectCleanupWorkflow,
+    start_repo_disconnect_cleanup_workflow,
+)
+
+__all__ = [
+    "DataRetentionWorkflow",
+    "RepoDisconnectCleanupWorkflow",
+    "ensure_retention_schedule",
+    "start_repo_disconnect_cleanup_workflow",
+]

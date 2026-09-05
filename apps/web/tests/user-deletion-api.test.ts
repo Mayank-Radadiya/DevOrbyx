@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { DELETE as deleteUser } from "../src/app/api/user/route";
 import { auth } from "../src/lib/auth";
+import * as temporalModule from "../src/lib/temporal";
 import { db, users, sessions } from "@/db";
 
 type MockAuthApi = {
@@ -88,24 +89,37 @@ describe("DELETE /api/user (account soft-delete)", () => {
       return { where: () => Promise.resolve() };
     }) as any);
 
+    let purgeOptions: any = null;
+    const purgeSpy = spyOn(temporalModule, "startUserPurgeWorkflow").mockImplementation(
+      async (options) => {
+        purgeOptions = options;
+        return { workflowId: `user-purge-${testUserId}-mock123` } as any;
+      }
+    );
+
     try {
       const req = new NextRequest("http://localhost:3000/api/user", { method: "DELETE" });
       const res = await deleteUser(req, {});
 
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(202);
       const data = await res.json();
       expect(data.success).toBe(true);
       expect(data.message).toContain(
         "Account scheduled for deletion; recoverable by an administrator within 30 days."
       );
+      expect(data.purgeEnqueued).toBe(true);
+      expect(data.workflowId).toBe(`user-purge-${testUserId}-mock123`);
 
       expect(capturedSet).not.toBeNull();
       expect((capturedSet as unknown as Record<string, unknown>).deletedAt).toBeInstanceOf(Date);
       expect(deletedTable).toBe(sessions);
       expect(updateSpy).toHaveBeenCalledWith(users);
+      expect(purgeOptions).not.toBeNull();
+      expect(purgeOptions.userId).toBe(testUserId);
     } finally {
       updateSpy.mockRestore();
       deleteSpy.mockRestore();
+      purgeSpy.mockRestore();
     }
   });
 

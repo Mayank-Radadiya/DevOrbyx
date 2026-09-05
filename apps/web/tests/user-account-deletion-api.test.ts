@@ -1,7 +1,8 @@
 import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { auth } from "../src/lib/auth";
-import { db, users } from "@/db";
+import { db } from "@/db";
+import * as temporalModule from "../src/lib/temporal";
 
 process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "sk_test_mock_key_for_tests";
 import { getStripeClient } from "../src/lib/stripe";
@@ -176,9 +177,17 @@ describe("DELETE /api/user/account (GDPR Account Deletion)", () => {
       };
     }) as any);
 
-    let deletedTable: unknown = null;
-    const deleteSpy = spyOn(db, "delete").mockImplementation(((table: unknown) => {
-      deletedTable = table;
+    let purgeOptions: any = null;
+    const purgeSpy = spyOn(temporalModule, "startUserPurgeWorkflow").mockImplementation(
+      async (options) => {
+        purgeOptions = options;
+        return { workflowId: `user-purge-${testUserId}-mock123` } as any;
+      }
+    );
+
+    let deleteCalled = false;
+    const deleteSpy = spyOn(db, "delete").mockImplementation((() => {
+      deleteCalled = true;
       return { where: () => Promise.resolve() };
     }) as any);
 
@@ -186,10 +195,14 @@ describe("DELETE /api/user/account (GDPR Account Deletion)", () => {
       const req = new NextRequest("http://localhost:3000/api/user/account", { method: "DELETE" });
       const res = await deleteAccount(req, {});
 
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(202);
       const data = await res.json();
       expect(data.success).toBe(true);
-      expect(deletedTable).toBe(users);
+      expect(data.workflowId).toBe(`user-purge-${testUserId}-mock123`);
+      expect(purgeOptions).not.toBeNull();
+      expect(purgeOptions.userId).toBe(testUserId);
+      // Direct row delete is gone — the purge workflow owns deletion.
+      expect(deleteCalled).toBe(false);
 
       // Verify active Stripe subscriptions were cancelled
       expect(cancelledSubs).toContain("sub_mock_active_1");
@@ -201,6 +214,7 @@ describe("DELETE /api/user/account (GDPR Account Deletion)", () => {
       expect(cookieHeader).toContain("Max-Age=0");
     } finally {
       selectSpy.mockRestore();
+      purgeSpy.mockRestore();
       deleteSpy.mockRestore();
     }
   });
@@ -229,17 +243,22 @@ describe("DELETE /api/user/account (GDPR Account Deletion)", () => {
       return { where: () => Promise.resolve() };
     }) as any);
 
+    const purgeSpy = spyOn(temporalModule, "startUserPurgeWorkflow").mockImplementation(
+      async () => ({ workflowId: `user-purge-${testUserId}-mock123` }) as any
+    );
+
     try {
       const req = new NextRequest("http://localhost:3000/api/user/account", { method: "DELETE" });
       const res = await deleteAccount(req, {});
 
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(202);
       const data = await res.json();
       expect(data.success).toBe(true);
-      expect(deleteCalled).toBe(true);
+      expect(deleteCalled).toBe(false);
     } finally {
       selectSpy.mockRestore();
       deleteSpy.mockRestore();
+      purgeSpy.mockRestore();
     }
   });
 });

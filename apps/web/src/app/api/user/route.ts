@@ -3,15 +3,18 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db, sessions, users } from "@/db";
 import { withAuth } from "@/lib/auth";
 import { logAuditAction } from "@/lib/audit-logger";
+import { startUserPurgeWorkflow } from "@/lib/temporal";
 
 export const dynamic = "force-dynamic";
 
 /**
  * DELETE /api/user
  *
- * GDPR/data-retention soft delete: stamps deleted_at on the user row (row kept
+ * GDPR/data-retention delete: stamps deleted_at on the user row (row kept
  * for admin restore within the 30-day grace window), revokes all live sessions,
- * and records an audit entry.
+ * records an audit entry, and enqueues the UserPurgeWorkflow for full
+ * hard-purge within 24h. If purge enqueue fails the soft-delete stands and
+ * the retention sweep hard-deletes the account after grace (purgeEnqueued: false).
  */
 export const DELETE = withAuth(async (_req: NextRequest, { user }) => {
   try {
@@ -37,12 +40,24 @@ export const DELETE = withAuth(async (_req: NextRequest, { user }) => {
       targetId: user.id,
     });
 
+    let purgeEnqueued = true;
+    let workflowId: string | null = null;
+    try {
+      const handle = await startUserPurgeWorkflow({ userId: user.id });
+      workflowId = handle.workflowId;
+    } catch (error: unknown) {
+      purgeEnqueued = false;
+      console.error("[User Delete API] Failed to enqueue user purge workflow:", error);
+    }
+
     return NextResponse.json(
       {
         success: true,
         message: "Account scheduled for deletion; recoverable by an administrator within 30 days.",
+        purgeEnqueued,
+        workflowId,
       },
-      { status: 200 }
+      { status: 202 }
     );
   } catch (error: unknown) {
     const err = error as { message?: string };

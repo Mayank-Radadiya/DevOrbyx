@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 import { and, count, eq, isNull } from "drizzle-orm";
-import { db, orgMemberships, orgs, users } from "@/db";
+import { db, orgMemberships, orgs } from "@/db";
 import { withAuth } from "@/lib/auth";
 import { invalidateUserMembershipsCache } from "@/lib/rbac";
 import { getStripeClient } from "@/lib/stripe";
+import { startUserPurgeWorkflow } from "@/lib/temporal";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +19,10 @@ export const dynamic = "force-dynamic";
  *    the deletion request MUST be rejected with HTTP 400 Bad Request.
  * 3. Active Subscription Handling: If the user is the billing contact for an active
  *    Stripe subscription, synchronously cancels the active subscription before deletion.
- * 4. Hard-deletes the user record in PostgreSQL (relying on ON DELETE CASCADE for tokens,
- *    sessions, preferences, chat history, notifications, and memberships).
+ * 4. Enqueues the UserPurgeWorkflow for full hard-purge (sole-owned orgs,
+ *    Vault keys, Postgres rows, embeddings, clone dirs) within 24h — the
+ *    workflow owns FK-safe deletion order, since direct DELETE would violate
+ *    ON DELETE RESTRICT foreign keys (e.g. byok_keys.created_by_user_id).
  * 5. Clears the user's authentication cookies.
  */
 export const DELETE = withAuth(async (_req, { user }) => {
@@ -88,8 +91,8 @@ export const DELETE = withAuth(async (_req, { user }) => {
       }
     }
 
-    // 4. Hard-delete user record (cascading foreign keys wipe child rows)
-    await db.delete(users).where(eq(users.id, user.id));
+    // 4. Enqueue full hard-purge (Task 147); workflow owns FK-safe ordering.
+    const handle = await startUserPurgeWorkflow({ userId: user.id });
 
     // Clear cached RBAC permissions
     await invalidateUserMembershipsCache(user.id);
@@ -98,9 +101,11 @@ export const DELETE = withAuth(async (_req, { user }) => {
     const response = NextResponse.json(
       {
         success: true,
-        message: "Your account and all associated platform metadata have been permanently deleted.",
+        workflowId: handle.workflowId,
+        message:
+          "Account deletion is processing. Your account and all associated data will be permanently deleted within 24 hours.",
       },
-      { status: 200 }
+      { status: 202 }
     );
 
     response.cookies.set("better-auth.session_token", "", {

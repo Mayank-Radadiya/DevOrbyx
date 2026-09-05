@@ -178,6 +178,26 @@ class SecretsManager:
             logger.warning(f"Failed to delete Vault secret path '{clean_path}': {e}")
             return False
 
+    async def destroy_secret(self, path: str) -> bool:
+        """Permanently destroy a KV-v2 secret path incl. all versions + metadata.
+
+        Unlike delete_secret (soft-delete, recoverable via undelete), this
+        wipes version data so purged BYOK keys can never be recovered.
+        Returns True on 200/204/404 so idempotent purges stay green.
+        """
+        clean_path = path.removeprefix("secret/").removeprefix("data/")
+        self._cache.pop(f"kv:{clean_path}", None)
+        try:
+            async with httpx.AsyncClient(timeout=4.0) as client:
+                res = await client.delete(
+                    f"{self.vault_addr}/v1/secret/metadata/{clean_path}",
+                    headers={"X-Vault-Token": self.vault_token},
+                )
+                return res.status_code in (200, 204, 404)
+        except Exception as e:
+            logger.warning(f"Failed to destroy Vault secret path '{clean_path}': {e}")
+            return False
+
     async def get_byok_key(self, org_id: str, provider: str) -> dict[str, Any]:
         """Resolve tenant BYOK (Bring Your Own Key) secret for LLM execution (Task 30)."""
         return await self.get_secret_dict(f"devorbyx/byok/{org_id}/{provider}")

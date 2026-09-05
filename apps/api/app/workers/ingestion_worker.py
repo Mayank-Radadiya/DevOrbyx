@@ -5,6 +5,10 @@ from typing import Any
 from temporalio.client import Client
 from temporalio.worker import Worker
 
+from app.activities.audit_activities import (
+    audit_orphaned_data_activity,
+    emit_retention_alert_activity,
+)
 from app.activities.audit_streaming import (
     deactivate_audit_destination_activity,
     stream_audit_log_activity,
@@ -79,9 +83,13 @@ from app.activities.pr_review import (
     publish_pr_review_activity,
 )
 from app.activities.retention_activities import (
+    cancel_in_flight_runs_activity,
     delete_expired_tokens_activity,
     hard_delete_expired_accounts_activity,
     prune_old_logs_activity,
+    purge_org_data_activity,
+    purge_repo_data_activity,
+    purge_user_data_activity,
 )
 from app.activities.run_agent import execute_agent_loop_activity
 from app.activities.run_execution import (
@@ -143,13 +151,21 @@ from app.workflows.repo_indexing_workflow import (
     IncrementalIndexWorkflow,
     RepositoryIndexWorkflow,
 )
+from app.workflows.retention_cron import (
+    RETENTION_SWEEP_SCHEDULE_ID,
+    DailyRetentionSweepWorkflow,
+    ensure_daily_retention_sweep_schedule,
+)
 from app.workflows.retention_workflow import (
     SCHEDULE_ID as RETENTION_SCHEDULE_ID,
 )
 from app.workflows.retention_workflow import (
     DataRetentionWorkflow,
+    OrgPurgeWorkflow,
+    UserPurgeWorkflow,
     ensure_retention_schedule,
 )
+from app.workflows.retention_workflows import RepoDisconnectCleanupWorkflow
 from app.workflows.run_workflow import RunWorkflow
 from app.workflows.secret_scanning_workflow import SecretScanWorkflow
 from app.workflows.webhook_dispatch_workflow import WebhookDispatchWorkflow
@@ -201,6 +217,12 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     prune_old_logs_activity,
     delete_expired_tokens_activity,
     hard_delete_expired_accounts_activity,
+    cancel_in_flight_runs_activity,
+    purge_org_data_activity,
+    purge_repo_data_activity,
+    purge_user_data_activity,
+    audit_orphaned_data_activity,
+    emit_retention_alert_activity,
     fetch_violation_context_activity,
     generate_fix_activity,
     commit_fix_activity,
@@ -246,6 +268,10 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     AutoFixWorkflow,
     DailyMetricsWorkflow,
     DataRetentionWorkflow,
+    DailyRetentionSweepWorkflow,
+    OrgPurgeWorkflow,
+    RepoDisconnectCleanupWorkflow,
+    UserPurgeWorkflow,
     AuditStreamingWorkflow,
     WebhookDispatchWorkflow,
     DataExportWorkflow,
@@ -306,6 +332,15 @@ async def run_ingestion_worker(
     except Exception as sched_err:
         logger.warning(
             "Failed to ensure data-retention schedule; continuing without it: %s",
+            sched_err,
+        )
+
+    try:
+        await ensure_daily_retention_sweep_schedule(client, task_queue=tq)
+        logger.info("Daily retention sweep schedule ensured ('%s')", RETENTION_SWEEP_SCHEDULE_ID)
+    except Exception as sched_err:
+        logger.warning(
+            "Failed to ensure daily retention sweep schedule; continuing without it: %s",
             sched_err,
         )
 
