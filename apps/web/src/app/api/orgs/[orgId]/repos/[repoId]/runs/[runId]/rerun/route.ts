@@ -6,6 +6,7 @@ import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
 import { startRunWorkflow } from "@/lib/temporal";
 import { isValidUuid } from "@/lib/rbac";
+import { checkMultiRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
 
 const rerunSchema = z.object({
   modelName: z.string().min(1).max(64).optional(),
@@ -22,6 +23,20 @@ function resolveTargetRepoId(raw: string | string[] | undefined): string | null 
  * and start its workflow. Optionally overrides the model used.
  */
 export const POST = withRole("maintainer", async (req: NextRequest, { user, orgId, params }) => {
+  // Rate limiting (Task 150): Restrict frequency of new run dispatch requests
+  if (req.headers.get("x-ratelimit-checked") !== "true") {
+    const rlResult = await checkMultiRateLimit([
+      { key: `user:${user.id}`, tier: "run_creation", type: "user" },
+      { key: `org:${orgId}`, tier: "run_creation", type: "org" },
+    ]);
+
+    if (!rlResult.allowed) {
+      return createRateLimitResponse(
+        rlResult,
+        "Rate limit exceeded for run creation. Please wait before dispatching new runs."
+      );
+    }
+  }
   const resolved = (await params) ?? {};
   const repoId = resolveTargetRepoId(resolved.repoId);
   const runId = resolveTargetRepoId(resolved.runId);

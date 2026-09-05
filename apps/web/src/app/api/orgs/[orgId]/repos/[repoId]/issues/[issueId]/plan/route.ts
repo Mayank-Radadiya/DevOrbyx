@@ -5,6 +5,7 @@ import { withRole } from "@/lib/api-middlewares";
 import { startRunWorkflow } from "@/lib/temporal";
 import { createRunSchema } from "@/lib/validations/run";
 import { logAuditAction } from "@/lib/audit-logger";
+import { checkMultiRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,20 @@ export const dynamic = "force-dynamic";
  * RunWorkflow. Issue title/body are pulled from the DB when not supplied.
  */
 export const POST = withRole("contributor", async (req: NextRequest, { user, orgId, params }) => {
+  // Rate limiting (Task 150): Restrict plan generation calls to protect LLM budget
+  if (req.headers.get("x-ratelimit-checked") !== "true") {
+    const rlResult = await checkMultiRateLimit([
+      { key: `user:${user.id}`, tier: "plan_generation", type: "user" },
+      { key: `org:${orgId}`, tier: "plan_generation", type: "org" },
+    ]);
+
+    if (!rlResult.allowed) {
+      return createRateLimitResponse(
+        rlResult,
+        "Rate limit exceeded for plan generation. Please slow down to preserve LLM capacity."
+      );
+    }
+  }
   const resolved = (await params) ?? {};
   const rawRepo = Array.isArray(resolved.repoId) ? resolved.repoId[0] : resolved.repoId;
   const rawIssue = Array.isArray(resolved.issueId) ? resolved.issueId[0] : resolved.issueId;

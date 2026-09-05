@@ -1,5 +1,5 @@
 import { Redis } from "ioredis";
-import { type NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 export interface RateLimitTierConfig {
   capacity: number;
@@ -7,7 +7,10 @@ export interface RateLimitTierConfig {
   windowSeconds: number;
 }
 
-export const RATE_LIMIT_TIERS: Record<"general" | "sensitive", RateLimitTierConfig> = {
+export const RATE_LIMIT_TIERS: Record<
+  "general" | "sensitive" | "webhook" | "plan_generation" | "run_creation" | "global",
+  RateLimitTierConfig
+> = {
   general: {
     capacity: 60,
     refillRate: 1, // 60 requests per 60s = 1 token/sec
@@ -18,9 +21,58 @@ export const RATE_LIMIT_TIERS: Record<"general" | "sensitive", RateLimitTierConf
     refillRate: 5 / 60, // 5 requests per 60s = 0.0833 tokens/sec
     windowSeconds: 60,
   },
+  webhook: {
+    capacity: 150,
+    refillRate: 2.5, // 150 requests per 60s = 2.5 tokens/sec (allows burst, caps DDoS)
+    windowSeconds: 60,
+  },
+  plan_generation: {
+    capacity: 10,
+    refillRate: 10 / 60, // 10 requests per 60s = 0.166 tokens/sec (protects LLM egress)
+    windowSeconds: 60,
+  },
+  run_creation: {
+    capacity: 10,
+    refillRate: 10 / 60, // 10 requests per 60s = 0.166 tokens/sec (restricts run dispatch)
+    windowSeconds: 60,
+  },
+  global: {
+    capacity: 300,
+    refillRate: 5, // 300 requests per 60s = 5 tokens/sec
+    windowSeconds: 60,
+  },
 };
 
 export type RateLimitTier = keyof typeof RATE_LIMIT_TIERS;
+
+export type RateLimitActorType = "user" | "org" | "global" | "ip" | "installation" | "custom";
+
+export const ACTOR_RATE_LIMITS: Record<
+  "user" | "org" | "global",
+  Partial<Record<RateLimitTier, RateLimitTierConfig>>
+> = {
+  user: {
+    general: { capacity: 60, refillRate: 1, windowSeconds: 60 },
+    sensitive: { capacity: 5, refillRate: 5 / 60, windowSeconds: 60 },
+    plan_generation: { capacity: 10, refillRate: 10 / 60, windowSeconds: 60 },
+    run_creation: { capacity: 10, refillRate: 10 / 60, windowSeconds: 60 },
+    webhook: { capacity: 60, refillRate: 1, windowSeconds: 60 },
+  },
+  org: {
+    general: { capacity: 200, refillRate: 200 / 60, windowSeconds: 60 },
+    sensitive: { capacity: 5, refillRate: 5 / 60, windowSeconds: 60 },
+    plan_generation: { capacity: 20, refillRate: 20 / 60, windowSeconds: 60 },
+    run_creation: { capacity: 20, refillRate: 20 / 60, windowSeconds: 60 },
+    webhook: { capacity: 120, refillRate: 2, windowSeconds: 60 },
+  },
+  global: {
+    general: { capacity: 60, refillRate: 1, windowSeconds: 60 },
+    sensitive: { capacity: 5, refillRate: 5 / 60, windowSeconds: 60 },
+    webhook: { capacity: 150, refillRate: 2.5, windowSeconds: 60 },
+    plan_generation: { capacity: 10, refillRate: 10 / 60, windowSeconds: 60 },
+    run_creation: { capacity: 10, refillRate: 10 / 60, windowSeconds: 60 },
+  },
+};
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -29,6 +81,14 @@ export interface RateLimitResult {
   reset: number; // Unix epoch seconds when bucket is refilled or next token is available
   retryAfter: number; // Seconds until next request is allowed (0 if allowed)
   failedOpen?: boolean;
+  breachedKey?: string;
+  breachedType?: string;
+}
+
+export interface MultiTierTarget {
+  key: string;
+  tier: RateLimitTier | RateLimitTierConfig;
+  type?: RateLimitActorType;
 }
 
 export interface CheckRateLimitOptions {
@@ -104,136 +164,276 @@ export function getRedisClient(): Redis | null {
 }
 
 /**
- * Redis Lua script to perform atomic token bucket evaluation.
- * KEYS[1] = bucket key
- * ARGV[1] = capacity
- * ARGV[2] = refill_rate_per_sec
- * ARGV[3] = now_sec (float)
- * ARGV[4] = cost
- * ARGV[5] = key_ttl_sec
- * Returns: { allowed (1 or 0), remaining_tokens, retry_after_sec, reset_epoch_sec }
+ * Standard rate limiting response headers generator.
  */
-const REDIS_TOKEN_BUCKET_LUA = `
-local key = KEYS[1]
-local capacity = tonumber(ARGV[1])
-local refill_rate = tonumber(ARGV[2])
-local now = tonumber(ARGV[3])
-local cost = tonumber(ARGV[4])
-local ttl = tonumber(ARGV[5])
-
-local data = redis.call('HMGET', key, 'tokens', 'last_refill')
-local tokens = tonumber(data[1])
-local last_refill = tonumber(data[2])
-
-if not tokens or not last_refill then
-  tokens = capacity
-  last_refill = now
-else
-  local delta = math.max(0, now - last_refill)
-  tokens = math.min(capacity, tokens + (delta * refill_rate))
-  last_refill = now
-end
-
-local allowed = 0
-local retry_after = 0
-
-if tokens >= cost then
-  tokens = tokens - cost
-  allowed = 1
-else
-  local needed = cost - tokens
-  retry_after = math.ceil(needed / refill_rate)
-  if retry_after < 1 then retry_after = 1 end
-end
-
-redis.call('HMSET', key, 'tokens', tostring(tokens), 'last_refill', tostring(last_refill))
-redis.call('EXPIRE', key, ttl)
-
-local remaining = math.floor(tokens)
-local reset = math.ceil(now + math.max(0, (capacity - tokens) / refill_rate))
-
-return { allowed, remaining, retry_after, reset }
-`;
-
-/**
- * Executes token bucket algorithm using in-memory store.
- */
-function checkInMemory(
-  key: string,
-  config: RateLimitTierConfig,
-  cost: number,
-  nowMs: number
-): RateLimitResult {
-  const nowSec = nowMs / 1000;
-  let bucket = inMemoryStore.get(key);
-
-  if (!bucket) {
-    bucket = {
-      tokens: config.capacity,
-      lastRefill: nowMs,
-    };
-  } else {
-    const deltaSec = Math.max(0, (nowMs - bucket.lastRefill) / 1000);
-    bucket.tokens = Math.min(config.capacity, bucket.tokens + deltaSec * config.refillRate);
-    bucket.lastRefill = nowMs;
-  }
-
-  let allowed = false;
-  let retryAfter = 0;
-
-  if (bucket.tokens >= cost) {
-    bucket.tokens -= cost;
-    allowed = true;
-  } else {
-    const needed = cost - bucket.tokens;
-    retryAfter = Math.ceil(needed / config.refillRate);
-    if (retryAfter < 1) retryAfter = 1;
-  }
-
-  inMemoryStore.set(key, bucket);
-
-  const remaining = Math.max(0, Math.floor(bucket.tokens));
-  const timeToFullSec = Math.max(0, (config.capacity - bucket.tokens) / config.refillRate);
-  const reset = Math.ceil(nowSec + timeToFullSec);
-
-  return {
-    allowed,
-    limit: config.capacity,
-    remaining,
-    reset,
-    retryAfter: allowed ? 0 : retryAfter,
-  };
+export function createRateLimitHeaders(result: RateLimitResult): Headers {
+  const retryAfter = Math.max(1, result.retryAfter || 1);
+  return new Headers({
+    "Retry-After": retryAfter.toString(),
+    "X-RateLimit-Limit": result.limit.toString(),
+    "X-RateLimit-Remaining": Math.max(0, result.remaining).toString(),
+    "X-RateLimit-Reset": result.reset.toString(),
+  });
 }
 
 /**
- * Checks and consumes tokens from a rate-limiting bucket.
- *
- * Implements a token-bucket algorithm with:
- * 1. Fast Redis atomic Lua evaluation with short timeout.
- * 2. Automatic Fail-Open on Redis connection/command failures.
- * 3. In-memory fallback for local development and test environments.
+ * Standard 429 Too Many Requests response generator.
  */
-export async function checkRateLimit(
-  identifier: string,
-  tier: RateLimitTier | RateLimitTierConfig = "general",
+export function createRateLimitResponse(
+  result: RateLimitResult,
+  message = "Too Many Requests. Please slow down and try again later."
+): NextResponse {
+  const headers = createRateLimitHeaders(result);
+  const retryAfter = Math.max(1, result.retryAfter || 1);
+
+  return NextResponse.json(
+    {
+      error: "Too Many Requests",
+      message,
+      retryAfter,
+      limit: result.limit,
+      remaining: Math.max(0, result.remaining),
+      reset: result.reset,
+    },
+    {
+      status: 429,
+      headers,
+    }
+  );
+}
+
+/**
+ * Redis Lua script to perform atomic token bucket evaluation across multiple keys simultaneously.
+ * KEYS = [key_1, key_2, ... key_n]
+ * ARGV = [now_sec, cost, capacity_1, refill_1, ttl_1, capacity_2, refill_2, ttl_2, ...]
+ * Returns: { allowed (1 or 0), remaining_tokens, retry_after_sec, reset_epoch_sec, breached_key_idx (1-based, 0 if allowed) }
+ */
+const REDIS_MULTI_TOKEN_BUCKET_LUA = `
+local n = #KEYS
+local now = tonumber(ARGV[1])
+local cost = tonumber(ARGV[2])
+
+local can_allow = 1
+local breached_index = 0
+local remaining_tokens = {}
+local retry_afters = {}
+local resets = {}
+local calculated_tokens = {}
+
+for i = 1, n do
+  local key = KEYS[i]
+  local base_idx = 2 + (i - 1) * 3
+  local capacity = tonumber(ARGV[base_idx + 1])
+  local refill_rate = tonumber(ARGV[base_idx + 2])
+  local ttl = tonumber(ARGV[base_idx + 3])
+
+  local data = redis.call('HMGET', key, 'tokens', 'last_refill')
+  local tokens = tonumber(data[1])
+  local last_refill = tonumber(data[2])
+
+  if not tokens or not last_refill then
+    tokens = capacity
+    last_refill = now
+  else
+    local delta = math.max(0, now - last_refill)
+    tokens = math.min(capacity, tokens + (delta * refill_rate))
+    last_refill = now
+  end
+
+  if tokens < cost then
+    can_allow = 0
+    if breached_index == 0 then
+      breached_index = i
+    end
+    local needed = cost - tokens
+    local retry = math.ceil(needed / refill_rate)
+    if retry < 1 then retry = 1 end
+    retry_afters[i] = retry
+  else
+    retry_afters[i] = 0
+  end
+
+  calculated_tokens[i] = tokens
+  remaining_tokens[i] = math.max(0, math.floor(tokens))
+  resets[i] = math.ceil(now + math.max(0, (capacity - tokens) / refill_rate))
+end
+
+if can_allow == 1 then
+  local min_remaining = 999999999
+  local max_reset = 0
+  for i = 1, n do
+    local key = KEYS[i]
+    local base_idx = 2 + (i - 1) * 3
+    local capacity = tonumber(ARGV[base_idx + 1])
+    local refill_rate = tonumber(ARGV[base_idx + 2])
+    local ttl = tonumber(ARGV[base_idx + 3])
+
+    local updated = calculated_tokens[i] - cost
+    redis.call('HMSET', key, 'tokens', tostring(updated), 'last_refill', tostring(now))
+    redis.call('EXPIRE', key, ttl)
+
+    local rem = math.max(0, math.floor(updated))
+    if rem < min_remaining then min_remaining = rem end
+    local rst = math.ceil(now + math.max(0, (capacity - updated) / refill_rate))
+    if rst > max_reset then max_reset = rst end
+  end
+  return { 1, min_remaining, 0, max_reset, 0 }
+else
+  local idx = breached_index
+  return { 0, remaining_tokens[idx], retry_afters[idx], resets[idx], idx }
+end
+`;
+
+/**
+ * Executes multi-tier token bucket algorithm using in-memory store.
+ */
+function checkInMemoryMulti(
+  targets: Array<{ key: string; config: RateLimitTierConfig; type?: string }>,
+  cost: number,
+  nowMs: number
+): RateLimitResult & { breachedKey?: string; breachedType?: string } {
+  const nowSec = nowMs / 1000;
+  let canAllow = true;
+  let breachedIdx = -1;
+
+  type EvaluatedItem = {
+    key: string;
+    config: RateLimitTierConfig;
+    type?: string;
+    tokens: number;
+    remaining: number;
+    retryAfter: number;
+    reset: number;
+  };
+
+  const evaluated: EvaluatedItem[] = [];
+
+  for (let i = 0; i < targets.length; i++) {
+    const { key, config, type } = targets[i];
+    const bucket = inMemoryStore.get(key);
+    let tokens: number;
+
+    if (!bucket) {
+      tokens = config.capacity;
+    } else {
+      const deltaSec = Math.max(0, (nowMs - bucket.lastRefill) / 1000);
+      tokens = Math.min(config.capacity, bucket.tokens + deltaSec * config.refillRate);
+    }
+
+    let retryAfter = 0;
+    if (tokens < cost) {
+      canAllow = false;
+      if (breachedIdx === -1) breachedIdx = i;
+      const needed = cost - tokens;
+      retryAfter = Math.max(1, Math.ceil(needed / config.refillRate));
+    }
+
+    const remaining = Math.max(0, Math.floor(tokens));
+    const timeToFullSec = Math.max(0, (config.capacity - tokens) / config.refillRate);
+    const reset = Math.ceil(nowSec + timeToFullSec);
+
+    evaluated.push({
+      key,
+      config,
+      type,
+      tokens,
+      remaining,
+      retryAfter,
+      reset,
+    });
+  }
+
+  if (canAllow) {
+    let minRemaining = Infinity;
+    let maxReset = 0;
+    let minCapacity = Infinity;
+
+    for (const item of evaluated) {
+      const updatedTokens = item.tokens - cost;
+      inMemoryStore.set(item.key, {
+        tokens: updatedTokens,
+        lastRefill: nowMs,
+      });
+
+      const rem = Math.max(0, Math.floor(updatedTokens));
+      if (rem < minRemaining) minRemaining = rem;
+      if (item.config.capacity < minCapacity) minCapacity = item.config.capacity;
+      const rst = Math.ceil(
+        nowSec + Math.max(0, (item.config.capacity - updatedTokens) / item.config.refillRate)
+      );
+      if (rst > maxReset) maxReset = rst;
+    }
+
+    return {
+      allowed: true,
+      limit: minCapacity,
+      remaining: minRemaining,
+      reset: maxReset,
+      retryAfter: 0,
+    };
+  } else {
+    const breached = evaluated[breachedIdx];
+    return {
+      allowed: false,
+      limit: breached.config.capacity,
+      remaining: breached.remaining,
+      reset: breached.reset,
+      retryAfter: breached.retryAfter,
+      breachedKey: breached.key,
+      breachedType: breached.type,
+    };
+  }
+}
+
+/**
+ * Checks and consumes tokens from multiple rate-limiting buckets simultaneously.
+ *
+ * Implements atomic multi-tier token bucket evaluation:
+ * - Single atomic Redis Lua script evaluation for single-digit ms latency.
+ * - Automatic fail-open on Redis errors.
+ * - In-memory fallback for local environments and testing.
+ */
+export async function checkMultiRateLimit(
+  targets: MultiTierTarget[],
   options: CheckRateLimitOptions = {}
 ): Promise<RateLimitResult> {
-  const config: RateLimitTierConfig =
-    typeof tier === "string" ? RATE_LIMIT_TIERS[tier] || RATE_LIMIT_TIERS.general : tier;
+  if (targets.length === 0) {
+    const nowSec = (options.now ?? Date.now()) / 1000;
+    return {
+      allowed: true,
+      limit: 60,
+      remaining: 60,
+      reset: Math.ceil(nowSec + 60),
+      retryAfter: 0,
+    };
+  }
 
   const cost = options.cost ?? 1;
   const nowMs = options.now ?? Date.now();
   const nowSec = nowMs / 1000;
-  const bucketKey = `ratelimit:${typeof tier === "string" ? tier : "custom"}:${identifier}`;
+
+  const resolvedTargets = targets.map((t) => {
+    const config: RateLimitTierConfig =
+      typeof t.tier === "string" ? RATE_LIMIT_TIERS[t.tier] || RATE_LIMIT_TIERS.general : t.tier;
+    const prefix = t.type && !t.key.startsWith(`${t.type}:`) ? `${t.type}:` : "";
+    const bucketKey = t.key.startsWith("ratelimit:") ? t.key : `ratelimit:${prefix}${t.key}`;
+    return { key: bucketKey, config, type: t.type };
+  });
 
   const redis = getRedisClient();
 
   if (!redis) {
-    return checkInMemory(bucketKey, config, cost, nowMs);
+    return checkInMemoryMulti(resolvedTargets, cost, nowMs);
   }
 
   try {
-    const ttlSeconds = Math.max(120, config.windowSeconds * 2);
+    const keys = resolvedTargets.map((t) => t.key);
+    const args: string[] = [nowSec.toString(), cost.toString()];
+
+    for (const t of resolvedTargets) {
+      const ttl = Math.max(120, t.config.windowSeconds * 2);
+      args.push(t.config.capacity.toString(), t.config.refillRate.toString(), ttl.toString());
+    }
 
     const redisPromise = async (): Promise<RateLimitResult> => {
       if (redis.status !== "ready" && redis.status !== "connecting" && redis.status !== "connect") {
@@ -241,27 +441,31 @@ export async function checkRateLimit(
       }
 
       const rawResult = (await redis.eval(
-        REDIS_TOKEN_BUCKET_LUA,
-        1,
-        bucketKey,
-        config.capacity.toString(),
-        config.refillRate.toString(),
-        nowSec.toString(),
-        cost.toString(),
-        ttlSeconds.toString()
-      )) as [number, number, number, number];
+        REDIS_MULTI_TOKEN_BUCKET_LUA,
+        keys.length,
+        ...keys,
+        ...args
+      )) as [number, number, number, number, number];
 
       const allowed = rawResult[0] === 1;
       const remaining = Number(rawResult[1]);
       const retryAfter = Number(rawResult[2]);
       const reset = Number(rawResult[3]);
+      const breachedIdx = Number(rawResult[4]);
+
+      const breachedTarget = breachedIdx > 0 ? resolvedTargets[breachedIdx - 1] : undefined;
+      const limit = breachedTarget
+        ? breachedTarget.config.capacity
+        : Math.min(...resolvedTargets.map((t) => t.config.capacity));
 
       return {
         allowed,
-        limit: config.capacity,
+        limit,
         remaining: Math.max(0, remaining),
         reset,
         retryAfter: allowed ? 0 : retryAfter,
+        breachedKey: breachedTarget?.key,
+        breachedType: breachedTarget?.type,
       };
     };
 
@@ -272,21 +476,38 @@ export async function checkRateLimit(
 
     return await Promise.race([redisPromise(), timeoutPromise]);
   } catch (error) {
-    // Fail-open contract: Never block legitimate users on telemetry/infrastructure failure
     console.warn(
-      `[RateLimit] Redis fail-open triggered for identifier '${identifier}':`,
+      `[RateLimit] Redis fail-open triggered for targets '${resolvedTargets.map((t) => t.key).join(", ")}':`,
       error instanceof Error ? error.message : error
     );
 
+    const minCap = Math.min(...resolvedTargets.map((t) => t.config.capacity));
     return {
       allowed: true,
-      limit: config.capacity,
-      remaining: config.capacity,
-      reset: Math.ceil(nowSec + config.windowSeconds),
+      limit: minCap,
+      remaining: minCap,
+      reset: Math.ceil(nowSec + 60),
       retryAfter: 0,
       failedOpen: true,
     };
   }
+}
+
+/**
+ * Checks and consumes tokens from a rate-limiting bucket.
+ * Delegates to checkMultiRateLimit for unified multi-tier enforcement.
+ */
+export async function checkRateLimit(
+  identifier: string,
+  tier: RateLimitTier | RateLimitTierConfig = "general",
+  options: CheckRateLimitOptions = {}
+): Promise<RateLimitResult> {
+  const config: RateLimitTierConfig =
+    typeof tier === "string" ? RATE_LIMIT_TIERS[tier] || RATE_LIMIT_TIERS.general : tier;
+  const tierName = typeof tier === "string" ? tier : "custom";
+  const bucketKey = `ratelimit:${tierName}:${identifier}`;
+
+  return checkMultiRateLimit([{ key: bucketKey, tier: config, type: "custom" }], options);
 }
 
 /**
@@ -381,10 +602,42 @@ export function isRateLimitExempt(pathname: string, clientIp?: string | null): b
  * General access (60 req/min):
  * - All other page views and API requests
  */
+/**
+ * Classifies a request path & method into a rate limiting tier.
+ *
+ * High-impact endpoints:
+ * - Webhook receiver: POST /api/github/webhooks -> webhook
+ * - Plan generation: POST .../plan -> plan_generation
+ * - Run creation: POST .../runs, POST .../rerun -> run_creation
+ * - Sensitive mutations (triage, review, checkout) -> sensitive
+ * - All other routes -> general
+ */
 export function getRateLimitTier(pathname: string, method = "GET"): RateLimitTier {
   const normalizedMethod = method.toUpperCase();
 
   if (normalizedMethod === "POST") {
+    // 1. Webhook receiver
+    if (pathname === "/api/github/webhooks") {
+      return "webhook";
+    }
+
+    // 2. Plan generation (Task 68 / 150)
+    if (
+      pathname.endsWith("/plan") &&
+      (pathname.includes("/issues/") || pathname.includes("/runs/") || pathname.includes("/repos/"))
+    ) {
+      return "plan_generation";
+    }
+
+    // 3. Run creation / execution / dispatch (Task 150)
+    if (
+      (pathname.endsWith("/runs") && pathname.includes("/repos/")) ||
+      (pathname.includes("/runs/") && pathname.endsWith("/rerun"))
+    ) {
+      return "run_creation";
+    }
+
+    // 4. Sensitive actions (5 req/min)
     if (
       pathname === "/api/internal/github/pulls/review" ||
       pathname === "/api/internal/github/issues/triage" ||
@@ -483,17 +736,30 @@ export function getRateLimitIdentifier(req: NextRequest): string {
 
 /**
  * Top-level rate limit evaluator for Next.js middleware and API routes.
+ * Supports simultaneous multi-tier enforcement across user, organization, and IP/global.
  */
 export async function rateLimit(
   req: NextRequest,
-  options: { tier?: RateLimitTier; cost?: number; now?: number; customIdentifier?: string } = {}
-): Promise<RateLimitResult & { tier: RateLimitTier; identifier: string; exempt: boolean }> {
+  options: {
+    tier?: RateLimitTier;
+    cost?: number;
+    now?: number;
+    customIdentifier?: string;
+    targets?: MultiTierTarget[];
+  } = {}
+): Promise<
+  RateLimitResult & {
+    tier: RateLimitTier;
+    identifier: string;
+    exempt: boolean;
+  }
+> {
   const { pathname } = req.nextUrl;
   const clientIp = extractClientIp(req);
 
   const exempt = isRateLimitExempt(pathname, clientIp);
   const tier = options.tier ?? getRateLimitTier(pathname, req.method);
-  const identifier = options.customIdentifier ?? getRateLimitIdentifier(req);
+  const defaultIdentifier = options.customIdentifier ?? getRateLimitIdentifier(req);
 
   if (exempt) {
     const config = RATE_LIMIT_TIERS[tier];
@@ -504,17 +770,94 @@ export async function rateLimit(
       reset: Math.ceil((options.now ?? Date.now()) / 1000) + config.windowSeconds,
       retryAfter: 0,
       tier,
-      identifier,
+      identifier: defaultIdentifier,
       exempt: true,
     };
   }
 
-  const result = await checkRateLimit(identifier, tier, options);
+  // If explicit targets were supplied, evaluate them directly
+  if (options.targets && options.targets.length > 0) {
+    const multiResult = await checkMultiRateLimit(options.targets, options);
+    return {
+      ...multiResult,
+      tier,
+      identifier: options.targets[0].key,
+      exempt: false,
+    };
+  }
+
+  // If custom identifier was supplied, evaluate single bucket
+  if (options.customIdentifier) {
+    const singleResult = await checkRateLimit(options.customIdentifier, tier, options);
+    return {
+      ...singleResult,
+      tier,
+      identifier: options.customIdentifier,
+      exempt: false,
+    };
+  }
+
+  // Build simultaneous multi-tier targets for API and application traffic
+  const targets: MultiTierTarget[] = [];
+
+  const headerUserId = req.headers.get("x-user-id")?.trim();
+  const sessionToken =
+    req.cookies.get("better-auth.session_token")?.value ||
+    req.cookies.get("__Secure-better-auth.session_token")?.value;
+
+  if (headerUserId) {
+    const userConfig = ACTOR_RATE_LIMITS.user[tier] || RATE_LIMIT_TIERS[tier];
+    targets.push({
+      key: `user:${headerUserId}`,
+      tier: userConfig,
+      type: "user",
+    });
+  } else if (sessionToken?.trim()) {
+    const userConfig = ACTOR_RATE_LIMITS.user[tier] || RATE_LIMIT_TIERS[tier];
+    targets.push({
+      key: `session:${sessionToken.trim()}`,
+      tier: userConfig,
+      type: "user",
+    });
+  }
+
+  const headerOrgId = req.headers.get("x-org-id") || req.headers.get("x-organization-id");
+  const orgPathMatch = req.nextUrl?.pathname?.match(/\/api\/orgs\/([^/]+)/);
+  const orgId = headerOrgId?.trim() || (orgPathMatch ? orgPathMatch[1] : undefined);
+
+  if (orgId) {
+    const orgConfig = ACTOR_RATE_LIMITS.org[tier] || RATE_LIMIT_TIERS[tier];
+    targets.push({
+      key: `org:${orgId}`,
+      tier: orgConfig,
+      type: "org",
+    });
+  }
+
+  // IP/Global boundary
+  if (targets.length === 0) {
+    // Unauthenticated: Global IP limit for this tier
+    const globalConfig = ACTOR_RATE_LIMITS.global[tier] || RATE_LIMIT_TIERS[tier];
+    targets.push({
+      key: `ip:${clientIp}`,
+      tier: globalConfig,
+      type: "global",
+    });
+  } else {
+    // Authenticated: Apply high global IP capacity to avoid NAT/VPN collisions
+    targets.push({
+      key: `ip:${clientIp}`,
+      tier: RATE_LIMIT_TIERS.global,
+      type: "ip",
+    });
+  }
+
+  const result = await checkMultiRateLimit(targets, options);
 
   return {
     ...result,
     tier,
-    identifier,
+    identifier: defaultIdentifier,
     exempt: false,
   };
 }
