@@ -4,7 +4,8 @@ import * as schema from "./schema";
 
 // Serverless-safe pool sizing: many horizontally scaled functions × small
 // per-instance pools stays far below the database's max_connections.
-const POOL_MAX = 10;
+// Override via DATABASE_POOL_MAX in serverful prod; keep small on Vercel.
+const POOL_MAX = Number(process.env.DATABASE_POOL_MAX ?? 10) || 10;
 const IDLE_TIMEOUT_SEC = 20;
 
 function createConnection(url: string) {

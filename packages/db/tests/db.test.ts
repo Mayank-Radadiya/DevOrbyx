@@ -773,6 +773,36 @@ describe("@devorbyx/web db schema suite", () => {
     expect(composite!.config.unique).toBe(false);
   });
 
+  it("declares runs composite index on (repo_id, status) for dashboard lists", () => {
+    const { indexes } = getTableConfig(runs);
+    const composite = indexes.find((i) => i.config.name === "runs_repo_id_status_idx");
+    expect(composite).toBeDefined();
+    expect(composite!.config.columns.map((c) => (c as { name: string }).name)).toEqual([
+      "repo_id",
+      "status",
+    ]);
+    expect(composite!.config.unique).toBe(false);
+  });
+
+  it("declares agent_event_logs composite index on (run_id, timestamp) for live feeds", () => {
+    const { indexes } = getTableConfig(agentEventLogs);
+    const composite = indexes.find(
+      (i) => i.config.name === "agent_event_logs_run_id_timestamp_idx"
+    );
+    expect(composite).toBeDefined();
+    expect(composite!.config.columns.map((c) => (c as { name: string }).name)).toEqual([
+      "run_id",
+      "timestamp",
+    ]);
+  });
+
+  it("declares HNSW vector index on embeddings for similarity search", () => {
+    const { indexes } = getTableConfig(embeddings);
+    const indexNames = indexes.map((i) => i.config.name);
+    expect(indexNames).toContain("embeddings_embedding_hnsw_idx");
+    expect(indexNames).toContain("embeddings_repo_id_chunk_type_idx");
+  });
+
   it("defines runs table with expected columns and configuration", () => {
     const columns = getTableColumns(runs);
 
