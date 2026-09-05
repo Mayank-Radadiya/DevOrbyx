@@ -7,12 +7,14 @@
     "dev": "bun --watch src/index.ts",
     "start": "bun src/index.ts",
     "build": "bun build ./src/index.ts --target bun --outdir dist",
+    "test": "bun test",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
   },
   "dependencies": {
     "@devorbyx/configs": "*",
     "@devorbyx/shared-types": "*",
+    "@sentry/node": "^10.70.0",
     "ioredis": "^5.4.1",
     "jose": "6.2.2"
   },

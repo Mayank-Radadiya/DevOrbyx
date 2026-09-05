@@ -1,12 +1,49 @@
 import Redis from "ioredis";
 import { jwtVerify } from "jose";
+import * as Sentry from "@sentry/node";
 import type { HealthResponse } from "@devorbyx/shared-types";
 
-const port = Number(process.env.PORT || 4001);
+const port = Number(process.env.PORT || (process.env.NODE_ENV === "test" ? 0 : 4001));
 const REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
 const SSE_TOKEN_SECRET = process.env.SSE_TOKEN_SECRET || "";
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || "http://localhost:3000";
 const HEARTBEAT_MS = 15_000;
+
+const SENTRY_DSN = process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN;
+
+if (SENTRY_DSN) {
+  Sentry.init({
+    dsn: SENTRY_DSN,
+    environment: process.env.ENVIRONMENT || process.env.NODE_ENV || "development",
+    tracesSampleRate: process.env.NODE_ENV === "production" ? 0.1 : 1.0,
+    beforeSend(event) {
+      // Scrub sensitive headers (Authorization, Cookie, Secrets)
+      if (event.request?.headers) {
+        for (const key of Object.keys(event.request.headers)) {
+          if (/auth|cookie|token|secret|key/i.test(key)) {
+            event.request.headers[key] = "[FILTERED]";
+          }
+        }
+      }
+      return event;
+    },
+  });
+}
+
+// Global safety net for unhandled asynchronous errors
+process.on("uncaughtException", (err) => {
+  console.error("[sse-relay] uncaughtException:", err);
+  if (SENTRY_DSN) {
+    Sentry.captureException(err);
+  }
+});
+
+process.on("unhandledRejection", (reason) => {
+  console.error("[sse-relay] unhandledRejection:", reason);
+  if (SENTRY_DSN) {
+    Sentry.captureException(reason);
+  }
+});
 
 const secretKey = SSE_TOKEN_SECRET ? new TextEncoder().encode(SSE_TOKEN_SECRET) : null;
 
@@ -22,13 +59,13 @@ const cmd = new Redis(REDIS_URL, { ...redisOptions, maxRetriesPerRequest: 1 });
 sub.on("error", (err) => console.error("[sse-relay] redis sub error:", err.message));
 cmd.on("error", (err) => console.error("[sse-relay] redis cmd error:", err.message));
 
-interface Client {
+export interface Client {
   runId: string;
   write: (chunk: string) => void;
   close: () => void;
 }
 
-const clients = new Map<Client, string>(); // client -> channel
+export const clients = new Map<Client, string>(); // client -> channel
 
 let subscribed = false;
 
@@ -58,7 +95,8 @@ async function start() {
         try {
           client.write(`data: ${message}\n\n`);
         } catch {
-          clients.delete(client);
+          // Graceful handling on connection drop
+          client.close();
         }
       }
     }
@@ -82,113 +120,204 @@ async function checkRedis(timeoutMs: number): Promise<boolean> {
   }
 }
 
-const server = Bun.serve({
+export function makeErrorResponse(
+  status: number,
+  code: string,
+  message: string,
+  details: any = null,
+  requestId?: string
+): Response {
+  return Response.json(
+    {
+      error: {
+        code,
+        message,
+        details: details ?? null,
+        ...(requestId ? { requestId, correlation_id: requestId } : {}),
+      },
+    },
+    {
+      status,
+      headers: {
+        "Content-Type": "application/json",
+        ...(requestId ? { "X-Correlation-ID": requestId, "X-Request-ID": requestId } : {}),
+      },
+    }
+  );
+}
+
+export const server = Bun.serve({
   port,
   async fetch(req) {
-    const url = new URL(req.url);
+    const correlationId =
+      req.headers.get("x-correlation-id") || req.headers.get("x-request-id") || crypto.randomUUID();
 
-    if (url.pathname === "/health") {
-      const ok = await checkRedis(2000);
-      const healthy = ok && subscribed;
-      const response: HealthResponse = {
-        status: healthy ? "ok" : "error",
-        service: "sse-relay",
-        redis: ok ? "PONG" : "error",
-        details: { subscribed },
-        timestamp: new Date().toISOString(),
-      };
-      return Response.json(response, { status: healthy ? 200 : 503 });
-    }
+    try {
+      const url = new URL(req.url);
 
-    if (url.pathname === "/health/redis") {
-      const ok = await checkRedis(2000);
-      if (!ok) {
-        return Response.json({ status: "error", service: "sse-relay" }, { status: 503 });
-      }
-      const response: HealthResponse = {
-        status: "ok",
-        service: "sse-relay",
-        redis: "PONG",
-        timestamp: new Date().toISOString(),
-      };
-      return Response.json(response);
-    }
-
-    if (url.pathname === "/events") {
-      const runId = url.searchParams.get("runId") || "";
-      const token = url.searchParams.get("token") || "";
-
-      if (!runId || !/^[0-9a-f-]{36}$/i.test(runId)) {
-        return Response.json({ error: "invalid runId" }, { status: 400 });
-      }
-      if (!secretKey) {
-        return Response.json({ error: "relay not configured" }, { status: 503 });
-      }
-      try {
-        const { payload } = await jwtVerify(token, secretKey);
-        if (payload.runId !== runId) {
-          return Response.json({ error: "token/run mismatch" }, { status: 403 });
-        }
-      } catch {
-        return Response.json({ error: "invalid or expired token" }, { status: 401 });
+      if (url.pathname === "/health") {
+        const ok = await checkRedis(2000);
+        const healthy = ok && subscribed;
+        const response: HealthResponse = {
+          status: healthy ? "ok" : "error",
+          service: "sse-relay",
+          redis: ok ? "PONG" : "error",
+          details: { subscribed },
+          timestamp: new Date().toISOString(),
+        };
+        return Response.json(response, { status: healthy ? 200 : 503 });
       }
 
-      const channel = `run:${runId}:events`;
-      let heartbeat: ReturnType<typeof setInterval> | undefined;
-
-      const stream = new ReadableStream({
-        start(controller) {
-          const encoder = new TextEncoder();
-          const client: Client = {
-            runId,
-            write: (chunk) => controller.enqueue(encoder.encode(chunk)),
-            close: () => {
-              clearInterval(heartbeat);
-              clients.delete(client);
-              try {
-                controller.close();
-              } catch {
-                /* already closed */
-              }
-            },
-          };
-          clients.set(client, channel);
-          controller.enqueue(
-            encoder.encode(`retry: 3000\n\n: connected ${new Date().toISOString()}\n\n`)
+      if (url.pathname === "/health/redis") {
+        const ok = await checkRedis(2000);
+        if (!ok) {
+          return makeErrorResponse(
+            503,
+            "SERVICE_UNAVAILABLE",
+            "Redis connection unavailable",
+            null,
+            correlationId
           );
-          heartbeat = setInterval(() => {
+        }
+        const response: HealthResponse = {
+          status: "ok",
+          service: "sse-relay",
+          redis: "PONG",
+          timestamp: new Date().toISOString(),
+        };
+        return Response.json(response);
+      }
+
+      if (url.pathname === "/events") {
+        const runId = url.searchParams.get("runId") || "";
+        const token = url.searchParams.get("token") || "";
+
+        if (!runId || !/^[0-9a-f-]{36}$/i.test(runId)) {
+          return makeErrorResponse(400, "INVALID_RUN_ID", "invalid runId", null, correlationId);
+        }
+        if (!secretKey) {
+          return makeErrorResponse(
+            503,
+            "RELAY_NOT_CONFIGURED",
+            "relay not configured",
+            null,
+            correlationId
+          );
+        }
+        try {
+          const { payload } = await jwtVerify(token, secretKey);
+          if (payload.runId !== runId) {
+            return makeErrorResponse(403, "FORBIDDEN", "token/run mismatch", null, correlationId);
+          }
+        } catch {
+          return makeErrorResponse(
+            401,
+            "UNAUTHORIZED",
+            "invalid or expired token",
+            null,
+            correlationId
+          );
+        }
+
+        const channel = `run:${runId}:events`;
+        let heartbeat: ReturnType<typeof setInterval> | undefined;
+
+        const stream = new ReadableStream({
+          start(controller) {
+            const encoder = new TextEncoder();
+            const client: Client = {
+              runId,
+              write: (chunk) => {
+                try {
+                  controller.enqueue(encoder.encode(chunk));
+                } catch {
+                  // Graceful disconnect handling
+                  client.close();
+                }
+              },
+              close: () => {
+                if (heartbeat) {
+                  clearInterval(heartbeat);
+                  heartbeat = undefined;
+                }
+                clients.delete(client);
+                try {
+                  controller.close();
+                } catch {
+                  /* already closed */
+                }
+              },
+            };
+            clients.set(client, channel);
             try {
-              client.write(`: heartbeat ${Date.now()}\n\n`);
+              controller.enqueue(
+                encoder.encode(`retry: 3000\n\n: connected ${new Date().toISOString()}\n\n`)
+              );
             } catch {
               client.close();
+              return;
             }
-          }, HEARTBEAT_MS);
-        },
-        cancel() {
-          for (const [client, ch] of clients) {
-            if (ch === channel && client.runId === runId) client.close();
-          }
-        },
-      });
 
-      return new Response(stream, {
-        headers: {
-          "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache, no-transform",
-          Connection: "keep-alive",
-          "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
-          "X-Accel-Buffering": "no",
-        },
-      });
+            heartbeat = setInterval(() => {
+              try {
+                client.write(`: heartbeat ${Date.now()}\n\n`);
+              } catch {
+                client.close();
+              }
+            }, HEARTBEAT_MS);
+          },
+          cancel() {
+            // Invoked by browser when client drops connection
+            console.log(`[sse-relay] client connection dropped for run ${runId}`);
+            for (const [client, ch] of clients) {
+              if (ch === channel && client.runId === runId) {
+                client.close();
+              }
+            }
+          },
+        });
+
+        return new Response(stream, {
+          headers: {
+            "Content-Type": "text/event-stream",
+            "Cache-Control": "no-cache, no-transform",
+            Connection: "keep-alive",
+            "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
+            "X-Accel-Buffering": "no",
+            "X-Correlation-ID": correlationId,
+          },
+        });
+      }
+
+      return makeErrorResponse(404, "NOT_FOUND", "Not Found", null, correlationId);
+    } catch (err: unknown) {
+      console.error(`[sse-relay] unhandled request exception [${correlationId}]:`, err);
+      if (SENTRY_DSN) {
+        Sentry.withScope((scope) => {
+          scope.setTag("correlation_id", correlationId);
+          Sentry.captureException(err);
+        });
+      }
+      return makeErrorResponse(
+        500,
+        "INTERNAL_SERVER_ERROR",
+        "Internal Server Error",
+        null,
+        correlationId
+      );
     }
-
-    return new Response("Not Found", { status: 404 });
   },
 });
 
-start().catch((err) => {
-  console.error("[sse-relay] failed to subscribe:", err);
-  process.exit(1);
-});
+export { start };
 
-console.log(`[sse-relay] listening on http://localhost:${server.port}`);
+if (process.env.NODE_ENV !== "test") {
+  start().catch((err) => {
+    console.error("[sse-relay] failed to subscribe:", err);
+    if (SENTRY_DSN) {
+      Sentry.captureException(err);
+    }
+    process.exit(1);
+  });
+  console.log(`[sse-relay] listening on http://localhost:${server.port}`);
+}

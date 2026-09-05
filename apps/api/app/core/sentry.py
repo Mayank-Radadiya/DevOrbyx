@@ -180,13 +180,50 @@ def init_sentry() -> bool:
 
 class SentryActivityInboundInterceptor(ActivityInboundInterceptor):
     """Activity interceptor that catches exceptions and reports them to Sentry
-    with Temporal execution metadata.
+    with Temporal execution metadata and correlation IDs (run_id, user_id).
     """
 
     async def execute_activity(self, input: ExecuteActivityInput) -> Any:
         try:
             return await super().execute_activity(input)
         except Exception as exc:
+            run_id: str | None = None
+            user_id: str | None = None
+            activity_type = "unknown"
+            workflow_id = "unknown"
+
+            if activity.in_activity():
+                info = activity.info()
+                activity_type = info.activity_type
+                workflow_id = info.workflow_id
+                if info.workflow_id.startswith("run-"):
+                    run_id = info.workflow_id[4:]
+
+            # Check input arguments for run_id, user_id, triggered_by_user_id
+            for arg in input.args or []:
+                if hasattr(arg, "run_id") and arg.run_id:
+                    run_id = str(arg.run_id)
+                elif isinstance(arg, dict) and arg.get("run_id"):
+                    run_id = str(arg["run_id"])
+                if hasattr(arg, "user_id") and arg.user_id:
+                    user_id = str(arg.user_id)
+                elif hasattr(arg, "triggered_by_user_id") and arg.triggered_by_user_id:
+                    user_id = str(arg.triggered_by_user_id)
+                elif isinstance(arg, dict):
+                    user_id = (
+                        str(arg.get("user_id") or arg.get("triggered_by_user_id") or "") or user_id
+                    )
+
+            logger.error(
+                "Temporal activity '%s' failed [workflow_id=%s, run_id=%s, user_id=%s]: %s",
+                activity_type,
+                workflow_id,
+                run_id or "none",
+                user_id or "none",
+                exc,
+                exc_info=True,
+            )
+
             if sentry_sdk.is_initialized():
                 with sentry_sdk.isolation_scope() as scope:
                     if activity.in_activity():
@@ -197,6 +234,11 @@ class SentryActivityInboundInterceptor(ActivityInboundInterceptor):
                         scope.set_tag("temporal.workflow_type", info.workflow_type)
                         scope.set_tag("temporal.task_queue", info.task_queue)
                         scope.set_tag("temporal.attempt", str(info.attempt))
+                    if run_id:
+                        scope.set_tag("run_id", run_id)
+                    if user_id:
+                        scope.set_tag("user_id", user_id)
+                        scope.set_user({"id": user_id})
                     sentry_sdk.capture_exception(exc)
             raise
 

@@ -104,6 +104,61 @@ async def test_sentry_activity_inbound_interceptor_captures_exception(monkeypatc
         mock_capture.assert_called_once_with(failing_exc)
 
 
+@pytest.mark.asyncio
+async def test_sentry_activity_tagged_with_active_run_id():
+    """Exact requirement test: Throwing a deliberate exception in a Python Temporal activity
+    logs the error to the tracking service, tagged with the active run_id.
+    """
+    deliberate_exc = RuntimeError("Simulated Temporal activity failure in agent execution loop")
+    active_run_id = "01956789-abcd-7000-8000-123456789abc"
+    triggered_user_id = "usr_agent_tester_123"
+
+    mock_next = AsyncMock()
+    mock_next.execute_activity = AsyncMock(side_effect=deliberate_exc)
+
+    interceptor = SentryActivityInboundInterceptor(mock_next)
+
+    # Activity executed with run_id and user_id in input payload
+    input_data = ExecuteActivityInput(
+        fn=lambda: None,
+        args=[{"run_id": active_run_id, "triggered_by_user_id": triggered_user_id}],
+        executor=None,
+        headers={},
+    )
+
+    mock_info = MagicMock()
+    mock_info.activity_type = "execute_agent_loop_activity"
+    mock_info.activity_id = "act-run-loop-001"
+    mock_info.workflow_id = f"run-{active_run_id}"
+    mock_info.workflow_type = "RunWorkflow"
+    mock_info.task_queue = "devorbyx-ingestion-queue"
+    mock_info.attempt = 1
+
+    mock_scope = MagicMock()
+
+    with (
+        patch("sentry_sdk.is_initialized", return_value=True),
+        patch("sentry_sdk.isolation_scope") as mock_isolation_scope,
+        patch("sentry_sdk.capture_exception") as mock_capture,
+        patch("temporalio.activity.in_activity", return_value=True),
+        patch("temporalio.activity.info", return_value=mock_info),
+    ):
+        mock_isolation_scope.return_value.__enter__.return_value = mock_scope
+
+        with pytest.raises(RuntimeError) as exc_info:
+            await interceptor.execute_activity(input_data)
+
+        assert "Simulated Temporal activity failure" in str(exc_info.value)
+        mock_capture.assert_called_once_with(deliberate_exc)
+
+        # Assert active run_id and user_id are tagged on the tracking scope
+        mock_scope.set_tag.assert_any_call("run_id", active_run_id)
+        mock_scope.set_tag.assert_any_call("user_id", triggered_user_id)
+        mock_scope.set_tag.assert_any_call("temporal.activity_type", "execute_agent_loop_activity")
+        mock_scope.set_tag.assert_any_call("temporal.workflow_id", f"run-{active_run_id}")
+        mock_scope.set_user.assert_called_once_with({"id": triggered_user_id})
+
+
 def test_create_ingestion_worker_includes_sentry_interceptor():
     """Worker creation registers SentryInterceptor in its interceptor pipeline."""
     mock_client = MagicMock()

@@ -537,6 +537,7 @@ export const runs = pgTable(
   },
   (t) => [
     index("runs_repo_id_created_at_idx").on(t.repoId, t.createdAt),
+    index("runs_repo_id_status_idx").on(t.repoId, t.status),
     index("runs_issue_id_idx").on(t.issueId),
     index("runs_status_idx").on(t.status),
   ]

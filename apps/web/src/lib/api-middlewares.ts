@@ -180,13 +180,19 @@ export function withRole(requiredRole: OrgRole, handler: RoleProtectedHandler) {
     }
 
     // 3. RBAC Permission Evaluation (Fail closed on DB error or missing role)
+    let userRole: OrgRole | null = null;
     try {
-      const userRole = await getUserOrgRole(user.id, orgId);
-      if (!userRole || !hasRequiredRole(userRole, requiredRole)) {
-        return createForbiddenResponse("Forbidden: Insufficient permissions");
-      }
+      userRole = await getUserOrgRole(user.id, orgId);
+    } catch {
+      return createForbiddenResponse("Forbidden: Authorization evaluation failed");
+    }
 
-      // 4. Authorized Route Execution
+    if (!userRole || !hasRequiredRole(userRole, requiredRole)) {
+      return createForbiddenResponse("Forbidden: Insufficient permissions");
+    }
+
+    // 4. Authorized Route Execution (safely mapped and sanitized on unhandled error)
+    try {
       return await handler(req, {
         user,
         session,
@@ -194,8 +200,9 @@ export function withRole(requiredRole: OrgRole, handler: RoleProtectedHandler) {
         userRole,
         params: resolvedParams,
       });
-    } catch {
-      return createForbiddenResponse("Forbidden: Authorization evaluation failed");
+    } catch (error: unknown) {
+      const { toErrorResponse } = await import("./exceptions");
+      return toErrorResponse(error, req, { userId: user.id });
     }
   };
 }

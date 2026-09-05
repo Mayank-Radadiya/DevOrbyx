@@ -184,3 +184,21 @@ export const EmbeddingMetadataSchema = z
   })
   .passthrough();
 export type EmbeddingMetadata = z.infer<typeof EmbeddingMetadataSchema>;
+
+// ==============================================================================
+// 3. Standardized API Error Types (Task 151)
+// ==============================================================================
+
+export const StandardApiErrorSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+  details: z.unknown().optional(),
+  requestId: z.string().optional(),
+  correlation_id: z.string().optional(),
+});
+export type StandardApiError = z.infer<typeof StandardApiErrorSchema>;
+
+export const StandardApiErrorResponseSchema = z.object({
+  error: StandardApiErrorSchema,
+});
+export type StandardApiErrorResponse = z.infer<typeof StandardApiErrorResponseSchema>;

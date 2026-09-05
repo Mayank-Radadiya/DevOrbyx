@@ -1,0 +1,1 @@
+CREATE INDEX IF NOT EXISTS "runs_repo_id_status_idx" ON "runs" USING btree ("repo_id","status");

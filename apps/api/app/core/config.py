@@ -21,6 +21,11 @@ class Settings(BaseSettings):
 
     # Infrastructure
     DATABASE_URL: str = "postgresql://devorbyx:devorbyx@localhost:5432/devorbyx"
+    # Pooled connection string (PgBouncer :6432 in compose, Supavisor/pooler URL in
+    # serverless prod). Falls back to DATABASE_URL when unset. See database.py.
+    DATABASE_POOLED_URL: str | None = None
+    DATABASE_POOL_MIN_SIZE: int = 1
+    DATABASE_POOL_MAX_SIZE: int = 10
     REDIS_URL: str = "redis://localhost:6379"
     TEMPORAL_ADDRESS: str = "localhost:7233"
     TEMPORAL_NAMESPACE: str = "default"

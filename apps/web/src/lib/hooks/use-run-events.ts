@@ -30,6 +30,7 @@ export const TERMINAL_RUN_STATUSES = new Set([
   "auto_rejected",
   "rejected",
   "test_failed",
+  "human_takeover",
 ]);
 
 export function useRunEvents(

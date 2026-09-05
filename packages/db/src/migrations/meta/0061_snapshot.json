@@ -1,6 +1,6 @@
 {
-  "id": "2bec136f-c553-4ab8-834f-31a284eced06",
-  "prevId": "341c66fd-60d2-4059-a5da-ef31b2da9384",
+  "id": "f357d3cb-56c4-482d-af76-13e02d87f397",
+  "prevId": "2bec136f-c553-4ab8-834f-31a284eced06",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -151,7 +151,7 @@
           "name": "run_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "org_id": {
           "name": "org_id",

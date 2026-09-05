@@ -10,6 +10,11 @@ _API_DIR = str(Path(__file__).resolve().parents[2] / "api")
 if _API_DIR not in sys.path:
     sys.path.insert(0, _API_DIR)
 
+from app.core.sentry import (
+    SentryActivityInboundInterceptor,
+    SentryInterceptor,
+    init_sentry,
+)
 from app.workers.ingestion_worker import (
     ALL_INGESTION_ACTIVITIES,
     ALL_INGESTION_WORKFLOWS,
@@ -28,6 +33,7 @@ logger = logging.getLogger("devorbyx.workers.temporal.main")
 
 async def main() -> None:
     """Runs the Temporal worker with all ingestion, retention, and cron workflows."""
+    init_sentry()
     logger.info(
         "Starting DevOrbit Temporal Worker from apps/workers/temporal/main.py..."
     )
@@ -45,8 +51,11 @@ __all__ = [
     "RETENTION_SWEEP_CRON",
     "RETENTION_SWEEP_SCHEDULE_ID",
     "DailyRetentionSweepWorkflow",
+    "SentryActivityInboundInterceptor",
+    "SentryInterceptor",
     "create_ingestion_worker",
     "ensure_daily_retention_sweep_schedule",
+    "init_sentry",
     "main",
     "run_ingestion_worker",
 ]
