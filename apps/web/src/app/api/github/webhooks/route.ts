@@ -9,6 +9,12 @@ import {
   type MultiTierTarget,
   ACTOR_RATE_LIMITS,
 } from "@/lib/rate-limit";
+import {
+  isWebhookDeliveryProcessed,
+  tryAcquireWebhookDelivery,
+  recordWebhookDelivery,
+  deriveWebhookDeliveryId,
+} from "@/lib/webhook-dedup";
 
 export const dynamic = "force-dynamic";
 
@@ -19,22 +25,41 @@ export const dynamic = "force-dynamic";
  *
  * Requirements & Security:
  * 1. Fast Acknowledgement: Returns 200 OK immediately to satisfy GitHub's 10-second webhook timeout requirement.
- * 2. Signature Verification: Validates HMAC-SHA256 signature against GITHUB_APP_WEBHOOK_SECRET using constant-time comparison.
- * 3. Raw Body Processing: Reads `req.text()` directly before JSON parsing to guarantee signature accuracy.
- * 4. Rate Limiting (Task 150): Keys off origin IP and payload installation ID to prevent DDoS and noisy repo starvation.
- * 5. Asynchronous Enqueueing: Delegates payload processing to `processWebhookAsync` via Next.js `after()` background execution.
+ * 2. Deduplication (Task 154): Silently skips re-deliveries based on `x-github-delivery` (or deterministic body hash) via Redis caching.
+ * 3. Signature Verification: Validates HMAC-SHA256 signature against GITHUB_APP_WEBHOOK_SECRET using constant-time comparison.
+ * 4. Raw Body Processing: Reads `req.text()` directly before JSON parsing to guarantee signature accuracy.
+ * 5. Rate Limiting (Task 150): Keys off origin IP and payload installation ID to prevent DDoS and noisy repo starvation.
+ * 6. Asynchronous Enqueueing: Delegates payload processing to `processWebhookAsync` via Next.js `after()` background execution.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   const signature = req.headers.get("x-hub-signature-256");
   const event = req.headers.get("x-github-event") || "unknown";
-  const deliveryId = req.headers.get("x-github-delivery") || "none";
+  const rawDeliveryHeader = req.headers.get("x-github-delivery");
 
-  console.log(`[GitHub Webhook Inbound] event=${event} delivery=${deliveryId}`);
+  // Fast Deduplication Check (Task 154):
+  // If x-github-delivery header is present, check Redis before body parsing or processing
+  if (rawDeliveryHeader && rawDeliveryHeader.trim() && rawDeliveryHeader.trim() !== "none") {
+    const isDuplicate = await isWebhookDeliveryProcessed(rawDeliveryHeader.trim());
+    if (isDuplicate) {
+      console.log(
+        `[GitHub Webhook Skipped] duplicate delivery=${rawDeliveryHeader.trim()} event=${event}`
+      );
+      return NextResponse.json(
+        {
+          received: true,
+          event,
+          status: "duplicate",
+          deliveryId: rawDeliveryHeader.trim(),
+        },
+        { status: 200 }
+      );
+    }
+  }
 
   // 1. Signature header check
   if (!signature) {
     console.warn(
-      `[GitHub Webhook Rejected] event=${event} reason=missing_signature delivery=${deliveryId}`
+      `[GitHub Webhook Rejected] event=${event} reason=missing_signature delivery=${rawDeliveryHeader || "none"}`
     );
     return NextResponse.json(
       { error: "Unauthorized: Missing x-hub-signature-256 header" },
@@ -48,13 +73,36 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     rawBody = await req.text();
   } catch {
     console.warn(
-      `[GitHub Webhook Rejected] event=${event} reason=body_read_failure delivery=${deliveryId}`
+      `[GitHub Webhook Rejected] event=${event} reason=body_read_failure delivery=${rawDeliveryHeader || "none"}`
     );
     return NextResponse.json(
       { error: "Bad Request: Failed to read request body" },
       { status: 400 }
     );
   }
+
+  // Fallback Deduplication Check (Task 154):
+  // When x-github-delivery header is missing, derive key from SHA-256 hash of payload body
+  const deliveryId = deriveWebhookDeliveryId(rawDeliveryHeader, rawBody);
+  if (!rawDeliveryHeader || rawDeliveryHeader.trim() === "none" || !rawDeliveryHeader.trim()) {
+    const isDuplicate = await isWebhookDeliveryProcessed(deliveryId);
+    if (isDuplicate) {
+      console.log(
+        `[GitHub Webhook Skipped] duplicate fallback delivery=${deliveryId} event=${event}`
+      );
+      return NextResponse.json(
+        {
+          received: true,
+          event,
+          status: "duplicate",
+          deliveryId,
+        },
+        { status: 200 }
+      );
+    }
+  }
+
+  console.log(`[GitHub Webhook Inbound] event=${event} delivery=${deliveryId}`);
 
   // 3. Retrieve webhook secret and verify HMAC-SHA256 signature
   let webhookSecret: string;
@@ -133,6 +181,24 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     );
   }
 
+  // 4.8. Atomic Concurrency Lock (Task 154):
+  // Atomically claim delivery ID in Redis to avoid simultaneous delivery race conditions
+  const acquired = await tryAcquireWebhookDelivery(deliveryId);
+  if (!acquired) {
+    console.log(
+      `[GitHub Webhook Skipped] concurrent duplicate delivery=${deliveryId} event=${event}`
+    );
+    return NextResponse.json(
+      {
+        received: true,
+        event,
+        status: "duplicate",
+        deliveryId,
+      },
+      { status: 200 }
+    );
+  }
+
   // 5. Enqueue asynchronous background processing
   // Uses Next.js after() to run asynchronously after response dispatch
   if (typeof after === "function") {
@@ -151,6 +217,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       console.error("Async webhook execution error:", err);
     });
   }
+
+  // Ensure TTL and persistence are recorded
+  await recordWebhookDelivery(deliveryId);
 
   // 6. Fast Acknowledgement (200 OK)
   return NextResponse.json(
