@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { orgs, repos } from "@/db";
 import { eq, and } from "drizzle-orm";
+import { startRepoDisconnectCleanupWorkflow } from "@/lib/temporal";
 
 export interface GitHubInstallationRepoItem {
   id: number | string;
@@ -60,13 +61,18 @@ export async function enqueueDisconnectCleanupJob(orgId: string): Promise<void> 
 }
 
 /**
- * Enqueues a cleanup job stub when access to a specific repository is revoked.
- * Note: Task 146 will implement full vector embedding and workspace deletion.
+ * Enqueues a cleanup job when access to a specific repository is revoked or disconnected (Task 146).
+ * Permanently deletes all associated embeddings, clone directories, and cancels active runs.
  *
  * @param repoId Database UUID of the repository
  */
 export async function enqueueRepoCleanupJob(repoId: string): Promise<void> {
   console.log(`[Repo Cleanup Job Enqueued] repoId=${repoId}`);
+  try {
+    await startRepoDisconnectCleanupWorkflow({ repoId });
+  } catch (error) {
+    console.error(`Failed to start RepoDisconnectCleanupWorkflow for repo ${repoId}:`, error);
+  }
 }
 
 /**
@@ -174,6 +180,11 @@ export async function handleInstallationEvent(
         })
         .where(eq(repos.orgId, org.id))
         .returning();
+
+      // Enqueue repo cleanup workflow for each affected repo (Task 146)
+      for (const deactivatedRecord of deactivatedRepos) {
+        await enqueueRepoCleanupJob(deactivatedRecord.id);
+      }
 
       // Enqueue disconnect cleanup job
       await enqueueDisconnectCleanupJob(org.id);

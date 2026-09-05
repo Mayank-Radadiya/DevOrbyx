@@ -7,6 +7,7 @@ import {
   type GitHubInstallationPayload,
 } from "../src/lib/webhooks/installation";
 import * as installationModule from "../src/lib/webhooks/installation";
+import * as temporalModule from "../src/lib/temporal";
 import { processWebhookAsync } from "../src/lib/webhook-router";
 
 describe("Task 52: GitHub Installation & Repository Sync Webhook Suite", () => {
@@ -89,11 +90,17 @@ describe("Task 52: GitHub Installation & Repository Sync Webhook Suite", () => {
       consoleSpy.mockRestore();
     });
 
-    it("enqueueRepoCleanupJob logs cleanly as stub for Task 146", async () => {
+    it("enqueueRepoCleanupJob logs cleanly and dispatches RepoDisconnectCleanupWorkflow (Task 146)", async () => {
       const consoleSpy = spyOn(console, "log").mockImplementation(() => {});
+      const startSpy = spyOn(
+        temporalModule,
+        "startRepoDisconnectCleanupWorkflow"
+      ).mockResolvedValue({} as unknown as import("@temporalio/client").WorkflowHandle);
       await enqueueRepoCleanupJob("r1111111-1111-1111-1111-111111111111");
       expect(consoleSpy).toHaveBeenCalled();
+      expect(startSpy).toHaveBeenCalledWith({ repoId: "r1111111-1111-1111-1111-111111111111" });
       consoleSpy.mockRestore();
+      startSpy.mockRestore();
     });
   });
 
@@ -225,6 +232,12 @@ describe("Task 52: GitHub Installation & Repository Sync Webhook Suite", () => {
       // Verify disconnect cleanup job enqueued
       expect(disconnectSpy).toHaveBeenCalledTimes(1);
       expect(disconnectSpy).toHaveBeenCalledWith(mockOrgId);
+
+      // Verify repo cleanup jobs enqueued for all 3 deactivated repos (Task 146)
+      expect(repoCleanupSpy).toHaveBeenCalledTimes(3);
+      expect(repoCleanupSpy).toHaveBeenCalledWith("r1111111-1111-1111-1111-111111111111");
+      expect(repoCleanupSpy).toHaveBeenCalledWith("r2222222-2222-2222-2222-222222222222");
+      expect(repoCleanupSpy).toHaveBeenCalledWith("r3333333-3333-3333-3333-333333333333");
     });
 
     it("handles installation_repositories.added by upserting new and reactivating existing repos", async () => {
