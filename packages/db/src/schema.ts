@@ -53,6 +53,11 @@ export const orgs = pgTable(
     index("orgs_deleted_at_idx")
       .on(t.deletedAt)
       .where(sql`deleted_at IS NOT NULL`),
+    // Task 159: billing identity must be unique per Stripe customer/subscription.
+    // Nullable columns: Postgres treats NULLs as distinct, so multiple free-tier
+    // orgs with NULL billing ids coexist while duplicates are rejected.
+    uniqueIndex("orgs_stripe_customer_id_unique").on(t.stripeCustomerId),
+    uniqueIndex("orgs_stripe_subscription_id_unique").on(t.stripeSubscriptionId),
   ]
 );
 

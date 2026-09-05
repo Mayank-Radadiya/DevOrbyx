@@ -4,8 +4,18 @@ import type Stripe from "stripe";
 import { db, orgs } from "@/db";
 import { logAuditAction } from "@/lib/audit-logger";
 import { getStripeClient } from "@/lib/stripe";
+import {
+  deriveWebhookDeliveryId,
+  isWebhookDeliveryProcessed,
+  recordWebhookDelivery,
+  tryAcquireWebhookDelivery,
+} from "@/lib/webhook-dedup";
 
 export const dynamic = "force-dynamic";
+
+// UUID guard for checkout client_reference_id (org id). Non-UUID values fall
+// back to customer-id lookup instead of erroring the UUID-keyed UPDATE.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const SUBSCRIPTION_TERMINAL_STATUSES = new Set([
   "canceled",
@@ -22,7 +32,12 @@ const SUBSCRIPTION_TERMINAL_STATUSES = new Set([
  * Requirements & Security:
  * 1. Raw Body Processing: Reads `req.text()` directly before parsing — required for signature verification.
  * 2. Signature Verification: Validates the `stripe-signature` header via `stripe.webhooks.constructEvent`.
- * 3. Idempotent-friendly updates: Handlers perform straightforward org UPDATEs keyed on Stripe IDs.
+ * 3. Deduplication (Task 159, reuses Task 154 utility): Stripe retries share the
+ *    same `event.id`, so the delivery key is `stripe:<event.id>` (body-hash
+ *    fallback). Verified events are claimed atomically via Redis; duplicates
+ *    return 200 without touching the database.
+ * 4. Idempotent-friendly updates: Handlers perform straightforward org UPDATEs keyed on Stripe IDs,
+ *    safe under out-of-order delivery (latest event wins, no FK/null violations).
  *
  * Note: The orgs table has no billing_status column, so subscription status maps onto `plan`
  * (active/trialing → "pro", terminal → "free", transitional statuses like past_due are logged only).
@@ -68,6 +83,24 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
   console.log(`[Stripe Webhook Accepted] event=${event.type} id=${event.id}`);
 
+  // 3.5. Deduplication: Stripe retries reuse the same event.id, so claim it
+  // atomically. Duplicates are acknowledged without touching the database.
+  const deliveryId =
+    typeof event.id === "string" && event.id.length > 0
+      ? `stripe:${event.id}`
+      : deriveWebhookDeliveryId(null, rawBody);
+  if (await isWebhookDeliveryProcessed(deliveryId)) {
+    console.log(`[Stripe Webhook Skipped] duplicate delivery=${deliveryId} event=${event.type}`);
+    return NextResponse.json({ received: true, status: "duplicate", deliveryId }, { status: 200 });
+  }
+  const acquired = await tryAcquireWebhookDelivery(deliveryId);
+  if (!acquired) {
+    console.log(
+      `[Stripe Webhook Skipped] concurrent duplicate delivery=${deliveryId} event=${event.type}`
+    );
+    return NextResponse.json({ received: true, status: "duplicate", deliveryId }, { status: 200 });
+  }
+
   // 4. Dispatch by event type; processing errors return 500 so Stripe retries delivery.
   try {
     switch (event.type) {
@@ -92,6 +125,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Webhook processing failed" }, { status: 500 });
   }
 
+  await recordWebhookDelivery(deliveryId);
   return NextResponse.json({ received: true }, { status: 200 });
 }
 
@@ -109,10 +143,10 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session):
   const subscriptionId = typeof session.subscription === "string" ? session.subscription : null;
 
   // Preferred path: checkout API sets client_reference_id to the org id server-side.
-  let orgId =
-    typeof session.client_reference_id === "string" && session.client_reference_id.length > 0
-      ? session.client_reference_id
-      : null;
+  // Guarded as a UUID: a non-UUID value must not reach the UUID-keyed UPDATE
+  // (would error → 500 → Stripe retry storm), so fall through to lookup.
+  const rawRef = session.client_reference_id;
+  let orgId = typeof rawRef === "string" && UUID_RE.test(rawRef) ? rawRef : null;
 
   // Fallback: locate the org by its Stripe customer id when client_reference_id is absent.
   if (!orgId && customerId) {
@@ -166,7 +200,12 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription): Pro
   }
 
   if (subscription.status === "active" || subscription.status === "trialing") {
-    await db.update(orgs).set({ plan: "pro", updatedAt: new Date() }).where(eq(orgs.id, orgId));
+    // Persist subscription id too so an updated-before-checkout ordering still
+    // converges (the delayed checkout overwrites with the same values).
+    await db
+      .update(orgs)
+      .set({ plan: "pro", stripeSubscriptionId: subscription.id, updatedAt: new Date() })
+      .where(eq(orgs.id, orgId));
 
     // Record audit log (System action)
     await logAuditAction({
