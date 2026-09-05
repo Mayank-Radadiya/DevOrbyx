@@ -1,5 +1,6 @@
-import { count, desc, eq, ilike, or } from "drizzle-orm";
-import { readDb, orgs, users, repos, aiActions, orgMemberships } from "@/db";
+import { and, count, desc, eq, gte, ilike, inArray, notInArray, or } from "drizzle-orm";
+import { readDb, orgs, users, repos, runs, aiActions, orgMemberships } from "@/db";
+import type { RunStatusEnum } from "@/db";
 import { getRedisClient } from "@/lib/rate-limit";
 import { getTemporalClient, INGESTION_TASK_QUEUE } from "@/lib/temporal";
 
@@ -543,5 +544,152 @@ export async function searchOrganizations(
   } catch (error) {
     console.error("[Admin Telemetry] Organization search failed:", error);
     return [];
+  }
+}
+
+/**
+ * Task 156: cross-tenant operations overview (intentionally breaks tenant
+ * isolation — every consumer must be gated by requireSuperAdmin).
+ *
+ * Active = any run status except the two terminal states below, so failed /
+ * approval-blocked runs stay visible to ops. All lists capped at
+ * OPS_PAGE_LIMIT (Top-100 most recent) so the page loads instantly.
+ */
+export const OPS_PAGE_LIMIT = 100;
+
+const TERMINAL_RUN_STATUSES: RunStatusEnum[] = ["completed", "cancelled"];
+const FAILED_RUN_STATUSES: RunStatusEnum[] = ["test_failed", "auto_rejected"];
+
+export interface OpsActiveRun {
+  id: string;
+  status: string;
+  repoId: string;
+  repoFullName: string | null;
+  orgSlug: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface OpsRepoRow {
+  id: string;
+  fullName: string;
+  orgSlug: string | null;
+  ingestionStatus: string;
+  isActive: boolean;
+  updatedAt: Date;
+}
+
+export interface OpsOverview {
+  activeRunsCount: number;
+  totalActiveRepos: number;
+  errorRate24h: number;
+  failedRuns24h: number;
+  totalRuns24h: number;
+  activeRuns: OpsActiveRun[];
+  repos: OpsRepoRow[];
+  isStale: boolean;
+  status: "healthy" | "degraded" | "unavailable";
+  errorMessage?: string;
+}
+
+export function getUnavailableOpsState(errorMessage = "Database Unavailable"): OpsOverview {
+  return {
+    activeRunsCount: 0,
+    totalActiveRepos: 0,
+    errorRate24h: 0,
+    failedRuns24h: 0,
+    totalRuns24h: 0,
+    activeRuns: [],
+    repos: [],
+    isStale: true,
+    status: "unavailable",
+    errorMessage,
+  };
+}
+
+export async function getOpsOverview(limit = OPS_PAGE_LIMIT): Promise<OpsOverview> {
+  const safeLimit = Math.min(Math.max(Math.floor(limit) || OPS_PAGE_LIMIT, 1), OPS_PAGE_LIMIT);
+
+  try {
+    const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const [activeRunsCountRes, activeReposRes, failed24Res, total24Res, activeRunsRows, repoRows] =
+      await withQueryTimeout(
+        Promise.all([
+          readDb
+            .select({ count: count() })
+            .from(runs)
+            .where(notInArray(runs.status, TERMINAL_RUN_STATUSES)),
+          readDb.select({ count: count() }).from(repos).where(eq(repos.isActive, true)),
+          readDb
+            .select({ count: count() })
+            .from(runs)
+            .where(and(gte(runs.createdAt, dayAgo), inArray(runs.status, FAILED_RUN_STATUSES))),
+          readDb.select({ count: count() }).from(runs).where(gte(runs.createdAt, dayAgo)),
+          readDb
+            .select({
+              id: runs.id,
+              status: runs.status,
+              repoId: runs.repoId,
+              createdAt: runs.createdAt,
+              updatedAt: runs.updatedAt,
+              repoFullName: repos.fullName,
+              orgSlug: orgs.slug,
+            })
+            .from(runs)
+            .leftJoin(repos, eq(runs.repoId, repos.id))
+            .leftJoin(orgs, eq(repos.orgId, orgs.id))
+            .where(notInArray(runs.status, TERMINAL_RUN_STATUSES))
+            .orderBy(desc(runs.updatedAt))
+            .limit(safeLimit),
+          readDb
+            .select({
+              id: repos.id,
+              fullName: repos.fullName,
+              ingestionStatus: repos.ingestionStatus,
+              isActive: repos.isActive,
+              updatedAt: repos.updatedAt,
+              orgSlug: orgs.slug,
+            })
+            .from(repos)
+            .leftJoin(orgs, eq(repos.orgId, orgs.id))
+            .orderBy(desc(repos.updatedAt))
+            .limit(safeLimit),
+        ]),
+        DB_QUERY_TIMEOUT_MS
+      );
+
+    const failedRuns24h = Number(failed24Res[0]?.count ?? 0);
+    const totalRuns24h = Number(total24Res[0]?.count ?? 0);
+
+    return {
+      activeRunsCount: Number(activeRunsCountRes[0]?.count ?? 0),
+      totalActiveRepos: Number(activeReposRes[0]?.count ?? 0),
+      errorRate24h: totalRuns24h > 0 ? failedRuns24h / totalRuns24h : 0,
+      failedRuns24h,
+      totalRuns24h,
+      activeRuns: activeRunsRows.map((r) => ({
+        id: r.id,
+        status: r.status,
+        repoId: r.repoId,
+        repoFullName: r.repoFullName,
+        orgSlug: r.orgSlug,
+        createdAt: new Date(r.createdAt),
+        updatedAt: new Date(r.updatedAt),
+      })),
+      repos: repoRows.map((r) => ({
+        id: r.id,
+        fullName: r.fullName,
+        orgSlug: r.orgSlug,
+        ingestionStatus: r.ingestionStatus,
+        isActive: r.isActive,
+        updatedAt: new Date(r.updatedAt),
+      })),
+      isStale: false,
+      status: "healthy",
+    };
+  } catch (error) {
+    const errorMsg = error instanceof Error ? error.message : "Database timeout or query error";
+    console.error("[Admin Telemetry] Failed to fetch ops overview:", errorMsg);
+    return getUnavailableOpsState(errorMsg);
   }
 }

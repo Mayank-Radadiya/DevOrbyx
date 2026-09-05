@@ -1,22 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { Activity, Cpu, Building2 } from "lucide-react";
+import { Activity, Cpu, Building2, RadioTower } from "lucide-react";
 import type {
   PlatformKpiMetrics,
   PlatformActivityItem,
   TemporalTelemetryData,
+  OpsOverview,
 } from "@/lib/admin/telemetry";
 import { KpiCards } from "./kpi-cards";
 import { RecentActivityFeed } from "./recent-activity-feed";
 import { SystemHealthTab } from "./system-health-tab";
 import { OrgSearch } from "./org-search";
+import { OpsMetrics } from "./ops-metrics";
 
 export interface AdminOverviewViewProps {
   kpis: PlatformKpiMetrics;
   recentActivities: PlatformActivityItem[];
   temporalTelemetry: TemporalTelemetryData;
   maintenanceMode: boolean;
+  ops: OpsOverview;
 }
 
 export function AdminOverviewView({
@@ -24,8 +27,11 @@ export function AdminOverviewView({
   recentActivities,
   temporalTelemetry,
   maintenanceMode,
+  ops,
 }: AdminOverviewViewProps) {
-  const [activeTab, setActiveTab] = useState<"overview" | "health" | "tenants">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "health" | "tenants" | "live">(
+    "overview"
+  );
 
   return (
     <div className="space-y-6">
@@ -83,6 +89,19 @@ export function AdminOverviewView({
             <Building2 className="size-3.5" />
             <span>Organization Search</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("live")}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              activeTab === "live"
+                ? "bg-primary text-primary-foreground font-semibold shadow-xs"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`}
+            data-testid="tab-live-ops"
+          >
+            <RadioTower className="size-3.5" />
+            <span>Live Ops</span>
+          </button>
         </div>
       </div>
 
@@ -104,6 +123,9 @@ export function AdminOverviewView({
 
       {/* Tab 3: Organization Search */}
       {activeTab === "tenants" && <OrgSearch />}
+
+      {/* Tab 4: Live Ops (Task 156 cross-tenant runs/repos grids) */}
+      {activeTab === "live" && <OpsMetrics overview={ops} temporal={temporalTelemetry} />}
     </div>
   );
 }

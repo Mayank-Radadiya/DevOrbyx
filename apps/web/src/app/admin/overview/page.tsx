@@ -3,6 +3,7 @@ import {
   getPlatformKpis,
   getRecentPlatformActivity,
   getTemporalTelemetry,
+  getOpsOverview,
 } from "@/lib/admin/telemetry";
 import { getMaintenanceMode } from "@/lib/maintenance";
 import { AdminOverviewView } from "@/components/admin/admin-overview-view";
@@ -15,11 +16,12 @@ export const metadata: Metadata = {
 };
 
 export default async function AdminOverviewPage() {
-  const [kpis, recentActivities, temporalTelemetry, maintenanceMode] = await Promise.all([
+  const [kpis, recentActivities, temporalTelemetry, maintenanceMode, ops] = await Promise.all([
     getPlatformKpis(),
     getRecentPlatformActivity(50),
     getTemporalTelemetry(),
     getMaintenanceMode(),
+    getOpsOverview(),
   ]);
 
   return (
@@ -28,6 +30,7 @@ export default async function AdminOverviewPage() {
       recentActivities={recentActivities}
       temporalTelemetry={temporalTelemetry}
       maintenanceMode={maintenanceMode}
+      ops={ops}
     />
   );
 }

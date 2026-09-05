@@ -6,8 +6,10 @@ import { setMaintenanceMode, getMaintenanceMode } from "@/lib/maintenance";
 import {
   searchOrganizations,
   getPlatformKpis,
+  getOpsOverview,
   type AdminOrgSearchResult,
   type PlatformKpiMetrics,
+  type OpsOverview,
 } from "@/lib/admin/telemetry";
 
 function safeRevalidatePath(path: string): void {
@@ -70,6 +72,27 @@ export async function refreshKpisAction(): Promise<{
     return { success: true, kpis };
   } catch (error) {
     const errorMsg = error instanceof Error ? error.message : "Failed to refresh KPIs";
+    return { success: false, error: errorMsg };
+  }
+}
+
+/**
+ * Task 156: Server Action: Re-fetches the cross-tenant ops overview
+ * (always fresh, lists pre-capped at OPS_PAGE_LIMIT).
+ * Strictly gated with requireSuperAdmin.
+ */
+export async function refreshOpsAction(): Promise<{
+  success: boolean;
+  ops?: OpsOverview;
+  error?: string;
+}> {
+  try {
+    await requireSuperAdmin();
+    const ops = await getOpsOverview();
+    safeRevalidatePath("/admin/overview");
+    return { success: true, ops };
+  } catch (error) {
+    const errorMsg = error instanceof Error ? error.message : "Failed to refresh ops overview";
     return { success: false, error: errorMsg };
   }
 }
