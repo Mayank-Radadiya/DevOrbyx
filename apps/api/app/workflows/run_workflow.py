@@ -805,10 +805,20 @@ async def start_run_workflow(
     issue_id: str | None = None,
     workflow_id: str | None = None,
     task_queue: str | None = None,
+    id_reuse_policy: WorkflowIDReusePolicy | None = None,
 ) -> WorkflowHandle:
     """Dispatch RunWorkflow with collision-safe workflow ID."""
-    wid = workflow_id or f"run-{run_id}"
+    wid = workflow_id or (f"run-issue-{issue_id}" if issue_id else f"run-{run_id}")
     tq = task_queue or getattr(settings, "TEMPORAL_TASK_QUEUE", "devorbyx-ingestion-queue")
+    policy = (
+        id_reuse_policy
+        if id_reuse_policy is not None
+        else (
+            WorkflowIDReusePolicy.REJECT_DUPLICATE
+            if issue_id
+            else WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY
+        )
+    )
 
     payload = RunWorkflowInput(
         run_id=run_id,
@@ -825,7 +835,7 @@ async def start_run_workflow(
             payload,
             id=wid,
             task_queue=tq,
-            id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
+            id_reuse_policy=policy,
         )
     except WorkflowAlreadyStartedError:
         logger.info("Run workflow '%s' already active; returning handle.", wid)

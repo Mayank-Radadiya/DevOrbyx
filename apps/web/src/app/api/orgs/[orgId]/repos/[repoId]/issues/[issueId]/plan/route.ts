@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, notInArray } from "drizzle-orm";
 import { db, issues, repos, runs } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
-import { startRunWorkflow } from "@/lib/temporal";
+import { startRunWorkflow, TERMINAL_RUN_STATUS_LIST, WorkflowIdReusePolicy } from "@/lib/temporal";
+import { isValidUuid } from "@/lib/rbac";
 import { createRunSchema } from "@/lib/validations/run";
 import { logAuditAction } from "@/lib/audit-logger";
 import { checkMultiRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
@@ -14,6 +15,7 @@ export const dynamic = "force-dynamic";
  *
  * Creates a run row for the issue (status `queued`) and starts the Temporal
  * RunWorkflow. Issue title/body are pulled from the DB when not supplied.
+ * Includes pre-flight database check and Temporal workflow idempotency guards (Task 155).
  */
 export const POST = withRole("contributor", async (req: NextRequest, { user, orgId, params }) => {
   // Rate limiting (Task 150): Restrict plan generation calls to protect LLM budget
@@ -33,7 +35,7 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
   const resolved = (await params) ?? {};
   const rawRepo = Array.isArray(resolved.repoId) ? resolved.repoId[0] : resolved.repoId;
   const rawIssue = Array.isArray(resolved.issueId) ? resolved.issueId[0] : resolved.issueId;
-  if (!rawRepo || !rawIssue) {
+  if (!rawRepo || !rawIssue || !isValidUuid(rawRepo) || !isValidUuid(rawIssue)) {
     return NextResponse.json({ error: "Invalid repository or issue ID" }, { status: 400 });
   }
 
@@ -66,6 +68,29 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
       );
     }
 
+    // Task 155: Pre-Flight Database Check
+    // Reject if there is already an active (non-terminal) run in progress for this issue
+    const [activeRun] = await db
+      .select({ id: runs.id, status: runs.status })
+      .from(runs)
+      .where(
+        and(eq(runs.issueId, rawIssue), notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST]))
+      )
+      .orderBy(desc(runs.createdAt))
+      .limit(1);
+
+    if (activeRun) {
+      return NextResponse.json(
+        {
+          error: `An active run is already in progress for this issue (current status: ${activeRun.status})`,
+          run_id: activeRun.id,
+          runId: activeRun.id,
+          status: activeRun.status,
+        },
+        { status: 409 }
+      );
+    }
+
     const title = parsed.success ? parsed.data.title : "";
     const issueBody = parsed.success ? (parsed.data.body ?? "") : "";
     const [run] = await db
@@ -78,15 +103,57 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
       })
       .returning({ id: runs.id });
 
-    const handle = await startRunWorkflow({
-      runId: run.id,
-      repoId: row.repoId,
-      orgId,
-      title: title || row.issueTitle || "",
-      body: issueBody || row.issueBody || "",
-      issueId: rawIssue,
-      triggeredByUserId: user.id,
-    });
+    let handle;
+    try {
+      handle = await startRunWorkflow({
+        runId: run.id,
+        repoId: row.repoId,
+        orgId,
+        title: title || row.issueTitle || "",
+        body: issueBody || row.issueBody || "",
+        issueId: rawIssue,
+        workflowId: `run-issue-${rawIssue}`,
+        workflowIdReusePolicy: WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
+        triggeredByUserId: user.id,
+      });
+    } catch (temporalErr: unknown) {
+      // Clean up newly created run row so it doesn't leave an orphaned 'queued' run in DB
+      await db
+        .delete(runs)
+        .where(eq(runs.id, run.id))
+        .catch(() => {});
+
+      const err = temporalErr as { name?: string; message?: string };
+      const isAlreadyStarted =
+        err?.name === "WorkflowExecutionAlreadyStartedError" ||
+        err?.message?.includes("WorkflowExecutionAlreadyStartedError") ||
+        err?.message?.includes("already started");
+
+      if (isAlreadyStarted) {
+        // Race condition: another concurrent request started a workflow with this ID
+        // Fetch the in-progress active run to return its run_id
+        const [inProgressRun] = await db
+          .select({ id: runs.id, status: runs.status })
+          .from(runs)
+          .where(
+            and(eq(runs.issueId, rawIssue), notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST]))
+          )
+          .orderBy(desc(runs.createdAt))
+          .limit(1);
+
+        return NextResponse.json(
+          {
+            error: "A workflow execution is already active for this issue",
+            run_id: inProgressRun?.id ?? run.id,
+            runId: inProgressRun?.id ?? run.id,
+            status: inProgressRun?.status ?? "active",
+          },
+          { status: 409 }
+        );
+      }
+
+      throw temporalErr;
+    }
 
     await db.update(runs).set({ temporalWorkflowId: handle.workflowId }).where(eq(runs.id, run.id));
 
@@ -99,7 +166,7 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
       metadata: { repoId: row.repoId, issueId: rawIssue, via: "issue-plan-route" },
     });
 
-    return NextResponse.json({ success: true, runId: run.id }, { status: 201 });
+    return NextResponse.json({ success: true, runId: run.id, run_id: run.id }, { status: 201 });
   } catch (error: unknown) {
     const err = error as { message?: string };
     return NextResponse.json(

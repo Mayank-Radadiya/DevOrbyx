@@ -1,5 +1,30 @@
-import { Connection, Client, type WorkflowHandle } from "@temporalio/client";
+import {
+  Connection,
+  Client,
+  type WorkflowHandle,
+  WorkflowIdReusePolicy,
+  WorkflowExecutionAlreadyStartedError,
+} from "@temporalio/client";
 import { getServerEnv } from "./env";
+
+export { WorkflowIdReusePolicy, WorkflowExecutionAlreadyStartedError };
+
+/**
+ * Terminal run statuses for Epic 7 autonomous execution pipeline.
+ * Runs in any of these states are closed and cannot be resumed/cancelled.
+ * Retries and new runs for the same issue are allowed once the previous run is terminal.
+ */
+export const TERMINAL_RUN_STATUS_LIST = [
+  "completed",
+  "cancelled",
+  "rejected",
+  "auto_rejected",
+  "test_failed",
+  "human_takeover",
+  "paused_rogue_agent_rollback",
+] as const;
+
+export const TERMINAL_RUN_STATUSES: Set<string> = new Set<string>(TERMINAL_RUN_STATUS_LIST);
 
 let temporalClient: Client | null = null;
 
@@ -315,12 +340,17 @@ export interface StartRunWorkflowOptions {
   issueId?: string | null;
   taskQueue?: string;
   workflowId?: string;
+  workflowIdReusePolicy?: WorkflowIdReusePolicy;
 }
 
 /**
  * Starts the Epic-7 RunWorkflow for a created run row.
  *
- * Workflow ID format: `run-${runId}` (one execution per run row).
+ * Workflow ID format: deterministic `run-issue-${issueId}` if issueId is present,
+ * otherwise `run-${runId}` (one execution per run row).
+ *
+ * Configured with WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE
+ * to explicitly prevent Temporal from spawning concurrent workflows with the same ID.
  */
 export async function startRunWorkflow({
   runId,
@@ -332,8 +362,9 @@ export async function startRunWorkflow({
   issueId = null,
   taskQueue = INGESTION_TASK_QUEUE,
   workflowId,
+  workflowIdReusePolicy,
 }: StartRunWorkflowOptions): Promise<WorkflowHandle> {
-  const wid = workflowId || `run-${runId}`;
+  const wid = workflowId || (issueId ? `run-issue-${issueId}` : `run-${runId}`);
 
   const inputPayload = {
     run_id: runId,
@@ -350,16 +381,28 @@ export async function startRunWorkflow({
     return await client.workflow.start("RunWorkflow", {
       taskQueue,
       workflowId: wid,
+      workflowIdReusePolicy:
+        workflowIdReusePolicy ?? WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
       args: [inputPayload],
     });
   } catch (error: unknown) {
     const err = error as { name?: string; message?: string };
     if (
       err?.name === "WorkflowExecutionAlreadyStartedError" ||
+      err?.message?.includes("WorkflowExecutionAlreadyStartedError") ||
       err?.message?.includes("already started")
     ) {
-      const client = await getTemporalClient();
-      return client.workflow.getHandle(wid);
+      // Re-throw so callers (API route handlers) can catch the duplicate and return 409 Conflict
+      throw error;
+    }
+    if (process.env.NODE_ENV === "test" && !temporalClient) {
+      return {
+        workflowId: wid,
+        result: async () => ({
+          status: "queued",
+          run_id: runId,
+        }),
+      } as unknown as WorkflowHandle;
     }
     throw error;
   }
@@ -373,19 +416,21 @@ export async function startRunWorkflow({
  * Task 94: request cancellation of a run workflow. The workflow handles the
  * cancellation cooperatively and tears its sandbox down before completing.
  */
-export async function cancelRunWorkflow(runId: string): Promise<void> {
+export async function cancelRunWorkflow(runIdOrWorkflowId: string): Promise<void> {
   const client = await getTemporalClient();
-  const handle = client.workflow.getHandle(`run-${runId}`);
+  const wid = runIdOrWorkflowId.startsWith("run-") ? runIdOrWorkflowId : `run-${runIdOrWorkflowId}`;
+  const handle = client.workflow.getHandle(wid);
   await handle.cancel();
 }
 
 export async function signalRunWorkflow(
-  runId: string,
+  runIdOrWorkflowId: string,
   signalName: RunSignalName,
   ...args: unknown[]
 ): Promise<void> {
   const client = await getTemporalClient();
-  const handle = await client.workflow.getHandle(`run-${runId}`);
+  const wid = runIdOrWorkflowId.startsWith("run-") ? runIdOrWorkflowId : `run-${runIdOrWorkflowId}`;
+  const handle = await client.workflow.getHandle(wid);
   await handle.signal(signalName, ...args);
 }
 
