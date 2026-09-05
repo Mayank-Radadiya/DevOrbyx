@@ -136,3 +136,44 @@ jobs:
           tags: |
             ghcr.io/${{ steps.repo.outputs.owner }}/temporal-worker:${{ github.sha }}
             ghcr.io/${{ steps.repo.outputs.owner }}/temporal-worker:latest
+
+  # Task 152: deployment verification gate. Curls every /health endpoint after
+  # ship; any non-200 fails the job and marks the deploy unverified.
+  verify_deploy:
+    name: Verify Deployment Health
+    runs-on: ubuntu-latest
+    needs: [deploy_web, deploy_sse_relay, deploy_worker]
+    environment: production
+    env:
+      PROD_WEB_URL: ${{ secrets.PROD_WEB_URL }}
+      PROD_API_URL: ${{ secrets.PROD_API_URL }}
+      PROD_SSE_URL: ${{ secrets.PROD_SSE_URL }}
+      PROD_LITELLM_URL: ${{ secrets.PROD_LITELLM_URL }}
+    steps:
+      - name: Probe service health endpoints
+        run: |
+          fail=0
+          probe() {
+            name="$1"; url="$2"
+            if [ -z "$url" ]; then
+              echo "::warning ::$name URL unset, skipping"
+              return 0
+            fi
+            echo "Probing $name: $url"
+            for i in 1 2 3; do
+              if curl --fail --silent --show-error --max-time 10 "$url"; then
+                echo "$name healthy"
+                return 0
+              fi
+              echo "$name probe attempt $i failed, retrying in 15s..."
+              sleep 15
+            done
+            echo "::error ::$name health check failed: $url"
+            fail=1
+          }
+          probe "web" "$PROD_WEB_URL/api/health"
+          probe "api" "$PROD_API_URL/health"
+          probe "sse-relay" "$PROD_SSE_URL/health"
+          # LiteLLM is a third-party image: native liveliness endpoint.
+          probe "litellm" "$PROD_LITELLM_URL/health/liveliness"
+          exit $fail

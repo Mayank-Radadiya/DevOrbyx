@@ -65,38 +65,53 @@ async function start() {
   });
 }
 
+async function checkRedis(timeoutMs: number): Promise<boolean> {
+  try {
+    const ping = (async () => {
+      // ioredis connect() resolves immediately if already connected.
+      await cmd.connect().catch(() => {});
+      await cmd.ping();
+    })();
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("redis timed out")), timeoutMs)
+    );
+    await Promise.race([ping, timeout]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const server = Bun.serve({
   port,
   async fetch(req) {
     const url = new URL(req.url);
 
     if (url.pathname === "/health") {
+      const ok = await checkRedis(2000);
+      const healthy = ok && subscribed;
       const response: HealthResponse = {
-        status: "ok",
+        status: healthy ? "ok" : "error",
         service: "sse-relay",
+        redis: ok ? "PONG" : "error",
+        details: { subscribed },
         timestamp: new Date().toISOString(),
       };
-      return Response.json(response);
+      return Response.json(response, { status: healthy ? 200 : 503 });
     }
 
     if (url.pathname === "/health/redis") {
-      try {
-        await cmd.connect();
-        const pong = await cmd.ping();
-        const response: HealthResponse = {
-          status: "ok",
-          service: "sse-relay",
-          redis: pong,
-          timestamp: new Date().toISOString(),
-        };
-        return Response.json(response);
-      } catch (err: unknown) {
-        const errorMessage = err instanceof Error ? err.message : String(err);
-        return Response.json(
-          { status: "error", service: "sse-relay", details: { error: errorMessage } },
-          { status: 500 }
-        );
+      const ok = await checkRedis(2000);
+      if (!ok) {
+        return Response.json({ status: "error", service: "sse-relay" }, { status: 503 });
       }
+      const response: HealthResponse = {
+        status: "ok",
+        service: "sse-relay",
+        redis: "PONG",
+        timestamp: new Date().toISOString(),
+      };
+      return Response.json(response);
     }
 
     if (url.pathname === "/events") {

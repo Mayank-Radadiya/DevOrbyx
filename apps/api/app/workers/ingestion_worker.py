@@ -126,6 +126,12 @@ from app.activities.webhook_activities import (
 )
 from app.core.config import settings
 from app.core.sentry import SentryInterceptor, init_sentry
+from app.workers.worker_health import (
+    mark_heartbeat,
+    mark_polling,
+    mark_stopped,
+    start_health_server,
+)
 from app.workflows.audit_streaming_workflow import AuditStreamingWorkflow
 from app.workflows.budget_rotation_workflow import (
     SCHEDULE_ID as BUDGET_ROTATION_SCHEDULE_ID,
@@ -317,6 +323,20 @@ async def run_ingestion_worker(
     worker = create_ingestion_worker(client, task_queue=tq)
     logger.info("Ingestion worker active and listening on task queue: '%s'", tq)
 
+    # Task 152: health sidecar reports polling liveness on $WORKER_HEALTH_PORT/health.
+    try:
+        start_health_server()
+    except Exception as health_err:
+        logger.warning("Worker health sidecar failed to start; continuing: %s", health_err)
+    mark_polling(task_queue=tq, temporal_address=address)
+
+    async def _heartbeat_loop() -> None:
+        while True:
+            await asyncio.sleep(15)
+            mark_heartbeat()
+
+    heartbeat_task = asyncio.create_task(_heartbeat_loop())
+
     try:
         await ensure_daily_metrics_schedule(client, task_queue=tq)
         logger.info("Daily repo-metrics cron schedule ensured ('%s')", DAILY_METRICS_SCHEDULE_ID)
@@ -353,7 +373,11 @@ async def run_ingestion_worker(
             sched_err,
         )
 
-    await worker.run()
+    try:
+        await worker.run()
+    finally:
+        mark_stopped()
+        heartbeat_task.cancel()
 
 
 if __name__ == "__main__":

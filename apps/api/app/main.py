@@ -1,5 +1,9 @@
+import asyncio
+import logging
+
 import redis.asyncio as aioredis
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.core.secrets import SecretsManager, secrets_manager
@@ -22,20 +26,69 @@ app.include_router(runs_internal_router)
 app.include_router(byok_router)
 
 
+logger = logging.getLogger("devorbyx.health")
+
+HEALTH_TIMEOUT_SECONDS = 2.5
+
+
+async def _check_db() -> bool:
+    try:
+        from app.core.database import get_db_pool
+
+        async def _ping() -> None:
+            pool = await get_db_pool()
+            await pool.fetchval("SELECT 1")
+
+        await asyncio.wait_for(_ping(), timeout=HEALTH_TIMEOUT_SECONDS)
+        return True
+    except Exception as exc:
+        logger.warning("health db check failed: %s", type(exc).__name__)
+        return False
+
+
+async def _check_redis() -> bool:
+    closable: aioredis.Redis | None = None
+    try:
+        closable = aioredis.from_url(
+            settings.REDIS_URL,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+        )
+        assert closable is not None
+        await asyncio.wait_for(closable.ping(), timeout=HEALTH_TIMEOUT_SECONDS)
+        return True
+    except Exception as exc:
+        logger.warning("health redis check failed: %s", type(exc).__name__)
+        return False
+    finally:
+        if closable is not None:
+            try:
+                await closable.aclose()  # type: ignore[func-returns-value]
+            except Exception:
+                pass
+
+
 @app.get("/health")
-async def health() -> dict:
-    return {"status": "ok"}
+async def health() -> JSONResponse:
+    db_ok, redis_ok = await asyncio.gather(_check_db(), _check_redis())
+    ok = db_ok and redis_ok
+    return JSONResponse(
+        status_code=200 if ok else 503,
+        content={
+            "status": "ok" if ok else "error",
+            "db": "ok" if db_ok else "error",
+            "redis": "ok" if redis_ok else "error",
+        },
+    )
 
 
 @app.get("/health/redis")
-async def health_redis() -> dict:
-    try:
-        client = aioredis.from_url(settings.REDIS_URL)
-        pong = await client.ping()
-        await client.aclose()
-        return {"status": "ok", "redis": pong}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+async def health_redis() -> JSONResponse:
+    redis_ok = await _check_redis()
+    return JSONResponse(
+        status_code=200 if redis_ok else 503,
+        content={"status": "ok" if redis_ok else "error", "redis": redis_ok},
+    )
 
 
 @app.get("/health/secrets")
