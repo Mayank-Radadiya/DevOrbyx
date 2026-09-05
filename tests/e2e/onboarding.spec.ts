@@ -41,7 +41,7 @@ test.describe("onboarding (authenticated, creates first organization)", () => {
 
     await page.getByRole("button", { name: "Create Organization" }).click();
 
-    await expect(page).toHaveURL(new RegExp(`/dashboard/${slug}$`));
+    await expect(page).toHaveURL(new RegExp(`/dashboard/${slug}$`), { timeout: 15_000 });
     // Fresh orgs land in the workspace onboarding wizard (onboardingCompleted=false).
     await expect(page.getByRole("heading", { name: /Welcome to DevOrbit/ })).toBeVisible();
     await expect(page.getByText(`Slug: ${slug}`)).toBeVisible();

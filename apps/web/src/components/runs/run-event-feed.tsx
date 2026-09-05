@@ -55,6 +55,7 @@ export function RunEventFeed({ events, connected, loading = false, className }: 
         <div className="flex items-center gap-2">
           <span
             aria-hidden="true"
+            data-testid="live-activity-indicator"
             className={cn(
               "inline-block size-2 rounded-full",
               connected ? "animate-pulse bg-emerald-500" : "bg-muted-foreground"

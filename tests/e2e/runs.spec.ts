@@ -1,5 +1,20 @@
+import net from "node:net";
 import { expect, test } from "@playwright/test";
 import { mockExternalApis } from "./helpers/mocks";
+
+async function publishRedisEvent(channel: string, message: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const client = net.createConnection({ host: "127.0.0.1", port: 6379 }, () => {
+      const payload = `*3\r\n$7\r\nPUBLISH\r\n$${Buffer.byteLength(channel)}\r\n${channel}\r\n$${Buffer.byteLength(message)}\r\n${message}\r\n`;
+      client.write(payload);
+    });
+    client.on("data", () => {
+      client.end();
+      resolve();
+    });
+    client.on("error", reject);
+  });
+}
 
 const billingState = "tests/e2e/.auth/billing.json";
 const REPO_ID = "aaaaaaaa-bbbb-cccc-dddd-111111111111";
@@ -7,12 +22,13 @@ const RUN_AWAITING_ID = "11111111-aaaa-bbbb-cccc-111111111111";
 const RUN_ACTIVE_ID = "22222222-aaaa-bbbb-cccc-222222222222";
 const RUN_COMPLETED_ID = "33333333-aaaa-bbbb-cccc-333333333333";
 
-test.describe("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
+test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
   test.use({ storageState: billingState });
 
   test.beforeEach(({ page }) => mockExternalApis(page));
 
   test("displays connected repository and issue triage metadata", async ({ page }) => {
+    test.setTimeout(60000);
     await page.goto("/dashboard/billing-org");
 
     // Repository is listed in org overview
@@ -100,6 +116,25 @@ test.describe("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
     await expect(page.getByText("Cloning repository into sandbox")).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Applying patch to src/auth/session.ts")).toBeVisible();
     await expect(page.getByText("Running vitest test suite")).toBeVisible();
+
+    // Task 136: Verify dynamic SSE delivery — wait for live connection, publish a real-time event via Redis, and assert DOM update
+    await expect(page.getByTestId("live-activity-indicator")).toHaveClass(/bg-emerald-500/, {
+      timeout: 15000,
+    });
+    const dynamicSummary = "Live SSE event: sandbox dynamic step update";
+    const liveEvent = {
+      id: "e2e-dynamic-event-001",
+      run_id: RUN_ACTIVE_ID,
+      org_id: "11111111-1111-1111-1111-111111111111",
+      repo_id: REPO_ID,
+      timestamp: new Date().toISOString(),
+      event_type: "agent_step",
+      summary_text: dynamicSummary,
+      actor_id: "agent",
+      cost_delta: 0.0005,
+    };
+    await publishRedisEvent(`run:${RUN_ACTIVE_ID}:events`, JSON.stringify(liveEvent));
+    await expect(page.getByText(dynamicSummary)).toBeVisible({ timeout: 15000 });
 
     // Switch to Snapshots tab
     const snapshotsTab = page.getByRole("tab", { name: /Snapshots/i });

@@ -32,6 +32,16 @@ const nextConfig: NextConfig = {
     // Computed per call so tests can exercise both dev and prod branches.
     const isDev = process.env.NODE_ENV === "development";
 
+    const sseOrigin = process.env.NEXT_PUBLIC_SSE_URL || (isDev ? "http://localhost:4001" : "");
+    const connectSources = [
+      "'self'",
+      "https://api.stripe.com",
+      "https://*.ingest.sentry.io",
+      "https://*.ingest.us.sentry.io",
+      "https://*.sentry.io",
+      ...(sseOrigin ? [sseOrigin] : []),
+    ];
+
     const csp = [
       "default-src 'self'",
       `script-src 'self' https://js.stripe.com 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
@@ -39,7 +49,7 @@ const nextConfig: NextConfig = {
       "img-src 'self' data: https://avatars.githubusercontent.com",
       "font-src 'self'",
       "frame-src https://js.stripe.com",
-      "connect-src 'self' https://api.stripe.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.sentry.io",
+      `connect-src ${connectSources.join(" ")}`,
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
