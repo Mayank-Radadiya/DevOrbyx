@@ -539,6 +539,8 @@ export const runs = pgTable(
     sandboxId: text("sandbox_id"),
     modelName: varchar("model_name", { length: 64 }).default("unassigned").notNull(),
     totalCost: numeric("total_cost", { precision: 10, scale: 6 }).default("0.000000").notNull(),
+    // Task 163: BYOK runs bypass LiteLLM metering — flag so cost dashboards ignore them.
+    isByokExecution: boolean("is_byok_execution").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
@@ -2543,3 +2545,35 @@ export const insertCustomRuleSchema = createInsertSchema(customRules);
 export const selectCustomRuleSchema = createSelectSchema(customRules);
 export type InsertCustomRule = InferInsertModel<typeof customRules>;
 export type SelectCustomRule = InferSelectModel<typeof customRules>;
+
+/**
+ * Task 164: Slack Installations — one row per org holding the workspace bot
+ * credentials. Bot tokens are stored AES-256-GCM encrypted (never plaintext).
+ * Reinstalls / scope upgrades upsert on org_id (no duplicate rows).
+ */
+export const slackInstallations = pgTable(
+  "slack_installations",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .unique()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    teamId: varchar("team_id", { length: 64 }).notNull(),
+    teamName: varchar("team_name", { length: 255 }).notNull(),
+    botUserId: varchar("bot_user_id", { length: 64 }).notNull(),
+    botTokenEncrypted: text("bot_token_encrypted").notNull(),
+    defaultChannelId: varchar("default_channel_id", { length: 64 }),
+    defaultChannelName: varchar("default_channel_name", { length: 255 }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("slack_installations_org_id_unique").on(t.orgId)]
+);
+
+export const insertSlackInstallationSchema = createInsertSchema(slackInstallations);
+export const selectSlackInstallationSchema = createSelectSchema(slackInstallations);
+export type InsertSlackInstallation = InferInsertModel<typeof slackInstallations>;
+export type SelectSlackInstallation = InferSelectModel<typeof slackInstallations>;

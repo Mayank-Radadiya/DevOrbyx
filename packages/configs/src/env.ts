@@ -70,6 +70,12 @@ export const serverEnvSchema = z.object({
   // Billing (Stripe / Epic 8)
   STRIPE_SECRET_KEY: z.string().optional(),
   NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: z.string().optional(),
+
+  // Slack App Integration (Task 164: OAuth installation flow)
+  SLACK_CLIENT_ID: z.string().optional(),
+  SLACK_CLIENT_SECRET: z.string().optional(),
+  SLACK_STATE_SECRET: z.string().min(16).optional(),
+  SLACK_REDIRECT_URI: z.string().url().optional(),
 });
 
 /**
