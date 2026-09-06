@@ -29,7 +29,10 @@ from app.services.repo_cloner import validate_repo_id
 logger = logging.getLogger("devorbyx.activities.retention")
 
 TABLES_AND_COLUMNS: dict[str, str] = {
-    "audit_logs": "created_at",
+    # NOTE: audit_logs is intentionally EXCLUDED from the destructive prune.
+    # Task 184 owns the audit-log lifecycle: a nightly archive moves rows to the
+    # immutable S3 bucket and only purges post-upload-confirmation. Scrubbing
+    # audit_logs here could destroy un-archived evidence if the archive ever fails.
     "ai_actions": "created_at",
     "guardrail_logs": "created_at",
 }  # allowlist — table/column names interpolated only from these constants

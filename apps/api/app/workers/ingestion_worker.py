@@ -139,6 +139,11 @@ from app.activities.secret_scan import (
     scan_diff_activity,
 )
 from app.activities.slack_notifications import send_slack_gate_notification_activity
+from app.activities.storage_activities import (
+    extract_archivable_batches_activity,
+    purge_archived_batches_activity,
+    upload_archive_batch_activity,
+)
 from app.activities.webhook_activities import (
     check_and_deactivate_webhook_activity,
     deliver_webhook_activity,
@@ -169,6 +174,11 @@ from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
 from app.workflows.ingestion_workflow import RepositoryIngestionWorkflow
 from app.workflows.issue_triage import IssueTriageWorkflow
+from app.workflows.log_retention_workflow import (
+    AUDIT_ARCHIVE_SCHEDULE_ID,
+    LogRetentionWorkflow,
+    ensure_audit_archive_schedule,
+)
 from app.workflows.metrics_workflow import (
     DAILY_METRICS_SCHEDULE_ID,
     DailyMetricsWorkflow,
@@ -298,6 +308,9 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     relational_cascade_delete_activity,
     final_purge_org_activity,
     record_compliance_audit_activity,
+    extract_archivable_batches_activity,
+    upload_archive_batch_activity,
+    purge_archived_batches_activity,
 ]
 
 
@@ -325,6 +338,7 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     CustomRuleScanWorkflow,
     RepositoryIndexWorkflow,
     IncrementalIndexWorkflow,
+    LogRetentionWorkflow,
 ]
 
 
@@ -408,6 +422,15 @@ async def run_ingestion_worker(
     except Exception as sched_err:
         logger.warning(
             "Failed to ensure budget-rotation schedule; continuing without it: %s",
+            sched_err,
+        )
+
+    try:
+        await ensure_audit_archive_schedule(client, task_queue=tq)
+        logger.info("Audit-log-archive cron schedule ensured ('%s')", AUDIT_ARCHIVE_SCHEDULE_ID)
+    except Exception as sched_err:
+        logger.warning(
+            "Failed to ensure audit-log-archive schedule; continuing without it: %s",
             sched_err,
         )
 

@@ -61,7 +61,7 @@ async def test_batched_delete_loops_until_empty_and_sleeps_between_batches():
 @pytest.mark.asyncio
 async def test_prune_old_logs_activity_success():
     """Prunes every allowlisted table and reports per-table totals + ISO cutoff."""
-    conn = _db_conn(execute_results=["DELETE 4", "DELETE 0"] * 3)
+    conn = _db_conn(execute_results=["DELETE 4", "DELETE 0"] * 2)
     pool = _mock_pool(conn)
 
     with (
@@ -74,17 +74,18 @@ async def test_prune_old_logs_activity_success():
         res = await prune_old_logs_activity({"retention_days": 90, "batch_size": 5000})
 
     assert res["status"] == "success"
-    assert res["deleted"] == {"audit_logs": 4, "ai_actions": 4, "guardrail_logs": 4}
+    # audit_logs is owned by the Task 184 archive workflow (immutable S3), never pruned.
+    assert res["deleted"] == {"ai_actions": 4, "guardrail_logs": 4}
     cutoff = datetime.fromisoformat(res["cutoff"])
     expected = datetime.now(UTC) - timedelta(days=90)
     assert abs((expected - cutoff).total_seconds()) < 60
-    assert conn.execute.await_count == 6
+    assert conn.execute.await_count == 4
 
 
 @pytest.mark.asyncio
 async def test_prune_old_logs_activity_defaults():
     """Defaults to 90-day retention and 5000-row batches when payload omitted."""
-    conn = _db_conn(execute_results=["DELETE 0"] * 3)
+    conn = _db_conn(execute_results=["DELETE 0"] * 2)
     pool = _mock_pool(conn)
 
     with (

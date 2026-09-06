@@ -74,6 +74,17 @@ class Settings(BaseSettings):
     AI_CONTEXT_TOKEN_BUDGET: int = 60000
     AI_CONTEXT_RAG_LIMIT: int = 25
 
+    # SOC2 Audit-Archive Cold Storage (Task 184) — S3-compatible (AWS S3 / R2 / MinIO)
+    # Bucket is provisioned with Object Lock (WORM); worker creds are PutObject-only
+    # (no DeleteObject), enforced at the IAM/infra layer. See `docs/adr/`.
+    S3_ARCHIVE_BUCKET: str | None = None
+    S3_ARCHIVE_ENDPOINT_URL: str | None = None  # e.g. https://<acct>.r2.cloudflarestorage.com
+    S3_ARCHIVE_REGION: str = "us-east-1"
+    S3_ARCHIVE_ACCESS_KEY: str | None = None
+    S3_ARCHIVE_SECRET_KEY: str | None = None
+    AUDIT_ARCHIVE_RETENTION_DAYS: int = 90
+    AUDIT_ARCHIVE_PRESIGN_EXPIRES_SECONDS: int = 86400  # 24h auditor download windows
+
     # Error Tracking & Application Monitoring (Sentry / Task 121)
     SENTRY_DSN: str | None = None
     NEXT_PUBLIC_SENTRY_DSN: str | None = None
