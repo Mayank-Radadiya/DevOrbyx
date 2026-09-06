@@ -18,10 +18,12 @@ import { db, orgs, orgMemberships, users, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
 import type { MemberWithUser } from "@/lib/validations/org";
+import { GitFork } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { MembersTable } from "@/components/orgs/members-table";
 import { GitHubIntegrationCard } from "@/components/orgs/github-integration-card";
+import { InstallGitHubAppButton } from "@/components/orgs/install-github-app-button";
 
 export const dynamic = "force-dynamic";
 
@@ -159,6 +161,39 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
           currentUserRole={currentUserRole}
           githubAppSlug={process.env.NEXT_PUBLIC_GITHUB_APP_SLUG}
         />
+
+        {/* Automated GitHub App Onboarding Card (Task 169) */}
+        <Card
+          className="border-border/80 shadow-sm transition-all hover:border-primary/40"
+          data-testid="github-app-onboarding-card"
+        >
+          <CardHeader className="pb-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <GitFork className="size-4" />
+                  </span>
+                  <CardTitle className="text-lg font-semibold">GitHub App Onboarding</CardTitle>
+                </div>
+                <CardDescription>
+                  Self-serve automated installation flow to ingest, sync, and configure authorized
+                  repositories.
+                </CardDescription>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {currentUserRole === "owner" && <InstallGitHubAppButton orgId={org.id} />}
+                <Link
+                  href={`/dashboard/${org.slug}/settings/github`}
+                  className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-lg bg-secondary px-3.5 py-2 text-xs font-semibold text-secondary-foreground transition-all hover:bg-secondary/90 shadow-xs"
+                >
+                  <span>Manage Integration</span>
+                  <span aria-hidden="true">&rarr;</span>
+                </Link>
+              </div>
+            </div>
+          </CardHeader>
+        </Card>
 
         {/* Custom AI Guardrails Navigation Card */}
         <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
