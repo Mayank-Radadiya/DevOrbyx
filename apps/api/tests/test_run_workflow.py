@@ -877,6 +877,213 @@ async def test_workflow_budget_pause_then_resume():
 
 
 @pytest.mark.asyncio
+async def test_workflow_suspended_animation_resume_run():
+    """Task 162: The Suspended Animation Test.
+    Trigger budget exhaustion exception. Assert sandbox is torn down and workflow is waiting.
+    Advance time by 1 hour. Dispatch "resume_run" signal.
+    Assert sandbox provisioning activity is called a second time and workflow proceeds
+    to completion.
+    """
+    calls: list[int] = []
+    status_track: list[str] = []
+    torn_sandboxes: list[str] = []
+    provision_calls: list[str] = []
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        @activity.defn(name="teardown_sandbox_activity")
+        async def mock_teardown(run_id: str):
+            torn_sandboxes.append(run_id)
+            return {"torn_down": True, "sandbox_id": f"devorbyx-run-{run_id}"}
+
+        @activity.defn(name="provision_sandbox_activity")
+        async def mock_provision(run_id: str, repo_id: str, user_id: str | None):
+            provision_calls.append(run_id)
+            return {"sandbox_id": f"devorbyx-run-{run_id}", "provider": "docker"}
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_update(track=status_track),
+                _mock_generate(),
+                _mock_record_event(),
+                _mock_notify(),
+                _mock_recipients(),
+                mock_provision,
+                _mock_execute_loop_budget(calls),
+                mock_teardown,
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
+                _mock_tests(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+                _mock_regen_never(),
+            ],
+        ):
+            await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Suspended Animation test",
+                body="body",
+                triggered_by_user_id="user-123",
+                task_queue=task_queue,
+            )
+            handle = env.client.get_workflow_handle(f"run-{RUN_ID}")
+            await handle.signal("approve", "user-owner")
+
+            for _ in range(100):
+                if "paused_budget_exceeded" in status_track and torn_sandboxes:
+                    break
+                await asyncio.sleep(0.05)
+
+            assert "paused_budget_exceeded" in status_track
+            assert len(torn_sandboxes) >= 1
+            assert len(provision_calls) == 1
+
+            # Advance time by 1 hour (3600s)
+            await env.sleep(3600)
+            assert status_track[-1] == "paused_budget_exceeded"
+
+            # Dispatch resume_run signal (Task 162)
+            await handle.signal("resume_run", "user-owner")
+
+            result = await asyncio.wait_for(handle.result(), timeout=30)
+            assert result["status"] == "approved"
+            assert len(provision_calls) == 2
+            assert calls[-1] == 1
+
+
+@pytest.mark.asyncio
+async def test_workflow_zombie_timeout_after_7_days():
+    """Task 162: Workflows paused for budget exhaustion auto-terminate after 7 days."""
+    calls: list[int] = []
+    status_track: list[str] = []
+    torn_sandboxes: list[str] = []
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        @activity.defn(name="teardown_sandbox_activity")
+        async def mock_teardown(run_id: str):
+            torn_sandboxes.append(run_id)
+            return {"torn_down": True}
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_update(track=status_track),
+                _mock_generate(),
+                _mock_record_event(),
+                _mock_notify(),
+                _mock_recipients(),
+                _mock_provision(),
+                _mock_execute_loop_budget(calls),
+                mock_teardown,
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
+                _mock_tests(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+                _mock_regen_never(),
+            ],
+        ):
+            await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Zombie test",
+                body="body",
+                triggered_by_user_id="user-123",
+                task_queue=task_queue,
+            )
+            handle = env.client.get_workflow_handle(f"run-{RUN_ID}")
+            await handle.signal("approve", "user-owner")
+
+            for _ in range(100):
+                if "paused_budget_exceeded" in status_track and torn_sandboxes:
+                    break
+                await asyncio.sleep(0.05)
+
+            assert "paused_budget_exceeded" in status_track
+            assert len(torn_sandboxes) >= 1
+
+            # Fast-forward virtual time past the 7-day zombie timeout
+            await env.sleep(7 * 24 * 3600 + 1)
+            result = await handle.result()
+            assert result["status"] == "cancelled"
+            assert "Zombie workflow" in (result.get("rejection_reason") or "")
+            assert status_track[-1] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_workflow_budget_pause_cancelled_by_signal():
+    """Task 162: Maintainer cancels a budget-paused run via cancel signal."""
+    calls: list[int] = []
+    status_track: list[str] = []
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_update(track=status_track),
+                _mock_generate(),
+                _mock_record_event(),
+                _mock_notify(),
+                _mock_recipients(),
+                _mock_provision(),
+                _mock_execute_loop_budget(calls),
+                _mock_teardown(),
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
+                _mock_tests(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+                _mock_regen_never(),
+            ],
+        ):
+            await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Cancel test",
+                body="body",
+                triggered_by_user_id="user-123",
+                task_queue=task_queue,
+            )
+            handle = env.client.get_workflow_handle(f"run-{RUN_ID}")
+            await handle.signal("approve", "user-owner")
+
+            for _ in range(60):
+                if "paused_budget_exceeded" in status_track:
+                    break
+                await asyncio.sleep(0.1)
+
+            assert "paused_budget_exceeded" in status_track
+
+            await handle.signal("cancel", "Cancelled by maintainer")
+            result = await asyncio.wait_for(handle.result(), timeout=30)
+            assert result["status"] == "cancelled"
+            assert result["rejection_reason"] == "Cancelled by maintainer"
+            assert status_track[-1] == "cancelled"
+
+
+@pytest.mark.asyncio
 async def test_workflow_command_timeout_kills_run():
     """Task 93: a hanging command tears the sandbox down and ends the run."""
     torn: list[str] = []

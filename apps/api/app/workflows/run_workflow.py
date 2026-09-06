@@ -68,6 +68,9 @@ class RunWorkflow:
     def __init__(self) -> None:
         self._decision: str | None = None  # "approved" | "rejected"
         self._budget_resumed_by: str | None = None  # Task 92 resume signal
+        self._run_resumed = False  # Task 162 resume_run signal
+        self._cancel_requested = False  # Task 162 cancel signal
+        self._cancel_reason: str | None = None
         self._retry_tests_requested = False
         self._decision_by: str | None = None
         self._reject_reason: str | None = None
@@ -105,9 +108,22 @@ class RunWorkflow:
     # ---- Main ------------------------------------------------------------
 
     @workflow.signal
-    async def resume_budget(self, user_id: str = "") -> None:
-        """Task 92: maintainer raised the budget cap; continue the run."""
+    async def resume_run(self, user_id: str = "") -> None:
+        """Task 162: signal to resume run after budget intervention."""
+        self._run_resumed = True
         self._budget_resumed_by = user_id or None
+
+    @workflow.signal
+    async def resume_budget(self, user_id: str = "") -> None:
+        """Task 92/162: maintainer raised the budget cap; continue the run."""
+        self._run_resumed = True
+        self._budget_resumed_by = user_id or None
+
+    @workflow.signal
+    async def cancel(self, reason: str = "") -> None:
+        """Task 162: maintainer or system signal to cancel workflow."""
+        self._cancel_requested = True
+        self._cancel_reason = reason or "Cancelled by signal"
 
     @workflow.signal
     async def retry_tests(self) -> None:
@@ -559,32 +575,84 @@ class RunWorkflow:
                             )
                         except Exception:  # noqa: BLE001 - best-effort teardown
                             pass
-                        await workflow.wait_condition(
-                            lambda: (
-                                self._budget_resumed_by is not None
-                                or self._human_takeover_requested
+                        # Task 162: wait up to 7 days for resume_run, human_takeover, or cancel.
+                        # Zombie workflows exceeding 7 days time out to cancelled.
+                        try:
+                            await workflow.wait_condition(
+                                lambda: (
+                                    self._run_resumed
+                                    or self._budget_resumed_by is not None
+                                    or self._human_takeover_requested
+                                    or self._cancel_requested
+                                ),
+                                timeout=timedelta(days=7),
                             )
-                        )
+                        except TimeoutError:
+                            await workflow.execute_activity(
+                                update_run_status_activity,
+                                args=[
+                                    input.run_id,
+                                    "cancelled",
+                                    "Workflow timed out after 7 days in "
+                                    "paused_budget_exceeded state",
+                                ],
+                                start_to_close_timeout=timedelta(minutes=1),
+                                retry_policy=DEFAULT_RETRY,
+                            )
+                            return {
+                                "status": "cancelled",
+                                "run_id": input.run_id,
+                                "rejection_reason": (
+                                    "Zombie workflow: paused_budget_exceeded timed out after 7 days"
+                                ),
+                            }
+
+                        if self._cancel_requested:
+                            await workflow.execute_activity(
+                                update_run_status_activity,
+                                args=[input.run_id, "cancelled", self._cancel_reason],
+                                start_to_close_timeout=timedelta(minutes=1),
+                                retry_policy=DEFAULT_RETRY,
+                            )
+                            return {
+                                "status": "cancelled",
+                                "run_id": input.run_id,
+                                "rejection_reason": self._cancel_reason,
+                            }
+
                         if self._human_takeover_requested:
                             return await self._handle_human_takeover(input)
+
                         completed_steps = steps_done
-                        # T92: dedicated resume event.
+                        resumed_by = self._budget_resumed_by or "system"
+                        # T92/T162: dedicated resume event.
                         await workflow.execute_activity(
                             record_run_event_activity,
                             args=[
                                 input.run_id,
                                 "budget_resumed",
-                                f"Budget raised by {self._budget_resumed_by}; "
-                                f"resuming from step {steps_done}",
+                                f"Budget resumed by {resumed_by}; resuming from step {steps_done}",
                             ],
                             start_to_close_timeout=timedelta(seconds=30),
                             retry_policy=DEFAULT_RETRY,
                         )
+                        self._run_resumed = False
                         self._budget_resumed_by = None
-                        # Task 161: reprovision sandbox torn down during the pause.
+
+                        # Task 161/162: loop back to sandbox provisioning activity
+                        await workflow.execute_activity(
+                            update_run_status_activity,
+                            args=[input.run_id, "sandbox_provisioning"],
+                            start_to_close_timeout=timedelta(minutes=1),
+                            retry_policy=DEFAULT_RETRY,
+                        )
                         await workflow.execute_activity(
                             provision_sandbox_activity,
-                            args=[input.run_id, input.repo_id, input.triggered_by_user_id],
+                            args=[
+                                input.run_id,
+                                input.repo_id,
+                                self._decision_by or input.triggered_by_user_id,
+                            ],
                             start_to_close_timeout=timedelta(minutes=5),
                             retry_policy=DEFAULT_RETRY,
                         )
