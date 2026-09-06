@@ -80,7 +80,9 @@ export const auth = betterAuth({
   },
   secret: process.env.BETTER_AUTH_SECRET || process.env.AUTH_SECRET,
   baseURL:
-    process.env.BETTER_AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.BETTER_AUTH_URL ||
+    (process.env.NODE_ENV === "production" ? "https://app.devorbit.io" : "http://localhost:3000"),
 });
 
 export type Auth = typeof auth;

@@ -32,6 +32,20 @@ export function StepInvite({ org, onBack }: StepInviteProps) {
 
   const dashboardUrl = `/dashboard/${org.slug}`;
 
+  const handleFinishOnboarding = () => {
+    try {
+      if (typeof window !== "undefined" && window.sessionStorage) {
+        window.sessionStorage.setItem(
+          "devorbit_onboarding_completed",
+          JSON.stringify({ org_id: org.id })
+        );
+      }
+    } catch {
+      // Storage access may be restricted
+    }
+    router.push(`${dashboardUrl}?onboarding=completed`);
+  };
+
   const handleSend = async () => {
     if (sending) return;
     const candidates = raw
@@ -110,7 +124,7 @@ export function StepInvite({ org, onBack }: StepInviteProps) {
           <p className="text-sm text-zinc-600 dark:text-zinc-300">
             Invited {sent.length} teammate{sent.length === 1 ? "" : "s"}. You&apos;re all set!
           </p>
-          <Button onClick={() => router.push(dashboardUrl)} data-testid="step-invite-launch-btn">
+          <Button onClick={handleFinishOnboarding} data-testid="step-invite-launch-btn">
             Launch Dashboard
           </Button>
         </div>
@@ -161,7 +175,7 @@ export function StepInvite({ org, onBack }: StepInviteProps) {
             <div className="flex flex-col gap-2 sm:flex-row">
               <Button
                 variant="ghost"
-                onClick={() => router.push(dashboardUrl)}
+                onClick={handleFinishOnboarding}
                 disabled={sending}
                 data-testid="step-invite-skip-btn"
               >

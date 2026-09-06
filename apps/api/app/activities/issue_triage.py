@@ -193,9 +193,13 @@ async def publish_issue_triage_activity(
         raise ApplicationError(err_msg)
 
     web_base_url = (
-        getattr(settings, "WEB_APP_URL", None)
-        or getattr(settings, "NEXT_PUBLIC_APP_URL", None)
-        or "http://localhost:3000"
+        getattr(settings, "NEXT_PUBLIC_APP_URL", None)
+        or getattr(settings, "WEB_APP_URL", None)
+        or (
+            "https://app.devorbit.io"
+            if getattr(settings, "ENVIRONMENT", "") == "production"
+            else "http://localhost:3000"
+        )
     ).rstrip("/")
 
     endpoint = f"{web_base_url}/api/internal/github/issues/triage"

@@ -179,6 +179,26 @@ def _mock_teardown():
     return inner
 
 
+def _mock_issue_comment_create():
+    """Task 168: register create_issue_comment_activity (best-effort no-op)."""
+
+    @activity.defn(name="create_issue_comment_activity")
+    async def inner(run_id: str, repo_id: str, body: str, issue_number: int | None = None):
+        return {"comment_id": 42, "html_url": "https://x/42"}
+
+    return inner
+
+
+def _mock_issue_comment_update():
+    """Task 168: register update_issue_comment_activity (best-effort no-op)."""
+
+    @activity.defn(name="update_issue_comment_activity")
+    async def inner(run_id: str, repo_id: str, comment_id: int, body: str):
+        return {"success": True, "comment_id": comment_id}
+
+    return inner
+
+
 def _mock_execute_loop_budget(calls: list | None = None):
     @activity.defn(name="execute_agent_loop_activity")
     async def inner(
@@ -414,6 +434,8 @@ async def test_workflow_approve_happy_path():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(),
                 _mock_generate(),
                 _mock_record_event(),
@@ -459,6 +481,8 @@ async def test_workflow_reject_path_records_reason():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(),
                 _mock_generate(),
                 _mock_record_event(),
@@ -507,6 +531,8 @@ async def test_workflow_steering_regenerates_before_decision():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(),
                 _mock_generate(),
                 _mock_record_event(),
@@ -563,6 +589,8 @@ async def test_workflow_first_signal_wins():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(),
                 _mock_generate(),
                 _mock_record_event(),
@@ -609,6 +637,8 @@ async def test_workflow_missing_run_fails_with_application_error():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(fail_on_status="awaiting_approval"),
                 _mock_generate(),
                 _mock_record_event(),
@@ -702,6 +732,8 @@ async def test_workflow_gate_a_auto_reject_then_steering_recovery():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 mock_update,
                 _mock_generate(),
                 _mock_record_event(),
@@ -777,6 +809,8 @@ async def test_workflow_gate_b_rogue_agent_rollback():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(track=status_track),
                 _mock_generate(),
                 _mock_record_event(),
@@ -828,6 +862,8 @@ async def test_workflow_budget_pause_then_resume():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(track=status_track),
                 _mock_generate(),
                 _mock_record_event(),
@@ -907,6 +943,8 @@ async def test_workflow_suspended_animation_resume_run():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(track=status_track),
                 _mock_generate(),
                 _mock_record_event(),
@@ -979,6 +1017,8 @@ async def test_workflow_zombie_timeout_after_7_days():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(track=status_track),
                 _mock_generate(),
                 _mock_record_event(),
@@ -1039,6 +1079,8 @@ async def test_workflow_budget_pause_cancelled_by_signal():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(track=status_track),
                 _mock_generate(),
                 _mock_record_event(),
@@ -1100,6 +1142,8 @@ async def test_workflow_command_timeout_kills_run():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(),
                 _mock_generate(),
                 _mock_record_event(),
@@ -1176,6 +1220,8 @@ async def test_workflow_human_takeover_from_test_failed_preserves_branch():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(track=status_track),
                 _mock_generate(),
                 _mock_record_event(track=event_track),
@@ -1277,6 +1323,8 @@ async def test_workflow_human_takeover_from_budget_pause_preserves_branch():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(track=status_track),
                 _mock_generate(),
                 _mock_record_event(),

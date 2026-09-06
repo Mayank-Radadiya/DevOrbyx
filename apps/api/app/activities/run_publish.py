@@ -62,7 +62,15 @@ async def create_pr_activity(run_id: str, repo_id: str) -> dict:
             test_lines.append(f"- `{first_line}`")
     testing_section = "\n".join(test_lines) or "- No test output recorded."
 
-    base_url = settings.WEB_APP_URL or "http://localhost:3000"
+    base_url = (
+        getattr(settings, "NEXT_PUBLIC_APP_URL", None)
+        or getattr(settings, "WEB_APP_URL", None)
+        or (
+            "https://app.devorbit.io"
+            if getattr(settings, "ENVIRONMENT", "") == "production"
+            else "http://localhost:3000"
+        )
+    )
     org_slug = row.get("org_slug") or "-"
     repo_slug = row.get("repo_slug") or "-"
     run_link = f"{base_url}/dashboard/{org_slug}/repos/{repo_slug}/runs/{run_id}"

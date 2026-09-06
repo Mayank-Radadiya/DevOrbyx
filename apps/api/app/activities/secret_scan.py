@@ -144,9 +144,13 @@ async def dispatch_secret_alert_activity(payload: dict[str, Any]) -> dict[str, A
     Next.js internal dispatch endpoint / Task 127 pipeline.
     """
     web_base_url = (
-        getattr(settings, "WEB_APP_URL", None)
-        or getattr(settings, "NEXT_PUBLIC_APP_URL", None)
-        or "http://localhost:3000"
+        getattr(settings, "NEXT_PUBLIC_APP_URL", None)
+        or getattr(settings, "WEB_APP_URL", None)
+        or (
+            "https://app.devorbit.io"
+            if getattr(settings, "ENVIRONMENT", "") == "production"
+            else "http://localhost:3000"
+        )
     ).rstrip("/")
 
     endpoint = f"{web_base_url}/api/internal/webhooks/dispatch"

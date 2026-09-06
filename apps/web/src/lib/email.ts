@@ -29,7 +29,9 @@ export async function sendInviteEmail(
   token: string
 ): Promise<SendEmailResult> {
   const baseUrl =
-    process.env.NEXT_PUBLIC_APP_URL || process.env.BETTER_AUTH_URL || "http://localhost:3000";
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.BETTER_AUTH_URL ||
+    (process.env.NODE_ENV === "production" ? "https://app.devorbit.io" : "http://localhost:3000");
 
   const inviteUrl = `${baseUrl}/invites/${encodeURIComponent(token)}`;
 

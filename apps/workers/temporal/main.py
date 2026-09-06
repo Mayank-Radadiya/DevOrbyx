@@ -28,11 +28,15 @@ from app.workflows.retention_cron import (
     ensure_daily_retention_sweep_schedule,
 )
 
+from apps.workers.temporal.config import validate_worker_config
+
 logger = logging.getLogger("devorbyx.workers.temporal.main")
 
 
 async def main() -> None:
     """Runs the Temporal worker with all ingestion, retention, and cron workflows."""
+    # Fail-fast boot guard: crash immediately if production env is misconfigured
+    validate_worker_config()
     init_sentry()
     logger.info(
         "Starting DevOrbit Temporal Worker from apps/workers/temporal/main.py..."

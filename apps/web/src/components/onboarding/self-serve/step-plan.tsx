@@ -7,6 +7,7 @@ import { toastManager } from "@/components/ui/toast";
 import { Spinner } from "@/components/ui/spinner";
 import { PLANS } from "@/lib/billing/plans";
 import { cn } from "@/lib/utils";
+import { analytics } from "@/lib/analytics/client";
 import type { WizardOrg } from "./wizard";
 
 interface StepPlanProps {
@@ -84,6 +85,20 @@ export function StepPlan({ org, onNext, onBack }: StepPlanProps) {
           type: "error",
         });
         return;
+      }
+      analytics.track("checkout_initiated", {
+        plan: "pro",
+        billing_interval: "monthly",
+      });
+      try {
+        if (typeof window !== "undefined" && window.sessionStorage) {
+          window.sessionStorage.setItem(
+            "devorbit_onboarding_completed",
+            JSON.stringify({ org_id: org.id })
+          );
+        }
+      } catch {
+        // Storage access may be restricted; ignore
       }
       window.location.href = data.url;
     } catch {

@@ -52,7 +52,15 @@ def _github_headers(token: str) -> dict[str, str]:
 
 def _run_dashboard_link(org_slug: str, repo_id: str, run_id: str) -> str:
     """Direct link into the DevOrbit Next.js dashboard for this run."""
-    base_url = settings.WEB_APP_URL or "http://localhost:3000"
+    base_url = (
+        getattr(settings, "NEXT_PUBLIC_APP_URL", None)
+        or getattr(settings, "WEB_APP_URL", None)
+        or (
+            "https://app.devorbit.io"
+            if getattr(settings, "ENVIRONMENT", "") == "production"
+            else "http://localhost:3000"
+        )
+    )
     return f"{base_url}/dashboard/{org_slug}/repos/{repo_id}/runs/{run_id}"
 
 

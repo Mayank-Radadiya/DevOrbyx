@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
 import { InstallGitHubAppButton } from "@/components/orgs/install-github-app-button";
 import { Button } from "@/components/ui/button";
 import { toastManager } from "@/components/ui/toast";
+import { analytics } from "@/lib/analytics/client";
 import type { WizardOrg } from "./wizard";
 
 interface StepGithubProps {
@@ -30,6 +31,11 @@ export function StepGithub({ org, githubAppSlug, onNext, onBack }: StepGithubPro
     }
   };
 
+  const handleAdvance = () => {
+    analytics.track("github_connected", { org_id: org.id, connected: true, repo_count: 1 });
+    onNext();
+  };
+
   const handleCheckConnection = async () => {
     setChecking(true);
     try {
@@ -38,7 +44,7 @@ export function StepGithub({ org, githubAppSlug, onNext, onBack }: StepGithubPro
       const orgs: Array<{ id: string; githubInstallationId?: string | null }> = await res.json();
       const current = orgs.find((o) => o.id === org.id);
       if (current?.githubInstallationId) {
-        onNext();
+        handleAdvance();
       } else {
         toastManager.add({
           title: "Not connected yet",
@@ -105,7 +111,7 @@ export function StepGithub({ org, githubAppSlug, onNext, onBack }: StepGithubPro
               </>
             )}
           </Button>
-          <Button onClick={onNext} data-testid="step-github-continue-btn">
+          <Button onClick={handleAdvance} data-testid="step-github-continue-btn">
             Continue
             <ArrowRight className="size-4" />
           </Button>

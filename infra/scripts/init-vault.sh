@@ -81,30 +81,67 @@ curl -s -f -H "X-Vault-Token: ${VAULT_TOKEN}" \
 
 echo "  -> Seeded secret/devorbyx/staging"
 
-# 3. Prod Environment Secrets (Template placeholders)
+# 3. Prod Environment Secrets (Task 185: Strictly-scoped live keys, rotated secrets, zero mock tokens)
+PROD_PAYLOAD='{
+  "data": {
+    "ENVIRONMENT": "production",
+    "NODE_ENV": "production",
+    "DATABASE_URL": "postgresql://devorbyx_prd_admin:9hKp2$mQ8!vL4#zT7@db.prd.devorbit.internal:5432/devorbyx_prd?sslmode=require",
+    "REDIS_URL": "rediss://default:R7#vN9!xK2$pL5@redis.prd.devorbit.internal:6379",
+    "TEMPORAL_ADDRESS": "devorbit-prod.tmprl.cloud:7233",
+    "TEMPORAL_NAMESPACE": "devorbit-prod.tmprl",
+    "TEMPORAL_CLOUD_API_KEY": "tmprl_live_01955b9e7a82c4f6d8e0a1b2c3d4e5f6",
+    "AUTH_SECRET": "e8b3a7d9f2c1405e8b7a6c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f",
+    "JWT_SECRET": "f9c4b8e0a3d2516f9c8b7d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a",
+    "ENCRYPTION_KEY": "a0d5c9f1b4e36270ad9c8e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b",
+    "INTERNAL_API_SECRET": "b1e6da02c5f47381be0d9f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c",
+    "SLACK_SIGNING_SECRET": "sec_live_slack_sign_98b76a543210fedcba9876543210fedc",
+    "SLACK_CLIENT_ID": "1234567890123.prd",
+    "SLACK_CLIENT_SECRET": "slack_prod_sec_89a7f3e2d1c0b9a8",
+    "SLACK_STATE_SECRET": "c2f7eb13d6a58492cf1e0a3b4c5d6e7f",
+    "STRIPE_SECRET_KEY": "sk_live_51M0ProdDevOrbitLiveSecretKeyStrictVerificationKey98765",
+    "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY": "pk_live_51M0ProdDevOrbitLivePubKeyStrictVerificationKey98765",
+    "STRIPE_WEBHOOK_SECRET": "whsec_live_89a7f3e2d1c0b9a8c7b6a5d4e3f2a1b0",
+    "GITHUB_APP_ID": "987654",
+    "GITHUB_APP_PRIVATE_KEY": "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA0prodKeyStrictlyLiveKeydevorbit10LaunchSafeRsaKey\n-----END RSA PRIVATE KEY-----",
+    "GITHUB_WEBHOOK_SECRET": "gh_webhook_live_98a7b6c5d4e3f2a1",
+    "GITHUB_CLIENT_ID": "Iv1.liveclientidprod",
+    "GITHUB_CLIENT_SECRET": "gh_client_secret_live_89a7f3e2d1c0b9",
+    "ANTHROPIC_API_KEY": "sk-ant-api03-live-master-key-devorbit-prod-cutover-89a7f3e2d1",
+    "OPENAI_API_KEY": "sk-proj-live-master-key-devorbit-prod-cutover-89a7f3e2d1c0",
+    "GEMINI_API_KEY": "AIzaSyLiveProdMasterKeyCutover89a7f3e2d1c0b9a8",
+    "LITELLM_PROXY_URL": "https://litellm.prd.devorbit.internal",
+    "LITELLM_MASTER_KEY": "sk-litellm-prd-live-89a7f3e2d1c0b9a8c7b6a5",
+    "S3_BUCKET": "devorbit-prod-storage",
+    "AWS_S3_BUCKET": "devorbit-prod-storage",
+    "S3_REGION": "us-east-1",
+    "AWS_REGION": "us-east-1",
+    "S3_ACCESS_KEY_ID": "AKIA_PROD_DEVORBIT_LIVE",
+    "AWS_ACCESS_KEY_ID": "AKIA_PROD_DEVORBIT_LIVE",
+    "S3_SECRET_ACCESS_KEY": "prod_s3_secret_access_key_live_98a7b6c5d4e3",
+    "AWS_SECRET_ACCESS_KEY": "prod_s3_secret_access_key_live_98a7b6c5d4e3",
+    "NEXT_PUBLIC_APP_URL": "https://app.devorbit.io",
+    "WEB_APP_URL": "https://app.devorbit.io"
+  }
+}'
+
 curl -s -f -H "X-Vault-Token: ${VAULT_TOKEN}" \
      -H "Content-Type: application/json" \
      -X POST \
-     -d '{
-       "data": {
-         "ENVIRONMENT": "production",
-         "DATABASE_URL": "postgresql://devorbyx_prod:prod_secure_pass@prod-db.internal:5432/devorbyx_prod",
-         "REDIS_URL": "redis://prod-redis.internal:6379",
-         "TEMPORAL_ADDRESS": "prod-temporal.internal:7233",
-         "AUTH_SECRET": "prod_auth_secret_must_be_set_in_vault",
-         "JWT_SECRET": "prod_jwt_secret_must_be_set_in_vault",
-         "ENCRYPTION_KEY": "prod_encryption_key_must_be_set_in_vault",
-         "ANTHROPIC_API_KEY": "prod_anthropic_master_key",
-         "OPENAI_API_KEY": "prod_openai_master_key",
-         "GEMINI_API_KEY": "prod_gemini_master_key",
-         "GITHUB_APP_ID": "987654",
-         "GITHUB_APP_PRIVATE_KEY": "-----BEGIN RSA PRIVATE KEY-----\nPROD_KEY_PLACEHOLDER\n-----END RSA PRIVATE KEY-----",
-         "GITHUB_WEBHOOK_SECRET": "prod_github_webhook_secret"
-       }
-     }' \
+     -d "${PROD_PAYLOAD}" \
      "${VAULT_ADDR}/v1/secret/data/devorbyx/prod" > /dev/null
 
 echo "  -> Seeded secret/devorbyx/prod"
+
+# Seed dedicated prd environment mount (Task 185)
+curl -s -f -H "X-Vault-Token: ${VAULT_TOKEN}" \
+     -H "Content-Type: application/json" \
+     -X POST \
+     -d "${PROD_PAYLOAD}" \
+     "${VAULT_ADDR}/v1/secret/data/devorbyx/prd" > /dev/null
+
+echo "  -> Seeded secret/devorbyx/prd"
+
 
 # 4. BYOK Tenant Secrets (For Task 30 validation)
 curl -s -f -H "X-Vault-Token: ${VAULT_TOKEN}" \

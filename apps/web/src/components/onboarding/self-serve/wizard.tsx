@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Building2 } from "lucide-react";
 import { StepOrg } from "./step-org";
@@ -8,6 +8,7 @@ import { StepGithub } from "./step-github";
 import { StepPlan } from "./step-plan";
 import { StepInvite } from "./step-invite";
 import { cn } from "@/lib/utils";
+import { analytics } from "@/lib/analytics/client";
 
 export interface WizardOrg {
   id: string;
@@ -38,6 +39,15 @@ export function OnboardingWizard({
   const router = useRouter();
   const [step, setStep] = useState<number>(() => Math.max(1, Math.min(4, initialStep || 1)));
   const [org, setOrg] = useState<WizardOrg | null>(initialOrg);
+  const startedTrackedRef = useRef(false);
+
+  // Track onboarding_started when landing on step 1
+  useEffect(() => {
+    if (step === 1 && !startedTrackedRef.current) {
+      startedTrackedRef.current = true;
+      analytics.track("onboarding_started", { step: 1 });
+    }
+  }, [step]);
 
   const goToStep = useCallback(
     (next: number, nextOrg?: WizardOrg | null) => {
@@ -54,6 +64,7 @@ export function OnboardingWizard({
 
   const handleOrgCreated = useCallback(
     (created: WizardOrg) => {
+      analytics.track("org_created", { org_id: created.id });
       setOrg(created);
       goToStep(2, created);
     },

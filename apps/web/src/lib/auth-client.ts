@@ -5,8 +5,12 @@ import { createAuthClient } from "better-auth/react";
  *
  * Provides client-side hooks and methods for authentication (signIn, signOut, useSession).
  */
+const appBaseUrl =
+  process.env.NEXT_PUBLIC_APP_URL ||
+  (process.env.NODE_ENV === "production" ? "https://app.devorbit.io" : "http://localhost:3000");
+
 export const authClient = createAuthClient({
-  baseURL: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+  baseURL: appBaseUrl,
 });
 
 export const { signIn, signOut, useSession, getSession } = authClient;

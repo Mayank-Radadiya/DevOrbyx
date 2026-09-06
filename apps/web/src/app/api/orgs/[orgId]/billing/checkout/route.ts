@@ -66,8 +66,11 @@ export const POST = withRole("owner", async (req: NextRequest, { orgId, user }) 
       return NextResponse.json({ error: "Organization not found" }, { status: 404 });
     }
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+    const appUrl =
+      process.env.NEXT_PUBLIC_APP_URL ||
+      (process.env.NODE_ENV === "production" ? "https://app.devorbit.io" : "http://localhost:3000");
     const billingUrl = `${appUrl}/dashboard/${org.slug}/settings/billing`;
+
     const stripe = getStripeClient();
 
     // Idempotency check: an org with an active subscription must manage it via

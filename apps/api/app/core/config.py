@@ -1,5 +1,6 @@
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -90,6 +91,96 @@ class Settings(BaseSettings):
     NEXT_PUBLIC_SENTRY_DSN: str | None = None
     SENTRY_ENVIRONMENT: str | None = None
     SENTRY_TRACES_SAMPLE_RATE: float = 1.0
+
+    # Production & Billing Constraints (Task 185)
+    NODE_ENV: str | None = None
+    STRIPE_SECRET_KEY: str | None = None
+    MOCK_LLM_RESPONSES: str | bool | None = None
+    NEXT_PUBLIC_BYPASS_AUTH: str | bool | None = None
+
+    @model_validator(mode="after")
+    def validate_production_mode(self) -> "Settings":
+        import os
+
+        is_prod = (
+            self.ENVIRONMENT == "production"
+            or (self.NODE_ENV and self.NODE_ENV.lower() == "production")
+            or os.getenv("ENVIRONMENT") == "production"
+            or os.getenv("NODE_ENV") == "production"
+        )
+        if not is_prod:
+            return self
+
+        # 1. Stripe Live Mode Enforcement
+        if self.STRIPE_SECRET_KEY:
+            if self.STRIPE_SECRET_KEY.startswith("sk_test_"):
+                raise ValueError(
+                    "Stripe key must start with sk_live_ in production (received sk_test_)"
+                )
+            if not self.STRIPE_SECRET_KEY.startswith("sk_live_"):
+                raise ValueError("Stripe secret key must start with sk_live_ in production")
+
+        # 2. Development Bypass Flags Rejection
+        def _check_truthy(v):
+            return v is True or (
+                isinstance(v, str) and v.strip().lower() in ("true", "1", "yes", "on")
+            )
+
+        if _check_truthy(self.MOCK_LLM_RESPONSES) or _check_truthy(os.getenv("MOCK_LLM_RESPONSES")):
+            raise ValueError("MOCK_LLM_RESPONSES cannot be enabled in production")
+
+        if _check_truthy(self.NEXT_PUBLIC_BYPASS_AUTH) or _check_truthy(
+            os.getenv("NEXT_PUBLIC_BYPASS_AUTH")
+        ):
+            raise ValueError("NEXT_PUBLIC_BYPASS_AUTH cannot be enabled in production")
+
+        if self.RUN_AGENT_LLM_STUB or os.getenv("RUN_AGENT_LLM_STUB"):
+            raise ValueError("RUN_AGENT_LLM_STUB test hook cannot be enabled in production")
+
+        # 3. Infrastructure Localhost Rejection
+        if "localhost" in self.DATABASE_URL or "127.0.0.1" in self.DATABASE_URL:
+            raise ValueError("DATABASE_URL cannot point to localhost/127.0.0.1 in production")
+
+        if "devorbyx:devorbyx@localhost:5432" in self.DATABASE_URL:
+            raise ValueError(
+                "DATABASE_URL cannot use default development credentials in production"
+            )
+
+        if "localhost" in self.REDIS_URL or "127.0.0.1" in self.REDIS_URL:
+            raise ValueError("REDIS_URL cannot point to localhost/127.0.0.1 in production")
+
+        if "localhost" in self.TEMPORAL_ADDRESS or "127.0.0.1" in self.TEMPORAL_ADDRESS:
+            raise ValueError("TEMPORAL_ADDRESS cannot point to localhost/127.0.0.1 in production")
+
+        # 4. Dev Secret Placeholders
+        for ph in ["devorbyx_dev", "replace_in_prod", "must_be_set_in_vault"]:
+            if ph in self.AUTH_SECRET:
+                raise ValueError("AUTH_SECRET contains development placeholder in production")
+            if ph in self.JWT_SECRET:
+                raise ValueError("JWT_SECRET contains development placeholder in production")
+            if ph in self.ENCRYPTION_KEY:
+                raise ValueError("ENCRYPTION_KEY contains development placeholder in production")
+            if ph in self.INTERNAL_API_SECRET:
+                raise ValueError(
+                    "INTERNAL_API_SECRET contains development placeholder in production"
+                )
+
+        # 5. LLM Mock Keys
+        if self.ANTHROPIC_API_KEY and (
+            self.ANTHROPIC_API_KEY.startswith("mock_") or "mock" in self.ANTHROPIC_API_KEY
+        ):
+            raise ValueError("ANTHROPIC_API_KEY cannot be a mock key in production")
+
+        if self.OPENAI_API_KEY and (
+            self.OPENAI_API_KEY.startswith("mock_") or "mock" in self.OPENAI_API_KEY
+        ):
+            raise ValueError("OPENAI_API_KEY cannot be a mock key in production")
+
+        # 6. Localhost App URL
+        if "localhost" in self.NEXT_PUBLIC_APP_URL or "127.0.0.1" in self.NEXT_PUBLIC_APP_URL:
+            raise ValueError("NEXT_PUBLIC_APP_URL cannot point to localhost in production")
+
+        return self
 
 
 settings = Settings()

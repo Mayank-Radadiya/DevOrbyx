@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import Provider from "@/provider/provider";
 import { CommandMenu } from "@/components/layout/command-menu";
 import { CookieBanner } from "@/components/compliance/cookie-banner";
+import { AnalyticsProvider } from "@/components/analytics/analytics-provider";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 const instrumentSerif = Instrument_Serif({
@@ -21,7 +22,11 @@ const jetbrainsMono = JetBrains_Mono({
 
 const baseUrl =
   process.env.NEXT_PUBLIC_APP_URL ||
-  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+  (process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : process.env.NODE_ENV === "production"
+      ? "https://app.devorbit.io"
+      : "http://localhost:3000");
 
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
@@ -105,6 +110,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     >
       <body className="antialiased min-h-screen bg-background text-foreground">
         <Provider>
+          <AnalyticsProvider />
           <CommandMenu />
           <main>{children}</main>
           <CookieBanner />

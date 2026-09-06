@@ -14,6 +14,7 @@ import {
   type WaitlistSource,
   type WaitlistSubmissionInput,
 } from "@/lib/validations/waitlist";
+import { analytics } from "@/lib/analytics/client";
 
 interface WaitlistFormProps {
   source?: WaitlistSource;
@@ -56,6 +57,7 @@ export function WaitlistForm({
         return;
       }
       setDone(true);
+      analytics.track("waitlist_joined", { source: values.source || source });
     } catch {
       setServerError("A network error occurred. Please try again.");
     }

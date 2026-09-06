@@ -45,7 +45,9 @@ export const POST = withRole("owner", async (_req: NextRequest, { orgId }) => {
       );
     }
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+    const appUrl =
+      process.env.NEXT_PUBLIC_APP_URL ||
+      (process.env.NODE_ENV === "production" ? "https://app.devorbit.io" : "http://localhost:3000");
     const stripe = getStripeClient();
 
     const session = await stripe.billingPortal.sessions.create(
