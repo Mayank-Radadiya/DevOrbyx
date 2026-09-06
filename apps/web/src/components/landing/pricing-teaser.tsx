@@ -3,18 +3,25 @@ import { Reveal } from "./reveal";
 
 const PLANS = [
   {
-    name: "Starter",
+    name: "Free",
     price: "$0",
-    body: "Govern one repo. Spend caps, one No-Go Zone, audit log included.",
+    body: "1 repo · 10 PR reviews/mo · 50 chat queries. Standard guardrails.",
     href: "/sign-in?plan=free",
-    cta: "Start free",
+    cta: "Start for Free",
   },
   {
     name: "Pro",
-    price: "$29",
-    body: "Every repo, unlimited zones, blast-radius limits, priority support.",
+    price: "$20",
+    body: "100 repos · 500 reviews/mo · custom guardrails, SSE telemetry.",
     href: "/sign-in?plan=pro",
-    cta: "Start governed",
+    cta: "Start Pro Trial",
+  },
+  {
+    name: "Enterprise",
+    price: "Custom",
+    body: "Unlimited scale · VPC/on-prem · SSO, audit streaming, SLA.",
+    href: "mailto:sales@devorbit.io?subject=DevOrbit%20Enterprise%20Inquiry",
+    cta: "Contact Sales",
   },
 ];
 
@@ -30,7 +37,7 @@ export function PricingTeaser() {
             start free, <span className="font-serif font-normal italic">scale governed</span>
           </h2>
         </Reveal>
-        <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {PLANS.map((p, i) => (
             <Reveal key={p.name} delay={i * 0.08}>
               <div className="flex h-full flex-col rounded-2xl border border-neutral-200 bg-white p-6 sm:p-8">

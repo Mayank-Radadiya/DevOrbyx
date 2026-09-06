@@ -57,7 +57,7 @@ export const metadata: Metadata = {
       "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
     images: [
       {
-        url: "/icons/logo.svg",
+        url: "/images/hero-beams.jpg",
         width: 1200,
         height: 630,
         alt: "DevOrbit — Autonomous AI Software Engineering Platform",
@@ -69,7 +69,7 @@ export const metadata: Metadata = {
     title: "DevOrbit — Autonomous AI Software Engineering Platform",
     description:
       "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
-    images: ["/icons/logo.svg"],
+    images: ["/images/hero-beams.jpg"],
     creator: "@devorbyx",
   },
   robots: {

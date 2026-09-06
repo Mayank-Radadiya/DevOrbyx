@@ -117,7 +117,8 @@ export async function proxy(request: NextRequest) {
   }
 
   // Redirect already authenticated users from /sign-in to /dashboard
-  if (pathname === "/sign-in") {
+  // Task 176: authenticated users hitting / see dashboard, no marketing flash.
+  if (pathname === "/" || pathname === "/sign-in") {
     if (sessionCookie) {
       return NextResponse.redirect(new URL("/dashboard", request.url));
     }
