@@ -54,7 +54,9 @@ export const POST = withRole("owner", async (req: NextRequest, { orgId, user }) 
       .select({
         id: orgs.id,
         slug: orgs.slug,
+        plan: orgs.plan,
         stripeCustomerId: orgs.stripeCustomerId,
+        stripeSubscriptionId: orgs.stripeSubscriptionId,
       })
       .from(orgs)
       .where(eq(orgs.id, orgId))
@@ -67,6 +69,25 @@ export const POST = withRole("owner", async (req: NextRequest, { orgId, user }) 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
     const billingUrl = `${appUrl}/dashboard/${org.slug}/settings/billing`;
     const stripe = getStripeClient();
+
+    // Idempotency check: an org with an active subscription must manage it via
+    // the Customer Portal — creating a second Checkout session would double-bill.
+    if (org.stripeSubscriptionId) {
+      if (!org.stripeCustomerId) {
+        return NextResponse.json(
+          { error: "Billing state desynced: active subscription without a customer record." },
+          { status: 409 }
+        );
+      }
+      const portalSession = await stripe.billingPortal.sessions.create(
+        {
+          customer: org.stripeCustomerId,
+          return_url: billingUrl,
+        },
+        { idempotencyKey: `portal-${orgId}-${crypto.randomUUID()}` }
+      );
+      return NextResponse.json({ url: portalSession.url, portal: true }, { status: 200 });
+    }
 
     const session = await stripe.checkout.sessions.create(
       {

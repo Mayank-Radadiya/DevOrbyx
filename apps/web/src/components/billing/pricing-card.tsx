@@ -83,9 +83,15 @@ export function PricingCard({ plan, currentPlan, orgId, isOwner }: PricingCardPr
       <CardContent className="flex-1 space-y-4">
         <div className="flex items-baseline gap-1.5">
           <span className="text-3xl font-bold tracking-tight text-foreground">
-            {plan.monthlyPrice === null ? "$0" : `$${plan.monthlyPrice}`}
+            {plan.id === "enterprise"
+              ? "Custom"
+              : plan.monthlyPrice === null
+                ? "$0"
+                : `$${plan.monthlyPrice}`}
           </span>
-          <span className="text-muted-foreground text-sm">/ month</span>
+          <span className="text-muted-foreground text-sm">
+            {plan.id === "enterprise" ? "contact sales" : "/ month"}
+          </span>
         </div>
         <ul className="space-y-2.5">
           {plan.features.map((feature) => (
@@ -124,7 +130,7 @@ export function PricingCards({
   isOwner,
 }: Pick<PricingCardProps, "currentPlan" | "orgId" | "isOwner">) {
   return (
-    <div className="grid gap-6 md:grid-cols-2">
+    <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
       {PLANS.map((plan) => (
         <PricingCard
           key={plan.id}

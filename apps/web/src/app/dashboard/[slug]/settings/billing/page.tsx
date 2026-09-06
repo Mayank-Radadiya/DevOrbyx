@@ -167,11 +167,15 @@ export default async function BillingSettingsPage({
           <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-baseline gap-1.5">
               <span className="text-3xl font-bold tracking-tight text-foreground">
-                {currentPlanPricing?.monthlyPrice == null
-                  ? "$0"
-                  : `$${currentPlanPricing.monthlyPrice}`}
+                {currentPlan === "enterprise"
+                  ? "Custom"
+                  : currentPlanPricing?.monthlyPrice == null
+                    ? "$0"
+                    : `$${currentPlanPricing.monthlyPrice}`}
               </span>
-              <span className="text-muted-foreground text-sm">/ month</span>
+              <span className="text-muted-foreground text-sm">
+                {currentPlan === "enterprise" ? "contact sales" : "/ month"}
+              </span>
             </div>
             {isOwner && isPaidPlan && org.stripeCustomerId && (
               <ManageSubscriptionButton orgId={org.id} />

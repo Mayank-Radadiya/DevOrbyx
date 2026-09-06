@@ -173,6 +173,18 @@ describe("Task 74: Billing & Subscription Management UI", () => {
     expect(html).not.toContain("Manage Subscription");
   });
 
+  it("renders all three pricing tiers with Enterprise as contact-sales", async () => {
+    const dbSpy = mockBillingPageDb(mockOrgRow, [{ role: "owner" }]);
+    activeSpies.push(dbSpy);
+
+    const html = await renderPage();
+
+    expect(html).toContain("Free");
+    expect(html).toContain("Pro");
+    expect(html).toContain("Enterprise");
+    expect(html).toContain("Contact Sales");
+  });
+
   it("owners on a paid plan see Manage Subscription instead of Upgrade", async () => {
     const paidOrg = { ...mockOrgRow, plan: "pro", stripeCustomerId: "cus_123" };
     const dbSpy = mockBillingPageDb(paidOrg, [{ role: "owner" }]);
