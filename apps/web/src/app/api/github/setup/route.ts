@@ -5,6 +5,7 @@ import { getServerSession, createUnauthorizedResponse } from "@/lib/auth-utils";
 import { createForbiddenResponse } from "@/lib/api-middlewares";
 import { getUserOrgRole, isValidUuid } from "@/lib/rbac";
 import { syncRepositories } from "@/lib/github/sync";
+import { dispatchRepoIngestion } from "@/app/api/repos/[repoId]/ingest/route";
 
 export const dynamic = "force-dynamic";
 
@@ -137,6 +138,20 @@ export async function GET(req: NextRequest): Promise<Response> {
         `[GitHub Setup] Repo sync partially failed for org ${targetOrg.slug}:`,
         syncResult.error
       );
+    } else if (syncResult.repos && syncResult.repos.length > 0) {
+      // Task 172: Kick off initial codebase ingestion pipeline in background for newly imported repos
+      for (const repo of syncResult.repos) {
+        void dispatchRepoIngestion({
+          repoId: repo.id,
+          orgId: targetOrg.id,
+          userId,
+        }).catch((err) => {
+          console.error(
+            `[GitHub Setup] Background ingestion dispatch failed for repo ${repo.id}:`,
+            err
+          );
+        });
+      }
     }
   } catch (syncError) {
     console.error(`[GitHub Setup] Error during repository synchronization:`, syncError);

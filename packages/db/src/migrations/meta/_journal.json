@@ -470,6 +470,13 @@
       "when": 1788810000000,
       "tag": "0066_slack_installations",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1788820000000,
+      "tag": "0067_repo_ingestion_status_values",
+      "breakpoints": true
     }
   ]
 }

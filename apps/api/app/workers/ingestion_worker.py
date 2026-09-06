@@ -64,6 +64,15 @@ from app.activities.ingestion import (
     sync_repo_config_activity,
     update_repo_status,
 )
+from app.activities.ingestion_activities import (
+    embed_and_upsert_activity as ingest_embed_and_upsert_activity,
+)
+from app.activities.ingestion_activities import (
+    parse_and_chunk_activity,
+    provision_and_clone_activity,
+    teardown_sandbox_and_cleanup_activity,
+    update_repo_ingestion_status_activity,
+)
 from app.activities.issue_triage import (
     generate_issue_triage_activity,
     publish_issue_triage_activity,
@@ -146,6 +155,7 @@ from app.workflows.data_export_workflow import DataExportWorkflow
 from app.workflows.dependency_scanning_workflow import DependencyScanWorkflow
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
+from app.workflows.ingestion_workflow import RepositoryIngestionWorkflow
 from app.workflows.issue_triage import IssueTriageWorkflow
 from app.workflows.metrics_workflow import (
     DAILY_METRICS_SCHEDULE_ID,
@@ -264,11 +274,17 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     clear_repo_code_embeddings_activity,
     fetch_and_filter_specific_files_activity,
     cleanup_clone_directory_activity,
+    provision_and_clone_activity,
+    parse_and_chunk_activity,
+    ingest_embed_and_upsert_activity,
+    teardown_sandbox_and_cleanup_activity,
+    update_repo_ingestion_status_activity,
 ]
 
 
 ALL_INGESTION_WORKFLOWS: list[Any] = [
     RepoIngestionWorkflow,
+    RepositoryIngestionWorkflow,
     IncrementalIngestWorkflow,
     IssueTriageWorkflow,
     PRReviewWorkflow,
