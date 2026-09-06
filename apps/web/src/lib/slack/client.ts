@@ -5,6 +5,7 @@ export const SLACK_BOT_SCOPES = ["chat:write", "channels:read", "groups:read", "
 const AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize";
 const OAUTH_ACCESS_URL = "https://slack.com/api/oauth.v2.access";
 const CONVERSATIONS_LIST_URL = "https://slack.com/api/conversations.list";
+const CHAT_UPDATE_URL = "https://slack.com/api/chat.update";
 
 function clientId(): string {
   return process.env.SLACK_CLIENT_ID || "";
@@ -102,3 +103,33 @@ export async function listSlackChannels(botToken: string): Promise<SlackChannel[
 }
 
 // ponytail: raw fetch instead of @slack/web-api — add dep when Block Kit/interactivity (T165+) needs it.
+
+/** Task 166: overwrite the source message via the payload's response_url (no auth). */
+export async function postSlackResponse(
+  responseUrl: string,
+  blocks: Record<string, unknown>[]
+): Promise<void> {
+  const res = await fetch(responseUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ replace_original: true, blocks }),
+  });
+  if (!res.ok) throw new Error(`Slack response_url update failed: ${res.status}`);
+}
+
+/** Task 166: fallback overwrite via chat.update when response_url is absent. */
+export async function updateSlackMessage(
+  botToken: string,
+  channel: string,
+  ts: string,
+  blocks: Record<string, unknown>[]
+): Promise<void> {
+  const res = await fetch(CHAT_UPDATE_URL, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${botToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ channel, ts, blocks }),
+  });
+  if (!res.ok) throw new Error(`Slack chat.update failed: ${res.status}`);
+  const data = (await res.json()) as { ok: boolean; error?: string };
+  if (!data.ok) throw new Error(`Slack chat.update failed: ${data.error || "unknown_error"}`);
+}

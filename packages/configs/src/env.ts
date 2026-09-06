@@ -76,6 +76,8 @@ export const serverEnvSchema = z.object({
   SLACK_CLIENT_SECRET: z.string().optional(),
   SLACK_STATE_SECRET: z.string().min(16).optional(),
   SLACK_REDIRECT_URI: z.string().url().optional(),
+  // Slack request verification (Task 166: interactivity webhook HMAC)
+  SLACK_SIGNING_SECRET: z.string().min(16).optional(),
 });
 
 /**

@@ -556,11 +556,12 @@ export function isRateLimitExempt(pathname: string, clientIp?: string | null): b
     return true;
   }
 
-  // Whitelist GitHub and Stripe webhook callbacks (automated events must never be rate-limited)
+  // Whitelist GitHub, Stripe, and Slack webhook callbacks (automated events must never be rate-limited)
   if (
     pathname === "/api/github/webhooks" ||
     pathname === "/api/github/callback" ||
-    pathname === "/api/stripe/webhook"
+    pathname === "/api/stripe/webhook" ||
+    pathname === "/api/slack/actions"
   ) {
     return true;
   }
