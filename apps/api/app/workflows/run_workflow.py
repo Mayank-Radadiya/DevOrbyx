@@ -19,6 +19,10 @@ with workflow.unsafe.imports_passed_through():
     from temporalio.common import RetryPolicy
     from temporalio.exceptions import CancelledError as TemporalCancelledError
 
+    from app.activities.github_comment_activities import (
+        create_issue_comment_activity,
+        update_issue_comment_activity,
+    )
     from app.activities.notifications import (
         dispatch_takeover_notification_activity,
         get_maintainer_recipients_activity,
@@ -70,6 +74,28 @@ SLACK_RETRY = RetryPolicy(
     maximum_attempts=5,
 )
 
+# Task 168: one sticky GitHub issue comment per run — created at start, then
+# PATCHed (never chained into new comments) at approval gates and terminal
+# states so developers stay on GitHub without email spam.
+_COMMENT_START = "🤖 DevOrbit AI has picked up this issue and is working on it."
+_COMMENT_AWAITING_APPROVAL = (
+    "⏸️ DevOrbit AI generated a plan and is awaiting human approval. "
+    "Review the plan on the DevOrbit dashboard."
+)
+_COMMENT_BUDGET_PAUSED = (
+    "⏸️ Run paused: budget cap exceeded. Raise the cap from the DevOrbit dashboard to resume."
+)
+_COMMENT_TEST_FAILED = "❌ DevOrbit AI finished but the changes failed testing."
+_COMMENT_BYOK_FAILED = "❌ Run failed: LLM provider key rejected."
+_COMMENT_CANCELLED = "🚫 Run cancelled."
+_COMMENT_REJECTED = "🚫 The generated plan was rejected by a maintainer."
+_COMMENT_ROGUE = (
+    "🚫 Run halted at Gate B: the executed diff violated no-go zone / blast-radius checks."
+)
+_COMMENT_TAKEOVER = "🤝 Run handed over to a human maintainer."
+_COMMENT_FAILED = "❌ Run failed due to an internal error."
+_COMMENT_COMPLETED = "✅ DevOrbit AI completed the run."
+
 
 @workflow.defn(name="RunWorkflow")
 class RunWorkflow:
@@ -87,6 +113,8 @@ class RunWorkflow:
         self._edit_request: dict[str, str] | None = None
         self._human_takeover_requested = False  # Task 143 human takeover signal
         self._human_takeover_by: str | None = None
+        self._issue_comment_id: int | None = None  # Task 168 sticky GitHub comment
+        self._pr_url: str | None = None  # Task 168 PR link for the terminal comment
 
     # ---- Signals ---------------------------------------------------------
 
@@ -165,6 +193,8 @@ class RunWorkflow:
             start_to_close_timeout=timedelta(minutes=1),
             retry_policy=DEFAULT_RETRY,
         )
+        # Task 168: hand-off is a terminal state from the issue's perspective.
+        await self._update_issue_comment(input, _COMMENT_TAKEOVER)
 
         try:
             await workflow.execute_activity(
@@ -205,6 +235,42 @@ class RunWorkflow:
             "notified_count": takeover_notify_result.get("notified_count", 0),
         }
 
+    # ---- Task 168: GitHub issue comment sync -------------------------------
+
+    async def _post_issue_comment(self, input: RunWorkflowInput, body: str) -> None:
+        """Create the run's sticky comment on the source issue (one per run).
+
+        Best-effort: a locked/deleted issue or network failure (the activities
+        skip those) must never fail the Temporal workflow.
+        """
+        try:
+            result = await workflow.execute_activity(
+                create_issue_comment_activity,
+                args=[input.run_id, input.repo_id, body],
+                start_to_close_timeout=timedelta(minutes=1),
+                retry_policy=DEFAULT_RETRY,
+            )
+        except Exception as exc:  # noqa: BLE001 - must never fail the run
+            workflow.logger.warning("create issue comment failed for run %s: %s", input.run_id, exc)
+            return
+        comment_id = result.get("comment_id") if result else None
+        if comment_id:
+            self._issue_comment_id = comment_id
+
+    async def _update_issue_comment(self, input: RunWorkflowInput, body: str) -> None:
+        """PATCH the sticky comment with the latest lifecycle state."""
+        if self._issue_comment_id is None:
+            return
+        try:
+            await workflow.execute_activity(
+                update_issue_comment_activity,
+                args=[input.run_id, input.repo_id, self._issue_comment_id, body],
+                start_to_close_timeout=timedelta(minutes=1),
+                retry_policy=DEFAULT_RETRY,
+            )
+        except Exception as exc:  # noqa: BLE001 - must never fail the run
+            workflow.logger.warning("update issue comment failed for run %s: %s", input.run_id, exc)
+
     @workflow.run
     async def run(self, input: RunWorkflowInput | dict[str, Any]) -> dict[str, Any]:
         if isinstance(input, dict):
@@ -224,6 +290,10 @@ class RunWorkflow:
                 start_to_close_timeout=timedelta(minutes=1),
                 retry_policy=DEFAULT_RETRY,
             )
+
+            # Task 168: sticky comment so the dev never leaves GitHub to learn
+            # DevOrbit picked up the issue.
+            await self._post_issue_comment(input, _COMMENT_START)
 
             plan_result = await workflow.execute_activity(
                 generate_work_plan_activity,
@@ -326,6 +396,8 @@ class RunWorkflow:
                     start_to_close_timeout=timedelta(minutes=1),
                     retry_policy=DEFAULT_RETRY,
                 )
+                # Task 168: update the sticky comment for the Gate A pause.
+                await self._update_issue_comment(input, _COMMENT_AWAITING_APPROVAL)
                 # Task 81: notify EVERY Owner/Maintainer of the org (the
                 # requester is included when they hold one of those roles).
                 # Best-effort side effects — a notification failure must not
@@ -512,6 +584,7 @@ class RunWorkflow:
                                 )
                             except Exception:  # noqa: BLE001 - best-effort teardown
                                 pass
+                            await self._update_issue_comment(input, _COMMENT_BYOK_FAILED)
                             await workflow.execute_activity(
                                 update_run_status_activity,
                                 args=[input.run_id, "test_failed", str(ea.message)],
@@ -541,6 +614,7 @@ class RunWorkflow:
                                 start_to_close_timeout=timedelta(minutes=5),
                                 retry_policy=DEFAULT_RETRY,
                             )
+                            await self._update_issue_comment(input, _COMMENT_CANCELLED)
                             reason = f"Auto-killed: {ea.message}"
                             await workflow.execute_activity(
                                 update_run_status_activity,
@@ -556,6 +630,7 @@ class RunWorkflow:
                         if ea.type != "BudgetLimitExceeded" or self._decision != "approved":
                             raise
                         steps_done = int(str(ea.message).split("=")[1])
+                        await self._update_issue_comment(input, _COMMENT_BUDGET_PAUSED)
                         await workflow.execute_activity(
                             update_run_status_activity,
                             args=[input.run_id, "paused_budget_exceeded"],
@@ -651,6 +726,7 @@ class RunWorkflow:
                                 timeout=timedelta(days=7),
                             )
                         except TimeoutError:
+                            await self._update_issue_comment(input, _COMMENT_CANCELLED)
                             await workflow.execute_activity(
                                 update_run_status_activity,
                                 args=[
@@ -671,6 +747,7 @@ class RunWorkflow:
                             }
 
                         if self._cancel_requested:
+                            await self._update_issue_comment(input, _COMMENT_CANCELLED)
                             await workflow.execute_activity(
                                 update_run_status_activity,
                                 args=[input.run_id, "cancelled", self._cancel_reason],
@@ -754,6 +831,7 @@ class RunWorkflow:
                     gate_inputs.get("max_lines_changed"),
                 )
                 if not gb.passed:
+                    await self._update_issue_comment(input, _COMMENT_ROGUE)
                     await workflow.execute_activity(
                         persist_gate_b_rejection_activity,
                         args=[input.run_id, [v.as_dict() for v in gb.violations]],
@@ -843,6 +921,7 @@ class RunWorkflow:
                             err = err.__cause__
                         if app_err is None or app_err.type != "TestsFailed":
                             raise
+                        await self._update_issue_comment(input, _COMMENT_TEST_FAILED)
                         await workflow.execute_activity(
                             update_run_status_activity,
                             args=[input.run_id, "test_failed", str(app_err.message)],
@@ -926,6 +1005,7 @@ class RunWorkflow:
                     )
                     if pr_result.get("pr_url"):
                         # Task 99/101: the PR is actually open — record it.
+                        self._pr_url = pr_result.get("pr_url")
                         await workflow.execute_activity(
                             update_run_status_activity,
                             args=[input.run_id, "pr_opened"],
@@ -957,7 +1037,13 @@ class RunWorkflow:
                     start_to_close_timeout=timedelta(minutes=1),
                     retry_policy=DEFAULT_RETRY,
                 )
+                # Task 168: terminal success — link the PR when one was opened.
+                terminal_comment = _COMMENT_COMPLETED
+                if self._pr_url:
+                    terminal_comment = f"{terminal_comment}\n\nOpened PR: {self._pr_url}"
+                await self._update_issue_comment(input, terminal_comment)
             else:
+                await self._update_issue_comment(input, _COMMENT_REJECTED)
                 await workflow.execute_activity(
                     update_run_status_activity,
                     args=[input.run_id, "rejected"],
@@ -978,6 +1064,7 @@ class RunWorkflow:
         except (asyncio.CancelledError, TemporalCancelledError):
             # Task 94: cooperative cancellation — persist state and tear the
             # sandbox down before letting the workflow die.
+            await self._update_issue_comment(input, _COMMENT_CANCELLED)
             try:
                 await workflow.execute_activity(
                     update_run_status_activity,
@@ -1006,6 +1093,8 @@ class RunWorkflow:
             raise
         except Exception as exc:
             logger.error("RunWorkflow failed for run %s: %s", input.run_id, exc, exc_info=True)
+            # Task 168: tell the issue the run died even if the failure is ours.
+            await self._update_issue_comment(input, _COMMENT_FAILED)
             # Task 86: never leave runs.status stale at 'executing' — persist a
             # terminal state before surfacing the failure. Best-effort: if even
             # this write fails, re-raise with the original error intact.

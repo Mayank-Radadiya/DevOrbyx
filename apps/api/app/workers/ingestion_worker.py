@@ -40,6 +40,10 @@ from app.activities.embedding_activities import (
     fetch_and_filter_activity,
     fetch_and_filter_specific_files_activity,
 )
+from app.activities.github_comment_activities import (
+    create_issue_comment_activity,
+    update_issue_comment_activity,
+)
 from app.activities.github_git_activities import (
     commit_fix_activity,
     create_fix_pr_activity,
@@ -229,6 +233,8 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     rogue_agent_rollback_activity,
     run_tests_activity,
     create_pr_activity,
+    create_issue_comment_activity,
+    update_issue_comment_activity,
     fetch_active_repo_ids_activity,
     calculate_repo_metrics_activity,
     upsert_repo_metrics_activity,
