@@ -35,6 +35,11 @@ export const ACTION_LABELS: Record<string, string> = {
   "repo.updated": "Updated Repository",
   "billing.upgraded": "Upgraded Plan",
   "billing.downgraded": "Downgraded Plan",
+  "run.created": "Started Run",
+  "run.approved": "Approved Run",
+  "run.rejected": "Rejected Run",
+  "run.human_takeover": "Human Takeover",
+  "run.cancelled": "Cancelled Run",
 };
 
 export function formatActionLabel(action: string): string {
@@ -55,6 +60,7 @@ export const AUDIT_CATEGORIES: Array<{ value: string; label: string }> = [
   { value: "members", label: "Members" },
   { value: "guardrails", label: "Guardrails" },
   { value: "repos", label: "Repositories" },
+  { value: "runs", label: "Runs" },
 ];
 
 const CATEGORY_PREFIXES: Record<string, string> = {
@@ -62,6 +68,7 @@ const CATEGORY_PREFIXES: Record<string, string> = {
   members: "member.",
   guardrails: "guardrail.",
   repos: "repo.",
+  runs: "run.",
 };
 
 export function matchesCategory(action: string, category: string): boolean {
@@ -76,4 +83,8 @@ export function hasMetadata(log: Pick<AuditLogEntry, "metadata">): boolean {
 
 export function buildAuditLogsRequestUrl(orgId: string, page: number): string {
   return `/api/orgs/${orgId}/audit-logs?limit=${AUDIT_LOG_PAGE_SIZE}&page=${page}`;
+}
+
+export function buildAuditLogsExportUrl(orgId: string, days = 30): string {
+  return `/api/orgs/${orgId}/audit-logs/export?days=${days}`;
 }

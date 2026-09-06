@@ -182,7 +182,7 @@ describe("Task 80: Organization Audit Logs UI", () => {
   describe("AUDIT_CATEGORIES", () => {
     it("exposes all filter options", () => {
       const values = AUDIT_CATEGORIES.map((c) => c.value);
-      expect(values).toEqual(["all", "billing", "members", "guardrails", "repos"]);
+      expect(values).toEqual(["all", "billing", "members", "guardrails", "repos", "runs"]);
     });
   });
 
