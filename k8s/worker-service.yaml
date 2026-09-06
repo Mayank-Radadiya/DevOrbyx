@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: devorbit-worker
+  namespace: devorbit-production
+  labels:
+    app.kubernetes.io/name: devorbit-worker
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/part-of: devorbit
+spec:
+  clusterIP: None # Headless service for worker mesh and internal observability
+  ports:
+    - name: metrics
+      port: 9090
+      targetPort: 9090
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: devorbit-worker

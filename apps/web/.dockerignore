@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.turbo/
+.git/
+.github/
+.vscode/
+tests/
+coverage/
+*.md
+*.log
