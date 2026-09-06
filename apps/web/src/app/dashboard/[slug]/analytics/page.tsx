@@ -39,6 +39,7 @@ export default async function OrgAnalyticsPage({ params }: AnalyticsPageProps) {
       id: orgs.id,
       name: orgs.name,
       slug: orgs.slug,
+      plan: orgs.plan,
     })
     .from(orgs)
     .where(eq(orgs.slug, slug))
