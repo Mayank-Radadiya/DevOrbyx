@@ -1,0 +1,36 @@
+---
+title: "Slack ChatOps"
+description: "Configure real-time Slack notifications, interact with Gate B approval buttons, and steer running agents with ChatOps commands."
+---
+
+# Slack ChatOps
+
+DevOrbit's Slack integration transforms pull request governance into an intuitive, real-time conversation.
+
+---
+
+## Gate B Interactive Approvals
+
+When an agent completes sandbox testing, DevOrbit posts an interactive message to your designated Slack channel containing:
+
+- **Task Summary**: Description of the changes made.
+- **Diff Stats**: Number of files touched, lines added, and lines removed.
+- **Verification Logs**: Exit codes and summaries of automated test runs.
+- **Action Buttons**:
+  - `Approve`: Automatically publishes the branch and opens a GitHub Pull Request.
+  - `Reject`: Cancels the run and tears down the sandbox container.
+
+---
+
+## ChatOps Commands
+
+You can interact with active runs and agent workflows using slash commands in Slack:
+
+| Command                     | Description                                             |
+| :-------------------------- | :------------------------------------------------------ |
+| `/devorbit status <run-id>` | Inspect the current phase and health of an active run.  |
+| `/devorbit pause <run-id>`  | Temporarily halt agent execution in the sandbox.        |
+| `/devorbit resume <run-id>` | Resume a paused run.                                    |
+| `/devorbit abort <run-id>`  | Immediately terminate an agent and destroy its sandbox. |
+
+To configure webhook callbacks, see [Webhooks Reference](/docs/webhooks).

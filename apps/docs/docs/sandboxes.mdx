@@ -1,0 +1,42 @@
+---
+title: "AI Sandboxes"
+description: "Learn how DevOrbit isolates autonomous coding agents inside ephemeral, resource-constrained container sandboxes."
+---
+
+# AI Sandboxes
+
+Autonomous coding agents need the freedom to run compilers, install packages, and execute test suites—without placing your infrastructure at risk. DevOrbit executes all agent operations within **ephemeral Docker container sandboxes**.
+
+---
+
+## Sandboxing Architecture
+
+Every run triggers the dynamic creation of an isolated sandbox container:
+
+- **No Network Ingress**: Sandboxes cannot receive arbitrary inbound connections.
+- **Resource Limits**: CPU quotas and memory caps prevent runaway processes.
+- **Strict Timeouts**: Commands run with deterministic deadlines; hung test runners are terminated automatically.
+- **Egress Filtering**: Network requests can be restricted to authorized package registries.
+
+```mermaid
+flowchart LR
+    Orchestrator[Workflow Engine] -->|Provision| Sandbox[Isolated Container]
+    Sandbox -->|Clone| Git[Ephemeral Git Worktree]
+    Sandbox -->|Execute| Test[bun test / pytest]
+    Sandbox -->|Enforce| Guard[Blast Radius Sentinel]
+    Guard -->|Blocked?| Rollback[Automatic Abort]
+```
+
+---
+
+## Blast-Radius Enforcement
+
+DevOrbit monitors file mutations inside the sandbox in real-time. If an agent attempts to:
+
+- Modify more files than allowed by `guardrails.max_files_modified`
+- Add more lines than allowed by `guardrails.max_lines_added`
+- Touch protected files (e.g. `.github/workflows`, `infra/prod`)
+
+The run is halted immediately, the container is destroyed, and an alert is dispatched to Slack.
+
+Learn how to configure these limits in [.devorbit.yml Reference](/docs/devorbit-yml).

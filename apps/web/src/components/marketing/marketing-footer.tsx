@@ -7,6 +7,8 @@ interface MarketingFooterProps {
   className?: string;
 }
 
+const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || "https://docs.devorbit.com";
+
 const FOOTER_SECTIONS = [
   {
     title: "Product",
@@ -21,6 +23,7 @@ const FOOTER_SECTIONS = [
   {
     title: "Developers",
     links: [
+      { label: "Documentation", href: docsUrl, external: true },
       { label: "REST API Reference", href: "/developers/api" },
       { label: "OpenAPI Specification", href: "/openapi.yaml", external: true },
       { label: "Personal Access Tokens", href: "/settings/tokens" },

@@ -13,10 +13,13 @@ interface MarketingHeaderProps {
   className?: string;
 }
 
+const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || "https://docs.devorbit.com";
+
 const NAV_LINKS = [
   { href: "/#features", label: "Features" },
   { href: "/#how-it-works", label: "How It Works" },
   { href: "/pricing", label: "Pricing" },
+  { href: docsUrl, label: "Docs" },
   { href: "/developers/api", label: "Developers" },
   { href: "/status", label: "Status" },
 ];

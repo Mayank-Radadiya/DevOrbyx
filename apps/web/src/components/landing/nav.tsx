@@ -6,7 +6,10 @@ import { ArrowUpRight, Menu } from "lucide-react";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 
+const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || "https://docs.devorbit.com";
+
 const LINKS = [
+  { label: "Docs", href: docsUrl },
   { label: "Developers", href: "/developers/api" },
   { label: "Pricing", href: "/pricing" },
   { label: "Status", href: "/status" },
