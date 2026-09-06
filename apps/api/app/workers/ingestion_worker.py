@@ -118,6 +118,7 @@ from app.activities.secret_scan import (
     persist_leaked_secrets_activity,
     scan_diff_activity,
 )
+from app.activities.slack_notifications import send_slack_gate_notification_activity
 from app.activities.webhook_activities import (
     check_and_deactivate_webhook_activity,
     deliver_webhook_activity,
@@ -201,6 +202,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     publish_pr_review_activity,
     generate_commit_summary_activity,
     send_in_app_notification_activity,
+    send_slack_gate_notification_activity,
     get_maintainer_recipients_activity,
     generate_work_plan_activity,
     regenerate_work_plan_activity,

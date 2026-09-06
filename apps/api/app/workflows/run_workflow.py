@@ -46,6 +46,7 @@ with workflow.unsafe.imports_passed_through():
     )
     from app.activities.run_publish import create_pr_activity
     from app.activities.run_testing import run_tests_activity
+    from app.activities.slack_notifications import send_slack_gate_notification_activity
     from app.core.config import settings
     from app.schemas.run import RunWorkflowInput
     from app.services.gate_a import evaluate_gate_a
@@ -58,6 +59,15 @@ DEFAULT_RETRY = RetryPolicy(
     backoff_coefficient=2.0,
     maximum_interval=timedelta(seconds=30),
     maximum_attempts=3,
+)
+
+# Task 165: Slack dispatch rides 429s/5xx with exponential backoff so the
+# message is eventually delivered; graceful skips never raise.
+SLACK_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=5),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(minutes=2),
+    maximum_attempts=5,
 )
 
 
@@ -357,6 +367,33 @@ class RunWorkflow:
                         input.run_id,
                         notify_exc,
                     )
+                # Task 165: Slack Gate A approval (best-effort, augments in-app).
+                # Only display fields cross the wire — never tokens.
+                try:
+                    plan = plan_result.get("plan") or {}
+                    await workflow.execute_activity(
+                        send_slack_gate_notification_activity,
+                        args=[
+                            {
+                                "org_id": input.org_id,
+                                "run_id": input.run_id,
+                                "kind": "gate_a",
+                                "title": input.title,
+                                "planSummary": str(plan.get("summary") or ""),
+                                "estimatedFiles": int(plan.get("estimatedTotalFiles") or 0),
+                                "estimatedLines": int(plan.get("estimatedTotalLines") or 0),
+                                "actionUrl": f"/runs/{input.run_id}",
+                            }
+                        ],
+                        start_to_close_timeout=timedelta(minutes=2),
+                        retry_policy=SLACK_RETRY,
+                    )
+                except Exception as slack_exc:
+                    workflow.logger.warning(
+                        "slack gate_a notification failed for run %s: %s",
+                        input.run_id,
+                        slack_exc,
+                    )
 
                 await workflow.wait_condition(
                     lambda: (
@@ -564,6 +601,32 @@ class RunWorkflow:
                                 input.run_id,
                                 notify_exc,
                             )
+                        # Task 165: Slack halted alert (best-effort).
+                        try:
+                            await workflow.execute_activity(
+                                send_slack_gate_notification_activity,
+                                args=[
+                                    {
+                                        "org_id": input.org_id,
+                                        "run_id": input.run_id,
+                                        "kind": "halted",
+                                        "title": input.title,
+                                        "reason": (
+                                            f"Budget cap exceeded after {steps_done} "
+                                            "completed step(s). Raise the cap and resume."
+                                        ),
+                                        "actionUrl": f"/runs/{input.run_id}",
+                                    }
+                                ],
+                                start_to_close_timeout=timedelta(minutes=2),
+                                retry_policy=SLACK_RETRY,
+                            )
+                        except Exception as slack_exc:
+                            workflow.logger.warning(
+                                "slack halted notification failed for run %s: %s",
+                                input.run_id,
+                                slack_exc,
+                            )
                         # Task 161: tear down sandbox compute while paused so
                         # idle containers don't burn money; reprovision on resume.
                         try:
@@ -727,6 +790,30 @@ class RunWorkflow:
                     start_to_close_timeout=timedelta(seconds=30),
                     retry_policy=DEFAULT_RETRY,
                 )
+                # Task 165: Slack Gate B approval (best-effort).
+                try:
+                    await workflow.execute_activity(
+                        send_slack_gate_notification_activity,
+                        args=[
+                            {
+                                "org_id": input.org_id,
+                                "run_id": input.run_id,
+                                "kind": "gate_b",
+                                "title": input.title,
+                                "changedFiles": list(diff.get("changed_files") or []),
+                                "shortstat": str(diff.get("shortstat") or ""),
+                                "actionUrl": f"/runs/{input.run_id}",
+                            }
+                        ],
+                        start_to_close_timeout=timedelta(minutes=2),
+                        retry_policy=SLACK_RETRY,
+                    )
+                except Exception as slack_exc:
+                    workflow.logger.warning(
+                        "slack gate_b notification failed for run %s: %s",
+                        input.run_id,
+                        slack_exc,
+                    )
 
                 # Stage 9 (Tasks 95-98): testing guardrail - run the repo's
                 # configured test/lint commands in the sandbox; a failure pauses
@@ -770,6 +857,29 @@ class RunWorkflow:
                             start_to_close_timeout=timedelta(minutes=5),
                             retry_policy=DEFAULT_RETRY,
                         )
+                        # Task 165: Slack test-failure alert (best-effort).
+                        try:
+                            await workflow.execute_activity(
+                                send_slack_gate_notification_activity,
+                                args=[
+                                    {
+                                        "org_id": input.org_id,
+                                        "run_id": input.run_id,
+                                        "kind": "halted",
+                                        "title": input.title,
+                                        "reason": f"Tests failed: {str(app_err.message)[:500]}",
+                                        "actionUrl": f"/runs/{input.run_id}",
+                                    }
+                                ],
+                                start_to_close_timeout=timedelta(minutes=2),
+                                retry_policy=SLACK_RETRY,
+                            )
+                        except Exception as slack_exc:
+                            workflow.logger.warning(
+                                "slack halted notification failed for run %s: %s",
+                                input.run_id,
+                                slack_exc,
+                            )
                         # Recoverable only by a maintainer-driven retry or human takeover.
                         await workflow.wait_condition(
                             lambda: self._retry_tests_requested or self._human_takeover_requested
