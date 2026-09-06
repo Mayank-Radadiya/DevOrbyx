@@ -19,6 +19,7 @@ with workflow.unsafe.imports_passed_through():
     from temporalio.common import RetryPolicy
     from temporalio.exceptions import CancelledError as TemporalCancelledError
 
+    from app.activities.email_activities import send_email_gate_notification_activity
     from app.activities.github_comment_activities import (
         create_issue_comment_activity,
         update_issue_comment_activity,
@@ -465,6 +466,48 @@ class RunWorkflow:
                         "slack gate_a notification failed for run %s: %s",
                         input.run_id,
                         slack_exc,
+                    )
+                # Task 178: Email Gate A approval (Resend magic links).
+                try:
+                    plan = plan_result.get("plan") or {}
+                    steps = plan.get("steps") or []
+                    estimated_cost = sum(
+                        float(s.get("estimatedCost") or s.get("estimated_cost") or 0.0)
+                        for s in steps
+                        if isinstance(s, dict)
+                    )
+                    if estimated_cost <= 0:
+                        estimated_cost = 0.05
+
+                    await workflow.execute_activity(
+                        send_email_gate_notification_activity,
+                        args=[
+                            {
+                                "org_id": input.org_id,
+                                "run_id": input.run_id,
+                                "title": input.title,
+                                "planSummary": str(plan.get("summary") or ""),
+                                "estimatedCost": estimated_cost,
+                                "estimatedFiles": int(
+                                    plan.get("estimatedTotalFiles")
+                                    or plan.get("estimated_total_files")
+                                    or 0
+                                ),
+                                "estimatedLines": int(
+                                    plan.get("estimatedTotalLines")
+                                    or plan.get("estimated_total_lines")
+                                    or 0
+                                ),
+                            }
+                        ],
+                        start_to_close_timeout=timedelta(minutes=2),
+                        retry_policy=SLACK_RETRY,
+                    )
+                except Exception as email_exc:
+                    workflow.logger.warning(
+                        "email gate_a notification failed for run %s: %s",
+                        input.run_id,
+                        email_exc,
                     )
 
                 await workflow.wait_condition(

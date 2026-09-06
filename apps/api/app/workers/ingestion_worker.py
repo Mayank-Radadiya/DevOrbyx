@@ -44,6 +44,7 @@ from app.activities.dependency_scanning import (
     persist_vulnerabilities_activity,
     query_osv_batch_activity,
 )
+from app.activities.email_activities import send_email_gate_notification_activity
 from app.activities.embedding_activities import (
     chunk_codebase_activity,
     cleanup_clone_directory_activity,
@@ -246,6 +247,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     generate_commit_summary_activity,
     send_in_app_notification_activity,
     send_slack_gate_notification_activity,
+    send_email_gate_notification_activity,
     get_maintainer_recipients_activity,
     generate_work_plan_activity,
     regenerate_work_plan_activity,
