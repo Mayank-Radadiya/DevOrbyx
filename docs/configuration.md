@@ -1,5 +1,7 @@
 # Repository Configuration (`.devorbit.yml`)
 
+> User-facing reference guide: [`configuration/reference.md`](configuration/reference.md).
+
 The `.devorbit.yml` file serves as the authoritative, version-controlled source of truth for repository-level guardrails, execution constraints, testing commands, and model overrides in DevOrbit. By checking `.devorbit.yml` into the root of your repository, teams configure autonomous agent behavior directly alongside their codebase.
 
 ---
