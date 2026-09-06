@@ -31,7 +31,7 @@ export async function sendInviteEmail(
   const baseUrl =
     process.env.NEXT_PUBLIC_APP_URL || process.env.BETTER_AUTH_URL || "http://localhost:3000";
 
-  const inviteUrl = `${baseUrl}/invite?token=${encodeURIComponent(token)}`;
+  const inviteUrl = `${baseUrl}/invites/${encodeURIComponent(token)}`;
 
   // If in test or development without SMTP / Resend configured, safely stub/log
   if (process.env.NODE_ENV === "test" || !process.env.RESEND_API_KEY) {

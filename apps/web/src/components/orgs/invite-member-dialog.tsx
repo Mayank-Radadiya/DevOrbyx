@@ -326,7 +326,9 @@ function EmailInviteForm({
         // Surface field-level errors (e.g. already a member) under the input.
         const emailError =
           data?.details?.fieldErrors?.email?.[0] ??
-          (response.status === 400 && typeof data?.error === "string" ? data.error : null);
+          ((response.status === 400 || response.status === 409) && typeof data?.error === "string"
+            ? data.error
+            : null);
         const message = emailError ?? data.error ?? "Failed to send invitation. Please try again.";
         if (emailError) {
           setError("email", { type: "server", message: emailError });
