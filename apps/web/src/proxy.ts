@@ -97,12 +97,17 @@ export async function proxy(request: NextRequest) {
   // 3. Route Protection & Auth Redirection
   const sessionCookie = getSessionCookie(request);
 
-  // Guard /dashboard and /dashboard/* routes, and /admin and /admin/* routes
+  // Guard /dashboard and /dashboard/* routes, and /admin and /admin/* routes.
+  // /onboarding is the self-serve wizard (Task 170): authenticated users only.
+  // Users without any org membership are routed there by the dashboard page;
+  // the wizard page itself resumes or completes based on server-side membership lookup.
   if (
     pathname === "/dashboard" ||
     pathname.startsWith("/dashboard/") ||
     pathname === "/admin" ||
-    pathname.startsWith("/admin/")
+    pathname.startsWith("/admin/") ||
+    pathname === "/onboarding" ||
+    pathname.startsWith("/onboarding/")
   ) {
     if (!sessionCookie) {
       const signInUrl = new URL("/sign-in", request.url);
