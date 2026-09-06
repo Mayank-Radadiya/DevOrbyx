@@ -40,7 +40,7 @@
     },
     {
       "group": "Security & Billing",
-      "pages": ["docs/byok", "docs/data-retention", "docs/rbac"]
+      "pages": ["docs/security/architecture", "docs/byok", "docs/data-retention", "docs/rbac"]
     }
   ]
 }

@@ -117,3 +117,93 @@ Here is a [bad link](/docs/non-existent-page-test-fixture) that should fail.
     }
   });
 });
+
+describe("Security Architecture & Zero-Trust Sandbox Whitepaper (Task 181)", () => {
+  it("Security Architecture whitepaper (docs/security/architecture.mdx) exists and is configured in sidebar", () => {
+    const archPath = join(DOCS_DIR, "docs", "security", "architecture.mdx");
+    expect(existsSync(archPath)).toBe(true);
+
+    const mint = JSON.parse(readFileSync(join(DOCS_DIR, "mint.json"), "utf-8"));
+    const docs = JSON.parse(readFileSync(join(DOCS_DIR, "docs.json"), "utf-8"));
+
+    const mintSecurity = mint.navigation.find((g: any) => g.group === "Security & Billing");
+    expect(mintSecurity?.pages).toContain("docs/security/architecture");
+
+    const docsSecurity = docs.navigation.groups.find((g: any) => g.group === "Security & Billing");
+    expect(docsSecurity?.pages).toContain("docs/security/architecture");
+  });
+
+  it("Architecture whitepaper comprehensively details Ephemeral Compute and lifecycle stages", () => {
+    const archPath = join(DOCS_DIR, "docs", "security", "architecture.mdx");
+    const content = readFileSync(archPath, "utf-8");
+
+    expect(content).toContain("Security Architecture & Zero-Trust Sandbox Model");
+    expect(content).toContain("Ephemeral Compute Model");
+    expect(content).toContain("Provision");
+    expect(content).toContain("Clone");
+    expect(content).toContain("Execute");
+    expect(content).toContain("Destroy");
+    expect(content).toContain("flowchart LR");
+    expect(content).toContain("pids_limit");
+    expect(content).toContain("137");
+    expect(content).toContain("Zero Persistent State");
+  });
+
+  it("Architecture whitepaper details Data & IP Protection and pgvector RLS isolation", () => {
+    const archPath = join(DOCS_DIR, "docs", "security", "architecture.mdx");
+    const content = readFileSync(archPath, "utf-8");
+
+    expect(content).toContain("Data & Intellectual Property Protection");
+    expect(content).toContain("Zero-Training Guarantee");
+    expect(content).toContain("pgvector");
+    expect(content).toContain("ROW LEVEL SECURITY");
+    expect(content).toContain("embeddings_tenant_isolation_policy");
+    expect(content).toContain("Zero-Data-Retention");
+  });
+
+  it("Architecture whitepaper details Network Egress Controls and Secret Redaction", () => {
+    const archPath = join(DOCS_DIR, "docs", "security", "architecture.mdx");
+    const content = readFileSync(archPath, "utf-8");
+
+    expect(content).toContain("Network Egress Controls");
+    expect(content).toContain("network_mode: none");
+    expect(content).toContain("ENETUNREACH");
+    expect(content).toContain("LiteLLM Proxy");
+    expect(content).toContain("SecretRedactionHook");
+    expect(content).toContain("BudgetLimitExceededException");
+  });
+
+  it("Architecture whitepaper details BYOK secrets architecture with Vault/Doppler", () => {
+    const archPath = join(DOCS_DIR, "docs", "security", "architecture.mdx");
+    const content = readFileSync(archPath, "utf-8");
+
+    expect(content).toContain("Secrets Management (BYOK)");
+    expect(content).toContain("HashiCorp Vault");
+    expect(content).toContain("byok_keys");
+    expect(content).toContain("vault_secret_path");
+    expect(content).toContain("maskSecret");
+    expect(content).toContain("/docs/byok");
+  });
+
+  it("Architecture whitepaper implements the Trust & Safety FAQ answering key enterprise objections", () => {
+    const archPath = join(DOCS_DIR, "docs", "security", "architecture.mdx");
+    const content = readFileSync(archPath, "utf-8");
+
+    expect(content).toContain("<AccordionGroup>");
+    expect(content).toContain('title="Can the AI overwrite our production database?"');
+    expect(content).toContain('title="What happens to the sandbox if a run crashes?"');
+    expect(content).toContain('title="Can another DevOrbit customer access my code?"');
+    expect(content).toContain("teardown_sandbox_activity");
+    expect(content).toContain("Row-Level Security");
+  });
+
+  it("BYOK security reference (docs/security/byok.mdx) exists and cross-links properly", () => {
+    const secByokPath = join(DOCS_DIR, "docs", "security", "byok.mdx");
+    expect(existsSync(secByokPath)).toBe(true);
+
+    const content = readFileSync(secByokPath, "utf-8");
+    expect(content).toContain("BYOK Security Architecture");
+    expect(content).toContain("/docs/byok");
+    expect(content).toContain("/docs/security/architecture");
+  });
+});
