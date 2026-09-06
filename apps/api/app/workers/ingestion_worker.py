@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from datetime import timedelta
 from typing import Any
 
 from temporalio.client import Client
@@ -342,29 +343,43 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
 ]
 
 
+DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT: timedelta = timedelta(minutes=15)
+
+
 def create_ingestion_worker(
     client: Client,
     task_queue: str | None = None,
+    graceful_shutdown_timeout: timedelta | None = None,
 ) -> Worker:
     """Creates a configured Temporal Worker for the repository ingestion queue.
 
     Registers RepoIngestionWorkflow, IncrementalIngestWorkflow, and IssueTriageWorkflow.
+    Configured with graceful_shutdown_timeout (default 15 minutes) to ensure active
+    sandboxes and activities finish cleanly before termination.
     """
     tq = task_queue or getattr(settings, "TEMPORAL_TASK_QUEUE", INGESTION_TASK_QUEUE)
+    timeout = (
+        graceful_shutdown_timeout
+        if graceful_shutdown_timeout is not None
+        else DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT
+    )
     return Worker(
         client,
         task_queue=tq,
         workflows=ALL_INGESTION_WORKFLOWS,
         activities=ALL_INGESTION_ACTIVITIES,
         interceptors=[SentryInterceptor()],
+        graceful_shutdown_timeout=timeout,
     )
 
 
 async def run_ingestion_worker(
     temporal_address: str | None = None,
     task_queue: str | None = None,
+    graceful_shutdown_timeout: timedelta | None = None,
+    shutdown_event: asyncio.Event | None = None,
 ) -> None:
-    """Connects to Temporal server and begins polling for ingestion tasks."""
+    """Connects to Temporal server and begins polling with graceful shutdown."""
     init_sentry()
     address = temporal_address or getattr(settings, "TEMPORAL_ADDRESS", "localhost:7233")
     tq = task_queue or getattr(settings, "TEMPORAL_TASK_QUEUE", INGESTION_TASK_QUEUE)
@@ -372,7 +387,11 @@ async def run_ingestion_worker(
     logger.info("Connecting Temporal worker client to %s...", address)
     client = await Client.connect(address)
 
-    worker = create_ingestion_worker(client, task_queue=tq)
+    worker = create_ingestion_worker(
+        client,
+        task_queue=tq,
+        graceful_shutdown_timeout=graceful_shutdown_timeout,
+    )
     logger.info("Ingestion worker active and listening on task queue: '%s'", tq)
 
     # Task 152: health sidecar reports polling liveness on $WORKER_HEALTH_PORT/health.
@@ -434,11 +453,26 @@ async def run_ingestion_worker(
             sched_err,
         )
 
+    shutdown_task = None
+    if shutdown_event is not None:
+
+        async def _shutdown_watcher() -> None:
+            await shutdown_event.wait()
+            logger.info(
+                "Initiating graceful shutdown: stopping polling and draining active tasks..."
+            )
+            await worker.shutdown()
+
+        shutdown_task = asyncio.create_task(_shutdown_watcher())
+
     try:
         await worker.run()
     finally:
+        if shutdown_task and not shutdown_task.done():
+            shutdown_task.cancel()
         mark_stopped()
         heartbeat_task.cancel()
+        logger.info("Temporal worker shutdown complete. Clean exit achieved.")
 
 
 if __name__ == "__main__":

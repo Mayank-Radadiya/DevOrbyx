@@ -29,7 +29,7 @@ _TEMPORAL_DIR = _TESTS_DIR.parent
 _REPO_ROOT = _TEMPORAL_DIR.parents[1]
 _API_DIR = _REPO_ROOT / "apps" / "api"
 
-for path in (str(_API_DIR), str(_TEMPORAL_DIR)):
+for path in (str(_REPO_ROOT), str(_API_DIR), str(_TEMPORAL_DIR)):
     if path not in sys.path:
         sys.path.insert(0, path)
 
