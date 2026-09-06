@@ -1,0 +1,452 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "name": "DevOrbit Internal BI & Operations Dashboard",
+  "version": "1.0.0",
+  "description": "Standardized Looker Studio operational and financial dashboard connecting to BigQuery data warehouse views.",
+  "dataRefreshCadence": "1 hour (synchronized with BigQuerySyncWorkflow)",
+  "governance": {
+    "dataClassification": "INTERNAL_CONFIDENTIAL",
+    "maskingRulesEnforced": true,
+    "piiSanitized": true,
+    "rawCodeSnippetsExcluded": true,
+    "repositoryPathsExcluded": true
+  },
+  "dataSources": [
+    {
+      "id": "ds_v_daily_token_burn",
+      "name": "DevOrbit Daily Token Burn (BigQuery View)",
+      "connector": "BIGQUERY_STANDARD_SQL",
+      "dataset": "devorbyx_analytics",
+      "tableOrView": "v_daily_token_burn",
+      "partitionField": "date",
+      "fields": [
+        { "name": "date", "type": "DATE", "role": "DIMENSION" },
+        { "name": "org_tier", "type": "STRING", "role": "DIMENSION" },
+        { "name": "total_prompt_tokens", "type": "NUMBER", "role": "METRIC", "aggregation": "SUM" },
+        {
+          "name": "total_completion_tokens",
+          "type": "NUMBER",
+          "role": "METRIC",
+          "aggregation": "SUM"
+        },
+        { "name": "total_tokens", "type": "NUMBER", "role": "METRIC", "aggregation": "SUM" },
+        {
+          "name": "total_cost_usd",
+          "type": "CURRENCY_USD",
+          "role": "METRIC",
+          "aggregation": "SUM"
+        },
+        { "name": "active_orgs_count", "type": "NUMBER", "role": "METRIC", "aggregation": "SUM" },
+        { "name": "invocation_count", "type": "NUMBER", "role": "METRIC", "aggregation": "SUM" }
+      ],
+      "calculatedFields": [
+        {
+          "name": "mrr_contribution_usd",
+          "formula": "CASE WHEN org_tier = 'pro' THEN active_orgs_count * 20 WHEN org_tier = 'enterprise' THEN active_orgs_count * 500 ELSE 0 END",
+          "type": "CURRENCY_USD",
+          "description": "Estimated Monthly Recurring Revenue derived from active tier subscriber pricing."
+        },
+        {
+          "name": "total_tokens_millions",
+          "formula": "total_tokens / 1000000.0",
+          "type": "NUMBER",
+          "description": "Aggregated token volume in Millions (M) for executive charts."
+        },
+        {
+          "name": "completion_to_prompt_ratio",
+          "formula": "SAFE_DIVIDE(total_completion_tokens, total_prompt_tokens)",
+          "type": "PERCENT",
+          "description": "Generation efficiency ratio across models and tiers."
+        }
+      ]
+    },
+    {
+      "id": "ds_v_run_latency_percentiles",
+      "name": "DevOrbit Workflow Latency Percentiles (BigQuery View)",
+      "connector": "BIGQUERY_STANDARD_SQL",
+      "dataset": "devorbyx_analytics",
+      "tableOrView": "v_run_latency_percentiles",
+      "partitionField": "date",
+      "fields": [
+        { "name": "date", "type": "DATE", "role": "DIMENSION" },
+        { "name": "total_runs", "type": "NUMBER", "role": "METRIC", "aggregation": "SUM" },
+        {
+          "name": "p50_duration_seconds",
+          "type": "DURATION_SECONDS",
+          "role": "METRIC",
+          "aggregation": "AVG"
+        },
+        {
+          "name": "p90_duration_seconds",
+          "type": "DURATION_SECONDS",
+          "role": "METRIC",
+          "aggregation": "AVG"
+        },
+        {
+          "name": "p99_duration_seconds",
+          "type": "DURATION_SECONDS",
+          "role": "METRIC",
+          "aggregation": "AVG"
+        },
+        {
+          "name": "avg_duration_seconds",
+          "type": "DURATION_SECONDS",
+          "role": "METRIC",
+          "aggregation": "AVG"
+        },
+        {
+          "name": "min_duration_seconds",
+          "type": "DURATION_SECONDS",
+          "role": "METRIC",
+          "aggregation": "MIN"
+        },
+        {
+          "name": "max_duration_seconds",
+          "type": "DURATION_SECONDS",
+          "role": "METRIC",
+          "aggregation": "MAX"
+        },
+        { "name": "p50_duration_ms", "type": "NUMBER", "role": "METRIC", "aggregation": "AVG" },
+        { "name": "p90_duration_ms", "type": "NUMBER", "role": "METRIC", "aggregation": "AVG" },
+        { "name": "p99_duration_ms", "type": "NUMBER", "role": "METRIC", "aggregation": "AVG" }
+      ],
+      "calculatedFields": [
+        {
+          "name": "sla_p99_compliance",
+          "formula": "CASE WHEN p99_duration_seconds <= 300 THEN 'Compliant (<=5m)' WHEN p99_duration_seconds <= 600 THEN 'Acceptable (<=10m)' ELSE 'SLA Breach (>10m)' END",
+          "type": "STRING",
+          "description": "Operational SLA compliance tracking based on p99 execution duration."
+        }
+      ]
+    },
+    {
+      "id": "ds_v_platform_error_rates",
+      "name": "DevOrbit Platform Error & Budget Rates (BigQuery View)",
+      "connector": "BIGQUERY_STANDARD_SQL",
+      "dataset": "devorbyx_analytics",
+      "tableOrView": "v_platform_error_rates",
+      "partitionField": "date",
+      "fields": [
+        { "name": "date", "type": "DATE", "role": "DIMENSION" },
+        { "name": "total_runs", "type": "NUMBER", "role": "METRIC", "aggregation": "SUM" },
+        { "name": "successful_runs", "type": "NUMBER", "role": "METRIC", "aggregation": "SUM" },
+        { "name": "failure_count", "type": "NUMBER", "role": "METRIC", "aggregation": "SUM" },
+        {
+          "name": "budget_exhausted_halts",
+          "type": "NUMBER",
+          "role": "METRIC",
+          "aggregation": "SUM"
+        },
+        { "name": "auto_rejected_count", "type": "NUMBER", "role": "METRIC", "aggregation": "SUM" },
+        { "name": "user_rejected_count", "type": "NUMBER", "role": "METRIC", "aggregation": "SUM" },
+        { "name": "test_failed_count", "type": "NUMBER", "role": "METRIC", "aggregation": "SUM" },
+        {
+          "name": "rogue_agent_rollback_count",
+          "type": "NUMBER",
+          "role": "METRIC",
+          "aggregation": "SUM"
+        },
+        { "name": "cancelled_count", "type": "NUMBER", "role": "METRIC", "aggregation": "SUM" },
+        { "name": "failure_rate", "type": "PERCENT", "role": "METRIC", "aggregation": "AVG" },
+        {
+          "name": "budget_exhaustion_rate",
+          "type": "PERCENT",
+          "role": "METRIC",
+          "aggregation": "AVG"
+        },
+        { "name": "error_rate", "type": "PERCENT", "role": "METRIC", "aggregation": "AVG" }
+      ],
+      "calculatedFields": [
+        {
+          "name": "clean_completion_rate",
+          "formula": "1.0 - error_rate",
+          "type": "PERCENT",
+          "description": "Proportion of executions finishing without budget pause or pipeline fault."
+        }
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "pageIndex": 1,
+      "title": "Executive Summary",
+      "description": "High-level Monthly Recurring Revenue (MRR) indicators, total active organizations, and macro token consumption trends.",
+      "layout": {
+        "rows": [
+          {
+            "rowType": "SCORECARD_HEADER",
+            "widgets": [
+              {
+                "id": "card_mrr",
+                "type": "SCORECARD",
+                "title": "Monthly Recurring Revenue (MRR)",
+                "dataSource": "ds_v_daily_token_burn",
+                "metric": "mrr_contribution_usd",
+                "comparison": "PREVIOUS_PERIOD",
+                "format": "$#,##0.00"
+              },
+              {
+                "id": "card_active_orgs",
+                "type": "SCORECARD",
+                "title": "Total Active Organizations",
+                "dataSource": "ds_v_daily_token_burn",
+                "metric": "active_orgs_count",
+                "comparison": "PREVIOUS_PERIOD",
+                "format": "#,##0"
+              },
+              {
+                "id": "card_macro_token_vol",
+                "type": "SCORECARD",
+                "title": "Macro Token Consumption (30d)",
+                "dataSource": "ds_v_daily_token_burn",
+                "metric": "total_tokens_millions",
+                "unit": "M Tokens",
+                "comparison": "PREVIOUS_PERIOD",
+                "format": "#,##0.00 'M'"
+              },
+              {
+                "id": "card_total_cost",
+                "type": "SCORECARD",
+                "title": "Total LLM Spend",
+                "dataSource": "ds_v_daily_token_burn",
+                "metric": "total_cost_usd",
+                "comparison": "PREVIOUS_PERIOD",
+                "format": "$#,##0.00"
+              }
+            ]
+          },
+          {
+            "rowType": "TIME_SERIES_CHART",
+            "widgets": [
+              {
+                "id": "chart_macro_token_trends",
+                "type": "STACKED_BAR_CHART",
+                "title": "Daily Macro Token Consumption Trends by Organization Tier",
+                "dataSource": "ds_v_daily_token_burn",
+                "dimension": "date",
+                "breakdownDimension": "org_tier",
+                "metrics": ["total_tokens_millions"],
+                "sort": { "field": "date", "order": "ASCENDING" }
+              }
+            ]
+          },
+          {
+            "rowType": "DUAL_PANEL",
+            "widgets": [
+              {
+                "id": "chart_active_orgs_trend",
+                "type": "LINE_CHART",
+                "title": "Daily Active Organizations Trend",
+                "dataSource": "ds_v_daily_token_burn",
+                "dimension": "date",
+                "metrics": ["active_orgs_count"],
+                "sort": { "field": "date", "order": "ASCENDING" }
+              },
+              {
+                "id": "chart_tier_cost_distribution",
+                "type": "DONUT_CHART",
+                "title": "Cost Distribution by Organization Tier",
+                "dataSource": "ds_v_daily_token_burn",
+                "dimension": "org_tier",
+                "metrics": ["total_cost_usd"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "pageIndex": 2,
+      "title": "Infrastructure & Latency",
+      "description": "Line charts showing API response times, E2B/Modal sandbox provisioning durations, and queue wait times.",
+      "layout": {
+        "rows": [
+          {
+            "rowType": "SCORECARD_HEADER",
+            "widgets": [
+              {
+                "id": "card_p50_latency",
+                "type": "SCORECARD",
+                "title": "p50 Workflow Latency",
+                "dataSource": "ds_v_run_latency_percentiles",
+                "metric": "p50_duration_seconds",
+                "format": "#,##0.0 's'"
+              },
+              {
+                "id": "card_p90_latency",
+                "type": "SCORECARD",
+                "title": "p90 Workflow Latency",
+                "dataSource": "ds_v_run_latency_percentiles",
+                "metric": "p90_duration_seconds",
+                "format": "#,##0.0 's'"
+              },
+              {
+                "id": "card_p99_latency",
+                "type": "SCORECARD",
+                "title": "p99 Workflow Latency",
+                "dataSource": "ds_v_run_latency_percentiles",
+                "metric": "p99_duration_seconds",
+                "format": "#,##0.0 's'"
+              },
+              {
+                "id": "card_error_rate",
+                "type": "SCORECARD",
+                "title": "Platform Error Rate",
+                "dataSource": "ds_v_platform_error_rates",
+                "metric": "error_rate",
+                "format": "0.00%"
+              }
+            ]
+          },
+          {
+            "rowType": "TIME_SERIES_CHART",
+            "widgets": [
+              {
+                "id": "chart_latency_percentiles",
+                "type": "LINE_CHART",
+                "title": "Temporal Workflow Latency Trends (p50, p90, p99)",
+                "dataSource": "ds_v_run_latency_percentiles",
+                "dimension": "date",
+                "metrics": ["p50_duration_seconds", "p90_duration_seconds", "p99_duration_seconds"],
+                "referenceLines": [
+                  { "value": 300, "label": "5m Target SLA", "color": "#10B981" },
+                  { "value": 600, "label": "10m Critical Threshold", "color": "#EF4444" }
+                ],
+                "sort": { "field": "date", "order": "ASCENDING" }
+              }
+            ]
+          },
+          {
+            "rowType": "DUAL_PANEL",
+            "widgets": [
+              {
+                "id": "chart_failures_and_halts",
+                "type": "COLUMN_CHART",
+                "title": "Daily Failure Counts vs Budget-Exhaustion Halts",
+                "dataSource": "ds_v_platform_error_rates",
+                "dimension": "date",
+                "metrics": ["failure_count", "budget_exhausted_halts"],
+                "sort": { "field": "date", "order": "ASCENDING" }
+              },
+              {
+                "id": "table_failure_breakdown",
+                "type": "TABLE",
+                "title": "Platform Error Cause Breakdown",
+                "dataSource": "ds_v_platform_error_rates",
+                "dimensions": ["date"],
+                "metrics": [
+                  "auto_rejected_count",
+                  "test_failed_count",
+                  "user_rejected_count",
+                  "rogue_agent_rollback_count",
+                  "cancelled_count"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "pageIndex": 3,
+      "title": "Cost & Token Burn",
+      "description": "Time-series charts visualizing LLM cost accrual against API budget caps.",
+      "layout": {
+        "rows": [
+          {
+            "rowType": "SCORECARD_HEADER",
+            "widgets": [
+              {
+                "id": "card_cost_period",
+                "type": "SCORECARD",
+                "title": "Cumulative LLM Cost (30d)",
+                "dataSource": "ds_v_daily_token_burn",
+                "metric": "total_cost_usd",
+                "format": "$#,##0.00"
+              },
+              {
+                "id": "card_prompt_tokens",
+                "type": "SCORECARD",
+                "title": "Prompt Tokens Burned",
+                "dataSource": "ds_v_daily_token_burn",
+                "metric": "total_prompt_tokens",
+                "format": "#,##0"
+              },
+              {
+                "id": "card_completion_tokens",
+                "type": "SCORECARD",
+                "title": "Completion Tokens Generated",
+                "dataSource": "ds_v_daily_token_burn",
+                "metric": "total_completion_tokens",
+                "format": "#,##0"
+              },
+              {
+                "id": "card_budget_halts",
+                "type": "SCORECARD",
+                "title": "Total Budget Exhaustion Halts",
+                "dataSource": "ds_v_platform_error_rates",
+                "metric": "budget_exhausted_halts",
+                "format": "#,##0"
+              }
+            ]
+          },
+          {
+            "rowType": "TIME_SERIES_CHART",
+            "widgets": [
+              {
+                "id": "chart_cost_accrual_vs_cap",
+                "type": "LINE_CHART",
+                "title": "Daily LLM Cost Accrual vs API Daily Budget Caps",
+                "dataSource": "ds_v_daily_token_burn",
+                "dimension": "date",
+                "metrics": ["total_cost_usd"],
+                "referenceLines": [
+                  { "value": 50.0, "label": "Free Tier Hard Daily Cap ($50)", "color": "#F59E0B" },
+                  {
+                    "value": 500.0,
+                    "label": "Enterprise Soft Daily Cap ($500)",
+                    "color": "#3B82F6"
+                  },
+                  {
+                    "value": 1000.0,
+                    "label": "Platform Daily Hard Budget ($1000)",
+                    "color": "#EF4444"
+                  }
+                ],
+                "sort": { "field": "date", "order": "ASCENDING" }
+              }
+            ]
+          },
+          {
+            "rowType": "DUAL_PANEL",
+            "widgets": [
+              {
+                "id": "chart_prompt_vs_completion",
+                "type": "STACKED_AREA_CHART",
+                "title": "Prompt Tokens vs Completion Tokens Over Time",
+                "dataSource": "ds_v_daily_token_burn",
+                "dimension": "date",
+                "metrics": ["total_prompt_tokens", "total_completion_tokens"],
+                "sort": { "field": "date", "order": "ASCENDING" }
+              },
+              {
+                "id": "table_tier_burn_summary",
+                "type": "TABLE_HEATMAP",
+                "title": "Token Burn & Financial Summary by Tier",
+                "dataSource": "ds_v_daily_token_burn",
+                "dimensions": ["org_tier"],
+                "metrics": [
+                  "total_prompt_tokens",
+                  "total_completion_tokens",
+                  "total_tokens",
+                  "total_cost_usd",
+                  "active_orgs_count"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

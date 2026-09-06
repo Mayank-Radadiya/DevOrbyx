@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "policyName": "LookerStudioInternalAccessControl",
+  "version": "1.0.0",
+  "resourceType": "LOOKER_STUDIO_REPORT_AND_BIGQUERY_DATASET",
+  "governance": {
+    "allowedDomains": ["devorbit.ai", "devorbyx.com"],
+    "externalSharingAllowed": false,
+    "publicLinkAccessAllowed": false,
+    "dataExportAllowed": true,
+    "requireMFA": true
+  },
+  "lookerStudioReportPermissions": [
+    {
+      "role": "OWNER",
+      "granteeType": "GROUP",
+      "grantee": "data-platform-admins@devorbit.ai",
+      "description": "Full administrative ownership, schema editing, and connector lifecycle control."
+    },
+    {
+      "role": "EDITOR",
+      "granteeType": "GROUP",
+      "grantee": "bi-engineers@devorbit.ai",
+      "description": "Report authors, dashboard design modifications, and calculated field tuning."
+    },
+    {
+      "role": "VIEWER",
+      "granteeType": "GROUP",
+      "grantee": "engineering-team@devorbit.ai",
+      "description": "Engineering stakeholders: latency percentiles, error rates, and system stability."
+    },
+    {
+      "role": "VIEWER",
+      "granteeType": "GROUP",
+      "grantee": "product-team@devorbit.ai",
+      "description": "Product management: active organizations, tier adoption, and operational SLAs."
+    },
+    {
+      "role": "VIEWER",
+      "granteeType": "GROUP",
+      "grantee": "finance-ops@devorbit.ai",
+      "description": "Finance & executive leadership: MRR indicators, cloud token burn, and budget cap tracking."
+    }
+  ],
+  "bigqueryIamBindings": [
+    {
+      "datasetId": "devorbyx_analytics",
+      "role": "roles/bigquery.dataViewer",
+      "members": [
+        "group:engineering-team@devorbit.ai",
+        "group:product-team@devorbit.ai",
+        "group:finance-ops@devorbit.ai"
+      ],
+      "condition": {
+        "title": "RestrictedToAggregatedViews",
+        "description": "Only allow reading pre-aggregated views, blocking direct raw event scans to protect tenant code and control query costs.",
+        "expression": "resource.name.startsWith('projects/_/datasets/devorbyx_analytics/tables/v_')"
+      }
+    },
+    {
+      "datasetId": "devorbyx_analytics",
+      "role": "roles/bigquery.jobUser",
+      "members": [
+        "group:engineering-team@devorbit.ai",
+        "group:product-team@devorbit.ai",
+        "group:finance-ops@devorbit.ai"
+      ]
+    },
+    {
+      "datasetId": "devorbyx_analytics",
+      "role": "roles/bigquery.dataEditor",
+      "members": [
+        "serviceAccount:temporal-ingestion-worker@devorbit-analytics-prod.iam.gserviceaccount.com",
+        "group:data-platform-admins@devorbit.ai"
+      ]
+    }
+  ]
+}

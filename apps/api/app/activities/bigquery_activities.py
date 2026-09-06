@@ -35,6 +35,16 @@ RUNS_ANALYTICS_TABLE = "runs_analytics"
 TOKEN_BURN_TABLE = "token_burn_metrics"
 ORGANIZATION_ACTIVITY_TABLE = "organization_activity"
 
+VIEW_DAILY_TOKEN_BURN = "v_daily_token_burn"
+VIEW_RUN_LATENCY_PERCENTILES = "v_run_latency_percentiles"
+VIEW_PLATFORM_ERROR_RATES = "v_platform_error_rates"
+
+ALL_BIGQUERY_VIEWS: list[tuple[str, str]] = [
+    (VIEW_DAILY_TOKEN_BURN, "v_daily_token_burn.sql"),
+    (VIEW_RUN_LATENCY_PERCENTILES, "v_run_latency_percentiles.sql"),
+    (VIEW_PLATFORM_ERROR_RATES, "v_platform_error_rates.sql"),
+]
+
 PARTITION_FIELD = "created_at"
 
 
@@ -64,6 +74,21 @@ def _resolve_schema_path(filename: str) -> Path:
         if candidate.is_file():
             return candidate
     raise FileNotFoundError(f"BigQuery schema file '{filename}' not found in any search root")
+
+
+def _resolve_view_path(filename: str) -> Path:
+    """Finds SQL view file in repo relative to cwd, file location, or common root."""
+    search_roots = [
+        Path.cwd(),
+        Path(__file__).resolve().parents[4],  # repo root
+        Path(__file__).resolve().parents[3],
+        Path(__file__).resolve().parents[2],
+    ]
+    for root in search_roots:
+        candidate = root / "infra" / "bigquery" / "views" / filename
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(f"BigQuery SQL view file '{filename}' not found in any search root")
 
 
 def get_bigquery_client(
@@ -177,6 +202,75 @@ def ensure_table_exists(
             logger.warning("Table creation check caught: %s", err)
 
     return table_ref
+
+
+def ensure_view_exists(
+    client: bigquery.Client,
+    dataset_id: str,
+    view_name: str,
+    view_query: str,
+) -> bigquery.TableReference:
+    """Ensures BigQuery SQL view exists in dataset with updated query definition."""
+    dataset_ref = bigquery.DatasetReference(client.project, dataset_id)
+    view_ref = dataset_ref.table(view_name)
+    view = bigquery.Table(view_ref)
+    view.view_query = view_query
+
+    try:
+        existing = client.get_table(view_ref)
+        if getattr(existing, "table_type", None) == "VIEW":
+            existing.view_query = view_query
+            client.update_table(existing, ["view_query"])
+            logger.info("Updated BigQuery view '%s.%s'", dataset_id, view_name)
+        else:
+            logger.warning("Table '%s.%s' exists but is not a VIEW", dataset_id, view_name)
+    except NotFound:
+        try:
+            client.create_table(view, exists_ok=True)
+            logger.info("Created BigQuery view '%s.%s'", dataset_id, view_name)
+        except Exception as create_err:
+            logger.warning("View creation check caught: %s", create_err)
+    except Exception as err:
+        logger.warning("View check/update caught: %s", err)
+
+    return view_ref
+
+
+def deploy_bigquery_views(
+    client: bigquery.Client,
+    dataset_id: str,
+    views_to_deploy: list[tuple[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Deploys or updates all standard BigQuery views for Looker Studio dashboards."""
+    views = views_to_deploy or ALL_BIGQUERY_VIEWS
+    results: dict[str, Any] = {}
+
+    for view_name, sql_filename in views:
+        try:
+            view_path = _resolve_view_path(sql_filename)
+            raw_sql = view_path.read_text(encoding="utf-8")
+            customized_sql = raw_sql.replace("devorbyx_analytics", dataset_id)
+            ref = ensure_view_exists(
+                client=client,
+                dataset_id=dataset_id,
+                view_name=view_name,
+                view_query=customized_sql,
+            )
+            results[view_name] = {
+                "status": "success",
+                "view_name": view_name,
+                "dataset_id": dataset_id,
+                "table_ref": str(ref),
+            }
+        except Exception as exc:
+            logger.error("Failed deploying BigQuery view %s: %s", view_name, exc)
+            results[view_name] = {
+                "status": "error",
+                "view_name": view_name,
+                "error": str(exc),
+            }
+
+    return results
 
 
 # ---------------------------------------------------------------------------
@@ -607,15 +701,31 @@ async def load_bigquery_tables_activity(
         results[table_name] = res
         activity.heartbeat()
 
+    # Automatically ensure pre-aggregated Looker Studio views exist
+    if payload.get("deploy_views", True):
+        try:
+            views_res = deploy_bigquery_views(client=client, dataset_id=dataset_id)
+            results["views"] = views_res
+        except Exception as view_err:
+            logger.warning("Auto-deploying BigQuery views caught: %s", view_err)
+
     return results
 
 
 __all__ = [
+    "ALL_BIGQUERY_VIEWS",
     "ORGANIZATION_ACTIVITY_TABLE",
     "PARTITION_FIELD",
     "RUNS_ANALYTICS_TABLE",
     "TOKEN_BURN_TABLE",
+    "VIEW_DAILY_TOKEN_BURN",
+    "VIEW_PLATFORM_ERROR_RATES",
+    "VIEW_RUN_LATENCY_PERCENTILES",
+    "_resolve_schema_path",
+    "_resolve_view_path",
+    "deploy_bigquery_views",
     "ensure_table_exists",
+    "ensure_view_exists",
     "extract_bigquery_deltas_activity",
     "get_bigquery_client",
     "load_bigquery_tables_activity",
