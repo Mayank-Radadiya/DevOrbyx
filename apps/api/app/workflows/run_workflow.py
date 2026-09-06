@@ -446,6 +446,40 @@ class RunWorkflow:
                         if app_err is None:
                             raise
                         ea = app_err
+                        if ea.type == "ByokProviderError":
+                            # Task 163: tenant key rejected — clean terminal
+                            # state with a user-facing error, never a crash.
+                            # Retryable via retry_tests after fixing the key.
+                            try:
+                                await workflow.execute_activity(
+                                    teardown_sandbox_activity,
+                                    args=[input.run_id],
+                                    start_to_close_timeout=timedelta(minutes=5),
+                                    retry_policy=DEFAULT_RETRY,
+                                )
+                            except Exception:  # noqa: BLE001 - best-effort teardown
+                                pass
+                            await workflow.execute_activity(
+                                update_run_status_activity,
+                                args=[input.run_id, "test_failed", str(ea.message)],
+                                start_to_close_timeout=timedelta(minutes=1),
+                                retry_policy=DEFAULT_RETRY,
+                            )
+                            await workflow.execute_activity(
+                                record_run_event_activity,
+                                args=[
+                                    input.run_id,
+                                    "byok_provider_error",
+                                    f"BYOK Provider Error: {str(ea.message)[:300]}",
+                                ],
+                                start_to_close_timeout=timedelta(seconds=30),
+                                retry_policy=DEFAULT_RETRY,
+                            )
+                            return {
+                                "status": "test_failed",
+                                "run_id": input.run_id,
+                                "rejection_reason": str(ea.message)[:300],
+                            }
                         if ea.type == "SandboxCommandTimeout":
                             # Task 93: fatal — tear down, then mark cancelled.
                             await workflow.execute_activity(
@@ -514,6 +548,17 @@ class RunWorkflow:
                                 input.run_id,
                                 notify_exc,
                             )
+                        # Task 161: tear down sandbox compute while paused so
+                        # idle containers don't burn money; reprovision on resume.
+                        try:
+                            await workflow.execute_activity(
+                                teardown_sandbox_activity,
+                                args=[input.run_id],
+                                start_to_close_timeout=timedelta(minutes=5),
+                                retry_policy=DEFAULT_RETRY,
+                            )
+                        except Exception:  # noqa: BLE001 - best-effort teardown
+                            pass
                         await workflow.wait_condition(
                             lambda: (
                                 self._budget_resumed_by is not None
@@ -536,6 +581,13 @@ class RunWorkflow:
                             retry_policy=DEFAULT_RETRY,
                         )
                         self._budget_resumed_by = None
+                        # Task 161: reprovision sandbox torn down during the pause.
+                        await workflow.execute_activity(
+                            provision_sandbox_activity,
+                            args=[input.run_id, input.repo_id, input.triggered_by_user_id],
+                            start_to_close_timeout=timedelta(minutes=5),
+                            retry_policy=DEFAULT_RETRY,
+                        )
                         await workflow.execute_activity(
                             update_run_status_activity,
                             args=[input.run_id, "executing"],

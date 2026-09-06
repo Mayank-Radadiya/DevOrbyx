@@ -69,6 +69,28 @@ async def resolve_byok_api_key(
     return str(key) if key else None
 
 
+async def resolve_org_virtual_key(org_id: str | None) -> str | None:
+    """Task 161: decrypt the org's LiteLLM virtual key (provisioned by web on upgrade)."""
+    if not org_id:
+        return None
+    try:
+        pool = await get_db_pool()
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "SELECT litellm_key_encrypted FROM orgs WHERE id=$1::uuid",
+                uuid.UUID(org_id),
+            )
+        enc = row["litellm_key_encrypted"] if row else None
+        if not enc:
+            return None
+        from app.core.encryption import decrypt as _decrypt
+
+        return _decrypt(str(enc)) or None
+    except Exception:  # noqa: BLE001 — key lookup must never kill a call
+        logger.warning("org virtual-key lookup failed for org %s", org_id)
+        return None
+
+
 async def byok_request_fields(
     org_id: str | None,
     model_name: str,
@@ -81,10 +103,17 @@ async def byok_request_fields(
     configured with configurable_clientside_auth_params) while the Bearer
     token stays the platform key, keeping proxy auth and cost hooks uniform.
     Log ``key_source``, never the key itself.
+
+    Task 161: when no BYOK override exists, the org's provisioned LiteLLM
+    virtual key becomes the Bearer token so LiteLLM enforces per-org
+    max_budget natively (key_alias=org_id).
     """
     byok = await resolve_byok_api_key(org_id, model_name, override)
     if byok:
         return settings.LITELLM_MASTER_KEY, {"api_key": byok}, "byok"
+    virtual = await resolve_org_virtual_key(org_id)
+    if virtual:
+        return virtual, {}, "org_virtual_key"
     return settings.LITELLM_MASTER_KEY, {}, "platform_default"
 
 
@@ -272,6 +301,11 @@ async def call_litellm_json[T: BaseModel](
                     }
 
                 if response.status_code == 429:
+                    # Task 161: LiteLLM native virtual-key budget rejections
+                    # arrive as 429 "Budget has been exceeded" — not retryable.
+                    if "budget" in response.text.lower():
+                        logger.error("LiteLLM budget exceeded HTTP 429: %s", response.text[:300])
+                        break
                     retry_after = response.headers.get("Retry-After")
                     if retry_after and retry_after.replace(".", "", 1).isdigit():
                         delay = float(retry_after)
@@ -325,4 +359,9 @@ async def call_litellm_json[T: BaseModel](
     }
 
 
-__all__ = ["call_litellm_json", "byok_request_fields", "resolve_byok_api_key"]
+__all__ = [
+    "call_litellm_json",
+    "byok_request_fields",
+    "resolve_byok_api_key",
+    "resolve_org_virtual_key",
+]

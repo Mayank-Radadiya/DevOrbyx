@@ -449,6 +449,13 @@
       "when": 1788632040773,
       "tag": "0063_orgs_stripe_unique_idx",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1788665341858,
+      "tag": "0064_orgs_litellm_key",
+      "breakpoints": true
     }
   ]
 }

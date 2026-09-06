@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
-import { db, budgetCaps, repos, runs } from "@/db";
+import { db, budgetCaps, orgs, repos, runs } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
+import { provisionOrgKey } from "@/lib/litellm-admin";
 import { signalRunWorkflow } from "@/lib/temporal";
 import { z } from "zod";
 
@@ -79,6 +80,15 @@ export const POST = withRole("maintainer", async (req, { user, orgId, params }) 
   }
 
   try {
+    // Task 161: ensure a fresh virtual key exists before resuming spend.
+    const [org] = await db
+      .select({ plan: orgs.plan, keyId: orgs.litellmKeyId, enc: orgs.litellmKeyEncrypted })
+      .from(orgs)
+      .where(eq(orgs.id, orgId))
+      .limit(1);
+    if (org && (!org.keyId || !org.enc)) {
+      await provisionOrgKey(orgId, org.plan).catch(() => undefined);
+    }
     await signalRunWorkflow(runId, "resume_budget", user.id);
   } catch (error: unknown) {
     const err = error as { name?: string; message?: string };

@@ -44,6 +44,8 @@ export const orgs = pgTable(
     plan: varchar("plan", { length: 64 }).default("free"),
     stripeCustomerId: varchar("stripe_customer_id", { length: 255 }),
     stripeSubscriptionId: varchar("stripe_subscription_id", { length: 255 }),
+    litellmKeyId: varchar("litellm_key_id", { length: 255 }),
+    litellmKeyEncrypted: varchar("litellm_key_encrypted", { length: 1024 }),
     onboardingCompleted: boolean("onboarding_completed").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
