@@ -13,6 +13,7 @@ from typing import Any
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
+from app.activities.byok_activities import resolve_execution_byok
 from app.core.config import settings
 from app.core.database import get_db_pool
 from app.core.events import emit_event
@@ -20,6 +21,7 @@ from app.core.litellm import resolve_run_model
 from app.retrieval.search import embed_query, search_repository
 from app.services.agent_loop import (
     AgentBudgetExceededError,
+    ByokProviderError,
     SandboxCommandTimeoutError,
     run_agent_loop,
 )
@@ -133,6 +135,21 @@ async def execute_agent_loop_activity(
         workspace_path=workspace_dir_for(run_id),
     )
 
+    # Task 163: flag BYOK executions so cost dashboards skip them (platform
+    # bears no token cost). Key material stays in worker memory only.
+    _byok_org = str(row["org_id"]) if row["org_id"] else None
+    _, _byok_key = await resolve_execution_byok(_byok_org, resolved_model)
+    if _byok_key:
+        _flag_conn = await pool.acquire()
+        try:
+            await _flag_conn.execute(
+                "UPDATE runs SET is_byok_execution = TRUE WHERE id=$1::uuid",
+                uuid.UUID(run_id),
+            )
+        finally:
+            await pool.release(_flag_conn)
+        logger.info("Run %s flagged as BYOK execution", run_id)
+
     provider = get_sandbox_provider()
     handle = SandboxHandle(
         provider=provider.name,
@@ -194,6 +211,15 @@ async def execute_agent_loop_activity(
             f"steps_completed={step_counter['n']}",
             non_retryable=True,
             type="BudgetLimitExceeded",
+        ) from None
+    except ByokProviderError as exc:
+        # Task 163: tenant key rejected — typed non-retryable so the workflow
+        # records a clean user-facing error instead of crashing the worker.
+        # Key material never leaves this message (provider status + body only).
+        raise ApplicationError(
+            str(exc)[:300],
+            non_retryable=True,
+            type="ByokProviderError",
         ) from None
     except SandboxCommandTimeoutError as exc:
         # Task 93: per-command timeout is fatal — the workflow tears down.

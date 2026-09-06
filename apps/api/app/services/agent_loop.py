@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 
+from app.activities.byok_activities import resolve_execution_byok
 from app.core.config import settings
 from app.core.litellm import byok_request_fields
 from app.services import tools
@@ -29,6 +30,87 @@ class AgentBudgetExceededError(RuntimeError):
 
 class SandboxCommandTimeoutError(RuntimeError):
     """A sandbox command exceeded its per-command timeout (Task 93)."""
+
+
+class ByokProviderError(RuntimeError):
+    """Tenant BYOK key rejected by the provider (401/quota). Never carries key material."""
+
+
+# Task 163 Path B: direct provider endpoints for BYOK bypass (no LiteLLM proxy).
+OPENAI_API_BASE = "https://api.openai.com/v1"
+ANTHROPIC_API_BASE = "https://api.anthropic.com/v1"
+ANTHROPIC_VERSION = "2023-06-01"
+
+
+def _bare_model(model_name: str) -> str:
+    """Strip LiteLLM provider prefixes for direct provider calls."""
+    for prefix in ("openai/", "anthropic/"):
+        if model_name.startswith(prefix):
+            return model_name[len(prefix) :]
+    return model_name
+
+
+def _is_byok_auth_failure(status_code: int, body: str) -> bool:
+    lowered = body.lower()
+    if status_code in (401, 403):
+        return True
+    if status_code == 429 and any(
+        s in lowered for s in ("insufficient", "quota", "billing", "credit")
+    ):
+        return True
+    return False
+
+
+async def _direct_provider_call(
+    messages: list[dict[str, str]],
+    *,
+    provider: str,
+    model_name: str,
+    api_key: str,
+) -> str:
+    """Single direct provider chat call (Task 163 Path B).
+    Raises ByokProviderError on key failure.
+    """
+    bare = _bare_model(model_name)
+    async with httpx.AsyncClient(timeout=60) as client:
+        if provider == "anthropic":
+            system_parts = [m["content"] for m in messages if m.get("role") == "system"]
+            convo = [m for m in messages if m.get("role") != "system"]
+            payload: dict[str, Any] = {
+                "model": bare,
+                "max_tokens": 2048,
+                "temperature": AGENT_LLM_TEMPERATURE,
+                "messages": convo,
+            }
+            if system_parts:
+                payload["system"] = "\n".join(system_parts)
+            res = await client.post(
+                f"{ANTHROPIC_API_BASE}/messages",
+                headers={"x-api-key": api_key, "anthropic-version": ANTHROPIC_VERSION},
+                json=payload,
+            )
+            if _is_byok_auth_failure(res.status_code, res.text):
+                raise ByokProviderError(
+                    f"BYOK Provider Error ({provider} {res.status_code}): {res.text[:200]}"
+                )
+            res.raise_for_status()
+            blocks = res.json().get("content") or []
+            return "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+        res = await client.post(
+            f"{OPENAI_API_BASE}/chat/completions",
+            headers={"Authorization": f"Bearer {api_key}"},
+            json={
+                "model": bare,
+                "messages": messages,
+                "temperature": AGENT_LLM_TEMPERATURE,
+            },
+        )
+        if _is_byok_auth_failure(res.status_code, res.text):
+            raise ByokProviderError(
+                f"BYOK Provider Error ({provider} {res.status_code}): {res.text[:200]}"
+            )
+        res.raise_for_status()
+        return res.json()["choices"][0]["message"]["content"]
 
 
 # ponytail: RUN_AGENT_LLM_STUB is a documented test hook — when set it must be a
@@ -91,6 +173,31 @@ async def _default_llm(
         idx = _STUB_STATE["i"]
         _STUB_STATE["i"] = idx + 1
         return json.dumps(actions[min(idx, len(actions) - 1)])
+
+    # Task 163 Path B: tenant BYOK key present → direct provider API call,
+    # bypassing the LiteLLM proxy and platform budget metering entirely.
+    # Provider mismatch falls through to Path A (platform billing) below.
+    byok_provider, byok_key = await resolve_execution_byok(
+        (metadata or {}).get("org_id"), model_name or settings.RUN_PLAN_MODEL
+    )
+    if byok_key and byok_provider in ("openai", "anthropic"):
+        logger.info("BYOK direct call provider=%s model=%s", byok_provider, model_name)
+        last_byok_exc: Exception | None = None
+        for attempt in range(3):
+            if attempt:
+                await asyncio.sleep(min(30, 10 * attempt))
+            try:
+                return await _direct_provider_call(
+                    messages,
+                    provider=byok_provider,
+                    model_name=model_name or settings.RUN_PLAN_MODEL,
+                    api_key=byok_key,
+                )
+            except ByokProviderError:
+                raise
+            except (httpx.HTTPStatusError, httpx.TransportError) as exc:
+                last_byok_exc = exc
+        raise last_byok_exc  # type: ignore[misc]
 
     base = settings.LITELLM_PROXY_URL or "http://localhost:4000"
     # ponytail: fixed 3-try backoff; swap to tenacity if retry policy grows

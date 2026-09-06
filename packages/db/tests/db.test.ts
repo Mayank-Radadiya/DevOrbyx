@@ -822,6 +822,7 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.sandboxId).toBeDefined();
     expect(columns.modelName).toBeDefined();
     expect(columns.totalCost).toBeDefined();
+    expect(columns.isByokExecution).toBeDefined();
     expect(columns.createdAt).toBeDefined();
     expect(columns.updatedAt).toBeDefined();
 
@@ -844,6 +845,8 @@ describe("@devorbyx/web db schema suite", () => {
     expect(columns.modelName.default).toBe("unassigned");
     expect(columns.totalCost.notNull).toBe(true);
     expect(columns.totalCost.default).toBe("0.000000");
+    expect(columns.isByokExecution.notNull).toBe(true);
+    expect(columns.isByokExecution.default).toBe(false);
     expect(columns.createdAt.notNull).toBe(true);
     expect(columns.updatedAt.notNull).toBe(true);
   });
