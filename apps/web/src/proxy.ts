@@ -3,6 +3,8 @@ import { getSessionCookie } from "better-auth/cookies";
 import { getMaintenanceMode, isMaintenanceExemptPath } from "@/lib/maintenance";
 import { rateLimit } from "@/lib/rate-limit";
 import { isNetworkDenied } from "@/lib/ip-allowlist";
+import { auth } from "@/lib/auth";
+import { getCurrentLegalVersion } from "@/lib/legal";
 
 /**
  * Route Protection & Request Interceptor Proxy
@@ -112,6 +114,40 @@ export async function proxy(request: NextRequest) {
     if (!sessionCookie) {
       const signInUrl = new URL("/sign-in", request.url);
       signInUrl.searchParams.set("callbackUrl", pathname + request.nextUrl.search);
+      return NextResponse.redirect(signInUrl);
+    }
+  }
+
+  // 3.5 Legal Consent Enforcer (Task 183)
+  // Blocks interactive frontend routes (/dashboard/*) if an authenticated user
+  // has missing or outdated legal agreement acceptance.
+  // API routes (/api/*) and webhooks are strictly exempt.
+  const isDashboardRoute = pathname === "/dashboard" || pathname.startsWith("/dashboard/");
+  if (isDashboardRoute && sessionCookie) {
+    try {
+      const session = await auth.api.getSession({ headers: request.headers });
+      if (session?.user) {
+        const userLegalVersion =
+          (session.user as any).legalDocumentVersion ??
+          (session.user as any).legal_document_version;
+        const currentLegalVersion = getCurrentLegalVersion();
+
+        if (!userLegalVersion || userLegalVersion !== currentLegalVersion) {
+          const consentUrl = new URL("/legal-consent", request.url);
+          consentUrl.searchParams.set("callbackUrl", pathname + request.nextUrl.search);
+          return NextResponse.redirect(consentUrl, 307);
+        }
+      }
+    } catch {
+      // Fail open on unexpected error
+    }
+  }
+
+  // Guard /legal-consent: unauthenticated users must sign in first
+  if (pathname === "/legal-consent") {
+    if (!sessionCookie) {
+      const signInUrl = new URL("/sign-in", request.url);
+      signInUrl.searchParams.set("callbackUrl", "/legal-consent");
       return NextResponse.redirect(signInUrl);
     }
   }

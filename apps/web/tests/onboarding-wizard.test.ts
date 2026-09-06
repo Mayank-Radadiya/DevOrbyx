@@ -1,6 +1,7 @@
 import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { GET as githubSetupGet } from "../src/app/api/github/setup/route";
+import { POST as createOrgPost } from "../src/app/api/orgs/route";
 import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
 import * as syncModule from "../src/lib/github/sync";
@@ -124,6 +125,53 @@ describe("Task 170: Self-Serve Onboarding Wizard", () => {
       const location = res.headers.get("location") ?? "";
       expect(location).toContain(`/dashboard/${testOrgSlug}/settings/github?sync=success`);
       expect(location).not.toContain("/onboarding");
+    });
+  });
+
+  describe("Step 1 — org creation records legal consent implicitly (Task 183)", () => {
+    it("updates user with legal document version and timestamps upon creating an org", async () => {
+      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValue({
+        user: { id: testUserId, email: "owner@wizard.co" },
+        session: { id: "sess_wizard_1" },
+      });
+
+      let updatedUserValues: any = null;
+
+      const txMock = {
+        insert: () => ({
+          values: () => ({
+            returning: async () => [{ id: testOrgId, name: "New Co", slug: "new-co" }],
+          }),
+        }),
+        update: () => ({
+          set: (vals: Record<string, unknown>) => {
+            updatedUserValues = vals;
+            return {
+              where: async () => [{ id: testUserId }],
+            };
+          },
+        }),
+      };
+
+      const txSpy = spyOn(db, "transaction").mockImplementation(async (cb: any) => {
+        return cb(txMock);
+      });
+
+      try {
+        const req = new NextRequest("http://localhost:3000/api/orgs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "New Co", slug: "new-co" }),
+        });
+
+        const res = await createOrgPost(req, { params: Promise.resolve({}) });
+        expect(res.status).toBe(201);
+        expect(updatedUserValues).toBeDefined();
+        expect(updatedUserValues?.legalDocumentVersion).toBe("v1.0.0");
+      } finally {
+        getSessionSpy.mockRestore();
+        txSpy.mockRestore();
+      }
     });
   });
 });

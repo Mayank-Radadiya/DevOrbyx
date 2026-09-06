@@ -3,11 +3,14 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import Link from "next/link";
 import { AlertCircle, ArrowRight, Building2, Globe, Loader2 } from "lucide-react";
 import { createOrgSchema, type CreateOrgInput, slugify } from "@/lib/validations/org";
 import { handleApiError } from "@/lib/utils/error-handler";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { LEGAL_PATHS } from "@/lib/legal";
 import type { WizardOrg } from "./wizard";
 
 interface StepOrgProps {
@@ -24,6 +27,8 @@ interface StepOrgProps {
 export function StepOrg({ initialOrg, onOrgCreated }: StepOrgProps) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [isSlugManuallyEdited, setIsSlugManuallyEdited] = useState(false);
+  const [tosAccepted, setTosAccepted] = useState(false);
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
 
   const {
     register,
@@ -55,8 +60,20 @@ export function StepOrg({ initialOrg, onOrgCreated }: StepOrgProps) {
   };
 
   const onSubmit = async (values: CreateOrgInput) => {
+    if (!tosAccepted || !privacyAccepted) {
+      setServerError("You must accept both the Terms of Service and Privacy Policy to continue.");
+      return;
+    }
+
     setServerError(null);
     try {
+      // Record user consent explicitly
+      fetch("/api/users/me/consent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tosAccepted: true, privacyAccepted: true }),
+      }).catch(() => {});
+
       const response = await fetch("/api/orgs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -198,9 +215,60 @@ export function StepOrg({ initialOrg, onOrgCreated }: StepOrgProps) {
         )}
       </div>
 
+      {/* Task 183: Terms of Service & Privacy Policy Acceptance Checkboxes */}
+      <div className="space-y-3 rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-3.5 dark:border-white/8 dark:bg-white/2">
+        <div className="flex items-start gap-2.5">
+          <Checkbox
+            id="wizard-tos-checkbox"
+            checked={tosAccepted}
+            onCheckedChange={setTosAccepted}
+            disabled={isSubmitting}
+            data-testid="wizard-tos-checkbox"
+          />
+          <label
+            htmlFor="wizard-tos-checkbox"
+            className="cursor-pointer text-xs text-zinc-700 dark:text-zinc-300 select-none leading-relaxed"
+          >
+            I accept the{" "}
+            <Link
+              href={LEGAL_PATHS.tos}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-blue-600 underline underline-offset-2 hover:text-blue-500 dark:text-blue-400"
+            >
+              Terms of Service
+            </Link>
+          </label>
+        </div>
+
+        <div className="flex items-start gap-2.5">
+          <Checkbox
+            id="wizard-privacy-checkbox"
+            checked={privacyAccepted}
+            onCheckedChange={setPrivacyAccepted}
+            disabled={isSubmitting}
+            data-testid="wizard-privacy-checkbox"
+          />
+          <label
+            htmlFor="wizard-privacy-checkbox"
+            className="cursor-pointer text-xs text-zinc-700 dark:text-zinc-300 select-none leading-relaxed"
+          >
+            I accept the{" "}
+            <Link
+              href={LEGAL_PATHS.privacy}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-blue-600 underline underline-offset-2 hover:text-blue-500 dark:text-blue-400"
+            >
+              Privacy Policy
+            </Link>
+          </label>
+        </div>
+      </div>
+
       <Button
         type="submit"
-        disabled={isSubmitting}
+        disabled={isSubmitting || !tosAccepted || !privacyAccepted}
         className="w-full"
         data-testid="step-org-submit-btn"
       >
