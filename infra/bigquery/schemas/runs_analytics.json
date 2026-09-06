@@ -1,0 +1,128 @@
+[
+  {
+    "name": "id",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Unique identifier of the run (UUID)"
+  },
+  {
+    "name": "org_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Organization UUID"
+  },
+  {
+    "name": "repo_id",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Repository UUID"
+  },
+  {
+    "name": "issue_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Associated Issue UUID"
+  },
+  {
+    "name": "triggered_by_user_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "UUID of user who triggered the run"
+  },
+  {
+    "name": "approved_by_user_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "UUID of user who approved the run"
+  },
+  {
+    "name": "status",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Run execution lifecycle status"
+  },
+  {
+    "name": "temporal_workflow_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Temporal execution workflow ID"
+  },
+  {
+    "name": "plan",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Stringified JSON execution plan payload"
+  },
+  {
+    "name": "plan_edit_history",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Stringified JSON plan edit history"
+  },
+  {
+    "name": "rejection_reason",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Rejection reason if run was rejected at Gate A/B"
+  },
+  {
+    "name": "pr_url",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Generated GitHub PR URL"
+  },
+  {
+    "name": "pr_number",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Generated GitHub PR number"
+  },
+  {
+    "name": "branch_name",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Target git branch name"
+  },
+  {
+    "name": "sandbox_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Sandbox container or VM ID"
+  },
+  {
+    "name": "model_name",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Foundation LLM model name"
+  },
+  {
+    "name": "total_cost",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Total execution cost in USD"
+  },
+  {
+    "name": "is_byok_execution",
+    "type": "BOOLEAN",
+    "mode": "NULLABLE",
+    "description": "Whether run used Bring Your Own Key"
+  },
+  {
+    "name": "created_at",
+    "type": "TIMESTAMP",
+    "mode": "REQUIRED",
+    "description": "Timestamp when run was created (Partitioning column)"
+  },
+  {
+    "name": "updated_at",
+    "type": "TIMESTAMP",
+    "mode": "NULLABLE",
+    "description": "Timestamp when run was last updated"
+  },
+  {
+    "name": "synced_at",
+    "type": "TIMESTAMP",
+    "mode": "NULLABLE",
+    "description": "Timestamp when record was ingested into BigQuery"
+  }
+]

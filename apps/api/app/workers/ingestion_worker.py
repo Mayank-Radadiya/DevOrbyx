@@ -14,6 +14,11 @@ from app.activities.audit_streaming import (
     deactivate_audit_destination_activity,
     stream_audit_log_activity,
 )
+from app.activities.bigquery_activities import (
+    extract_bigquery_deltas_activity,
+    load_bigquery_tables_activity,
+    transform_bigquery_deltas_activity,
+)
 from app.activities.budget_activities import rotate_budget_periods_activity
 from app.activities.commit_summary import generate_commit_summary_activity
 from app.activities.custom_rules import (
@@ -160,6 +165,11 @@ from app.workers.worker_health import (
     start_health_server,
 )
 from app.workflows.audit_streaming_workflow import AuditStreamingWorkflow
+from app.workflows.bigquery_sync_workflow import (
+    BIGQUERY_SYNC_SCHEDULE_ID,
+    BigQuerySyncWorkflow,
+    ensure_bigquery_sync_schedule,
+)
 from app.workflows.budget_rotation_workflow import (
     SCHEDULE_ID as BUDGET_ROTATION_SCHEDULE_ID,
 )
@@ -312,6 +322,9 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     extract_archivable_batches_activity,
     upload_archive_batch_activity,
     purge_archived_batches_activity,
+    extract_bigquery_deltas_activity,
+    transform_bigquery_deltas_activity,
+    load_bigquery_tables_activity,
 ]
 
 
@@ -340,6 +353,7 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     RepositoryIndexWorkflow,
     IncrementalIndexWorkflow,
     LogRetentionWorkflow,
+    BigQuerySyncWorkflow,
 ]
 
 
@@ -450,6 +464,15 @@ async def run_ingestion_worker(
     except Exception as sched_err:
         logger.warning(
             "Failed to ensure audit-log-archive schedule; continuing without it: %s",
+            sched_err,
+        )
+
+    try:
+        await ensure_bigquery_sync_schedule(client, task_queue=tq)
+        logger.info("BigQuery sync cron schedule ensured ('%s')", BIGQUERY_SYNC_SCHEDULE_ID)
+    except Exception as sched_err:
+        logger.warning(
+            "Failed to ensure BigQuery sync schedule; continuing without it: %s",
             sched_err,
         )
 

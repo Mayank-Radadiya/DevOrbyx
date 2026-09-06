@@ -86,6 +86,13 @@ class Settings(BaseSettings):
     AUDIT_ARCHIVE_RETENTION_DAYS: int = 90
     AUDIT_ARCHIVE_PRESIGN_EXPIRES_SECONDS: int = 86400  # 24h auditor download windows
 
+    # BigQuery Data Warehousing (Task 189)
+    BIGQUERY_PROJECT_ID: str | None = None
+    BIGQUERY_DATASET_ID: str = "devorbyx_analytics"
+    BIGQUERY_LOCATION: str = "US"
+    BIGQUERY_CREDENTIALS_JSON: str | None = None
+    BIGQUERY_CREDENTIALS_PATH: str | None = None
+
     # Error Tracking & Application Monitoring (Sentry / Task 121)
     SENTRY_DSN: str | None = None
     NEXT_PUBLIC_SENTRY_DSN: str | None = None

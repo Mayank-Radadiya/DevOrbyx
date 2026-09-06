@@ -94,6 +94,13 @@ class TemporalWorkerSettings(BaseSettings):
     SENTRY_DSN: str | None = None
     SENTRY_ENVIRONMENT: str | None = None
 
+    # BigQuery Data Warehousing (Task 189)
+    BIGQUERY_PROJECT_ID: str | None = None
+    BIGQUERY_DATASET_ID: str = "devorbyx_analytics"
+    BIGQUERY_LOCATION: str = "US"
+    BIGQUERY_CREDENTIALS_JSON: str | None = None
+    BIGQUERY_CREDENTIALS_PATH: str | None = None
+
     @model_validator(mode="after")
     def validate_production_constraints(self) -> TemporalWorkerSettings:
         is_prod = (
