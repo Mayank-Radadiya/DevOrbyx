@@ -521,6 +521,7 @@ export const runs = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id").references(() => orgs.id, { onDelete: "cascade" }),
     repoId: uuid("repo_id")
       .notNull()
       .references(() => repos.id, { onDelete: "cascade" }),
@@ -548,6 +549,8 @@ export const runs = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
   (t) => [
+    index("runs_org_id_idx").on(t.orgId),
+    index("runs_org_id_status_idx").on(t.orgId, t.status),
     index("runs_repo_id_created_at_idx").on(t.repoId, t.createdAt),
     index("runs_repo_id_status_idx").on(t.repoId, t.status),
     index("runs_issue_id_idx").on(t.issueId),
@@ -580,6 +583,7 @@ export const agentEventLogs = pgTable(
     costDelta: numeric("cost_delta", { precision: 10, scale: 6 }).default("0.000000").notNull(),
   },
   (t) => [
+    index("agent_event_logs_run_id_idx").on(t.runId),
     index("agent_event_logs_run_id_timestamp_idx").on(t.runId, t.timestamp),
     index("agent_event_logs_org_timestamp_idx").on(t.orgId, t.timestamp.desc()),
   ]
@@ -2027,6 +2031,10 @@ export const issuesRelations = relations(issues, ({ one, many }) => ({
 }));
 
 export const runsRelations = relations(runs, ({ one, many }) => ({
+  org: one(orgs, {
+    fields: [runs.orgId],
+    references: [orgs.id],
+  }),
   repo: one(repos, {
     fields: [runs.repoId],
     references: [repos.id],

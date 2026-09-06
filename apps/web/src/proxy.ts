@@ -127,9 +127,10 @@ export async function proxy(request: NextRequest) {
     try {
       const session = await auth.api.getSession({ headers: request.headers });
       if (session?.user) {
+        const userObj = session.user as Record<string, unknown>;
         const userLegalVersion =
-          (session.user as any).legalDocumentVersion ??
-          (session.user as any).legal_document_version;
+          (userObj.legalDocumentVersion as string | undefined) ??
+          (userObj.legal_document_version as string | undefined);
         const currentLegalVersion = getCurrentLegalVersion();
 
         if (!userLegalVersion || userLegalVersion !== currentLegalVersion) {
@@ -160,6 +161,7 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  request.headers.set("x-ratelimit-checked", "true");
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-ratelimit-checked", "true");
 
