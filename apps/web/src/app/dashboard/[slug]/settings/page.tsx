@@ -24,6 +24,7 @@ import { Badge } from "@/components/ui/badge";
 import { MembersTable } from "@/components/orgs/members-table";
 import { GitHubIntegrationCard } from "@/components/orgs/github-integration-card";
 import { InstallGitHubAppButton } from "@/components/orgs/install-github-app-button";
+import { DangerZone } from "@/components/settings/danger-zone";
 
 export const dynamic = "force-dynamic";
 
@@ -435,6 +436,9 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
             />
           </CardContent>
         </Card>
+
+        {/* Danger Zone (Task 182: GDPR/CCPA Automated Deletion) */}
+        <DangerZone orgId={org.id} orgSlug={org.slug} currentUserRole={currentUserRole} />
       </div>
     </div>
   );

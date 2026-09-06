@@ -25,6 +25,13 @@ from app.activities.data_export import (
     generate_and_upload_export_file_activity,
     notify_user_data_export_activity,
 )
+from app.activities.deletion_activities import (
+    cancel_org_active_runs_activity,
+    chunked_vector_purge_activity,
+    final_purge_org_activity,
+    record_compliance_audit_activity,
+    relational_cascade_delete_activity,
+)
 from app.activities.dependency_scanning import (
     fetch_and_parse_lockfiles_activity,
     find_lockfiles_activity,
@@ -156,6 +163,7 @@ from app.workflows.budget_rotation_workflow import (
 )
 from app.workflows.custom_rule_scan_workflow import CustomRuleScanWorkflow
 from app.workflows.data_export_workflow import DataExportWorkflow
+from app.workflows.deletion_workflow import OrganizationDeletionWorkflow
 from app.workflows.dependency_scanning_workflow import DependencyScanWorkflow
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
@@ -285,6 +293,11 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     ingest_embed_and_upsert_activity,
     teardown_sandbox_and_cleanup_activity,
     update_repo_ingestion_status_activity,
+    cancel_org_active_runs_activity,
+    chunked_vector_purge_activity,
+    relational_cascade_delete_activity,
+    final_purge_org_activity,
+    record_compliance_audit_activity,
 ]
 
 
@@ -300,6 +313,7 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     DataRetentionWorkflow,
     DailyRetentionSweepWorkflow,
     OrgPurgeWorkflow,
+    OrganizationDeletionWorkflow,
     RepoDisconnectCleanupWorkflow,
     UserPurgeWorkflow,
     AuditStreamingWorkflow,

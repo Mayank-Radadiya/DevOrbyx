@@ -20,6 +20,7 @@ import {
   chunkTypeZodSchema,
   codeEmbeddings,
   codeEmbeddingsRelations,
+  complianceLogs,
   customRules,
   customRulesRelations,
   customRuleSeverityEnum,
@@ -1288,6 +1289,28 @@ describe("@devorbyx/web db schema suite", () => {
     expect(logColumns.customRuleId).toBeDefined();
     expect(logColumns.source).toBeDefined();
     expect(logColumns.guardrailId.notNull).toBe(false);
+  });
+
+  it("defines compliance_logs table with expected columns and configuration (Task 182)", () => {
+    const columns = getTableColumns(complianceLogs);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.action).toBeDefined();
+    expect(columns.status).toBeDefined();
+    expect(columns.timestamp).toBeDefined();
+    expect(columns.metadata).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.action.notNull).toBe(true);
+    expect(columns.status.notNull).toBe(true);
+    expect(columns.timestamp.notNull).toBe(true);
+    expect(columns.createdAt.notNull).toBe(true);
+
+    const config = getTableConfig(complianceLogs);
+    const indexNames = config.indexes.map((idx) => idx.config.name);
+    expect(indexNames).toContain("compliance_logs_action_idx");
+    expect(indexNames).toContain("compliance_logs_timestamp_idx");
   });
 
   it("enforces unique constraint on users.github_id in postgres", async () => {

@@ -2602,3 +2602,33 @@ export const insertWaitlistEntrySchema = createInsertSchema(waitlistEntries);
 export const selectWaitlistEntrySchema = createSelectSchema(waitlistEntries);
 export type InsertWaitlistEntry = InferInsertModel<typeof waitlistEntries>;
 export type SelectWaitlistEntry = InferSelectModel<typeof waitlistEntries>;
+
+/**
+ * Task 182: Compliance Logs table — Anonymous system-level compliance audit trail
+ * for GDPR/CCPA "Right to be Forgotten" erasures and statutory audit proofs.
+ * Security invariant: NEVER store PII in this table.
+ */
+export const complianceLogs = pgTable(
+  "compliance_logs",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    action: varchar("action", { length: 64 }).notNull(),
+    status: varchar("status", { length: 64 }).notNull().default("completed"),
+    timestamp: timestamp("timestamp", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("compliance_logs_action_idx").on(t.action),
+    index("compliance_logs_timestamp_idx").on(t.timestamp),
+  ]
+);
+
+export type ComplianceLog = InferSelectModel<typeof complianceLogs>;
+export type NewComplianceLog = InferInsertModel<typeof complianceLogs>;
+export const insertComplianceLogSchema = createInsertSchema(complianceLogs);
+export const selectComplianceLogSchema = createSelectSchema(complianceLogs);
+export type InsertComplianceLog = InferInsertModel<typeof complianceLogs>;
+export type SelectComplianceLog = InferSelectModel<typeof complianceLogs>;

@@ -197,6 +197,29 @@ export const DELETE = withRole("owner", async (_req: NextRequest, { user, orgId 
           { status: 502 }
         );
       }
+    } else if (org.stripeCustomerId) {
+      try {
+        const stripe = getStripeClient() as {
+          subscriptions?: {
+            cancel: (id: string) => Promise<unknown>;
+            list?: (params: {
+              customer: string;
+              status?: string;
+            }) => Promise<{ data?: Array<{ id: string }> }>;
+          };
+        };
+        if (typeof stripe.subscriptions?.list === "function") {
+          const subs = await stripe.subscriptions.list({
+            customer: org.stripeCustomerId,
+            status: "active",
+          });
+          for (const sub of subs.data || []) {
+            await stripe.subscriptions.cancel(sub.id);
+          }
+        }
+      } catch (error: unknown) {
+        console.warn("[Org Delete API] Stripe customer subscriptions check warning:", error);
+      }
     }
 
     await db
@@ -227,10 +250,30 @@ export const DELETE = withRole("owner", async (_req: NextRequest, { user, orgId 
       console.error("[Org Delete API] Failed to enqueue org purge workflow:", error);
     }
 
-    return NextResponse.json(
-      { success: true, graceDays: 30, purgeEnqueued, workflowId },
+    const response = NextResponse.json(
+      {
+        success: true,
+        graceDays: 30,
+        purgeEnqueued,
+        workflowId,
+        redirectTo: "/onboarding",
+      },
       { status: 202 }
     );
+
+    response.cookies.set("better-auth.session_token", "", {
+      path: "/",
+      maxAge: 0,
+      expires: new Date(0),
+    });
+
+    response.cookies.set("__Secure-better-auth.session_token", "", {
+      path: "/",
+      maxAge: 0,
+      expires: new Date(0),
+    });
+
+    return response;
   } catch (error: unknown) {
     const err = error as { message?: string };
     return NextResponse.json(
