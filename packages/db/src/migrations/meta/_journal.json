@@ -477,6 +477,13 @@
       "when": 1788820000000,
       "tag": "0067_repo_ingestion_status_values",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1788900000000,
+      "tag": "0068_waitlist_entries",
+      "breakpoints": true
     }
   ]
 }

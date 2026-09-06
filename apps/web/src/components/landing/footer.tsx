@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WaitlistForm } from "@/components/landing/waitlist-form";
 
 export function Footer() {
   return (
@@ -19,7 +20,7 @@ export function Footer() {
           </span>
           <Link href="#features">Features</Link>
           <Link href="#pricing">Pricing</Link>
-          <Link href="/developers">Developers</Link>
+          <Link href="/developers/api">Documentation</Link>
         </div>
         <div className="flex flex-col gap-2 text-sm text-neutral-600">
           <span className="font-mono text-[11px] uppercase tracking-widest text-neutral-400">
@@ -35,6 +36,9 @@ export function Footer() {
           </span>
           <Link href="/sign-in">Sign in</Link>
           <Link href="/sign-in?plan=pro">Start Pro trial</Link>
+          <Link href="https://github.com">GitHub</Link>
+          <Link href="https://twitter.com">Twitter</Link>
+          <WaitlistForm source="footer" className="mt-2" />
         </div>
       </div>
     </footer>

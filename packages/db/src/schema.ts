@@ -2577,3 +2577,28 @@ export const insertSlackInstallationSchema = createInsertSchema(slackInstallatio
 export const selectSlackInstallationSchema = createSelectSchema(slackInstallations);
 export type InsertSlackInstallation = InferInsertModel<typeof slackInstallations>;
 export type SelectSlackInstallation = InferSelectModel<typeof slackInstallations>;
+
+/**
+ * Task 177: Waitlist Entries — lightweight lead-capture ledger for staged
+ * rollout / Enterprise sales contact. One row per email; duplicates are
+ * swallowed via onConflictDoNothing so the API never leaks enumeration.
+ */
+export const waitlistEntries = pgTable(
+  "waitlist_entries",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    email: varchar("email", { length: 255 }).notNull().unique(),
+    source: varchar("source", { length: 64 }).default("hero_banner").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("waitlist_entries_email_idx").on(t.email)]
+);
+
+export type WaitlistEntry = InferSelectModel<typeof waitlistEntries>;
+export type NewWaitlistEntry = InferInsertModel<typeof waitlistEntries>;
+export const insertWaitlistEntrySchema = createInsertSchema(waitlistEntries);
+export const selectWaitlistEntrySchema = createSelectSchema(waitlistEntries);
+export type InsertWaitlistEntry = InferInsertModel<typeof waitlistEntries>;
+export type SelectWaitlistEntry = InferSelectModel<typeof waitlistEntries>;

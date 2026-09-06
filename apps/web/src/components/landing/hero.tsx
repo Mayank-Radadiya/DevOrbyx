@@ -11,6 +11,7 @@ import {
 import { ArrowRight, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/landing/reveal";
+import { WaitlistForm } from "@/components/landing/waitlist-form";
 import { useHoverCapable } from "@/lib/hooks/use-hover-capable";
 import { EASE_OUT } from "@/lib/ease";
 
@@ -187,6 +188,15 @@ export function Hero() {
                 <Play className="ml-px size-2.5 fill-white text-white" />
               </span>
             </Button>
+          </div>
+        </Reveal>
+
+        <Reveal delay={0.86}>
+          <div className="mt-6">
+            <WaitlistForm
+              source="hero_banner"
+              inputClassName="border-white/15 bg-white/8 text-white placeholder:text-white/40 backdrop-blur-sm"
+            />
           </div>
         </Reveal>
 
