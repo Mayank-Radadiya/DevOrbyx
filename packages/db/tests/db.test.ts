@@ -56,6 +56,11 @@ import {
   insertEmbeddingSchema,
   insertGuardrailLogSchema,
   insertGuardrailSchema,
+  insertIntakeRecordSchema,
+  selectIntakeRecordSchema,
+  intakeRecords,
+  intakeSourceEnum,
+  intakeStatusEnum,
   insertIssueSchema,
   insertModelConfigSchema,
   insertNoGoZoneSchema,
@@ -1311,6 +1316,48 @@ describe("@devorbyx/web db schema suite", () => {
     const indexNames = config.indexes.map((idx) => idx.config.name);
     expect(indexNames).toContain("compliance_logs_action_idx");
     expect(indexNames).toContain("compliance_logs_timestamp_idx");
+  });
+
+  it("defines intake_records table with expected columns and configuration (Task 179)", () => {
+    const columns = getTableColumns(intakeRecords);
+
+    expect(columns.id).toBeDefined();
+    expect(columns.orgId).toBeDefined();
+    expect(columns.userId).toBeDefined();
+    expect(columns.source).toBeDefined();
+    expect(columns.sourceMessageId).toBeDefined();
+    expect(columns.rawPayload).toBeDefined();
+    expect(columns.extractedTitle).toBeDefined();
+    expect(columns.extractedDescription).toBeDefined();
+    expect(columns.suggestedRepoId).toBeDefined();
+    expect(columns.referencedFiles).toBeDefined();
+    expect(columns.referencedErrors).toBeDefined();
+    expect(columns.status).toBeDefined();
+    expect(columns.createdAt).toBeDefined();
+    expect(columns.updatedAt).toBeDefined();
+
+    expect(columns.id.primary).toBe(true);
+    expect(columns.orgId.notNull).toBe(true);
+    expect(columns.userId.notNull).toBe(true);
+    expect(columns.source.notNull).toBe(true);
+    expect(columns.rawPayload.notNull).toBe(true);
+    expect(columns.status.notNull).toBe(true);
+    expect(columns.status.default).toBe("pending");
+    expect(columns.createdAt.notNull).toBe(true);
+    expect(columns.updatedAt.notNull).toBe(true);
+
+    expect(intakeSourceEnum.enumValues).toEqual(["email", "slack"]);
+    expect(intakeStatusEnum.enumValues).toEqual(["pending", "confirmed", "discarded"]);
+
+    expect(insertIntakeRecordSchema).toBeDefined();
+    expect(selectIntakeRecordSchema).toBeDefined();
+
+    const config = getTableConfig(intakeRecords);
+    const indexNames = config.indexes.map((idx) => idx.config.name);
+    expect(indexNames).toContain("intake_records_org_id_idx");
+    expect(indexNames).toContain("intake_records_user_id_idx");
+    expect(indexNames).toContain("intake_records_status_idx");
+    expect(indexNames).toContain("intake_records_source_message_id_idx");
   });
 
   it("enforces unique constraint on users.github_id in postgres", async () => {

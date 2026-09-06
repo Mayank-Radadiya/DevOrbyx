@@ -2643,3 +2643,54 @@ export const insertComplianceLogSchema = createInsertSchema(complianceLogs);
 export const selectComplianceLogSchema = createSelectSchema(complianceLogs);
 export type InsertComplianceLog = InferInsertModel<typeof complianceLogs>;
 export type SelectComplianceLog = InferSelectModel<typeof complianceLogs>;
+
+/**
+ * Task 179: Inbound Intake Records table — Asynchronous intake pipeline converting
+ * unstructured emails and Slack messages into structured pending intake records awaiting human confirmation.
+ * Strictly stops short of creating anything in GitHub.
+ */
+export const intakeSourceEnum = pgEnum("intake_source", ["email", "slack"]);
+export const intakeStatusEnum = pgEnum("intake_status", ["pending", "confirmed", "discarded"]);
+
+export const intakeRecords = pgTable(
+  "intake_records",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    source: intakeSourceEnum("source").notNull(),
+    sourceMessageId: text("source_message_id"),
+    rawPayload: jsonb("raw_payload").$type<Record<string, unknown>>().notNull(),
+    extractedTitle: text("extracted_title"),
+    extractedDescription: text("extracted_description"),
+    suggestedRepoId: uuid("suggested_repo_id").references(() => repos.id, {
+      onDelete: "set null",
+    }),
+    referencedFiles: jsonb("referenced_files").$type<string[]>(),
+    referencedErrors: jsonb("referenced_errors").$type<string[]>(),
+    status: intakeStatusEnum("status").default("pending").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("intake_records_org_id_idx").on(t.orgId),
+    index("intake_records_user_id_idx").on(t.userId),
+    index("intake_records_status_idx").on(t.status),
+    index("intake_records_source_message_id_idx").on(t.sourceMessageId),
+  ]
+);
+
+export type IntakeSource = (typeof intakeSourceEnum.enumValues)[number];
+export type IntakeStatus = (typeof intakeStatusEnum.enumValues)[number];
+export type IntakeRecord = InferSelectModel<typeof intakeRecords>;
+export type NewIntakeRecord = InferInsertModel<typeof intakeRecords>;
+export const insertIntakeRecordSchema = createInsertSchema(intakeRecords);
+export const selectIntakeRecordSchema = createSelectSchema(intakeRecords);
+export type InsertIntakeRecord = InferInsertModel<typeof intakeRecords>;
+export type SelectIntakeRecord = InferSelectModel<typeof intakeRecords>;
