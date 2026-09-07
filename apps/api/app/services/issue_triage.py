@@ -77,6 +77,8 @@ def create_safe_fallback_triage(
         missing_info = []
 
     files = potential_culprit_files or []
+    is_low_qual = is_empty_or_trivial or len(missing_info) > 0
+    qual_score = 0.3 if is_low_qual else (0.5 if error_reason else 0.8)
     return IssueTriageResult(
         classification=classification,
         type=issue_type,
@@ -88,6 +90,8 @@ def create_safe_fallback_triage(
         initial_response=initial_response,
         potential_culprit_files=files,
         likely_files=files,
+        is_low_quality=is_low_qual,
+        quality_score=qual_score,
     )
 
 
@@ -104,6 +108,8 @@ def refine_short_or_empty_issue_triage(
         IssueClassification.BUG,
         IssueClassification.OTHER,
     ):
+        triage.is_low_quality = True
+        triage.quality_score = 0.3
         missing = list(triage.missing_information)
         standard_missing = [
             "Step-by-step reproduction instructions",
@@ -123,6 +129,9 @@ def refine_short_or_empty_issue_triage(
                 "Thank you for opening this issue! Could you please provide additional details, "
                 "such as steps to reproduce and environment logs, so we can assist you better?"
             )
+    elif len(triage.missing_information) > 0:
+        triage.is_low_quality = True
+        triage.quality_score = min(triage.quality_score, 0.5)
 
     return triage
 

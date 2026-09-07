@@ -175,15 +175,31 @@ model:
 Supplying `model:` with a missing or empty `provider`/`name` is rejected. To use the
 platform default, omit the `model` block entirely rather than leaving empty strings.
 
+### `auto_request_clarification`
+
+| Aspect        | Value            |
+| :------------ | :--------------- |
+| Type          | `boolean`        |
+| Required      | No               |
+| Default       | `false`          |
+| Null behavior | `null` → `false` |
+
+Controls whether the system automatically posts a polite clarification comment on GitHub issues when the AI triage flags the issue as low-quality (e.g. missing reproduction steps, vague descriptions, or missing error logs). This feature never closes issues and strictly requires explicit opt-in.
+
+```yaml
+auto_request_clarification: true
+```
+
 ### Defaults when keys are missing
 
-| Key                 | Default                             |
-| :------------------ | :---------------------------------- |
-| `no_go_zones`       | `[]`                                |
-| `blast_radius`      | `{ max_files: 10, max_lines: 500 }` |
-| `testing`           | `{}`                                |
-| `style_guide_paths` | `[]`                                |
-| `model`             | Omitted (inherits system default)   |
+| Key                          | Default                             |
+| :--------------------------- | :---------------------------------- |
+| `no_go_zones`                | `[]`                                |
+| `blast_radius`               | `{ max_files: 10, max_lines: 500 }` |
+| `testing`                    | `{}`                                |
+| `style_guide_paths`          | `[]`                                |
+| `model`                      | Omitted (inherits system default)   |
+| `auto_request_clarification` | `false`                             |
 
 Explicit `null` for any section behaves like omitting it.
 

@@ -95,6 +95,14 @@ async def generate_issue_triage_activity(
             issue_id=issue_id,
         )
 
+        config_data: dict[str, Any] = {}
+        try:
+            from app.services.config_sync import resolve_effective_config
+
+            config_data = await resolve_effective_config(repo_id)
+        except Exception as cfg_err:
+            logger.debug("Could not resolve effective config for repo %s: %s", repo_id, cfg_err)
+
         return {
             "status": "success",
             "repo_id": str(repo_id),
@@ -102,6 +110,7 @@ async def generate_issue_triage_activity(
             "issue_number": issue_number,
             "issue_id": issue_id,
             "triage": triage_result.model_dump(),
+            "config": config_data,
         }
     except Exception as exc:
         logger.error(
@@ -129,6 +138,7 @@ async def generate_issue_triage_activity(
             "issue_number": issue_number,
             "issue_id": issue_id,
             "triage": fallback.model_dump(),
+            "config": {},
             "error": str(exc),
         }
 

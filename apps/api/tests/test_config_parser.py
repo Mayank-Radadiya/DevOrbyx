@@ -268,3 +268,32 @@ def test_symlink_path_traversal_prevention(tmp_path: Path):
         parse_devorbit_config(repo_dir)
 
     assert "Security violation" in str(exc_info.value)
+
+
+def test_auto_request_clarification_opt_in(tmp_path: Path):
+    """Task 199: Asserts auto_request_clarification parses boolean and defaults to False."""
+    # 1. Default when omitted
+    (tmp_path / ".devorbit.yml").write_text("blast_radius:\n  max_files: 5\n", encoding="utf-8")
+    cfg = parse_devorbit_config(tmp_path)
+    assert cfg.auto_request_clarification is False
+
+    # 2. Explicit opt-in true
+    (tmp_path / ".devorbit.yml").write_text("auto_request_clarification: true\n", encoding="utf-8")
+    cfg = parse_devorbit_config(tmp_path)
+    assert cfg.auto_request_clarification is True
+
+    # 3. Explicit opt-out false
+    (tmp_path / ".devorbit.yml").write_text("auto_request_clarification: false\n", encoding="utf-8")
+    cfg = parse_devorbit_config(tmp_path)
+    assert cfg.auto_request_clarification is False
+
+    # 4. Explicit null falls back to False
+    (tmp_path / ".devorbit.yml").write_text("auto_request_clarification: null\n", encoding="utf-8")
+    cfg = parse_devorbit_config(tmp_path)
+    assert cfg.auto_request_clarification is False
+
+    # 5. Invalid type (string) raises error
+    (tmp_path / ".devorbit.yml").write_text("auto_request_clarification: 'yes'\n", encoding="utf-8")
+    with pytest.raises(DevOrbitConfigError) as exc_info:
+        parse_devorbit_config(tmp_path)
+    assert "auto_request_clarification" in str(exc_info.value)
