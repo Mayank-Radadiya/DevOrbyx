@@ -119,6 +119,7 @@ from app.activities.retention_activities import (
     purge_repo_data_activity,
     purge_user_data_activity,
 )
+from app.activities.review_activities import preflight_review_activity
 from app.activities.run_agent import execute_agent_loop_activity
 from app.activities.run_execution import (
     cleanup_run_branch_activity,
@@ -265,6 +266,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     persist_gate_b_rejection_activity,
     rogue_agent_rollback_activity,
     run_tests_activity,
+    preflight_review_activity,
     create_pr_activity,
     update_branch_activity,
     create_issue_comment_activity,

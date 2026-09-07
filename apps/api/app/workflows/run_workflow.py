@@ -29,6 +29,7 @@ with workflow.unsafe.imports_passed_through():
         get_maintainer_recipients_activity,
         send_in_app_notification_activity,
     )
+    from app.activities.review_activities import preflight_review_activity
     from app.activities.run_agent import execute_agent_loop_activity
     from app.activities.run_execution import (
         cleanup_run_branch_activity,
@@ -1029,6 +1030,29 @@ class RunWorkflow:
                             retry_policy=DEFAULT_RETRY,
                         )
 
+                # Stage 9b (Task 181): pre-flight reviewer agent.
+                # Runs lightweight LLM-based review against style guides & standing rules.
+                # Crucial: Non-blocking! If violations are found, or if the review times out
+                # or hits an API error, log a warning and proceed with PR opening.
+                review_findings: list[dict[str, Any]] = []
+                try:
+                    review_result = await workflow.execute_activity(
+                        preflight_review_activity,
+                        args=[input.run_id, input.repo_id, input.org_id],
+                        start_to_close_timeout=timedelta(minutes=5),
+                        retry_policy=DEFAULT_RETRY,
+                    )
+                    if isinstance(review_result, dict):
+                        review_findings = review_result.get("findings") or []
+                    elif isinstance(review_result, list):
+                        review_findings = review_result
+                except Exception as review_exc:
+                    workflow.logger.warning(
+                        "Pre-flight review failed for run %s: %s; opening PR anyway.",
+                        input.run_id,
+                        review_exc,
+                    )
+
                 # Stage 10 (Task 99): open the PR. Non-fatal on failure.
                 if self._human_takeover_requested:
                     return await self._handle_human_takeover(input)
@@ -1042,7 +1066,7 @@ class RunWorkflow:
                 try:
                     pr_result = await workflow.execute_activity(
                         create_pr_activity,
-                        args=[input.run_id, input.repo_id],
+                        args=[input.run_id, input.repo_id, review_findings],
                         start_to_close_timeout=timedelta(minutes=10),
                         retry_policy=DEFAULT_RETRY,
                     )
