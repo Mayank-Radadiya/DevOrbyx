@@ -14,6 +14,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { toastManager } from "@/components/ui/toast";
 import { AiReviewSummary } from "@/components/repos/ai-review-summary";
+import { postCancelRun, postMarkResolved } from "@/lib/runs/conflict-actions";
 import type { PreflightFinding } from "@devorbyx/shared-types";
 
 export interface RunPlanStep {
@@ -300,20 +301,19 @@ export function RunReviewView({
     }
   }, [orgId, repoId, runId, refresh]);
 
-    const conflictPaused = status === "paused_conflict_handoff";
+  const conflictPaused = status === "paused_conflict_handoff";
   const conflictFiles = parseConflictFiles(run.rejectionReason);
 
   const markResolved = useCallback(async () => {
     setBusy("resolve-conflict");
     try {
-      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/runs/${runId}/resolve-conflict`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        toastManager.add({ title: "Mark resolved failed", description: data.error, type: "error" });
+      const result = await postMarkResolved(fetch, orgId, repoId, runId);
+      if (!result.ok) {
+        toastManager.add({
+          title: "Mark resolved failed",
+          description: result.error,
+          type: "error",
+        });
         return;
       }
       toastManager.add({ title: "Conflict marked resolved", type: "success" });
@@ -326,14 +326,9 @@ export function RunReviewView({
   const cancelRun = useCallback(async () => {
     setBusy("cancel");
     try {
-      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/runs/${runId}/cancel`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: "{}",
-      });
-      const data = (await res.json()) as { error?: string };
-      if (!res.ok) {
-        toastManager.add({ title: "Cancel failed", description: data.error, type: "error" });
+      const result = await postCancelRun(fetch, orgId, repoId, runId);
+      if (!result.ok) {
+        toastManager.add({ title: "Cancel failed", description: result.error, type: "error" });
         return;
       }
       toastManager.add({ title: "Run cancelled", type: "success" });
@@ -343,7 +338,8 @@ export function RunReviewView({
     }
   }, [orgId, repoId, runId, refresh]);
 
-  const retryTests = useCallback(async () => {    setBusy("retry");
+  const retryTests = useCallback(async () => {
+    setBusy("retry");
     try {
       const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/runs/${runId}/retry-tests`, {
         method: "POST",
