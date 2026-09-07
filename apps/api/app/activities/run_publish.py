@@ -15,9 +15,85 @@ from app.services.sandbox.docker_provider import DockerSandboxProvider
 
 logger = logging.getLogger(__name__)
 
+# Task 182 — pre-flight review categories in display order.
+_CATEGORY_ORDER = ("style", "convention", "potential_issue")
+_CATEGORY_TITLES = {
+    "style": "Style",
+    "convention": "Convention",
+    "potential_issue": "Potential Issue",
+}
+
+
+def _normalize_category(raw: object) -> str:
+    key = str(raw or "").strip().lower().replace("-", "_").replace(" ", "_")
+    return key if key in _CATEGORY_TITLES else "potential_issue"
+
+
+def _sanitize_md(text: object, limit: int = 300) -> str:
+    clean = str(text or "").replace("\r", " ").replace("\n", " ").strip()
+    # ponytail: escape angle brackets so LLM HTML can't break GitHub render
+    clean = clean.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return clean[:limit] if len(clean) > limit else clean
+
+
+def format_ai_review_section(
+    findings: list[dict] | None,
+    run_url: str | None = None,
+    max_items: int = 10,
+) -> str:
+    """Render categorized pre-flight findings as PR-body markdown."""
+    items = findings or []
+    grouped: dict[str, list[str]] = {c: [] for c in _CATEGORY_ORDER}
+    for f in items:
+        if not isinstance(f, dict):
+            continue
+        cat = _normalize_category(f.get("category"))
+        msg = _sanitize_md(f.get("message") or f.get("suggestion", ""))
+        if not msg:
+            continue
+        loc = ""
+        path = _sanitize_md(f.get("file_path") or f.get("file", ""), limit=120)
+        line = f.get("line_number") if f.get("line_number") is not None else f.get("line")
+        if path:
+            loc = f" (`{path}:{int(line)}`)" if isinstance(line, int) else f" (`{path}`)"
+        elif isinstance(line, int):
+            loc = f" (`:{int(line)}`)"
+        grouped[cat].append(f"- {msg}{loc}")
+
+    lines = ["## AI Review", ""]
+    if not any(grouped.values()):
+        lines.append("No style or convention deviations found.")
+        return "\n".join(lines)
+
+    # Truncate across categories, preserving category order.
+    remaining = max(0, max_items)
+    truncated = 0
+    shown: dict[str, list[str]] = {c: [] for c in _CATEGORY_ORDER}
+    for cat in _CATEGORY_ORDER:
+        for bullet in grouped[cat]:
+            if remaining > 0:
+                shown[cat].append(bullet)
+                remaining -= 1
+            else:
+                truncated += 1
+    for cat in _CATEGORY_ORDER:
+        lines.append(f"### {_CATEGORY_TITLES[cat]} ({len(grouped[cat])})")
+        lines.append("")
+        lines.extend(shown[cat] or ["- None found."])
+        lines.append("")
+    if truncated:
+        link = f" ([full list]({run_url}))" if run_url else ""
+        lines.append(
+            f"_Showing top {max_items} of {len(items)} findings. "
+            f"See the DevOrbit dashboard for the full list{link}._"
+        )
+    return "\n".join(lines).rstrip()
+
 
 @activity.defn(name="create_pr_activity")
-async def create_pr_activity(run_id: str, repo_id: str) -> dict:
+async def create_pr_activity(
+    run_id: str, repo_id: str, preflight_findings: list[dict] | None = None
+) -> dict:
     """Build the changed-file payload from the sandbox and ask the web app to
     open the PR via its internal route. Skips gracefully when the org has no
     GitHub App installation."""
@@ -25,7 +101,7 @@ async def create_pr_activity(run_id: str, repo_id: str) -> dict:
     async with pool.acquire() as conn:
         row = await conn.fetchrow(
             """
-            SELECT r.sandbox_id, r.branch_name, r.plan,
+            SELECT r.sandbox_id, r.branch_name, r.plan, r.preflight_review,
                    repos.github_repo_id, repos.default_branch, repos.full_name,
                    repos.slug AS repo_slug, orgs.slug AS org_slug,
                    i.title AS issue_title
@@ -81,6 +157,18 @@ async def create_pr_activity(run_id: str, repo_id: str) -> dict:
         or "- (plan unavailable)"
     )
 
+    # Task 182: pre-flight findings from explicit arg (Task 181) or stored column.
+    stored = row.get("preflight_review") if hasattr(row, "get") else None
+    findings = preflight_findings if preflight_findings is not None else stored
+    if isinstance(findings, str):
+        try:
+            findings = json.loads(findings)
+        except json.JSONDecodeError:
+            findings = []
+    if not isinstance(findings, list):
+        findings = []
+    ai_review = format_ai_review_section(findings, run_url=run_link)
+
     body = (
         "## 🤖 DevOrbyx automated pull request\n\n"
         f"**AI-generated summary:** {str(plan.get('summary') or 'n/a')[:500]}\n\n"
@@ -90,6 +178,7 @@ async def create_pr_activity(run_id: str, repo_id: str) -> dict:
         f"{str(plan.get('testingStrategy') or plan.get('testing_strategy') or 'n/a')[:300]}\n\n"
         "**Test results:**\n"
         f"{testing_section}\n\n"
+        f"{ai_review}\n\n"
         f"**DevOrbyx run:** [{run_id[:8]}]({run_link})\n\n"
         "---\n"
         f"Automated changes proposed by DevOrbyx against `{default_branch}`."

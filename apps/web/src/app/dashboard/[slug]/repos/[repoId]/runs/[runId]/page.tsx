@@ -98,6 +98,7 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
       branchName: runs.branchName,
       prUrl: runs.prUrl,
       prNumber: runs.prNumber,
+      preflightReview: runs.preflightReview,
     })
     .from(runs)
     .where(and(eq(runs.id, runId), eq(runs.repoId, repo.id)))
@@ -159,6 +160,8 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
     branchName: run.branchName,
     prUrl: run.prUrl,
     prNumber: run.prNumber,
+    // Task 182: defensive — only well-formed arrays reach the UI.
+    preflightReview: Array.isArray(run.preflightReview) ? run.preflightReview : null,
   };
 
   const ragChunkCount = snapshotRows.reduce(
@@ -257,6 +260,7 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
           repoFullName={repo.fullName}
           snapshots={snapshotRows}
           testResults={testResults}
+          preflightReview={runDetail.preflightReview}
           initialEvents={initialEvents}
         />
       </div>

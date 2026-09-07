@@ -13,6 +13,8 @@ import type { CostEstimate } from "@/lib/cost-estimator";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { toastManager } from "@/components/ui/toast";
+import { AiReviewSummary } from "@/components/repos/ai-review-summary";
+import type { PreflightFinding } from "@devorbyx/shared-types";
 
 export interface RunPlanStep {
   id: string;
@@ -62,6 +64,8 @@ export interface RunDetail {
     comment?: string;
   }> | null;
   rejectionReason: string | null;
+  /** Task 182: pre-flight style/convention findings from runs.preflight_review. */
+  preflightReview?: PreflightFinding[] | null;
   modelName: string | null;
   totalCost: string | number | null;
   branchName: string | null;
@@ -82,6 +86,8 @@ interface RunReviewViewProps {
   remainingBudget?: number | null;
   /** Task 98: latest lint/test runs pulled from agent_event_logs (tests_run). */
   testResults?: TestingResultsView | null;
+  /** Task 182: pre-flight findings; falls back to initialRun.preflightReview. */
+  preflightReview?: PreflightFinding[] | null;
   initialEvents?: RunEvent[];
 }
 
@@ -104,6 +110,7 @@ export function RunReviewView({
   costEstimate = null,
   remainingBudget = null,
   testResults = null,
+  preflightReview = null,
   initialEvents = [],
 }: RunReviewViewProps) {
   const { events, connected, loading } = useRunEvents(
@@ -507,6 +514,9 @@ export function RunReviewView({
           </CardContent>
         </Card>
       )}
+
+      {/* Task 182: AI Review card sits below Testing; live refresh wins over initial. */}
+      <AiReviewSummary findings={run.preflightReview ?? preflightReview ?? null} />
 
       {budgetPaused && (
         <Alert variant="destructive">

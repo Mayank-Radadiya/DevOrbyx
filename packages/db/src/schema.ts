@@ -24,6 +24,7 @@ import type {
   ModelParametersPayload,
   PlanEditHistoryItem,
   PlanPayload,
+  PreflightFinding,
   RagChunkPayload,
 } from "@devorbyx/shared-types";
 export type { IssueTriageResult };
@@ -536,6 +537,7 @@ export const runs = pgTable(
     temporalWorkflowId: text("temporal_workflow_id"),
     plan: jsonb("plan").$type<PlanPayload>(),
     planEditHistory: jsonb("plan_edit_history").$type<PlanEditHistoryItem[]>(),
+    preflightReview: jsonb("preflight_review").$type<PreflightFinding[]>(),
     rejectionReason: text("rejection_reason"),
     prUrl: text("pr_url"),
     prNumber: integer("pr_number"),

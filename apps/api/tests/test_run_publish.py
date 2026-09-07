@@ -101,3 +101,33 @@ async def test_route_failure_is_non_fatal():
 # keep import used (ApplicationError referenced by contract docs above)
 _ = ApplicationError
 _ = ExecResult
+
+
+@pytest.mark.asyncio
+async def test_json_string_stored_findings_parsed_into_body():
+    import json as _json
+
+    stored = _json.dumps(
+        [{"category": "style", "message": "Use logger", "file_path": "a.ts", "line_number": 3}]
+    )
+    row = _row(
+        sandbox_id=None,
+        branch_name="pr/1",
+        github_repo_id=123456,
+        github_installation_id="77",
+        preflight_review=stored,
+    )
+    with (
+        patch("app.activities.run_publish.get_db_pool", return_value=_mock_pool(row)),
+        patch("app.activities.run_publish.httpx.AsyncClient") as client_cls,
+    ):
+        inst = client_cls.return_value
+        client_cls.return_value.__aenter__ = AsyncMock(return_value=inst)
+        client_cls.return_value.__aexit__ = AsyncMock(return_value=False)
+        inst.post = AsyncMock(
+            return_value=_http_response({"prUrl": "https://github.com/x/y/pull/7", "prNumber": 7})
+        )
+        await create_pr_activity(RUN_ID, REPO_ID)
+    body = inst.post.call_args.kwargs["json"]["body"]
+    assert "## AI Review" in body
+    assert "Use logger" in body
