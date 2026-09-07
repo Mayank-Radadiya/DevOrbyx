@@ -1438,6 +1438,7 @@ export async function startDocsRefreshWorkflow({
   }
 }
 
+export interface GenerateDocsWorkflowInput {
   repo_id: string;
   org_id?: string;
   repo_full_name?: string;
@@ -1447,6 +1448,7 @@ export async function startDocsRefreshWorkflow({
   commit_sha?: string;
 }
 
+export interface StartGenerateDocsOptions {
   repoId: string;
   orgId?: string;
   repoFullName?: string;
@@ -1459,9 +1461,11 @@ export async function startDocsRefreshWorkflow({
 }
 
 /**
+ * Starts the GenerateDocsWorkflow (Task 189) asynchronously in Temporal.
  *
  * Workflow ID format: `docs-generate-${repoId}`
  */
+export async function startGenerateDocsWorkflow({
   repoId,
   orgId = "",
   repoFullName = "",
@@ -1471,8 +1475,10 @@ export async function startDocsRefreshWorkflow({
   commitSha = "HEAD",
   taskQueue = INGESTION_TASK_QUEUE,
   workflowId,
+}: StartGenerateDocsOptions): Promise<WorkflowHandle> {
   const wid = workflowId || `docs-generate-${repoId}`;
 
+  const inputPayload: GenerateDocsWorkflowInput = {
     repo_id: repoId,
     org_id: orgId,
     repo_full_name: repoFullName,
@@ -1484,6 +1490,7 @@ export async function startDocsRefreshWorkflow({
 
   try {
     const client = await getTemporalClient();
+    const handle = await client.workflow.start("GenerateDocsWorkflow", {
       taskQueue,
       workflowId: wid,
       args: [inputPayload],

@@ -44,6 +44,14 @@ from app.activities.dependency_scanning import (
     persist_vulnerabilities_activity,
     query_osv_batch_activity,
 )
+from app.activities.docs_activities import (
+    retrieve_all_docs_context_activity,
+    retrieve_api_surface_context_activity,
+    retrieve_architecture_context_activity,
+    retrieve_modules_context_activity,
+    retrieve_patterns_context_activity,
+    save_docs_activity,
+    synthesize_docs_activity,
 )
 from app.activities.docs_refresh import (
     commit_docs_patch_activity,
@@ -195,6 +203,7 @@ from app.workflows.data_export_workflow import DataExportWorkflow
 from app.workflows.deletion_workflow import OrganizationDeletionWorkflow
 from app.workflows.dependency_scanning_workflow import DependencyScanWorkflow
 from app.workflows.docs_refresh_workflow import DocsRefreshWorkflow
+from app.workflows.docs_workflow import GenerateDocsWorkflow
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
 from app.workflows.ingestion_workflow import RepositoryIngestionWorkflow
@@ -348,6 +357,13 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     load_bigquery_tables_activity,
     extract_ci_failure_logs_activity,
     update_ci_failure_status_activity,
+    retrieve_architecture_context_activity,
+    retrieve_modules_context_activity,
+    retrieve_api_surface_context_activity,
+    retrieve_patterns_context_activity,
+    retrieve_all_docs_context_activity,
+    synthesize_docs_activity,
+    save_docs_activity,
 ]
 
 
@@ -375,6 +391,7 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     SecretScanWorkflow,
     CustomRuleScanWorkflow,
     DocsRefreshWorkflow,
+    GenerateDocsWorkflow,
     RepositoryIndexWorkflow,
     IncrementalIndexWorkflow,
     LogRetentionWorkflow,
