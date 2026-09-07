@@ -1,14 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { and, eq, or } from "drizzle-orm";
-import { db, users, orgMemberships, type OrgRole } from "@/db";
+import { db, users, orgMemberships, orgRoleZodSchema, type OrgRole } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
 import { invalidateUserMembershipsCache } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
-
-const ORG_ROLES = ["owner", "maintainer", "contributor", "viewer"] as const;
 
 /**
  * Zod validation schema for adding an organization member.
@@ -20,7 +18,7 @@ const addMemberSchema = z
     githubUsername: z.string().trim().optional(),
     github_username: z.string().trim().optional(),
     email: z.string().trim().optional(),
-    role: z.enum(ORG_ROLES).default("contributor"),
+    role: orgRoleZodSchema.default("contributor"),
   })
 
   .refine(

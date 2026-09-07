@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { orgRoleEnum, orgRoleZodSchema, type OrgRole } from "@/db";
 
-export const ORG_ROLES = ["owner", "maintainer", "contributor", "viewer"] as const;
-export type OrgRole = (typeof ORG_ROLES)[number];
+export const ORG_ROLES = orgRoleEnum.enumValues;
+export type { OrgRole };
 
 /**
  * Zod validation schema for organization creation.
@@ -52,7 +53,7 @@ export const inviteMemberSchema = z.object({
     .trim()
     .min(1, "GitHub username or email is required")
     .max(255, "Identifier is too long"),
-  role: z.enum(ORG_ROLES),
+  role: orgRoleZodSchema,
 });
 
 export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
@@ -61,7 +62,7 @@ export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
  * Zod validation schema for updating a member's role.
  */
 export const updateMemberRoleSchema = z.object({
-  role: z.enum(ORG_ROLES),
+  role: orgRoleZodSchema,
 });
 
 export type UpdateMemberRoleInput = z.infer<typeof updateMemberRoleSchema>;
