@@ -14,6 +14,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { toastManager } from "@/components/ui/toast";
 import { AiReviewSummary } from "@/components/repos/ai-review-summary";
+import { postCancelRun, postMarkResolved } from "@/lib/runs/conflict-actions";
 import type { PreflightFinding } from "@devorbyx/shared-types";
 
 export interface RunPlanStep {
@@ -93,6 +94,18 @@ interface RunReviewViewProps {
 
 const ACTIVE_ROLES = new Set(["owner", "maintainer", "contributor"]);
 const DECIDER_ROLES = new Set(["owner", "maintainer"]);
+
+/** Task 184: parses the CONFLICT_FILES::<json>::<msg> encoding (garbage → []). */
+function parseConflictFiles(reason: string | null | undefined): string[] {
+  const PREFIX = "CONFLICT_FILES::";
+  if (!reason?.startsWith(PREFIX)) return [];
+  try {
+    const parsed: unknown = JSON.parse(reason.slice(PREFIX.length).split("::", 1)[0]);
+    return Array.isArray(parsed) ? parsed.filter((f): f is string => typeof f === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Task 71 — Work Plan Review UI. Shows the generated plan while a run is
@@ -315,6 +328,43 @@ export function RunReviewView({
         return;
       }
       toastManager.add({ title: "Budget resumed", type: "success" });
+      setTimeout(() => void refresh(), 4000);
+    } finally {
+      setBusy(null);
+    }
+  }, [orgId, repoId, runId, refresh]);
+
+  const conflictPaused = status === "paused_conflict_handoff";
+  const conflictFiles = parseConflictFiles(run.rejectionReason);
+
+  const markResolved = useCallback(async () => {
+    setBusy("resolve-conflict");
+    try {
+      const result = await postMarkResolved(fetch, orgId, repoId, runId);
+      if (!result.ok) {
+        toastManager.add({
+          title: "Mark resolved failed",
+          description: result.error,
+          type: "error",
+        });
+        return;
+      }
+      toastManager.add({ title: "Conflict marked resolved", type: "success" });
+      setTimeout(() => void refresh(), 4000);
+    } finally {
+      setBusy(null);
+    }
+  }, [orgId, repoId, runId, refresh]);
+
+  const cancelRun = useCallback(async () => {
+    setBusy("cancel");
+    try {
+      const result = await postCancelRun(fetch, orgId, repoId, runId);
+      if (!result.ok) {
+        toastManager.add({ title: "Cancel failed", description: result.error, type: "error" });
+        return;
+      }
+      toastManager.add({ title: "Run cancelled", type: "success" });
       setTimeout(() => void refresh(), 4000);
     } finally {
       setBusy(null);
@@ -609,6 +659,49 @@ export function RunReviewView({
                 )}
               </Button>
             )}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {conflictPaused && (
+        <Alert variant="destructive" data-testid="run-conflict-alert">
+          <AlertTitle>Merge conflict — your move</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <span>
+              Auto-rebase could not merge the base into {run.branchName}. Resolve locally, then mark
+              resolved.
+            </span>
+            {conflictFiles.length > 0 && (
+              <ul className="list-disc pl-4 font-mono text-xs" data-testid="run-conflict-files">
+                {conflictFiles.map((f) => (
+                  <li key={f}>{f}</li>
+                ))}
+              </ul>
+            )}
+            <pre className="overflow-auto whitespace-pre-wrap rounded bg-muted/50 p-2 font-mono text-[11px]">
+              {`git fetch origin
+git checkout ${run.branchName ?? "<ai-branch>"}
+git merge origin/main  # resolve conflicts, then git push`}
+            </pre>
+            <div className="flex gap-2">
+              {DECIDER_ROLES.has(userRole) && (
+                <Button size="sm" onClick={() => void markResolved()} disabled={busy !== null}>
+                  {busy === "resolve-conflict" ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    "Mark resolved"
+                  )}
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void cancelRun()}
+                disabled={busy !== null}
+              >
+                Cancel run
+              </Button>
+            </div>
           </AlertDescription>
         </Alert>
       )}

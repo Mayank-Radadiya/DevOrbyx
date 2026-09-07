@@ -289,6 +289,7 @@ describe("@devorbyx/web db schema suite", () => {
       "gate_b_checking",
       "paused_rogue_agent_rollback",
       "paused_awaiting_clarification",
+      "paused_conflict_handoff",
       "testing",
       "test_failed",
       "pr_opening",

@@ -573,7 +573,7 @@ export type Incident = InferSelectModel<typeof incidents>;
 export type NewIncident = InferInsertModel<typeof incidents>;
 
 /**
- * Run Status ENUM — 22-state lifecycle tracking for autonomous agent execution.
+ * Run Status ENUM — 23-state lifecycle tracking for autonomous agent execution.
  */
 export const runStatusEnum = pgEnum("run_status", [
   "queued",
@@ -590,6 +590,7 @@ export const runStatusEnum = pgEnum("run_status", [
   "gate_b_checking",
   "paused_rogue_agent_rollback",
   "paused_awaiting_clarification",
+  "paused_conflict_handoff",
   "testing",
   "test_failed",
   "pr_opening",

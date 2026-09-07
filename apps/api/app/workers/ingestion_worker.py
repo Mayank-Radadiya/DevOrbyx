@@ -128,7 +128,7 @@ from app.activities.pr_review import (
     generate_ai_review_activity,
     publish_pr_review_activity,
 )
-from app.activities.rebase import update_branch_activity
+from app.activities.rebase import mark_conflict_handoff, update_branch_activity
 from app.activities.retention_activities import (
     cancel_in_flight_runs_activity,
     delete_expired_tokens_activity,
@@ -291,6 +291,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     preflight_review_activity,
     create_pr_activity,
     update_branch_activity,
+    mark_conflict_handoff,
     create_issue_comment_activity,
     update_issue_comment_activity,
     fetch_active_repo_ids_activity,
