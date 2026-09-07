@@ -8,6 +8,7 @@ import {
   type Notification,
   type NotificationType,
 } from "@/db";
+import { isValidUuid } from "./rbac";
 
 export const NOTIFICATION_TYPES = [
   "success",
@@ -87,11 +88,29 @@ function isDebounced(key: string, windowMs = DEBOUNCE_WINDOW_MS): boolean {
  * Creates and persists a new in-app notification for a user.
  * Called internally by workflow engines, background tasks, and API triggers.
  *
- * @param params Notification payload including recipient user, org, classification, and content.
- * @returns The newly created Notification database record.
+ * Canonical form is a single params object. Also accepts the Task 41 spec
+ * positional form `createNotification(userId, type, title, body, link, relatedRunId)`.
  */
-export async function createNotification(params: CreateNotificationParams): Promise<Notification> {
-  const validated = createNotificationSchema.parse(params);
+export async function createNotification(
+  params: CreateNotificationParams | string,
+  type?: CreateNotificationParams["type"],
+  title?: string,
+  body?: string,
+  link?: string | null,
+  relatedRunId?: string | null
+): Promise<Notification> {
+  const normalized: CreateNotificationParams =
+    typeof params === "string"
+      ? {
+          userId: params,
+          type: type as CreateNotificationParams["type"],
+          title: title ?? "",
+          message: body ?? "",
+          actionUrl: link ?? null,
+          relatedRunId: relatedRunId ?? null,
+        }
+      : params;
+  const validated = createNotificationSchema.parse(normalized);
 
   const [newNotification] = await db
     .insert(notifications)
@@ -153,8 +172,7 @@ export async function notifyGuardrailViolation(
     return { count: 0, notifiedUsers: [], debounced: true };
   }
 
-  const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-  if (!orgId || typeof orgId !== "string" || !UUID_REGEX.test(orgId)) {
+  if (!isValidUuid(orgId)) {
     return { count: 0, notifiedUsers: [] };
   }
 
@@ -430,8 +448,7 @@ export async function notifyTakeover(
     diffFiles,
   } = input;
 
-  const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  if (!orgId || typeof orgId !== "string" || !UUID_REGEX.test(orgId)) {
+  if (!isValidUuid(orgId)) {
     return { count: 0, notifiedUsers: [], summary: "", actionUrl: "" };
   }
 
