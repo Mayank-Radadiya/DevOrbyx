@@ -16,7 +16,7 @@ from temporalio import workflow
 from temporalio.common import RetryPolicy
 
 with workflow.unsafe.imports_passed_through():
-    from app.activities.rebase import update_branch_activity
+    from app.activities.rebase import mark_conflict_handoff, update_branch_activity
 
 logger = logging.getLogger("devorbyx.workflows.rebase")
 
@@ -97,5 +97,27 @@ class RebaseWorkflow:
             start_to_close_timeout=timedelta(seconds=90),
             retry_policy=_ACTIVITY_RETRY,
         )
+        if result.get("status") == "conflict":
+            try:
+                http_status = int(result.get("http_status") or 0)
+            except (TypeError, ValueError):
+                http_status = 0
+            handoff = await workflow.execute_activity(
+                mark_conflict_handoff,
+                {
+                    "run_id": input_data.run_id,
+                    "org_id": input_data.org_id,
+                    "repo_id": input_data.repo_id,
+                    "repo_full_name": input_data.repo_full_name,
+                    "branch_name": input_data.branch_name,
+                    "pr_number": input_data.pr_number,
+                    "installation_id": input_data.installation_id,
+                    "http_status": http_status,
+                },
+                start_to_close_timeout=timedelta(seconds=60),
+                retry_policy=_ACTIVITY_RETRY,
+            )
+            handoff["run_id"] = input_data.run_id
+            return handoff
         result["run_id"] = input_data.run_id
         return result

@@ -2,7 +2,7 @@
 
 import uuid
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from temporalio import activity
@@ -10,7 +10,7 @@ from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
-from app.activities.rebase import update_branch_activity
+from app.activities.rebase import mark_conflict_handoff, update_branch_activity
 from app.workers.ingestion_worker import (
     ALL_INGESTION_ACTIVITIES,
     ALL_INGESTION_WORKFLOWS,
@@ -94,6 +94,7 @@ async def _run_activity(payload, fake):
 def test_worker_registers_rebase():
     assert RebaseWorkflow in ALL_INGESTION_WORKFLOWS
     assert update_branch_activity in ALL_INGESTION_ACTIVITIES
+    assert mark_conflict_handoff in ALL_INGESTION_ACTIVITIES
 
 
 @pytest.mark.asyncio
@@ -245,13 +246,21 @@ async def test_rebase_workflow_accepts_dict_input():
     async def mock_update_branch(payload: dict[str, Any]) -> dict[str, Any]:
         return {"status": "conflict", "pr_number": payload["pr_number"]}
 
+    @activity.defn(name="mark_conflict_handoff")
+    async def mock_handoff(payload: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "status": "handoff_created",
+            "pr_number": payload["pr_number"],
+            "conflicting_files": [],
+        }
+
     async with await WorkflowEnvironment.start_time_skipping() as env:
         task_queue = f"test-rebase-dict-{uuid.uuid4()}"
         async with Worker(
             env.client,
             task_queue=task_queue,
             workflows=[RebaseWorkflow],
-            activities=[mock_update_branch],
+            activities=[mock_update_branch, mock_handoff],
         ):
             handle = await env.client.start_workflow(
                 RebaseWorkflow.run,
@@ -269,4 +278,214 @@ async def test_rebase_workflow_accepts_dict_input():
             )
             result = await handle.result()
 
-    assert result == {"status": "conflict", "pr_number": 11, "run_id": run_id}
+    assert result == {
+        "status": "handoff_created",
+        "pr_number": 11,
+        "conflicting_files": [],
+        "run_id": run_id,
+    }
+
+
+@pytest.mark.asyncio
+async def test_mark_conflict_handoff_pauses_run_and_notifies():
+    """Conflict handoff sets paused_conflict_handoff, stores files, notifies maintainers."""
+    run_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+    repo_id = str(uuid.uuid4())
+    member_ids = [uuid.uuid4(), uuid.uuid4()]
+
+    fake = FakeHttpClient(
+        [
+            (
+                "GET",
+                "/pulls/11/files",
+                FakeResponse(200, [{"filename": "src/a.ts"}, {"filename": "src/b.ts"}]),
+            ),
+        ]
+    )
+    mock_conn = AsyncMock()
+    mock_conn.fetch.return_value = [{"user_id": uid} for uid in member_ids]
+    mock_pool = MagicMock()
+    mock_pool.acquire.return_value.__aenter__.return_value = mock_conn
+
+    with (
+        patch(
+            "app.activities.rebase.get_installation_access_token",
+            new=AsyncMock(return_value="tok"),
+        ),
+        patch("app.activities.rebase.httpx.AsyncClient", _client_cls(fake)),
+        patch(
+            "app.activities.rebase.get_db_pool",
+            new_callable=AsyncMock,
+            return_value=mock_pool,
+        ),
+    ):
+        res = await mark_conflict_handoff(
+            {
+                "run_id": run_id,
+                "org_id": org_id,
+                "repo_id": repo_id,
+                "repo_full_name": "acme/widgets",
+                "branch_name": "devorbyx/fix-a",
+                "pr_number": 11,
+                "installation_id": 42,
+                "http_status": 422,
+            }
+        )
+
+    assert res["status"] == "handoff_created"
+    assert res["run_id"] == run_id
+    assert res["conflicting_files"] == ["src/a.ts", "src/b.ts"]
+
+    update_calls = [
+        c for c in mock_conn.execute.call_args_list if "UPDATE runs" in str(c.args[0])
+    ]
+    assert len(update_calls) == 1
+    assert "paused_conflict_handoff" in update_calls[0].args[0]
+    assert any(
+        isinstance(a, str) and a.startswith("CONFLICT_FILES::")
+        for a in update_calls[0].args[1:]
+    )
+
+    notif_calls = [
+        c
+        for c in mock_conn.execute.call_args_list
+        if "INSERT INTO notifications" in str(c.args[0])
+    ]
+    assert len(notif_calls) == 2
+    for call in notif_calls:
+        assert "'warning'" in call.args[0]
+        assert any(
+            isinstance(a, str) and run_id in a and "dashboard" in a
+            for a in call.args[1:]
+        )
+
+
+@pytest.mark.asyncio
+async def test_mark_conflict_handoff_empty_files_on_fetch_failure():
+    """pr/files 404 -> files [] still pauses run and notifies (no file names in message)."""
+    run_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+    repo_id = str(uuid.uuid4())
+
+    fake = FakeHttpClient(
+        [("GET", "/pulls/11/files", FakeResponse(404, {}, text="Not Found"))]
+    )
+    mock_conn = AsyncMock()
+    mock_conn.fetch.return_value = [{"user_id": uuid.uuid4()}]
+    mock_pool = MagicMock()
+    mock_pool.acquire.return_value.__aenter__.return_value = mock_conn
+
+    with (
+        patch(
+            "app.activities.rebase.get_installation_access_token",
+            new=AsyncMock(return_value="tok"),
+        ),
+        patch("app.activities.rebase.httpx.AsyncClient", _client_cls(fake)),
+        patch(
+            "app.activities.rebase.get_db_pool",
+            new_callable=AsyncMock,
+            return_value=mock_pool,
+        ),
+    ):
+        res = await mark_conflict_handoff(
+            {
+                "run_id": run_id,
+                "org_id": org_id,
+                "repo_id": repo_id,
+                "repo_full_name": "acme/widgets",
+                "branch_name": "devorbyx/fix-a",
+                "pr_number": 11,
+                "installation_id": 42,
+                "http_status": 409,
+            }
+        )
+
+    assert res["status"] == "handoff_created"
+    assert res["conflicting_files"] == []
+
+    update_calls = [
+        c for c in mock_conn.execute.call_args_list if "UPDATE runs" in str(c.args[0])
+    ]
+    assert len(update_calls) == 1
+    assert "paused_conflict_handoff" in update_calls[0].args[0]
+    encoded = next(
+        a
+        for a in update_calls[0].args[1:]
+        if isinstance(a, str) and a.startswith("CONFLICT_FILES::")
+    )
+    assert '"[]"' not in encoded  # json [] array, not a quoted string
+    import json as _json
+
+    assert _json.loads(encoded.split("::")[1]) == []
+
+    notif_calls = [
+        c
+        for c in mock_conn.execute.call_args_list
+        if "INSERT INTO notifications" in str(c.args[0])
+    ]
+    assert len(notif_calls) == 1
+    message = notif_calls[0].args[5]
+    assert "devorbyx/fix-a" in message
+    assert "#11" in message
+    assert "src/" not in message
+
+
+@pytest.mark.asyncio
+async def test_rebase_workflow_chains_handoff_on_conflict():
+    """Conflict result chains the handoff activity with run/org/repo ids."""
+    run_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+    repo_id = str(uuid.uuid4())
+    seen: dict[str, Any] = {}
+
+    @activity.defn(name="update_branch_activity")
+    async def mock_update_branch(payload: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "status": "conflict",
+            "pr_number": 11,
+            "branch_name": "devorbyx/fix-a",
+            "http_status": 422,
+        }
+
+    @activity.defn(name="mark_conflict_handoff")
+    async def mock_handoff(payload: dict[str, Any]) -> dict[str, Any]:
+        seen.update(payload)
+        return {
+            "status": "handoff_created",
+            "pr_number": payload["pr_number"],
+            "branch_name": payload.get("branch_name"),
+            "conflicting_files": [],
+        }
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-rebase-handoff-{uuid.uuid4()}"
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RebaseWorkflow],
+            activities=[mock_update_branch, mock_handoff],
+        ):
+            handle = await env.client.start_workflow(
+                RebaseWorkflow.run,
+                {
+                    "run_id": run_id,
+                    "repo_id": repo_id,
+                    "org_id": org_id,
+                    "repo_full_name": "acme/widgets",
+                    "branch_name": "devorbyx/fix-a",
+                    "pr_number": 11,
+                    "base_sha": "deadbeef1234",
+                    "installation_id": 42,
+                },
+                id=f"rebase-handoff-{run_id}",
+                task_queue=task_queue,
+            )
+            result = await handle.result()
+
+    assert result["status"] == "handoff_created"
+    assert result["run_id"] == run_id
+    assert seen["run_id"] == run_id
+    assert seen["org_id"] == org_id
+    assert seen["repo_id"] == repo_id
+    assert seen["pr_number"] == 11
