@@ -18,6 +18,8 @@ class RunWorkflowInput:
     issue_id: str | None = None
     title: str = ""
     body: str = ""
+    ci_failure_id: str | None = None
+    is_synthetic: bool = False
 
 
 class PlanStepStatus(StrEnum):

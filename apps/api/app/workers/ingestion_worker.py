@@ -54,6 +54,10 @@ from app.activities.embedding_activities import (
     fetch_and_filter_activity,
     fetch_and_filter_specific_files_activity,
 )
+from app.activities.github_activities import (
+    extract_ci_failure_logs_activity,
+    update_ci_failure_status_activity,
+)
 from app.activities.github_comment_activities import (
     create_issue_comment_activity,
     update_issue_comment_activity,
@@ -332,6 +336,8 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     extract_bigquery_deltas_activity,
     transform_bigquery_deltas_activity,
     load_bigquery_tables_activity,
+    extract_ci_failure_logs_activity,
+    update_ci_failure_status_activity,
 ]
 
 

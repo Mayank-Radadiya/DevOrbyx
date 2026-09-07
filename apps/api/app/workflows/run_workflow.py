@@ -20,6 +20,7 @@ with workflow.unsafe.imports_passed_through():
     from temporalio.exceptions import CancelledError as TemporalCancelledError
 
     from app.activities.email_activities import send_email_gate_notification_activity
+    from app.activities.github_activities import update_ci_failure_status_activity
     from app.activities.github_comment_activities import (
         create_issue_comment_activity,
         update_issue_comment_activity,
@@ -243,8 +244,11 @@ class RunWorkflow:
         """Create the run's sticky comment on the source issue (one per run).
 
         Best-effort: a locked/deleted issue or network failure (the activities
-        skip those) must never fail the Temporal workflow.
+        skip those) must never fail the Temporal workflow. Synthetic issues
+        (e.g. CI failure runs) skip external GitHub comment sync.
         """
+        if getattr(input, "is_synthetic", False) or getattr(input, "ci_failure_id", None):
+            return
         try:
             result = await workflow.execute_activity(
                 create_issue_comment_activity,
@@ -261,6 +265,8 @@ class RunWorkflow:
 
     async def _update_issue_comment(self, input: RunWorkflowInput, body: str) -> None:
         """PATCH the sticky comment with the latest lifecycle state."""
+        if getattr(input, "is_synthetic", False) or getattr(input, "ci_failure_id", None):
+            return
         if self._issue_comment_id is None:
             return
         try:
@@ -1109,6 +1115,21 @@ class RunWorkflow:
                 if self._pr_url:
                     terminal_comment = f"{terminal_comment}\n\nOpened PR: {self._pr_url}"
                 await self._update_issue_comment(input, terminal_comment)
+
+                if getattr(input, "ci_failure_id", None):
+                    try:
+                        await workflow.execute_activity(
+                            update_ci_failure_status_activity,
+                            args=[input.ci_failure_id, "resolved"],
+                            start_to_close_timeout=timedelta(minutes=1),
+                            retry_policy=DEFAULT_RETRY,
+                        )
+                    except Exception as ci_exc:  # noqa: BLE001
+                        workflow.logger.warning(
+                            "Failed to mark CI failure %s resolved: %s",
+                            input.ci_failure_id,
+                            ci_exc,
+                        )
             else:
                 await self._update_issue_comment(input, _COMMENT_REJECTED)
                 await workflow.execute_activity(

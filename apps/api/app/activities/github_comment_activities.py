@@ -113,7 +113,7 @@ async def create_issue_comment_activity(
     full_name = context.get("full_name")
     installation_id = context.get("installation_id")
 
-    if not issue_number or not full_name or not installation_id:
+    if not issue_number or issue_number <= 0 or not full_name or not installation_id:
         logger.info(
             "Skipping issue comment for run %s (issue_number=%s full_name=%s install=%s)",
             run_id,
@@ -121,7 +121,10 @@ async def create_issue_comment_activity(
             full_name,
             bool(installation_id),
         )
-        return {"skipped": True, "reason": "run has no GitHub issue, or repo/install missing"}
+        return {
+            "skipped": True,
+            "reason": "run has no GitHub issue, synthetic issue, or repo/install missing",
+        }
 
     token = await get_installation_access_token(installation_id)
     if not token:

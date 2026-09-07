@@ -345,6 +345,8 @@ export interface StartRunWorkflowOptions {
   body?: string;
   triggeredByUserId?: string | null;
   issueId?: string | null;
+  ciFailureId?: string | null;
+  isSynthetic?: boolean;
   taskQueue?: string;
   workflowId?: string;
   workflowIdReusePolicy?: WorkflowIdReusePolicy;
@@ -367,6 +369,8 @@ export async function startRunWorkflow({
   body = "",
   triggeredByUserId = null,
   issueId = null,
+  ciFailureId = null,
+  isSynthetic = false,
   taskQueue = INGESTION_TASK_QUEUE,
   workflowId,
   workflowIdReusePolicy,
@@ -381,6 +385,8 @@ export async function startRunWorkflow({
     body,
     triggered_by_user_id: triggeredByUserId ?? undefined,
     issue_id: issueId ?? undefined,
+    ci_failure_id: ciFailureId ?? undefined,
+    is_synthetic: isSynthetic,
   };
 
   try {
