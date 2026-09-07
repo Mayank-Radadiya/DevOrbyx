@@ -125,7 +125,8 @@ async def devorbit_exception_handler(request: Request, exc: DevOrbitException) -
                 "message": exc.message,
                 "details": exc.details,
                 "correlation_id": correlation_id,
-            }
+            },
+            "detail": exc.message,
         },
         headers={"x-correlation-id": correlation_id, "x-request-id": correlation_id},
     )
@@ -144,7 +145,8 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
                 "message": message,
                 "details": None,
                 "correlation_id": correlation_id,
-            }
+            },
+            "detail": message if exc.status_code < 500 else str(exc.detail),
         },
         headers={"x-correlation-id": correlation_id, "x-request-id": correlation_id},
     )
@@ -154,16 +156,20 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
 async def validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
+    from fastapi.encoders import jsonable_encoder
+
     correlation_id = getattr(request.state, "correlation_id", str(uuid.uuid4()))
+    errors = jsonable_encoder(exc.errors())
     return JSONResponse(
         status_code=422,
         content={
             "error": {
                 "code": "VALIDATION_ERROR",
                 "message": "Validation failed",
-                "details": exc.errors(),
+                "details": errors,
                 "correlation_id": correlation_id,
-            }
+            },
+            "detail": errors,
         },
         headers={"x-correlation-id": correlation_id, "x-request-id": correlation_id},
     )

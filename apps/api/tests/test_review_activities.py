@@ -377,6 +377,8 @@ class TestWorkflowIntegration:
             plan_payload: dict,
             triggered_by_user_id: str | None = None,
             completed_steps: int = 0,
+            *args,
+            **kwargs,
         ):
             return {"steps": 1, "summary": "done"}
 

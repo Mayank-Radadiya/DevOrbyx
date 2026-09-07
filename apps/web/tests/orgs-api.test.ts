@@ -139,6 +139,11 @@ describe("Task 1: Organization Creation & Multi-Tenancy Architecture", () => {
               returning: async () => [mockOrg],
             }),
           }),
+          update: () => ({
+            set: () => ({
+              where: () => Promise.resolve(),
+            }),
+          }),
         } as unknown as MockDbClient;
         return callback(txMockClient);
       });

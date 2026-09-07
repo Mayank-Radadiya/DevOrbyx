@@ -339,6 +339,8 @@ def _mock_execute_loop():
         plan_payload: dict,
         triggered_by_user_id: str | None = None,
         completed_steps: int = 0,
+        *args,
+        **kwargs,
     ):
         return {"steps": completed_steps + 1, "summary": "did the thing"}
 

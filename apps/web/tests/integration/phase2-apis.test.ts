@@ -615,7 +615,7 @@ describe("Phase 2: auto-rebase dispatch on base movement", () => {
   it("dispatches one RebaseWorkflow per active AI branch with staggered indexes", async () => {
     mockBranches(branches);
     const rebaseSpy = trackSpy(
-      spyOn(temporalModule, "startRebaseWorkflow").mockResolvedValue(undefined)
+      spyOn(temporalModule, "startRebaseWorkflow").mockResolvedValue(undefined as never)
     );
 
     const result = await dispatchAutoRebase({
@@ -644,7 +644,7 @@ describe("Phase 2: auto-rebase dispatch on base movement", () => {
   it("no active branches dispatches nothing", async () => {
     mockBranches([]);
     const rebaseSpy = trackSpy(
-      spyOn(temporalModule, "startRebaseWorkflow").mockResolvedValue(undefined)
+      spyOn(temporalModule, "startRebaseWorkflow").mockResolvedValue(undefined as never)
     );
 
     const result = await dispatchAutoRebase({

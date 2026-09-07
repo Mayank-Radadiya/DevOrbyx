@@ -180,7 +180,7 @@ describe("Task 39: Org Creation UI & Onboarding Routing", () => {
         expect(error.message).toContain("NEXT_REDIRECT");
       }
 
-      expect(redirectedUrl).toBe("/dashboard/new");
+      expect(redirectedUrl).toBe("/onboarding");
     });
 
     it("redirects existing users with >= 1 organizations to /dashboard/[first-org-slug]", async () => {
