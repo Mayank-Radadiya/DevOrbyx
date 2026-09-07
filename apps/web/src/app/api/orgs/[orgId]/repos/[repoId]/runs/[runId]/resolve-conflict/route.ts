@@ -13,8 +13,8 @@ function resolveTargetRepoId(raw: string | string[] | undefined): string | null 
 
 /**
  * Task 184 — Resolve a merge-conflict-paused run. Sends the `resolve_conflict`
- * signal so the Temporal workflow continues the agent loop from its saved
- * state instead of restarting.
+ * signal on a best-effort basis; the DB flip to `executing` below is the
+ * resume, so the run proceeds even if no workflow is listening.
  */
 export const POST = withRole("maintainer", async (req, { user, orgId, params }) => {
   const resolved = (await params) ?? {};

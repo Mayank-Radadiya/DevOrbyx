@@ -43,15 +43,6 @@ def _encode_conflict_files(files: list[str], branch: str, pr_number: int, http_s
     return f"{CONFLICT_PREFIX}{json.dumps(files)}::{msg}"
 
 
-def _decode_conflict_files(reason: str | None) -> list[str]:
-    if not reason or not reason.startswith(CONFLICT_PREFIX):
-        return []
-    try:
-        return json.loads(reason[len(CONFLICT_PREFIX):].split("::", 1)[0])
-    except Exception:
-        return []
-
-
 def _github_headers(token: str) -> dict[str, str]:
     return {
         "Accept": "application/vnd.github+json",
