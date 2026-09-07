@@ -42,3 +42,4 @@ export const readDb = drizzle(readClient, { schema });
 export { schema };
 export * from "./schema";
 export * from "./queries/user-stats";
+export * from "./queries/audit-export";
