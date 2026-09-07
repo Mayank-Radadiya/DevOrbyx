@@ -1,0 +1,250 @@
+---
+title: "Security Architecture & Zero-Trust Sandbox Model"
+description: "Architectural whitepaper detailing DevOrbit's isolated microVM sandboxes, network egress controls, BYOK secrets, and zero data retention guarantees."
+---
+
+# Security Architecture & Zero-Trust Sandbox Model
+
+When evaluating autonomous AI software engineering platforms, **intellectual property protection, code isolation, and operational safety are paramount**. Because DevOrbit autonomously writes code, installs packages, and runs test suites, it is designed from first principles with a **Zero-Trust Sandbox Model**.
+
+DevOrbit guarantees that your proprietary source code is isolated in disposable, resource-bounded compute environments, that credentials never touch disk or databases in plaintext, and that foundational models are never trained on your code.
+
+---
+
+## The Zero-Trust Security Paradigm
+
+Traditional developer tools often assume a trusted local environment. DevOrbit assumes the opposite: **every agent operation is inherently untrusted until proven otherwise**.
+
+```
+                ┌───────────────────────────────────────────────────────────┐
+                │               DevOrbit Control Plane (Host)               │
+                │  - Temporal Durable Orchestrator                         │
+                │  - Octokit GitHub Client (Branch push / PR creation)     │
+                │  - HashiCorp Vault / Doppler (Dynamic BYOK Secrets)       │
+                └───────────────┬───────────────────────────┬───────────────┘
+                                │ Provision                 │ Egress Proxy
+                                ▼                           ▼
+┌────────────────────────────────────────────────────────┐ ┌────────────────────────────────┐
+│             Ephemeral MicroVM / Container              │ │      Internal LiteLLM Proxy     │
+│  - network_mode: none (Air-gapped)                     │ │  - Regex Secret Redaction Hook  │
+│  - cgroups: 1.0 CPU, 512MB RAM, 128 PIDs               │ │  - Real-time Budget Cap Checks  │
+│  - Linux Kernel OOM (exit 137) & Execution Timeouts   │ │  - Zero-Data-Retention (ZDR)    │
+│  - Real-time Blast-Radius Sentinel                     │ └───────────────┬────────────────┘
+│  - Ephemeral Git Worktree (Purged on exit)             │                 │ ZDR HTTPS
+└────────────────────────────────────────────────────────┘                 ▼
+                                                            ┌────────────────────────────────┐
+                                                            │ Upstream AI Providers          │
+                                                            │ (Anthropic, OpenAI, Gemini)    │
+                                                            └────────────────────────────────┘
+```
+
+---
+
+## 1. Ephemeral Compute Model
+
+Every AI run in DevOrbit executes within an isolated, single-use microVM or container sandbox (powered by E2B, Modal, or local Docker containerization via the unified `SandboxProvider` engine).
+
+### The Five-Stage Sandbox Lifecycle
+
+```mermaid
+flowchart LR
+    P[1. Provision] --> C[2. Clone]
+    C --> E[3. Execute]
+    E --> V[4. Verify & Complete]
+    V --> D[5. Destroy]
+```
+
+1. **Provision**: The Temporal workflow engine requests a fresh sandbox instance configured with strict resource constraints (1.0 CPU, 512MB RAM, `pids_limit=128`).
+2. **Clone**: The repository is cloned directly into an isolated, ephemeral workspace directory. Host-side credentials are never copied into the container filesystem.
+3. **Execute**: The autonomous agent applies edits, installs dependencies, and runs compiler or test commands (`bun test`, `pytest`) within the sandbox.
+4. **Verify & Complete**: Real-time diffs and test logs are extracted back to the host engine. The agent generates a Git commit diff for review.
+5. **Destroy**: The sandbox environment and all ephemeral disk state are immediately and unconditionally destroyed.
+
+<Note>
+  **Zero Persistent State**: Sandboxes are single-tenant and disposable. The VM state is never
+  reused across runs, preventing memory retention, disk residue, or cross-run contamination.
+</Note>
+
+### Host-Side Separation of Privileges
+
+To prevent sandbox breakout attacks from compromising GitHub repositories:
+
+- **GitHub Operations Never Run in Sandboxes**: Cloning with write tokens, pushing branches, and creating pull requests are performed **host-side** via authenticated Octokit clients, completely outside the microVM.
+- **No Docker Socket Mounting**: The host Docker socket (`/var/run/docker.sock`) is never mounted inside the sandbox container.
+- **Resource Bombs Contained**:
+  - Memory exhaustion is halted by the Linux kernel OOM killer (`SIGKILL`, exit code 137).
+  - Infinite loops or hanging processes are forcefully terminated by supervisor timeouts (`SIGKILL`, exit code 124/137).
+  - Fork bombs are blocked by kernel cgroup process limits (`pids_limit=128`), preventing host PID starvation.
+
+### Blast-Radius Sentinel
+
+During code modification, the DevOrbit supervisor actively monitors file changes. If an agent exceeds configured boundaries (such as modifying protected infrastructure files or exceeding line thresholds), execution is instantly terminated:
+
+```yaml
+# Configured via .devorbit.yml
+guardrails:
+  max_files_modified: 15
+  max_lines_added: 500
+  blocked_paths:
+    - ".github/workflows/**"
+    - "infra/**"
+    - "k8s/**"
+```
+
+---
+
+## 2. Data & Intellectual Property Protection
+
+DevOrbit treats customer intellectual property as zero-trust confidential data.
+
+### Zero-Training Guarantee
+
+<Warning>
+  **DevOrbit does not train, fine-tune, or improve any foundational AI models on customer code,
+  prompts, or execution outputs.**
+</Warning>
+
+### Ingestion and Embedding Isolation
+
+- **Transient Code Ingestion**: Codebases are cloned solely into the ephemeral sandbox workspace. Code is parsed into abstract syntax trees (AST) and embeddings in volatile memory.
+- **PostgreSQL pgvector Tenant Isolation**: Vector embeddings stored for semantic code search are strictly segregated using **PostgreSQL Row-Level Security (RLS)**:
+
+```sql
+-- Enforced at the database engine level
+ALTER TABLE "embeddings" ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY embeddings_tenant_isolation_policy ON "embeddings"
+  FOR ALL
+  USING (org_id = current_setting('app.current_org_id')::uuid);
+```
+
+Every database query is bound to the organization's unique UUID, ensuring that cross-tenant retrieval is mathematically impossible at the database engine layer.
+
+### Provider Zero-Data-Retention (ZDR)
+
+Enterprises often worry about third-party model providers retaining prompts. DevOrbit enforces strict boundaries between what DevOrbit stores and what upstream LLM providers process:
+
+| Data Type                  | DevOrbit Storage Mechanism                                   | Third-Party Provider Retention (Anthropic / OpenAI)                                         |
+| :------------------------- | :----------------------------------------------------------- | :------------------------------------------------------------------------------------------ |
+| **Repository Source Code** | Cloned to ephemeral sandbox; purged upon run teardown        | **Zero retention**. Only relevant code snippets in prompt are processed in volatile memory. |
+| **Semantic Vector Index**  | Encrypted PostgreSQL with pgvector + RLS tenant isolation    | Not shared with LLM providers.                                                              |
+| **Prompt Payloads**        | Redacted in-flight via LiteLLM proxy hook                    | **Zero Data Retention (ZDR)** agreements prevent model training or persistent logging.      |
+| **Execution Diffs & Logs** | Encrypted PostgreSQL (AES-256 GCM)                           | Not shared with LLM providers.                                                              |
+| **API Credentials**        | HashiCorp Vault / Doppler (plaintext never touches Postgres) | Processed strictly for request authentication.                                              |
+
+<Info>
+  **Zero-Data-Retention Agreements**: DevOrbit proxies all LLM traffic through an internal LiteLLM
+  gateway configured with enterprise Zero-Data-Retention (ZDR) headers. Model providers are
+  contractually prohibited from logging prompts to persistent disk or utilizing them for future
+  training runs.
+</Info>
+
+---
+
+## 3. Network Egress Controls & Air-Gapping
+
+Autonomous coding agents must run tools and compilers, but should never be allowed to exfiltrate proprietary source code across the internet.
+
+### Network Isolation Modes
+
+1. **Air-Gapped Container Mode (`network_mode: none`)**:
+   - For local and offline workflows, containers have no network interfaces other than loopback (`lo`).
+   - Sockets attempting outbound TCP/UDP connections fail immediately with `ENETUNREACH` (Errno 101, Network is unreachable).
+   - DNS lookups actively fail, blocking covert side-channel tunneling.
+2. **Restricted Egress Mode**:
+   - In cloud sandboxes (E2B / Modal), egress firewall rules block arbitrary internet browsing.
+   - Outbound traffic is restricted to authenticated package repositories (such as NPM, PyPI, Crates.io) required for builds and tests.
+   - All AI inference traffic must pass through the internal **DevOrbit LiteLLM Proxy** on port 4000.
+
+### Outbound Payload Secret Redaction & Budget Sentinel
+
+Before any completion or embedding request leaves the DevOrbit control plane, it passes through the LiteLLM `SecretRedactionHook`:
+
+- **Automated PII & Secret Redaction**: Outbound prompt payloads are scanned for private keys, AWS tokens, JWTs, GitHub tokens, and sensitive PII using high-performance regex scanners. Any detected secrets are replaced with `[REDACTED_SECRET]` before hitting external APIs.
+- **Real-Time Budget Sentinel**: Prevents runaway loops or unexpected spend by verifying remaining organization and repository spend caps prior to issuing provider tokens. If a limit is reached, calls are rejected immediately (`BudgetLimitExceededException`).
+
+---
+
+## 4. Secrets Management (BYOK)
+
+DevOrbit adopts a **Zero Plaintext Secrets in Code and Database** architecture.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Admin as Workspace Admin
+    participant Web as Web Dashboard
+    participant Vault as HashiCorp Vault (KV-v2)
+    participant DB as PostgreSQL (byok_keys)
+    participant Worker as Temporal Agent Worker
+
+    Admin->>Web: Input Provider API Key (HTTPS POST)
+    Web->>Vault: Write secret to secret/data/devorbyx/byok/{org_id}/{provider}
+    Web->>DB: Store path reference ("devorbyx/byok/{org_id}/{provider}")
+    Note over DB: Plaintext API key is NEVER written to database
+    Worker->>DB: Fetch vault_secret_path for run
+    Worker->>Vault: Retrieve secret into volatile memory
+    Worker->>Worker: Mask secret in all logs [maskSecret()]
+```
+
+### Bring Your Own Key (BYOK) Guarantees
+
+- **Vault Transit Encryption**: Customer-supplied keys (Anthropic, OpenAI, AWS Bedrock) are stored in HashiCorp Vault KV-v2 or Doppler clusters encrypted at rest using AES-256 GCM.
+- **Reference-Only Database Records**: The PostgreSQL `byok_keys` table only retains metadata (provider, model aliases, and the Vault reference path). The plaintext key never enters database storage or backups.
+- **Dynamic Runtime Injection**: API keys are dynamically retrieved into volatile worker memory only for the duration of the inference request and are never written to disk or container volumes.
+- **Log Masking**: All application logs and telemetry streams automatically redact API keys using cryptographic masking functions.
+
+To learn more about BYOK setup, read our [Bring Your Own Key Guide](/docs/byok) and [BYOK Security Reference](/docs/security/byok).
+
+---
+
+## Trust & Safety FAQ
+
+<AccordionGroup>
+  <Accordion title="Can the AI overwrite our production database?">
+    **No.** DevOrbit has no access to your production database, cloud infrastructure, or deployment environments.
+
+    The AI agent operates solely inside an isolated Git worktree. It cannot push directly to `main` or `master` branches; it is restricted to isolated topic branches (such as `devorbit/issue-123`). Furthermore, DevOrbit requires mandatory **Gate B human approval** via Slack or the web dashboard before any Pull Request can be published or merged.
+
+  </Accordion>
+
+  <Accordion title="What happens to the sandbox if a run crashes?">
+    **Temporal durable workflows guarantee complete sandbox teardown.**
+
+    DevOrbit execution is managed by Temporal orchestrators. Every workflow registers a reliable compensation activity (`teardown_sandbox_activity`) with automatic retry policies. Whether a run succeeds, fails, encounters an uncaught exception, or times out, the teardown activity is triggered unconditionally.
+
+    The teardown activity forcefully terminates any lingering background processes, destroys the container/microVM, and deletes the temporary workspace directory from disk.
+
+  </Accordion>
+
+  <Accordion title="Can another DevOrbit customer access my code?">
+    **No.** DevOrbit enforces strict multi-tenant isolation across both compute and data layers:
+
+    1. **Compute Layer**: Every run executes in a dedicated single-tenant microVM or container. Sandboxes do not share memory, process spaces, or local filesystems with other runs or tenants.
+    2. **Data Layer**: All relational tables and vector embeddings in PostgreSQL enforce **Row-Level Security (RLS)** using tenant organization UUIDs. A query from Organization A cannot return records from Organization B, even in the event of an application logic bug.
+
+  </Accordion>
+
+  <Accordion title="Are third-party LLM providers retaining my source code?">
+    **No.** DevOrbit routes model interactions through an internal LiteLLM proxy under enterprise commercial terms with **Zero-Data-Retention (ZDR)** guarantees.
+
+    Neither Anthropic, OpenAI, nor Google train their foundation models on data submitted through DevOrbit's enterprise API channels. Code is processed strictly in volatile RAM for the duration of inference and is not logged to disk by the upstream providers.
+
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Related Security Documentation
+
+<CardGroup cols={3}>
+  <Card title="BYOK Configuration" icon="key" href="/docs/byok">
+    Configure custom Anthropic, OpenAI, or Bedrock credentials.
+  </Card>
+  <Card title="Data Retention & Privacy" icon="shield-halved" href="/docs/data-retention">
+    Detailed data lifecycle, retention schedules, and purging guarantees.
+  </Card>
+  <Card title="Role-Based Access Control" icon="users-gear" href="/docs/rbac">
+    Workspace permissions, team roles, and approval policies.
+  </Card>
+</CardGroup>

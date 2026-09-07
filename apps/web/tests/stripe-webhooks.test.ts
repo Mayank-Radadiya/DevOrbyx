@@ -20,6 +20,14 @@ const testOrgId = "c1111111-1111-1111-1111-111111111111";
 
 type MockSelectChain = {
   from: (table?: unknown) => {
+    innerJoin?: (
+      table?: unknown,
+      condition?: unknown
+    ) => {
+      where: (condition?: unknown) => {
+        limit: (n: number) => Promise<unknown[]>;
+      };
+    };
     where: (condition?: unknown) => {
       limit: (n: number) => Promise<unknown[]>;
     };
@@ -171,7 +179,7 @@ describe("Task 73: Stripe Webhook Receiver (/api/webhooks/stripe)", () => {
       const res = await stripePost(req);
 
       expect(res.status).toBe(200);
-      expect(selectSpy).toHaveBeenCalledTimes(1);
+      expect(selectSpy).toHaveBeenCalled();
       expect(updateSpy).toHaveBeenCalledTimes(1);
       expect(capturedSet?.plan).toBe("pro");
       expect(capturedSet?.stripeCustomerId).toBe("cus_test_123");
@@ -203,7 +211,7 @@ describe("Task 73: Stripe Webhook Receiver (/api/webhooks/stripe)", () => {
       const res = await stripePost(req);
 
       expect(res.status).toBe(200);
-      expect(selectSpy).toHaveBeenCalledTimes(1);
+      expect(selectSpy).toHaveBeenCalled();
     } finally {
       selectSpy.mockRestore();
     }
@@ -243,7 +251,7 @@ describe("Task 73: Stripe Webhook Receiver (/api/webhooks/stripe)", () => {
       const res = await stripePost(req);
 
       expect(res.status).toBe(200);
-      expect(selectSpy).toHaveBeenCalledTimes(1);
+      expect(selectSpy).toHaveBeenCalled();
       expect(updateSpy).toHaveBeenCalledTimes(1);
       expect(capturedSet?.plan).toBe("pro");
     } finally {
@@ -286,8 +294,9 @@ describe("Task 73: Stripe Webhook Receiver (/api/webhooks/stripe)", () => {
       const res = await stripePost(req);
 
       expect(res.status).toBe(200);
-      expect(selectSpy).toHaveBeenCalledTimes(1);
-      expect(updateSpy).toHaveBeenCalledTimes(1);
+      expect(selectSpy).toHaveBeenCalled();
+      // Task 161: downgrade also clears the LiteLLM virtual key (extra update).
+      expect(updateSpy).toHaveBeenCalled();
       expect(capturedSet?.plan).toBe("free");
       expect(capturedSet?.stripeSubscriptionId).toBeNull();
     } finally {
@@ -403,6 +412,9 @@ describe("Task 159: Stripe webhook dedup + ordering", () => {
       () =>
         ({
           from: () => ({
+            innerJoin: () => ({
+              where: () => ({ limit: async () => [] }),
+            }),
             where: () => ({ limit: async () => [{ id: testOrgId }] }),
           }),
         }) as unknown as MockSelectChain
@@ -448,6 +460,46 @@ describe("Task 159: Stripe webhook dedup + ordering", () => {
     } finally {
       selectSpy.mockRestore();
       updateSpy.mockRestore();
+    }
+  });
+
+  it("Task 162: automatically dispatches resume_run signal to paused runs on checkout.session.completed", async () => {
+    const temporalModule = await import("../src/lib/temporal");
+    const signalSpy = spyOn(temporalModule, "signalRunWorkflow").mockResolvedValue(undefined);
+
+    const pausedRunId = "d5555555-5555-5555-5555-555555555555";
+    const selectSpy = spyOn(dbMock, "select").mockImplementation(
+      () =>
+        ({
+          from: () => ({
+            innerJoin: () => ({
+              where: () => ({
+                limit: async () => [{ id: pausedRunId, temporalWorkflowId: `run-${pausedRunId}` }],
+              }),
+            }),
+            where: () => ({ limit: async () => [{ id: testOrgId }] }),
+          }),
+        }) as unknown as MockSelectChain
+    );
+    const updateSpy = spyOn(dbMock, "update").mockImplementation(
+      () =>
+        ({
+          set: () => ({ where: async () => [] }),
+        }) as unknown as MockUpdateChain
+    );
+
+    try {
+      const req = await buildSignedRequest(
+        makeEvent("checkout.session.completed", checkoutSessionPayload)
+      );
+      const res = await stripePost(req);
+      expect(res.status).toBe(200);
+
+      expect(signalSpy).toHaveBeenCalledWith(`run-${pausedRunId}`, "resume_run", "stripe-webhook");
+    } finally {
+      selectSpy.mockRestore();
+      updateSpy.mockRestore();
+      signalSpy.mockRestore();
     }
   });
 });

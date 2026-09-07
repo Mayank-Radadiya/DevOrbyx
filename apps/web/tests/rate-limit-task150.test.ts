@@ -9,6 +9,7 @@ import {
   resetRateLimitStore,
   setRedisClientForTesting,
   RATE_LIMIT_TIERS,
+  ACTOR_RATE_LIMITS,
 } from "../src/lib/rate-limit";
 import { proxy } from "../src/proxy";
 import { POST as webhookPost } from "../src/app/api/github/webhooks/route";
@@ -177,13 +178,15 @@ describe("Task 150: Rate Limiting for API Routes", () => {
         installation: { id: cleanInstallationId },
       });
 
-      // Noisy installation fires 60 requests (exhausts capacity of 60)
-      for (let i = 0; i < 60; i++) {
+      // Noisy installation fires requests up to capacity (exhausts capacity)
+      const limit = ACTOR_RATE_LIMITS.user.webhook?.capacity ?? 60;
+      for (let i = 0; i < limit; i++) {
         const req = new NextRequest("http://localhost:3000/api/github/webhooks", {
           method: "POST",
           headers: {
             "x-hub-signature-256": "sha256=test",
             "x-github-event": "issues",
+            "x-github-delivery": `noisy-delivery-${i}`,
             "x-forwarded-for": "198.51.100.150",
           },
           body: noisyPayload,
@@ -192,23 +195,24 @@ describe("Task 150: Rate Limiting for API Routes", () => {
         expect(res.status).toBe(200);
       }
 
-      // 61st request from noisy installation is blocked with 429
-      const noisyReq61 = new NextRequest("http://localhost:3000/api/github/webhooks", {
+      // Next request from noisy installation is blocked with 429
+      const noisyReqBlocked = new NextRequest("http://localhost:3000/api/github/webhooks", {
         method: "POST",
         headers: {
           "x-hub-signature-256": "sha256=test",
           "x-github-event": "issues",
+          "x-github-delivery": `noisy-delivery-${limit + 1}`,
           "x-forwarded-for": "198.51.100.150",
         },
         body: noisyPayload,
       });
-      const res61 = await webhookPost(noisyReq61);
-      expect(res61.status).toBe(429);
-      expect(res61.headers.get("X-RateLimit-Limit")).toBe("60");
-      expect(res61.headers.get("X-RateLimit-Remaining")).toBe("0");
-      expect(res61.headers.get("Retry-After")).toBeDefined();
+      const resBlocked = await webhookPost(noisyReqBlocked);
+      expect(resBlocked.status).toBe(429);
+      expect(resBlocked.headers.get("X-RateLimit-Limit")).toBe(String(limit));
+      expect(resBlocked.headers.get("X-RateLimit-Remaining")).toBe("0");
+      expect(resBlocked.headers.get("Retry-After")).toBeDefined();
 
-      const json = await res61.json();
+      const json = await resBlocked.json();
       expect(json.error).toBe("Too Many Requests");
       expect(json.message).toContain(noisyInstallationId);
 
@@ -218,6 +222,7 @@ describe("Task 150: Rate Limiting for API Routes", () => {
         headers: {
           "x-hub-signature-256": "sha256=test",
           "x-github-event": "issues",
+          "x-github-delivery": "clean-delivery-1",
           "x-forwarded-for": "198.51.100.151",
         },
         body: cleanPayload,

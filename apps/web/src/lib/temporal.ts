@@ -247,6 +247,7 @@ export interface IssueTriageWorkflowInput {
   repo_full_name?: string | null;
   installation_id?: number | null;
   labels?: string[];
+  config?: Record<string, any> | null;
 }
 
 export interface StartIssueTriageOptions {
@@ -259,6 +260,7 @@ export interface StartIssueTriageOptions {
   repoFullName?: string;
   installationId?: number | null;
   labels?: string[];
+  config?: Record<string, any> | null;
   taskQueue?: string;
   workflowId?: string;
 }
@@ -278,6 +280,7 @@ export async function startIssueTriageWorkflow({
   repoFullName = undefined,
   installationId = undefined,
   labels = [],
+  config = undefined,
   taskQueue = INGESTION_TASK_QUEUE,
   workflowId,
 }: StartIssueTriageOptions): Promise<WorkflowHandle> {
@@ -293,6 +296,7 @@ export async function startIssueTriageWorkflow({
     repo_full_name: repoFullName ?? null,
     installation_id: installationId ?? null,
     labels,
+    config: config ?? null,
   };
 
   try {
@@ -328,7 +332,16 @@ export async function startIssueTriageWorkflow({
 }
 
 export type RunSignalName =
-  "approve" | "reject" | "edit_plan" | "resume_budget" | "retry_tests" | "human_takeover";
+  | "approve"
+  | "reject"
+  | "edit_plan"
+  | "resume_budget"
+  | "resolve_conflict"
+  | "resume_run"
+  | "retry_tests"
+  | "human_takeover"
+  | "cancel"
+  | "clarification_provided";
 
 export interface StartRunWorkflowOptions {
   runId: string;
@@ -338,6 +351,8 @@ export interface StartRunWorkflowOptions {
   body?: string;
   triggeredByUserId?: string | null;
   issueId?: string | null;
+  ciFailureId?: string | null;
+  isSynthetic?: boolean;
   taskQueue?: string;
   workflowId?: string;
   workflowIdReusePolicy?: WorkflowIdReusePolicy;
@@ -360,6 +375,8 @@ export async function startRunWorkflow({
   body = "",
   triggeredByUserId = null,
   issueId = null,
+  ciFailureId = null,
+  isSynthetic = false,
   taskQueue = INGESTION_TASK_QUEUE,
   workflowId,
   workflowIdReusePolicy,
@@ -374,6 +391,8 @@ export async function startRunWorkflow({
     body,
     triggered_by_user_id: triggeredByUserId ?? undefined,
     issue_id: issueId ?? undefined,
+    ci_failure_id: ciFailureId ?? undefined,
+    is_synthetic: isSynthetic,
   };
 
   try {
@@ -981,6 +1000,58 @@ export interface StartOrgPurgeOptions {
   workflowId?: string;
 }
 
+export interface OrganizationDeletionWorkflowInput {
+  org_id: string;
+  batch_size?: number;
+}
+
+export interface StartOrganizationDeletionOptions {
+  orgId: string;
+  batchSize?: number;
+  taskQueue?: string;
+  workflowId?: string;
+}
+
+/**
+ * Starts the OrganizationDeletionWorkflow (Task 182): automated GDPR/CCPA Right to Erasure
+ * deletion workflow with chunked vector purge and immutable compliance audit proof.
+ */
+export async function startOrganizationDeletionWorkflow({
+  orgId,
+  batchSize = 5000,
+  taskQueue = INGESTION_TASK_QUEUE,
+  workflowId,
+}: StartOrganizationDeletionOptions): Promise<WorkflowHandle> {
+  const wid = workflowId || `org-deletion-${orgId}-${Date.now()}`;
+  const inputPayload: OrganizationDeletionWorkflowInput = { org_id: orgId, batch_size: batchSize };
+
+  try {
+    const client = await getTemporalClient();
+    return await client.workflow.start("OrganizationDeletionWorkflow", {
+      taskQueue,
+      workflowId: wid,
+      args: [inputPayload],
+      workflowExecutionTimeout: "24 hours",
+    });
+  } catch (error: unknown) {
+    const err = error as { name?: string; message?: string };
+    if (
+      err?.name === "WorkflowExecutionAlreadyStartedError" ||
+      err?.message?.includes("already started")
+    ) {
+      const client = await getTemporalClient();
+      return client.workflow.getHandle(wid);
+    }
+    if (process.env.NODE_ENV === "test") {
+      return {
+        workflowId: wid,
+        result: async () => ({ status: "completed", org_id: orgId }),
+      } as unknown as WorkflowHandle;
+    }
+    throw error;
+  }
+}
+
 export interface UserPurgeWorkflowInput {
   user_id: string;
 }
@@ -992,8 +1063,8 @@ export interface StartUserPurgeOptions {
 }
 
 /**
- * Starts the OrgPurgeWorkflow (Task 147): hard-purges an org's Vault keys,
- * Postgres rows, embeddings and clone dirs. 24h execution SLA.
+ * Starts the OrgPurgeWorkflow / OrganizationDeletionWorkflow (Task 147, Task 182):
+ * hard-purges an org's Vault keys, Postgres rows, embeddings and clone dirs. 24h execution SLA.
  */
 export async function startOrgPurgeWorkflow({
   orgId,
@@ -1005,7 +1076,7 @@ export async function startOrgPurgeWorkflow({
 
   try {
     const client = await getTemporalClient();
-    return await client.workflow.start("OrgPurgeWorkflow", {
+    return await client.workflow.start("OrganizationDeletionWorkflow", {
       taskQueue,
       workflowId: wid,
       args: [inputPayload],
@@ -1118,6 +1189,337 @@ export async function startRepoDisconnectCleanupWorkflow({
       return {
         workflowId: wid,
         result: async () => ({ status: "completed", repo_id: repoId }),
+      } as unknown as WorkflowHandle;
+    }
+    throw error;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Task 172: Repository Ingestion Workflow (Initial Sync & pgvector Embedding)
+// -----------------------------------------------------------------------------
+
+export interface RepositoryIngestionWorkflowInput {
+  repo_id: string;
+  org_id?: string;
+  repo_full_name: string;
+  default_branch?: string;
+  installation_id?: number | null;
+  triggered_by_user_id?: string | null;
+}
+
+export interface StartRepositoryIngestionWorkflowOptions {
+  repoId: string;
+  orgId?: string;
+  repoFullName: string;
+  defaultBranch?: string;
+  installationId?: number | null;
+  triggeredByUserId?: string | null;
+  taskQueue?: string;
+  workflowId?: string;
+}
+
+/**
+ * Dispatches the RepositoryIngestionWorkflow to Temporal cluster for initial sync,
+ * filtering, LangChain chunking, and LiteLLM pgvector embedding.
+ */
+export async function startRepositoryIngestionWorkflow({
+  repoId,
+  orgId,
+  repoFullName,
+  defaultBranch = "main",
+  installationId,
+  triggeredByUserId,
+  taskQueue = INGESTION_TASK_QUEUE,
+  workflowId,
+}: StartRepositoryIngestionWorkflowOptions): Promise<WorkflowHandle> {
+  const wid = workflowId || `ingest-${repoId}-${Date.now()}`;
+  const inputPayload: RepositoryIngestionWorkflowInput = {
+    repo_id: repoId,
+    org_id: orgId || "",
+    repo_full_name: repoFullName,
+    default_branch: defaultBranch,
+    installation_id: installationId ?? null,
+    triggered_by_user_id: triggeredByUserId ?? null,
+  };
+
+  try {
+    const client = await getTemporalClient();
+    return await client.workflow.start("RepositoryIngestionWorkflow", {
+      taskQueue,
+      workflowId: wid,
+      args: [inputPayload],
+      workflowExecutionTimeout: "4 hours",
+      workflowIdReusePolicy: WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE,
+    });
+  } catch (error: unknown) {
+    const err = error as { name?: string; message?: string };
+    if (
+      err?.name === "WorkflowExecutionAlreadyStartedError" ||
+      err?.message?.includes("already started")
+    ) {
+      const client = await getTemporalClient();
+      return client.workflow.getHandle(wid);
+    }
+    if (process.env.NODE_ENV === "test") {
+      return {
+        workflowId: wid,
+        result: async () => ({ status: "completed", repo_id: repoId }),
+      } as unknown as WorkflowHandle;
+    }
+    throw error;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Task 183: Auto-rebase on base branch movement
+// -----------------------------------------------------------------------------
+
+export interface RebaseWorkflowInput {
+  run_id: string;
+  repo_id: string;
+  org_id: string;
+  repo_full_name: string;
+  branch_name: string;
+  pr_number: number;
+  base_sha: string;
+  installation_id?: number | null;
+  stagger_index?: number;
+}
+
+export interface StartRebaseWorkflowOptions {
+  runId: string;
+  repoId: string;
+  orgId: string;
+  repoFullName: string;
+  branchName: string;
+  prNumber: number;
+  baseSha: string;
+  installationId?: number | null;
+  staggerIndex?: number;
+  taskQueue?: string;
+  workflowId?: string;
+}
+
+/**
+ * Starts the RebaseWorkflow asynchronously in Temporal to bring one AI branch
+ * up to date with the moved base branch via the GitHub update-branch API
+ * (merge commit only — never rewrites history, so human commits are safe).
+ *
+ * Workflow ID format: `rebase-${runId}-${shortBaseSha}` — one attempt per
+ * run/base pair, so duplicate push deliveries are deduplicated.
+ */
+export async function startRebaseWorkflow({
+  runId,
+  repoId,
+  orgId,
+  repoFullName,
+  branchName,
+  prNumber,
+  baseSha,
+  installationId = null,
+  staggerIndex = 0,
+  taskQueue = INGESTION_TASK_QUEUE,
+  workflowId,
+}: StartRebaseWorkflowOptions): Promise<WorkflowHandle> {
+  const wid = workflowId || `rebase-${runId}-${baseSha.slice(0, 12)}`;
+
+  const inputPayload: RebaseWorkflowInput = {
+    run_id: runId,
+    repo_id: repoId,
+    org_id: orgId,
+    repo_full_name: repoFullName,
+    branch_name: branchName,
+    pr_number: prNumber,
+    base_sha: baseSha,
+    installation_id: installationId,
+    stagger_index: staggerIndex,
+  };
+
+  try {
+    const client = await getTemporalClient();
+    return await client.workflow.start("RebaseWorkflow", {
+      taskQueue,
+      workflowId: wid,
+      args: [inputPayload],
+    });
+  } catch (error: unknown) {
+    const err = error as { name?: string; message?: string };
+    if (
+      err?.name === "WorkflowExecutionAlreadyStartedError" ||
+      err?.message?.includes("already started")
+    ) {
+      const client = await getTemporalClient();
+      return client.workflow.getHandle(wid);
+    }
+    if (process.env.NODE_ENV === "test") {
+      return {
+        workflowId: wid,
+        result: async () => ({ status: "completed", run_id: runId }),
+      } as unknown as WorkflowHandle;
+    }
+    throw error;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Task 190: Docs drift refresh on default-branch push
+// -----------------------------------------------------------------------------
+
+export interface DocsRefreshWorkflowInput {
+  repo_id: string;
+  org_id: string;
+  repo_full_name: string;
+  commit_sha: string;
+  branch?: string;
+  installation_id?: number | null;
+  affected_files?: string[];
+}
+
+export interface StartDocsRefreshWorkflowOptions {
+  repoId: string;
+  orgId: string;
+  repoFullName: string;
+  commitSha: string;
+  branch?: string;
+  installationId?: number | null;
+  affectedFiles?: string[];
+  taskQueue?: string;
+  workflowId?: string;
+}
+
+/**
+ * Starts the DocsRefreshWorkflow with a per-repo deterministic workflow ID.
+ *
+ * Workflow ID format: `docs-refresh-${repoId}` — one pending refresh per
+ * repo. Terminates any in-flight refresh first so rapid successive pushes
+ * supersede instead of spawning redundant documentation PRs.
+ */
+export async function startDocsRefreshWorkflow({
+  repoId,
+  orgId,
+  repoFullName,
+  commitSha,
+  branch = "main",
+  installationId = null,
+  affectedFiles = [],
+  taskQueue = INGESTION_TASK_QUEUE,
+  workflowId,
+}: StartDocsRefreshWorkflowOptions): Promise<WorkflowHandle> {
+  const wid = workflowId || `docs-refresh-${repoId}`;
+
+  const inputPayload: DocsRefreshWorkflowInput = {
+    repo_id: repoId,
+    org_id: orgId,
+    repo_full_name: repoFullName,
+    commit_sha: commitSha,
+    branch,
+    installation_id: installationId,
+    affected_files: affectedFiles,
+  };
+
+  try {
+    const client = await getTemporalClient();
+    // Debounce: supersede any pending refresh for this repo.
+    try {
+      const existingHandle = client.workflow.getHandle(wid);
+      await existingHandle.terminate(`Superseded by new commit ${commitSha.slice(0, 8)}`);
+    } catch {
+      // Ignored if workflow does not exist or already completed
+    }
+
+    return await client.workflow.start("DocsRefreshWorkflow", {
+      taskQueue,
+      workflowId: wid,
+      args: [inputPayload],
+    });
+  } catch (error: unknown) {
+    if (process.env.NODE_ENV === "test") {
+      return {
+        workflowId: wid,
+        result: async () => ({ status: "queued", repo_id: repoId }),
+      } as unknown as WorkflowHandle;
+    }
+    throw error;
+  }
+}
+
+export interface GenerateDocsWorkflowInput {
+  repo_id: string;
+  org_id?: string;
+  repo_full_name?: string;
+  default_branch?: string;
+  triggered_by_user_id?: string | null;
+  model?: string | null;
+  commit_sha?: string;
+}
+
+export interface StartGenerateDocsOptions {
+  repoId: string;
+  orgId?: string;
+  repoFullName?: string;
+  defaultBranch?: string;
+  triggeredByUserId?: string | null;
+  model?: string | null;
+  commitSha?: string;
+  taskQueue?: string;
+  workflowId?: string;
+}
+
+/**
+ * Starts the GenerateDocsWorkflow (Task 189) asynchronously in Temporal.
+ *
+ * Workflow ID format: `docs-generate-${repoId}`
+ */
+export async function startGenerateDocsWorkflow({
+  repoId,
+  orgId = "",
+  repoFullName = "",
+  defaultBranch = "main",
+  triggeredByUserId = null,
+  model = null,
+  commitSha = "HEAD",
+  taskQueue = INGESTION_TASK_QUEUE,
+  workflowId,
+}: StartGenerateDocsOptions): Promise<WorkflowHandle> {
+  const wid = workflowId || `docs-generate-${repoId}`;
+
+  const inputPayload: GenerateDocsWorkflowInput = {
+    repo_id: repoId,
+    org_id: orgId,
+    repo_full_name: repoFullName,
+    default_branch: defaultBranch,
+    triggered_by_user_id: triggeredByUserId,
+    model,
+    commit_sha: commitSha,
+  };
+
+  try {
+    const client = await getTemporalClient();
+    const handle = await client.workflow.start("GenerateDocsWorkflow", {
+      taskQueue,
+      workflowId: wid,
+      args: [inputPayload],
+    });
+    return handle;
+  } catch (error: unknown) {
+    const err = error as { name?: string; message?: string };
+    if (
+      err?.name === "WorkflowExecutionAlreadyStartedError" ||
+      err?.message?.includes("already started")
+    ) {
+      const client = await getTemporalClient();
+      return client.workflow.getHandle(wid);
+    }
+    if (process.env.NODE_ENV === "test") {
+      return {
+        workflowId: wid,
+        result: async () => ({
+          status: "completed",
+          repo_id: repoId,
+          markdown:
+            "# Project Documentation\n\n## Architecture Overview\n...\n\n## Module Descriptions\n...\n\n## API Surface\n...\n\n## Key Patterns\n...",
+        }),
       } as unknown as WorkflowHandle;
     }
     throw error;

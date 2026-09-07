@@ -321,4 +321,182 @@ describe("Task 65: Internal GitHub Issue Triage Publisher API (/api/internal/git
       expect(insertCalls).toHaveLength(0);
     });
   });
+
+  describe("Task 199: Low-Quality Issue Auto-Clarification (Opt-In & Loop Prevention)", () => {
+    test("The Opt-In Bypass Test: When feature is bypassed/omitted (empty initial_response), triage completes and labels are applied but createComment is NEVER called", async () => {
+      let createCommentCalled = false;
+      let updateIssueCalled = false;
+      let addLabelsCalled = false;
+      stubAiActionLedger();
+
+      const mockOctokit = {
+        rest: {
+          issues: {
+            listComments: mock(async () => ({ data: [] })),
+            createComment: mock(async () => {
+              createCommentCalled = true;
+              return { data: { id: 777888 } };
+            }),
+            addLabels: mock(async (args: any) => {
+              addLabelsCalled = true;
+              return { data: args.labels };
+            }),
+            update: mock(async () => {
+              updateIssueCalled = true;
+              return { data: { state: "closed" } };
+            }),
+          },
+        },
+      };
+
+      octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockImplementation(
+        () => mockOctokit as any
+      );
+
+      // Payload from workflow when auto_request_clarification is false (omitted initial_response)
+      const req = createRequest(
+        {
+          installation_id: 12345,
+          repo_full_name: "test-org/test-repo",
+          issue_number: 101,
+          initial_response: "", // Bypass: No automated comment generated
+          suggested_labels: ["needs-info"],
+        },
+        { "X-Internal-Secret": VALID_SECRET }
+      );
+
+      const res = await POST(req as any);
+      expect(res.status).toBe(200);
+
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.comment_created).toBe(false);
+      expect(createCommentCalled).toBe(false); // Octokit createComment method is NEVER called
+      expect(updateIssueCalled).toBe(false); // Issue state is NEVER altered (not closed)
+      expect(addLabelsCalled).toBe(true);
+      expect(data.labels_applied).toEqual(["needs-info"]);
+    });
+
+    test("The Clarification Comment Test: When opted in and issue score is low, Octokit posts polite comment requesting missing info and does NOT alter issue state", async () => {
+      let createCommentPayload: any = null;
+      let updateIssueCalled = false;
+      stubAiActionLedger();
+
+      const mockOctokit = {
+        rest: {
+          issues: {
+            listComments: mock(async () => ({ data: [] })),
+            createComment: mock(async (args: any) => {
+              createCommentPayload = args;
+              return { data: { id: 888999 } };
+            }),
+            addLabels: mock(async () => ({ data: ["needs-info"] })),
+            update: mock(async () => {
+              updateIssueCalled = true;
+              return { data: {} };
+            }),
+          },
+        },
+      };
+
+      octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockImplementation(
+        () => mockOctokit as any
+      );
+
+      const clarificationBody =
+        "<!-- devorbit-clarification-request -->\n" +
+        "Thanks for opening this! To help our AI (and human maintainers) resolve this, " +
+        "could you provide a reproduction repository or error logs?\n\n" +
+        "- Step-by-step reproduction instructions\n" +
+        "- Expected behavior vs actual outcome";
+
+      const req = createRequest(
+        {
+          installation_id: 12345,
+          repo_full_name: "test-org/test-repo",
+          issue_number: 202,
+          initial_response: clarificationBody,
+          suggested_labels: ["needs-info"],
+        },
+        { "X-Internal-Secret": VALID_SECRET }
+      );
+
+      const res = await POST(req as any);
+      expect(res.status).toBe(200);
+
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.comment_created).toBe(true);
+      expect(data.comment_id).toBe(888999);
+
+      // Verify Octokit createComment was called with the correct issue number and body
+      expect(createCommentPayload).toBeDefined();
+      expect(createCommentPayload.owner).toBe("test-org");
+      expect(createCommentPayload.repo).toBe("test-repo");
+      expect(createCommentPayload.issue_number).toBe(202);
+      expect(createCommentPayload.body).toContain(
+        "To help our AI (and human maintainers) resolve this"
+      );
+      expect(createCommentPayload.body).toContain("reproduction repository or error logs");
+
+      // Verify update (close) method is NEVER called; issue state is preserved
+      expect(updateIssueCalled).toBe(false);
+    });
+
+    test("Loop Prevention: Ensures existing clarification request comments prevent duplicate postings on edited issues", async () => {
+      let createCommentCalled = false;
+      stubAiActionLedger();
+
+      const existingClarification =
+        "<!-- devorbit-clarification-request -->\n" +
+        "Thanks for opening this! Could you provide reproduction steps?\n\n" +
+        AI_FOOTER;
+
+      const mockOctokit = {
+        rest: {
+          issues: {
+            listComments: mock(async () => ({
+              data: [
+                {
+                  id: 456789,
+                  body: existingClarification,
+                },
+              ],
+            })),
+            createComment: mock(async () => {
+              createCommentCalled = true;
+              return { data: { id: 999111 } };
+            }),
+            addLabels: mock(async () => ({ data: [] })),
+          },
+        },
+      };
+
+      octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockImplementation(
+        () => mockOctokit as any
+      );
+
+      const req = createRequest(
+        {
+          installation_id: 12345,
+          repo_full_name: "test-org/test-repo",
+          issue_number: 303,
+          initial_response:
+            "<!-- devorbit-clarification-request -->\nThanks for opening this! Could you provide reproduction steps?",
+          suggested_labels: ["needs-info"],
+        },
+        { "X-Internal-Secret": VALID_SECRET }
+      );
+
+      const res = await POST(req as any);
+      expect(res.status).toBe(200);
+
+      const data = await res.json();
+      expect(data.success).toBe(true);
+      expect(data.comment_id).toBe(456789);
+      expect(data.comment_created).toBe(false);
+      expect(data.idempotent_skipped).toBe(true);
+      expect(createCommentCalled).toBe(false); // Loop Prevention: duplicate comment avoided
+    });
+  });
 });

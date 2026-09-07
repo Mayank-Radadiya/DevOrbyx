@@ -157,6 +157,7 @@ def _mock_execute_loop(track: list | None = None):
         plan_payload: dict,
         triggered_by_user_id: str | None = None,
         completed_steps: int = 0,
+        clarification_answer: str | None = None,
     ):
         if track is not None:
             track.append(
@@ -179,6 +180,26 @@ def _mock_teardown():
     return inner
 
 
+def _mock_issue_comment_create():
+    """Task 168: register create_issue_comment_activity (best-effort no-op)."""
+
+    @activity.defn(name="create_issue_comment_activity")
+    async def inner(run_id: str, repo_id: str, body: str, issue_number: int | None = None):
+        return {"comment_id": 42, "html_url": "https://x/42"}
+
+    return inner
+
+
+def _mock_issue_comment_update():
+    """Task 168: register update_issue_comment_activity (best-effort no-op)."""
+
+    @activity.defn(name="update_issue_comment_activity")
+    async def inner(run_id: str, repo_id: str, comment_id: int, body: str):
+        return {"success": True, "comment_id": comment_id}
+
+    return inner
+
+
 def _mock_execute_loop_budget(calls: list | None = None):
     @activity.defn(name="execute_agent_loop_activity")
     async def inner(
@@ -188,6 +209,7 @@ def _mock_execute_loop_budget(calls: list | None = None):
         plan_payload: dict,
         triggered_by_user_id: str | None = None,
         completed_steps: int = 0,
+        clarification_answer: str | None = None,
     ):
         if calls is not None:
             calls.append(completed_steps)
@@ -206,6 +228,29 @@ def _mock_execute_loop_timeout():
         raise ApplicationError(
             "Command exceeded 3s: sleep 30", non_retryable=True, type="SandboxCommandTimeout"
         )
+
+    return inner
+
+
+def _mock_execute_loop_clarifying(
+    question: str = "Does the user schema require a middle name field?",
+    resumed_answers: list | None = None,
+):
+    @activity.defn(name="execute_agent_loop_activity")
+    async def inner(
+        run_id: str,
+        repo_id: str,
+        org_id: str,
+        plan_payload: dict,
+        triggered_by_user_id: str | None = None,
+        completed_steps: int = 0,
+        clarification_answer: str | None = None,
+    ):
+        if clarification_answer is not None:
+            if resumed_answers is not None:
+                resumed_answers.append(clarification_answer)
+            return {"steps": completed_steps + 1, "summary": f"resumed with {clarification_answer}"}
+        raise ApplicationError(question, non_retryable=True, type="ClarifyingQuestionAsked")
 
     return inner
 
@@ -296,6 +341,57 @@ def _mock_dispatch_takeover(track: list | None = None):
         if track is not None:
             track.append(res)
         return res
+
+    return fn
+
+
+def _mock_dispatch_clarification(track: list | None = None):
+    @activity.defn(name="dispatch_clarification_notification_activity")
+    async def fn(
+        run_id: str,
+        org_id: str,
+        repo_id: str,
+        question: str,
+        triggered_by_user_id: str | None = None,
+    ):
+        res = {
+            "status": "sent",
+            "recipient_user_id": triggered_by_user_id or "user-assignee-1",
+            "action_url": f"/runs/{run_id}",
+            "notification_id": str(uuid.uuid4()),
+        }
+        if track is not None:
+            track.append(
+                {
+                    "run_id": run_id,
+                    "org_id": org_id,
+                    "repo_id": repo_id,
+                    "question": question,
+                    "triggered_by_user_id": triggered_by_user_id,
+                    **res,
+                }
+            )
+        return res
+
+    return fn
+
+
+def _mock_slack_notify():
+    """Tasks 165/178: Gate A/B Slack fan-out is best-effort; tests stub it sent."""
+
+    @activity.defn(name="send_slack_gate_notification_activity")
+    async def fn(payload: dict):
+        return {"status": "sent"}
+
+    return fn
+
+
+def _mock_email_notify():
+    """Tasks 165/178: Gate A email fan-out is best-effort; tests stub it sent."""
+
+    @activity.defn(name="send_email_gate_notification_activity")
+    async def fn(payload: dict):
+        return {"status": "sent", "recipientCount": 1}
 
     return fn
 
@@ -414,6 +510,8 @@ async def test_workflow_approve_happy_path():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(),
                 _mock_generate(),
                 _mock_record_event(),
@@ -459,6 +557,8 @@ async def test_workflow_reject_path_records_reason():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(),
                 _mock_generate(),
                 _mock_record_event(),
@@ -507,6 +607,8 @@ async def test_workflow_steering_regenerates_before_decision():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(),
                 _mock_generate(),
                 _mock_record_event(),
@@ -563,6 +665,8 @@ async def test_workflow_first_signal_wins():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(),
                 _mock_generate(),
                 _mock_record_event(),
@@ -609,6 +713,8 @@ async def test_workflow_missing_run_fails_with_application_error():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(fail_on_status="awaiting_approval"),
                 _mock_generate(),
                 _mock_record_event(),
@@ -702,6 +808,8 @@ async def test_workflow_gate_a_auto_reject_then_steering_recovery():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 mock_update,
                 _mock_generate(),
                 _mock_record_event(),
@@ -777,6 +885,8 @@ async def test_workflow_gate_b_rogue_agent_rollback():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(track=status_track),
                 _mock_generate(),
                 _mock_record_event(),
@@ -817,6 +927,279 @@ async def test_workflow_gate_b_rogue_agent_rollback():
 
 
 @pytest.mark.asyncio
+async def test_workflow_clarifying_question_pause_then_resume():
+    """Task 193 & 194: agent asks for help → sandbox torn down, status
+    paused_awaiting_clarification, notification sent; human responds with signal,
+    workflow resumes and completes."""
+    status_track: list[str] = []
+    torn: list[str] = []
+    clarification_dispatches: list[dict] = []
+    resumed_answers: list[str] = []
+
+    def _mock_teardown_track():
+        @activity.defn(name="teardown_sandbox_activity")
+        async def inner(run_id: str):
+            torn.append(run_id)
+            return {"torn_down": True}
+
+        return inner
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
+                _mock_update(track=status_track),
+                _mock_generate(),
+                _mock_record_event(),
+                _mock_notify(),
+                _mock_recipients(),
+                _mock_provision(),
+                _mock_execute_loop_clarifying(resumed_answers=resumed_answers),
+                _mock_teardown_track(),
+                _mock_dispatch_clarification(track=clarification_dispatches),
+                _mock_slack_notify(),
+                _mock_email_notify(),
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
+                _mock_tests(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+                _mock_regen_never(),
+            ],
+        ):
+            handle = await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Add field",
+                body="ambiguous schema",
+                triggered_by_user_id="user-123",
+                task_queue=task_queue,
+            )
+            await handle.signal("approve", "user-owner")
+
+            for _ in range(60):
+                if "paused_awaiting_clarification" in status_track and clarification_dispatches:
+                    break
+                await asyncio.sleep(0.05)
+
+            assert "paused_awaiting_clarification" in status_track
+            assert RUN_ID in torn, "paused run must not hold sandbox compute"
+            assert len(clarification_dispatches) == 1
+            assert (
+                clarification_dispatches[0]["question"]
+                == "Does the user schema require a middle name field?"
+            )
+            assert clarification_dispatches[0]["triggered_by_user_id"] == "user-123"
+
+            # Human assignee provides clarification answer via signal
+            await handle.signal("clarification_provided", "Yes, middle name is optional string")
+            result = await asyncio.wait_for(handle.result(), timeout=30)
+
+            assert result["status"] == "approved"
+            assert resumed_answers == ["Yes, middle name is optional string"]
+            paused_idx = status_track.index("paused_awaiting_clarification")
+            assert "executing" in status_track[paused_idx:]
+            assert "approved" in status_track
+
+
+@pytest.mark.asyncio
+async def test_workflow_clarifying_question_7day_timeout():
+    """Task 194: unresponded clarifying question times out after 7 days to cancelled."""
+    status_track: list[str] = []
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
+                _mock_update(track=status_track),
+                _mock_generate(),
+                _mock_record_event(),
+                _mock_notify(),
+                _mock_recipients(),
+                _mock_provision(),
+                _mock_execute_loop_clarifying(),
+                _mock_teardown(),
+                _mock_dispatch_clarification(),
+                _mock_slack_notify(),
+                _mock_email_notify(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+                _mock_regen_never(),
+            ],
+        ):
+            handle = await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Add field",
+                body="ambiguous schema",
+                triggered_by_user_id=None,
+                task_queue=task_queue,
+            )
+            await handle.signal("approve", "user-owner")
+
+            for _ in range(60):
+                if "paused_awaiting_clarification" in status_track:
+                    break
+                await asyncio.sleep(0.05)
+
+            assert "paused_awaiting_clarification" in status_track
+
+            # Fast-forward virtual time past the 7-day timeout
+            await env.sleep(7 * 24 * 3600 + 1)
+            result = await handle.result()
+
+            assert result["status"] == "cancelled"
+            assert "paused_awaiting_clarification timed out after 7 days" in (
+                result.get("rejection_reason") or ""
+            )
+            assert status_track[-1] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_workflow_clarifying_question_cancelled_by_signal():
+    """Task 194: maintainer cancels run while waiting for clarification."""
+    status_track: list[str] = []
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
+                _mock_update(track=status_track),
+                _mock_generate(),
+                _mock_record_event(),
+                _mock_notify(),
+                _mock_recipients(),
+                _mock_provision(),
+                _mock_execute_loop_clarifying(),
+                _mock_teardown(),
+                _mock_dispatch_clarification(),
+                _mock_slack_notify(),
+                _mock_email_notify(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+                _mock_regen_never(),
+            ],
+        ):
+            handle = await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Add field",
+                body="ambiguous schema",
+                triggered_by_user_id=None,
+                task_queue=task_queue,
+            )
+            await handle.signal("approve", "user-owner")
+
+            for _ in range(60):
+                if "paused_awaiting_clarification" in status_track:
+                    break
+                await asyncio.sleep(0.05)
+
+            assert "paused_awaiting_clarification" in status_track
+
+            await handle.signal("cancel", "Not needed anymore")
+            result = await handle.result()
+
+            assert result["status"] == "cancelled"
+            assert result["rejection_reason"] == "Not needed anymore"
+            assert status_track[-1] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_workflow_clarifying_question_max_attempts_takeover():
+    """Task 193/194: exceeding MAX_CLARIFYING_QUESTIONS triggers human takeover."""
+    status_track: list[str] = []
+
+    def _mock_execute_loop_always_clarifying():
+        @activity.defn(name="execute_agent_loop_activity")
+        async def inner(*args, **kwargs):
+            raise ApplicationError(
+                "Still ambiguous question", non_retryable=True, type="ClarifyingQuestionAsked"
+            )
+
+        return inner
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
+                _mock_update(track=status_track),
+                _mock_generate(),
+                _mock_record_event(),
+                _mock_notify(),
+                _mock_recipients(),
+                _mock_provision(),
+                _mock_execute_loop_always_clarifying(),
+                _mock_teardown(),
+                _mock_dispatch_clarification(),
+                _mock_slack_notify(),
+                _mock_email_notify(),
+                _mock_dispatch_takeover(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+                _mock_regen_never(),
+            ],
+        ):
+            handle = await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Add field",
+                body="ambiguous schema",
+                triggered_by_user_id=None,
+                task_queue=task_queue,
+            )
+            await handle.signal("approve", "user-owner")
+
+            # First clarifying attempt (1) -> pause
+            for _ in range(60):
+                if status_track.count("paused_awaiting_clarification") >= 1:
+                    break
+                await asyncio.sleep(0.05)
+            await handle.signal("clarification_provided", "Answer 1")
+
+            # Second clarifying attempt (2) -> pause
+            for _ in range(60):
+                if status_track.count("paused_awaiting_clarification") >= 2:
+                    break
+                await asyncio.sleep(0.05)
+            await handle.signal("clarification_provided", "Answer 2")
+
+            # Third clarifying attempt (3 >= MAX_CLARIFYING_QUESTIONS = 3) -> human takeover!
+            result = await asyncio.wait_for(handle.result(), timeout=30)
+            assert result["status"] == "human_takeover"
+            assert "human_takeover" in status_track
+
+
+@pytest.mark.asyncio
 async def test_workflow_budget_pause_then_resume():
     """Task 91/92: budget pause is resumable; loop continues from saved count."""
     calls: list[int] = []
@@ -828,6 +1211,8 @@ async def test_workflow_budget_pause_then_resume():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(track=status_track),
                 _mock_generate(),
                 _mock_record_event(),
@@ -877,6 +1262,219 @@ async def test_workflow_budget_pause_then_resume():
 
 
 @pytest.mark.asyncio
+async def test_workflow_suspended_animation_resume_run():
+    """Task 162: The Suspended Animation Test.
+    Trigger budget exhaustion exception. Assert sandbox is torn down and workflow is waiting.
+    Advance time by 1 hour. Dispatch "resume_run" signal.
+    Assert sandbox provisioning activity is called a second time and workflow proceeds
+    to completion.
+    """
+    calls: list[int] = []
+    status_track: list[str] = []
+    torn_sandboxes: list[str] = []
+    provision_calls: list[str] = []
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        @activity.defn(name="teardown_sandbox_activity")
+        async def mock_teardown(run_id: str):
+            torn_sandboxes.append(run_id)
+            return {"torn_down": True, "sandbox_id": f"devorbyx-run-{run_id}"}
+
+        @activity.defn(name="provision_sandbox_activity")
+        async def mock_provision(run_id: str, repo_id: str, user_id: str | None):
+            provision_calls.append(run_id)
+            return {"sandbox_id": f"devorbyx-run-{run_id}", "provider": "docker"}
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
+                _mock_update(track=status_track),
+                _mock_generate(),
+                _mock_record_event(),
+                _mock_notify(),
+                _mock_recipients(),
+                mock_provision,
+                _mock_execute_loop_budget(calls),
+                mock_teardown,
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
+                _mock_tests(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+                _mock_regen_never(),
+            ],
+        ):
+            await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Suspended Animation test",
+                body="body",
+                triggered_by_user_id="user-123",
+                task_queue=task_queue,
+            )
+            handle = env.client.get_workflow_handle(f"run-{RUN_ID}")
+            await handle.signal("approve", "user-owner")
+
+            for _ in range(100):
+                if "paused_budget_exceeded" in status_track and torn_sandboxes:
+                    break
+                await asyncio.sleep(0.05)
+
+            assert "paused_budget_exceeded" in status_track
+            assert len(torn_sandboxes) >= 1
+            assert len(provision_calls) == 1
+
+            # Advance time by 1 hour (3600s)
+            await env.sleep(3600)
+            assert status_track[-1] == "paused_budget_exceeded"
+
+            # Dispatch resume_run signal (Task 162)
+            await handle.signal("resume_run", "user-owner")
+
+            result = await asyncio.wait_for(handle.result(), timeout=30)
+            assert result["status"] == "approved"
+            assert len(provision_calls) == 2
+            assert calls[-1] == 1
+
+
+@pytest.mark.asyncio
+async def test_workflow_zombie_timeout_after_7_days():
+    """Task 162: Workflows paused for budget exhaustion auto-terminate after 7 days."""
+    calls: list[int] = []
+    status_track: list[str] = []
+    torn_sandboxes: list[str] = []
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        @activity.defn(name="teardown_sandbox_activity")
+        async def mock_teardown(run_id: str):
+            torn_sandboxes.append(run_id)
+            return {"torn_down": True}
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
+                _mock_update(track=status_track),
+                _mock_generate(),
+                _mock_record_event(),
+                _mock_notify(),
+                _mock_recipients(),
+                _mock_provision(),
+                _mock_execute_loop_budget(calls),
+                mock_teardown,
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
+                _mock_tests(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+                _mock_regen_never(),
+            ],
+        ):
+            await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Zombie test",
+                body="body",
+                triggered_by_user_id="user-123",
+                task_queue=task_queue,
+            )
+            handle = env.client.get_workflow_handle(f"run-{RUN_ID}")
+            await handle.signal("approve", "user-owner")
+
+            for _ in range(100):
+                if "paused_budget_exceeded" in status_track and torn_sandboxes:
+                    break
+                await asyncio.sleep(0.05)
+
+            assert "paused_budget_exceeded" in status_track
+            assert len(torn_sandboxes) >= 1
+
+            # Fast-forward virtual time past the 7-day zombie timeout
+            await env.sleep(7 * 24 * 3600 + 1)
+            result = await handle.result()
+            assert result["status"] == "cancelled"
+            assert "Zombie workflow" in (result.get("rejection_reason") or "")
+            assert status_track[-1] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_workflow_budget_pause_cancelled_by_signal():
+    """Task 162: Maintainer cancels a budget-paused run via cancel signal."""
+    calls: list[int] = []
+    status_track: list[str] = []
+
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        task_queue = f"test-run-tq-{uuid.uuid4()}"
+
+        async with Worker(
+            env.client,
+            task_queue=task_queue,
+            workflows=[RunWorkflow],
+            activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
+                _mock_update(track=status_track),
+                _mock_generate(),
+                _mock_record_event(),
+                _mock_notify(),
+                _mock_recipients(),
+                _mock_provision(),
+                _mock_execute_loop_budget(calls),
+                _mock_teardown(),
+                _mock_collect_diff(),
+                _mock_persist_gb(),
+                _mock_rollback(),
+                _mock_tests(),
+                _mock_gate_inputs(),
+                _mock_persist_rejection(),
+                _mock_regen_never(),
+            ],
+        ):
+            await start_run_workflow(
+                env.client,
+                run_id=RUN_ID,
+                repo_id=REPO_ID,
+                org_id=ORG_ID,
+                title="Cancel test",
+                body="body",
+                triggered_by_user_id="user-123",
+                task_queue=task_queue,
+            )
+            handle = env.client.get_workflow_handle(f"run-{RUN_ID}")
+            await handle.signal("approve", "user-owner")
+
+            for _ in range(60):
+                if "paused_budget_exceeded" in status_track:
+                    break
+                await asyncio.sleep(0.1)
+
+            assert "paused_budget_exceeded" in status_track
+
+            await handle.signal("cancel", "Cancelled by maintainer")
+            result = await asyncio.wait_for(handle.result(), timeout=30)
+            assert result["status"] == "cancelled"
+            assert result["rejection_reason"] == "Cancelled by maintainer"
+            assert status_track[-1] == "cancelled"
+
+
+@pytest.mark.asyncio
 async def test_workflow_command_timeout_kills_run():
     """Task 93: a hanging command tears the sandbox down and ends the run."""
     torn: list[str] = []
@@ -893,6 +1491,8 @@ async def test_workflow_command_timeout_kills_run():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(),
                 _mock_generate(),
                 _mock_record_event(),
@@ -969,6 +1569,8 @@ async def test_workflow_human_takeover_from_test_failed_preserves_branch():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(track=status_track),
                 _mock_generate(),
                 _mock_record_event(track=event_track),
@@ -1070,6 +1672,8 @@ async def test_workflow_human_takeover_from_budget_pause_preserves_branch():
             task_queue=task_queue,
             workflows=[RunWorkflow],
             activities=[
+                _mock_issue_comment_create(),
+                _mock_issue_comment_update(),
                 _mock_update(track=status_track),
                 _mock_generate(),
                 _mock_record_event(),

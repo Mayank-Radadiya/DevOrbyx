@@ -1,0 +1,310 @@
+name: Production Deployment Pipeline
+
+# ==============================================================================
+# DevOrbit 1.0 — Unified Zero-Downtime Production Deployment Pipeline (Task 187)
+#
+# Execution Sequence:
+#   1. Validate: Full test suite, linters, typecheck, schema rollback parity.
+#   2. Migrate: Run Drizzle migrations wrapped in PostgreSQL advisory lock.
+#   3. Deploy Web: Deploy Next.js App Router to serverless edge (Vercel).
+#   4. Deploy Workers: Build & rolling-deploy Temporal workers (15m grace period).
+#   5. Smoke Test: Automated verification of /api/health, landing page, Temporal.
+#
+# Governance & Security:
+#   - OIDC Authentication: Ephemeral tokens via GitHub Actions id-token: write.
+#     No static, long-lived cloud credentials stored as secrets.
+#   - Database Lock Safety: Advisory lock (721495123) prevents concurrent runners.
+#   - Migration Compatibility Policy:
+#     CRITICAL POLICY: All database migrations must be backwards compatible
+#     (expand and contract pattern). Never drop columns or tables in the same
+#     release where application code ceases using them. The currently active v1
+#     frontend and running workers must continue functioning seamlessly while
+#     v2 rolls out.
+# ==============================================================================
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # OIDC authentication with cloud providers (AWS, Fly.io, GCP)
+  packages: write # GHCR container registry push access
+
+env:
+  NODE_ENV: production
+  CI: "true"
+
+jobs:
+  # ============================================================================
+  # Job 1: Validate — Lint, Typecheck, Test, and Schema Integrity Gate
+  # ============================================================================
+  validate:
+    name: 1. Validate (Test, Lint & Typecheck)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: devorbyx_dev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      NODE_ENV: test
+      ENVIRONMENT: development
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/devorbyx_dev
+      REDIS_URL: redis://localhost:6379
+      AUTH_SECRET: ci-dummy-auth-secret-32-chars-long-test
+      BETTER_AUTH_SECRET: ci-dummy-auth-secret-32-chars-long-test
+      VAULT_ADDR: http://127.0.0.1:8200
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - name: Setup Python & uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Setup Turborepo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-
+
+      - name: Install Node dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Install Python dependencies
+        run: uv sync --frozen --extra dev --project apps/api
+
+      - name: Verify code formatting
+        run: bun run format:check
+
+      - name: Run linters (ESLint & Ruff)
+        run: bun run turbo lint
+
+      - name: Run type checking (tsc)
+        run: bun run turbo typecheck
+
+      - name: Apply Test Database Schema
+        run: bun run --filter=@devorbyx/db db:migrate
+
+      - name: Run unit & integration tests
+        run: bun run turbo test
+
+      - name: Build applications and packages
+        run: bun run turbo build
+
+      - name: Verify Migration Rollback Parity
+        run: |
+          echo "🔍 Checking migration rollback parity..."
+          MISSING=0
+          for migration in packages/db/src/migrations/*.sql; do
+            [ -e "$migration" ] || continue
+            base=$(basename "$migration" .sql)
+            rollback="packages/db/src/migrations/rollbacks/${base}.down.sql"
+            if [ ! -f "$rollback" ]; then
+              echo "❌ Missing rollback file for migration: $migration (expected: $rollback)"
+              MISSING=$((MISSING + 1))
+            fi
+          done
+          if [ $MISSING -gt 0 ]; then
+            echo "❌ Total missing rollbacks: $MISSING"
+            exit 1
+          fi
+          echo "✨ All migrations have corresponding rollback files!"
+
+      - name: Verify Schema Drift (drizzle-kit check)
+        run: bun run --filter=@devorbyx/db db:check
+
+  # ============================================================================
+  # Job 2: Migrate — Transactional Database Migrations
+  # ============================================================================
+  migrate:
+    name: 2. Migrate Database
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+      CI_MIGRATION_RUNNER: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - name: Install Node dependencies
+        run: bun install --frozen-lockfile
+
+      # POLICY NOTICE:
+      # Incompatible Migrations: If a deployment introduces a breaking database
+      # schema change (e.g., dropping a column that the currently running v1 frontend
+      # still expects), it will cause downtime during the rollout window.
+      # Policy: All database migrations must be backwards compatible (expand and contract pattern).
+      #
+      # LOCK SAFETY:
+      # packages/db/src/migrate.ts wraps the Drizzle migration runner inside PostgreSQL
+      # advisory lock 721495123 (pg_try_advisory_lock), preventing race conditions if
+      # concurrent workflow runs are initiated.
+      - name: Run Drizzle migrations with advisory lock safety
+        run: bun run --filter=@devorbyx/db db:migrate
+
+  # ============================================================================
+  # Job 3: Deploy Web — Zero-Downtime Next.js App Router Deploy (Vercel)
+  # ============================================================================
+  deploy_web:
+    name: 3. Deploy Web (Next.js)
+    needs: migrate
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - name: Install Node dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Deploy Next.js to Vercel (Production)
+        working-directory: apps/web
+        run: npx vercel@latest deploy --prod --token "$VERCEL_TOKEN"
+
+  # ============================================================================
+  # Job 4: Deploy Workers — Rolling Update Temporal Worker Docker Image
+  # ============================================================================
+  deploy_workers:
+    name: 4. Deploy Temporal Workers
+    needs: migrate
+    runs-on: ubuntu-latest
+    environment: production
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # OIDC Authentication: Ephemeral cloud provider token exchange
+      - name: Configure AWS credentials via OIDC (if configured)
+        if: "${{ secrets.AWS_ROLE_TO_ASSUME != '' }}"
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ secrets.AWS_REGION || 'us-east-1' }}
+          role-session-name: GitHubActions-DevOrbit-Production-Deploy
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract repository owner (lowercase)
+        id: repo
+        run: echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push Temporal Worker Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/workers/temporal/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ steps.repo.outputs.owner }}/temporal-worker:${{ github.sha }}
+            ghcr.io/${{ steps.repo.outputs.owner }}/temporal-worker:latest
+
+      # Rolling deployment with 15m graceful shutdown timeout for active sandboxes
+      - name: Setup flyctl (if Fly.io configured)
+        if: "${{ secrets.FLY_API_TOKEN != '' }}"
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploy Temporal Worker to Fly.io (Rolling Update)
+        if: "${{ secrets.FLY_API_TOKEN != '' }}"
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          flyctl deploy -c fly.temporal-worker.toml --remote-only
+
+      - name: Deploy SSE Relay to Fly.io (Rolling Update)
+        if: "${{ secrets.FLY_API_TOKEN != '' }}"
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          flyctl deploy -c fly.sse-relay.toml --remote-only
+
+  # ============================================================================
+  # Job 5: Automated Smoke Test Gate — Live Health & Cluster Verification
+  # ============================================================================
+  smoke_test:
+    name: 5. Smoke Test Live Production
+    needs: [deploy_web, deploy_workers]
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      PROD_WEB_URL: ${{ secrets.PROD_WEB_URL || 'https://app.devorbit.io' }}
+      TEMPORAL_ADDRESS: ${{ secrets.TEMPORAL_ADDRESS || 'localhost:7233' }}
+      TEMPORAL_NAMESPACE: ${{ secrets.TEMPORAL_NAMESPACE || 'default' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - name: Run automated post-deployment smoke test suite
+        run: bash scripts/smoke-test.sh

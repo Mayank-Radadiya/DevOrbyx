@@ -1,0 +1,21 @@
+---
+title: "BYOK Security Architecture"
+description: "Zero-plaintext credential isolation, HashiCorp Vault integration, and runtime ephemeral key injection."
+---
+
+# BYOK Security Architecture
+
+DevOrbit's Bring Your Own Key (BYOK) model allows organizations to bring their own LLM provider credentials (Anthropic, OpenAI, AWS Bedrock) while guaranteeing **zero plaintext credential exposure**.
+
+---
+
+## Cryptographic Guarantees
+
+1. **Zero Database Plaintext**: API keys are written directly to HashiCorp Vault KV-v2 (or Doppler) via encrypted HTTPS sessions. The PostgreSQL database only retains an opaque Vault path pointer (for example, `secret/data/devorbyx/byok/{org_id}/{provider}`).
+2. **Volatile In-Memory Injection**: Credentials are never written to container filesystems or persistent volumes. The agent worker loads the key into volatile process memory solely for the duration of the active LLM request.
+3. **Automated Log Scrubbing**: All internal log pipelines, SSE events, and audit streams filter credentials through `maskSecret()` to prevent accidental token exposure.
+4. **Direct Provider Invoicing**: Token consumption is billed directly to your provider accounts with zero platform margin or middleman key escrow.
+
+For detailed setup instructions, provider selection, and workspace configuration, please visit the [Bring Your Own Key Guide](/docs/byok).
+
+For details on how BYOK integrates into the wider platform isolation model, refer to our [Security Architecture & Zero-Trust Sandbox Model](/docs/security/architecture).

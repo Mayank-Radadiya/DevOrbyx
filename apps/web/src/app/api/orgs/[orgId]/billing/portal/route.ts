@@ -18,6 +18,7 @@ export const POST = withRole("owner", async (_req: NextRequest, { orgId }) => {
       .select({
         id: orgs.id,
         slug: orgs.slug,
+        plan: orgs.plan,
         stripeCustomerId: orgs.stripeCustomerId,
       })
       .from(orgs)
@@ -28,15 +29,25 @@ export const POST = withRole("owner", async (_req: NextRequest, { orgId }) => {
       return NextResponse.json({ error: "Organization not found" }, { status: 404 });
     }
 
-    // No Stripe customer means no billing history — portal cannot be opened
+    // No Stripe customer means no billing history — portal cannot be opened.
+    // A paid plan row without a customer id is a desynced state: surface it
+    // explicitly instead of crashing the Stripe SDK with an empty customer.
     if (!org.stripeCustomerId) {
+      if (org.plan && org.plan !== "free") {
+        return NextResponse.json(
+          { error: "Billing state desynced: paid plan without a customer record." },
+          { status: 409 }
+        );
+      }
       return NextResponse.json(
         { error: "No billing account found. Upgrade to a paid plan first." },
         { status: 400 }
       );
     }
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+    const appUrl =
+      process.env.NEXT_PUBLIC_APP_URL ||
+      (process.env.NODE_ENV === "production" ? "https://app.devorbit.io" : "http://localhost:3000");
     const stripe = getStripeClient();
 
     const session = await stripe.billingPortal.sessions.create(

@@ -6,6 +6,8 @@ import { db, readDb, orgs, orgMemberships, repoMetrics, repos, type OrgRole } fr
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
 import { AnalyticsDashboardView } from "@/components/analytics/analytics-dashboard-view";
+import { TokenTracker, getOrgMonthlySpend } from "@/components/analytics/token-tracker";
+import { budgetForPlan } from "@/lib/litellm-admin";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +39,7 @@ export default async function OrgAnalyticsPage({ params }: AnalyticsPageProps) {
       id: orgs.id,
       name: orgs.name,
       slug: orgs.slug,
+      plan: orgs.plan,
     })
     .from(orgs)
     .where(eq(orgs.slug, slug))
@@ -195,6 +198,12 @@ export default async function OrgAnalyticsPage({ params }: AnalyticsPageProps) {
     })
     .slice(0, 5);
 
+  // Fetch monthly spend for organization owners
+  let ownerMonthlySpend = 0;
+  if (currentUserRole === "owner") {
+    ownerMonthlySpend = await getOrgMonthlySpend(org.id);
+  }
+
   return (
     <div className="min-h-screen bg-background p-4 sm:p-8">
       <div className="mx-auto max-w-6xl space-y-6">
@@ -233,6 +242,13 @@ export default async function OrgAnalyticsPage({ params }: AnalyticsPageProps) {
                 <span>Overview</span>
               </a>
               <a
+                href={`/dashboard/${slug}/analytics/roi`}
+                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground"
+              >
+                <Flame className="size-3.5 text-emerald-500" />
+                <span>ROI</span>
+              </a>
+              <a
                 href={`/dashboard/${slug}/analytics/dora`}
                 className="flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground"
               >
@@ -242,6 +258,17 @@ export default async function OrgAnalyticsPage({ params }: AnalyticsPageProps) {
             </div>
           </div>
         </div>
+
+        {/* Token Tracker (visible only to Organization Owners) */}
+        {currentUserRole === "owner" && (
+          <TokenTracker
+            orgId={org.id}
+            userRole={currentUserRole}
+            plan={org.plan}
+            currentSpend={ownerMonthlySpend}
+            maxBudget={budgetForPlan(org.plan)}
+          />
+        )}
 
         {/* Interactive Dashboard View */}
         <AnalyticsDashboardView

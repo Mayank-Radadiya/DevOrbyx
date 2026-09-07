@@ -1,0 +1,37 @@
+---
+title: "Webhooks"
+description: "Inbound GitHub webhook processing and custom organization outbound webhook deliveries."
+---
+
+# Webhooks
+
+DevOrbit relies on real-time webhook events to synchronize repository state, trigger agent execution, and broadcast lifecycle updates to third-party monitoring tools.
+
+---
+
+## Inbound Webhooks
+
+DevOrbit listens for GitHub events at `/api/internal/github/webhooks`:
+
+- `issues`: Triggers Gate A evaluation when `/devorbit run` comments are posted.
+- `push`: Re-indexes default branch configuration (`.devorbit.yml`).
+- `pull_request`: Synchronizes review requests and merges.
+
+### Security & Signature Verification
+
+Every inbound payload is verified using the SHA-256 HMAC signature in the `X-Hub-Signature-256` header. Requests with invalid or missing signatures are rejected with HTTP `401 Unauthorized`.
+
+---
+
+## Outbound Webhooks
+
+Organizations on Pro and Enterprise tiers can configure outbound webhooks to receive real-time JSON payloads for event tracking:
+
+| Event Type              | Trigger                                                 |
+| :---------------------- | :------------------------------------------------------ |
+| `run.started`           | A sandbox run has passed Gate A and begun execution.    |
+| `run.awaiting_approval` | Sandbox execution completed; Gate B approval requested. |
+| `run.completed`         | Pull request opened or run finalized.                   |
+| `guardrail.violated`    | Agent exceeded limits specified in `.devorbit.yml`.     |
+
+Configure webhooks in the DevOrbit dashboard under **Settings > Integrations > Webhooks**.

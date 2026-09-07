@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, FileJson2, Loader2, ScrollText } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileJson2, Loader2, ScrollText } from "lucide-react";
 import {
   Table,
   TableHeader,
@@ -24,6 +24,7 @@ import { formatAuditTimestamp } from "@/lib/date-utils";
 import { handleApiError } from "@/lib/utils/error-handler";
 import {
   AUDIT_CATEGORIES,
+  buildAuditLogsExportUrl,
   buildAuditLogsRequestUrl,
   formatActionLabel,
   hasMetadata,
@@ -37,9 +38,16 @@ interface AuditLogsTableProps {
   orgSlug: string;
   /** Server-rendered first page; skips the initial client fetch when present. */
   initialLogs?: AuditLogEntry[] | null;
+  /** CSV export is owner-only; hides the Download button otherwise. */
+  canExport?: boolean;
 }
 
-export function AuditLogsTable({ orgId, orgSlug, initialLogs }: AuditLogsTableProps) {
+export function AuditLogsTable({
+  orgId,
+  orgSlug,
+  initialLogs,
+  canExport = false,
+}: AuditLogsTableProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialPage = Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1);
@@ -107,18 +115,30 @@ export function AuditLogsTable({ orgId, orgSlug, initialLogs }: AuditLogsTablePr
         <p className="text-muted-foreground text-xs">
           Newest first. Entries are immutable and cannot be edited or deleted.
         </p>
-        <Select value={category} onValueChange={setCategory}>
-          <SelectTrigger className="w-full sm:w-48" aria-label="Filter by category">
-            <SelectValue placeholder="Filter by category" />
-          </SelectTrigger>
-          <SelectContent>
-            {AUDIT_CATEGORIES.map((c) => (
-              <SelectItem key={c.value} value={c.value}>
-                {c.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="flex items-center gap-2">
+          {canExport && (
+            <Button
+              variant="outline"
+              size="sm"
+              render={<a href={buildAuditLogsExportUrl(orgId)} download="audit_logs.csv" />}
+            >
+              <Download className="size-4" />
+              Download CSV
+            </Button>
+          )}
+          <Select value={category} onValueChange={setCategory}>
+            <SelectTrigger className="w-full sm:w-48" aria-label="Filter by category">
+              <SelectValue placeholder="Filter by category" />
+            </SelectTrigger>
+            <SelectContent>
+              {AUDIT_CATEGORIES.map((c) => (
+                <SelectItem key={c.value} value={c.value}>
+                  {c.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       <Table>

@@ -121,6 +121,11 @@ class DevOrbitConfig(BaseModel):
         default_factory=ModelConfig,
         description="Target model provider and name overrides.",
     )
+    auto_request_clarification: bool = Field(
+        default=False,
+        strict=True,
+        description="Whether to automatically request clarification for low-quality issues.",
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -140,4 +145,6 @@ class DevOrbitConfig(BaseModel):
             cleaned["style_guide_paths"] = []
         if cleaned.get("model") is None:
             cleaned["model"] = {}
+        if cleaned.get("auto_request_clarification") is None:
+            cleaned["auto_request_clarification"] = False
         return cleaned

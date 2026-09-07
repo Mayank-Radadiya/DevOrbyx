@@ -1,0 +1,21 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: devorbit-web
+  namespace: devorbit-production
+  labels:
+    app.kubernetes.io/name: devorbit-web
+    app.kubernetes.io/component: web
+    app.kubernetes.io/part-of: devorbit
+  annotations:
+    # GKE Container-Native Load Balancing (NEG) for zero-downtime routing
+    cloud.google.com/neg: '{"ingress": true}'
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+      protocol: TCP
+  selector:
+    app.kubernetes.io/name: devorbit-web

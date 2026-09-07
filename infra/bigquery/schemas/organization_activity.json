@@ -1,0 +1,56 @@
+[
+  {
+    "name": "id",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Unique identifier of the audit log event (UUID)"
+  },
+  {
+    "name": "org_id",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Organization UUID"
+  },
+  {
+    "name": "actor_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "User or system actor UUID"
+  },
+  {
+    "name": "action",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Audit event action"
+  },
+  {
+    "name": "target_type",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Target entity type"
+  },
+  {
+    "name": "target_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Target entity UUID"
+  },
+  {
+    "name": "metadata",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Stringified JSON metadata payload"
+  },
+  {
+    "name": "created_at",
+    "type": "TIMESTAMP",
+    "mode": "REQUIRED",
+    "description": "Timestamp when event was logged (Partitioning column)"
+  },
+  {
+    "name": "synced_at",
+    "type": "TIMESTAMP",
+    "mode": "NULLABLE",
+    "description": "Timestamp when record was ingested into BigQuery"
+  }
+]

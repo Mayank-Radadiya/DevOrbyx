@@ -1,0 +1,29 @@
+---
+title: "Data Retention & Privacy"
+description: "DevOrbit's zero-retention code privacy commitments, transient execution environments, and audit compliance."
+---
+
+# Data Retention & Privacy
+
+DevOrbit is engineered from the ground up for high-security, regulated engineering organizations.
+
+---
+
+## Zero-Retention Policy
+
+- **No Code Storage**: DevOrbit does not store copies of your repository files on permanent storage. Repositories are cloned directly into ephemeral, in-memory sandboxes and purged immediately upon run termination.
+- **No Training on Customer Code**: Your proprietary codebase and prompts are never used to train foundation models.
+- **Encrypted in Transit & at Rest**: All telemetry, webhook traffic, and database records use TLS 1.3 in transit and AES-256 at rest.
+
+---
+
+## Ephemeral Storage Lifecycle
+
+| Asset                  | Lifecycle                                      | Storage Mechanism                 |
+| :--------------------- | :--------------------------------------------- | :-------------------------------- |
+| **Git Repositories**   | Purged upon run completion                     | Ephemeral Docker container volume |
+| **AST & Vector Index** | Purged upon run completion                     | In-memory cache                   |
+| **Execution Diffs**    | Retained during active run review              | Encrypted PostgreSQL blob         |
+| **Audit Logs**         | Retained per organization policy (30–365 days) | Immutable append-only log         |
+
+Review our full security model in [Role-Based Access Control](/docs/rbac) and our [Security Architecture Whitepaper](/docs/security/architecture).

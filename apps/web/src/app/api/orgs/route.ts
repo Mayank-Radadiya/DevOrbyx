@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
-import { db, orgs, orgMemberships, orgUsage } from "@/db";
+import { eq, sql } from "drizzle-orm";
+import { db, orgs, orgMemberships, orgUsage, users } from "@/db";
 import { withAuth } from "@/lib/auth";
 import { createOrgSchema } from "@/lib/validations/org";
 import { invalidateUserMembershipsCache } from "@/lib/rbac";
+import { getCurrentLegalVersion } from "@/lib/legal";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +58,17 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
         monthlyChatQueries: 0,
         billingCycleStart: new Date(),
       });
+
+      // Task 183: Record legal agreement acceptance on organization creation
+      await tx
+        .update(users)
+        .set({
+          tosAcceptedAt: sql`CURRENT_TIMESTAMP`,
+          privacyAcceptedAt: sql`CURRENT_TIMESTAMP`,
+          legalDocumentVersion: getCurrentLegalVersion(),
+          updatedAt: sql`CURRENT_TIMESTAMP`,
+        })
+        .where(eq(users.id, user.id));
 
       return {
         ...newOrg,

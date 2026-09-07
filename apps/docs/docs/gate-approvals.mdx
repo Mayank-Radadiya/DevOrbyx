@@ -1,0 +1,35 @@
+---
+title: "Gate A & Gate B Approvals"
+description: "Two-phase human-in-the-loop governance: Gate A pre-flight policy evaluation and Gate B post-execution Slack approval."
+---
+
+# Gate A & Gate B Approvals
+
+DevOrbit enforces a **two-phase human governance model** that guarantees no unauthorized action is taken without policy compliance and engineer verification.
+
+---
+
+## Gate A: Pre-Flight Policy Evaluation
+
+Before any sandbox container is provisioned or any LLM token is spent, Gate A inspects the incoming request:
+
+1. **Authorization Check**: Verifies that the user who commented `/devorbit run` has `maintainer` or `admin` permissions on the repository.
+2. **Budget Verification**: Checks the organization's monthly token budget and spending limits.
+3. **Policy Matching**: Confirms the target branch is not restricted by enterprise policies.
+
+If Gate A fails, the workflow rejects the request immediately without provisioning resources.
+
+---
+
+## Gate B: Pre-PR Human Sign-off
+
+After the sandbox finishes code edits and passes all automated tests, Gate B pauses the workflow and requests human review:
+
+- An interactive message is delivered to the designated Slack channel.
+- The message includes a file diff summary, lines modified, and test results.
+- Authorized team members can choose:
+  - **Approve**: DevOrbit pushes the branch and opens a Pull Request.
+  - **Steer**: Provide correction prompts to iterate the agent's work.
+  - **Reject**: Abort the run and immediately destroy the sandbox.
+
+Learn more about interacting with approvals in [Slack ChatOps](/docs/slack-chatops).

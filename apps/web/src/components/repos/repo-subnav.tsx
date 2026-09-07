@@ -12,6 +12,7 @@ const LINKS = [
   { label: "Dependencies", segment: "dependencies" },
   { label: "Chat", segment: "chat" },
   { label: "Ask", segment: "ask" },
+  { label: "Code", segment: "code" },
   { label: "Analytics", segment: "analytics" },
   { label: "Secrets", segment: "secrets" },
   { label: "Settings", segment: "settings" },

@@ -75,3 +75,31 @@ async def test_byok_request_fields_override_wins():
     _bearer, extra, source = await byok_request_fields("org-1", "gpt-4o", "explicit")
     assert extra == {"api_key": "explicit"}
     assert source == "byok"
+
+
+@pytest.mark.asyncio
+async def test_byok_request_fields_uses_org_virtual_key_bearer():
+    """Task 161: no BYOK → provisioned virtual key becomes the Bearer token."""
+    with (
+        patch("app.core.litellm.secrets_manager.get_byok_key", return_value={}),
+        patch("app.core.litellm.resolve_org_virtual_key", return_value="sk-org-virtual"),
+    ):
+        bearer, extra, source = await byok_request_fields("org-1", "gpt-4o", None)
+    assert bearer == "sk-org-virtual"
+    assert extra == {}
+    assert source == "org_virtual_key"
+
+
+@pytest.mark.asyncio
+async def test_byok_request_fields_byok_beats_virtual_key():
+    """Task 161: explicit BYOK override still wins over the virtual key."""
+    with (
+        patch(
+            "app.core.litellm.secrets_manager.get_byok_key",
+            return_value={"api_key": "sk-byok"},
+        ),
+        patch("app.core.litellm.resolve_org_virtual_key", return_value="sk-org-virtual"),
+    ):
+        _bearer, extra, source = await byok_request_fields("org-1", "gpt-4o", None)
+    assert extra == {"api_key": "sk-byok"}
+    assert source == "byok"

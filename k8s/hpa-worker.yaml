@@ -1,0 +1,57 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: devorbit-worker-hpa
+  namespace: devorbit-production
+  labels:
+    app.kubernetes.io/name: devorbit-worker-hpa
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/part-of: devorbit
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: devorbit-worker
+  minReplicas: 3
+  maxReplicas: 30
+  metrics:
+    # 1. Scale on CPU utilization (threshold set at 70% for enterprise execution spikes)
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    # 2. Scale on Temporal queue backlog depth
+    - type: External
+      external:
+        metric:
+          name: temporal_queue_depth
+          selector:
+            matchLabels:
+              queue: devorbit-tasks
+        target:
+          type: AverageValue
+          averageValue: "5"
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 15
+        - type: Pods
+          value: 4
+          periodSeconds: 15
+      selectPolicy: Max
+    scaleDown:
+      # 5-minute stabilization window prevents thrashing while 15m sandboxes finish
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Percent
+          value: 20
+          periodSeconds: 60
+        - type: Pods
+          value: 2
+          periodSeconds: 60
+      selectPolicy: Min

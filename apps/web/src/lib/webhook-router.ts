@@ -15,6 +15,13 @@ import {
   handleDeploymentStatusEvent,
   type GitHubDeploymentStatusPayload,
 } from "./webhooks/deployment_status";
+import {
+  handleCheckRunEvent,
+  handleWorkflowRunEvent,
+  type GitHubCheckRunPayload,
+  type GitHubWorkflowRunPayload,
+} from "./webhooks/ci_failures";
+import { recordRoiMetric } from "./roi/persist";
 
 /**
  * Centralized Asynchronous Webhook Processor
@@ -52,6 +59,12 @@ export async function processWebhookAsync(
       await recordMergedPRLeadTime(payload as unknown as GitHubPullRequestPayload);
       // Task 135: code quality size/churn capture for merged pull requests
       await recordMergedPRSizeMetrics(payload as unknown as GitHubPullRequestPayload);
+      // Task 197: AI ROI capture for merged pull requests (log-only failures)
+      try {
+        await recordRoiMetric(payload as unknown as GitHubPullRequestPayload);
+      } catch (error) {
+        console.error("[ROI] recordRoiMetric threw, continuing webhook processing:", error);
+      }
       break;
     case "pull_request_review":
       // Task 135: review turnaround capture
@@ -60,6 +73,14 @@ export async function processWebhookAsync(
     case "deployment_status":
       // Task 133: DORA production deployment frequency capture
       await handleDeploymentStatusEvent(payload as unknown as GitHubDeploymentStatusPayload);
+      break;
+    case "check_run":
+      // Task 185: external CI failure ingestion for the "Fix with DevOrbit" CTA
+      await handleCheckRunEvent(payload as unknown as GitHubCheckRunPayload);
+      break;
+    case "workflow_run":
+      // Task 185: external CI failure ingestion for the "Fix with DevOrbit" CTA
+      await handleWorkflowRunEvent(payload as unknown as GitHubWorkflowRunPayload);
       break;
     case "installation":
     case "installation_repositories":

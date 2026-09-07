@@ -24,6 +24,7 @@ import type {
   ModelParametersPayload,
   PlanEditHistoryItem,
   PlanPayload,
+  PreflightFinding,
   RagChunkPayload,
 } from "@devorbyx/shared-types";
 export type { IssueTriageResult };
@@ -44,6 +45,8 @@ export const orgs = pgTable(
     plan: varchar("plan", { length: 64 }).default("free"),
     stripeCustomerId: varchar("stripe_customer_id", { length: 255 }),
     stripeSubscriptionId: varchar("stripe_subscription_id", { length: 255 }),
+    litellmKeyId: varchar("litellm_key_id", { length: 255 }),
+    litellmKeyEncrypted: varchar("litellm_key_encrypted", { length: 1024 }),
     onboardingCompleted: boolean("onboarding_completed").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
@@ -79,6 +82,9 @@ export const users = pgTable(
     avatarUrl: varchar("avatar_url", { length: 1024 }),
     emailVerified: boolean("email_verified").default(false).notNull(),
     isSuperAdmin: boolean("is_super_admin").default(false).notNull(),
+    tosAcceptedAt: timestamp("tos_accepted_at", { withTimezone: true, mode: "date" }),
+    privacyAcceptedAt: timestamp("privacy_accepted_at", { withTimezone: true, mode: "date" }),
+    legalDocumentVersion: varchar("legal_document_version", { length: 32 }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     deletedAt: timestamp("deleted_at", { withTimezone: true, mode: "date" }),
@@ -210,6 +216,7 @@ export const repos = pgTable(
     fullName: varchar("full_name", { length: 255 }).notNull(),
     defaultBranch: varchar("default_branch", { length: 255 }).notNull(),
     isActive: boolean("is_active").default(true).notNull(),
+    isPrivate: boolean("is_private").default(false).notNull(),
     aiIssueTriageEnabled: boolean("ai_issue_triage_enabled").default(true).notNull(),
     aiPrReviewEnabled: boolean("ai_pr_review_enabled").default(true).notNull(),
     ingestionStatus: repoIngestionStatusEnum("ingestion_status").default("pending").notNull(),
@@ -256,6 +263,9 @@ export const issues = pgTable(
     body: text("body"),
     state: issueStateEnum("state").default("open").notNull(),
     authorGithubUsername: varchar("author_github_username", { length: 255 }).notNull(),
+    assigneeGithubUsername: varchar("assignee_github_username", { length: 255 }),
+    assigneeUserId: uuid("assignee_user_id").references(() => users.id, { onDelete: "set null" }),
+    closedAt: timestamp("closed_at", { withTimezone: true, mode: "date" }),
     labels: jsonb("labels")
       .$type<string[]>()
       .default(sql`'[]'::jsonb`)
@@ -264,7 +274,11 @@ export const issues = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
-  (t) => [unique("issues_repo_id_github_issue_number_unique").on(t.repoId, t.githubIssueNumber)]
+  (t) => [
+    unique("issues_repo_id_github_issue_number_unique").on(t.repoId, t.githubIssueNumber),
+    index("issues_assignee_user_id_idx").on(t.assigneeUserId),
+    index("issues_assignee_github_username_idx").on(t.assigneeGithubUsername),
+  ]
 );
 
 export type IssueState = (typeof issueStateEnum.enumValues)[number];
@@ -302,6 +316,48 @@ export const prReviews = pgTable(
 
 export type PRReview = InferSelectModel<typeof prReviews>;
 export type NewPRReview = InferInsertModel<typeof prReviews>;
+
+/**
+ * Pull Requests table — Persisted GitHub pull requests across DevOrbit-connected repositories.
+ * Tracks author attribution, merge lifecycle, linked issue, and AI run association (Task 191).
+ */
+export const pullRequests = pgTable(
+  "pull_requests",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    prNumber: integer("pr_number").notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    state: varchar("state", { length: 32 }).default("open").notNull(),
+    merged: boolean("merged").default(false).notNull(),
+    mergedAt: timestamp("merged_at", { withTimezone: true, mode: "date" }),
+    closedAt: timestamp("closed_at", { withTimezone: true, mode: "date" }),
+    authorGithubUsername: varchar("author_github_username", { length: 255 }).notNull(),
+    authorUserId: uuid("author_user_id").references(() => users.id, { onDelete: "set null" }),
+    issueId: uuid("issue_id").references(() => issues.id, { onDelete: "set null" }),
+    runId: uuid("run_id").references(() => runs.id, { onDelete: "set null" }),
+    isAiAssisted: boolean("is_ai_assisted").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique("pull_requests_repo_id_pr_number_unique").on(t.repoId, t.prNumber),
+    index("pull_requests_repo_id_idx").on(t.repoId),
+    index("pull_requests_author_user_id_idx").on(t.authorUserId),
+    index("pull_requests_author_github_username_idx").on(t.authorGithubUsername),
+    index("pull_requests_run_id_idx").on(t.runId),
+    index("pull_requests_issue_id_idx").on(t.issueId),
+    index("pull_requests_merged_idx").on(t.merged),
+  ]
+);
+
+export type PullRequest = InferSelectModel<typeof pullRequests>;
+export type NewPullRequest = InferInsertModel<typeof pullRequests>;
 
 /**
  * Repository Metrics table — Daily rollup aggregations of AI pull-request reviews,
@@ -430,6 +486,43 @@ export type CodeMetric = InferSelectModel<typeof codeMetrics>;
 export type NewCodeMetric = InferInsertModel<typeof codeMetrics>;
 
 /**
+ * ROI Metrics table — One row per AI-assisted merged PR capturing the actual
+ * AI inference cost and estimated human-hours saved for ROI reporting
+ * (Task 197). Written by the PR-merge webhook path; upserted idempotently on
+ * (repo_id, pr_number).
+ */
+export const roiMetrics = pgTable(
+  "roi_metrics",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    prNumber: integer("pr_number").notNull(),
+    prTitle: text("pr_title").default("").notNull(),
+    mergedAt: timestamp("merged_at", { withTimezone: true, mode: "date" }),
+    runId: uuid("run_id").references(() => runs.id, { onDelete: "set null" }),
+    issueId: uuid("issue_id").references(() => issues.id, { onDelete: "set null" }),
+    aiCostUsd: numeric("ai_cost_usd", { precision: 10, scale: 6 }).default("0.000000").notNull(),
+    humanHoursSaved: numeric("human_hours_saved", { precision: 8, scale: 2 }),
+    hourlyRateUsd: numeric("hourly_rate_usd", { precision: 10, scale: 2 })
+      .default("150.00")
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique("roi_metrics_repo_id_pr_number_unique").on(t.repoId, t.prNumber),
+    index("roi_metrics_repo_id_idx").on(t.repoId),
+    index("roi_metrics_created_at_idx").on(t.createdAt),
+  ]
+);
+
+export type RoiMetric = InferSelectModel<typeof roiMetrics>;
+export type NewRoiMetric = InferInsertModel<typeof roiMetrics>;
+
+/**
  * Incident Status ENUM — Lifecycle stages of a production outage or incident.
  */
 export const incidentStatusEnum = pgEnum("incident_status", [
@@ -480,7 +573,7 @@ export type Incident = InferSelectModel<typeof incidents>;
 export type NewIncident = InferInsertModel<typeof incidents>;
 
 /**
- * Run Status ENUM — 21-state lifecycle tracking for autonomous agent execution.
+ * Run Status ENUM — 23-state lifecycle tracking for autonomous agent execution.
  */
 export const runStatusEnum = pgEnum("run_status", [
   "queued",
@@ -496,6 +589,8 @@ export const runStatusEnum = pgEnum("run_status", [
   "paused_budget_exceeded",
   "gate_b_checking",
   "paused_rogue_agent_rollback",
+  "paused_awaiting_clarification",
+  "paused_conflict_handoff",
   "testing",
   "test_failed",
   "pr_opening",
@@ -516,6 +611,7 @@ export const runs = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id").references(() => orgs.id, { onDelete: "cascade" }),
     repoId: uuid("repo_id")
       .notNull()
       .references(() => repos.id, { onDelete: "cascade" }),
@@ -530,6 +626,7 @@ export const runs = pgTable(
     temporalWorkflowId: text("temporal_workflow_id"),
     plan: jsonb("plan").$type<PlanPayload>(),
     planEditHistory: jsonb("plan_edit_history").$type<PlanEditHistoryItem[]>(),
+    preflightReview: jsonb("preflight_review").$type<PreflightFinding[]>(),
     rejectionReason: text("rejection_reason"),
     prUrl: text("pr_url"),
     prNumber: integer("pr_number"),
@@ -537,10 +634,14 @@ export const runs = pgTable(
     sandboxId: text("sandbox_id"),
     modelName: varchar("model_name", { length: 64 }).default("unassigned").notNull(),
     totalCost: numeric("total_cost", { precision: 10, scale: 6 }).default("0.000000").notNull(),
+    // Task 163: BYOK runs bypass LiteLLM metering — flag so cost dashboards ignore them.
+    isByokExecution: boolean("is_byok_execution").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
   (t) => [
+    index("runs_org_id_idx").on(t.orgId),
+    index("runs_org_id_status_idx").on(t.orgId, t.status),
     index("runs_repo_id_created_at_idx").on(t.repoId, t.createdAt),
     index("runs_repo_id_status_idx").on(t.repoId, t.status),
     index("runs_issue_id_idx").on(t.issueId),
@@ -573,6 +674,7 @@ export const agentEventLogs = pgTable(
     costDelta: numeric("cost_delta", { precision: 10, scale: 6 }).default("0.000000").notNull(),
   },
   (t) => [
+    index("agent_event_logs_run_id_idx").on(t.runId),
     index("agent_event_logs_run_id_timestamp_idx").on(t.runId, t.timestamp),
     index("agent_event_logs_org_timestamp_idx").on(t.orgId, t.timestamp.desc()),
   ]
@@ -1790,6 +1892,54 @@ export type LeakedSecretStatus = (typeof leakedSecretStatusEnum.enumValues)[numb
 export type LeakedSecret = InferSelectModel<typeof leakedSecrets>;
 export type NewLeakedSecret = InferInsertModel<typeof leakedSecrets>;
 
+/**
+ * CI Failure Status ENUM — Triage lifecycle for external CI failures (Task 185).
+ * `fixing` is set when the AI fix dispatch (Task 186) picks the failure up.
+ */
+export const ciFailureStatusEnum = pgEnum("ci_failure_status", [
+  "unresolved",
+  "fixing",
+  "resolved",
+]);
+
+/**
+ * CI Failures table — External CI failures ingested from GitHub `check_run`
+ * and `workflow_run` webhooks (Task 185). Surfaced on the repository
+ * dashboard with a "Fix with DevOrbit" call-to-action.
+ *
+ * Deduplication: GitHub occasionally redelivers webhooks, so inserts use
+ * ON CONFLICT DO NOTHING on the unique external run id.
+ */
+export const ciFailures = pgTable(
+  "ci_failures",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    externalRunId: varchar("external_run_id", { length: 255 }).notNull(),
+    eventType: varchar("event_type", { length: 32 }).notNull(),
+    jobName: varchar("job_name", { length: 255 }),
+    commitSha: varchar("commit_sha", { length: 40 }).notNull(),
+    branchName: varchar("branch_name", { length: 255 }),
+    logUrl: varchar("log_url", { length: 2048 }),
+    status: ciFailureStatusEnum("status").default("unresolved").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("ci_failures_external_run_id_unique").on(t.externalRunId),
+    index("ci_failures_repo_id_idx").on(t.repoId),
+    index("ci_failures_repo_status_idx").on(t.repoId, t.status),
+  ]
+);
+
+export type CiFailureStatus = (typeof ciFailureStatusEnum.enumValues)[number];
+export type CiFailure = InferSelectModel<typeof ciFailures>;
+export type NewCiFailure = InferInsertModel<typeof ciFailures>;
+
 // ==============================================================================
 // Relational Graph Definitions (Relations API)
 // ==============================================================================
@@ -1874,6 +2024,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   sessions: many(sessions),
   accounts: many(accounts),
   personalAccessTokens: many(personalAccessTokens),
+  authoredPullRequests: many(pullRequests),
   triggeredRuns: many(runs, { relationName: "triggeredRuns" }),
   approvedRuns: many(runs, { relationName: "approvedRuns" }),
   eventLogs: many(agentEventLogs),
@@ -1959,6 +2110,9 @@ export const reposRelations = relations(repos, ({ one, many }) => ({
   leadTimes: many(leadTimes),
   incidents: many(incidents),
   codeMetrics: many(codeMetrics),
+  roiMetrics: many(roiMetrics),
+  ciFailures: many(ciFailures),
+  pullRequests: many(pullRequests),
 }));
 
 export const deploymentsRelations = relations(deployments, ({ one, many }) => ({
@@ -1979,6 +2133,20 @@ export const leadTimesRelations = relations(leadTimes, ({ one }) => ({
 export const codeMetricsRelations = relations(codeMetrics, ({ one }) => ({
   repo: one(repos, {
     fields: [codeMetrics.repoId],
+    references: [repos.id],
+  }),
+}));
+
+export const roiMetricsRelations = relations(roiMetrics, ({ one }) => ({
+  repo: one(repos, {
+    fields: [roiMetrics.repoId],
+    references: [repos.id],
+  }),
+}));
+
+export const ciFailuresRelations = relations(ciFailures, ({ one }) => ({
+  repo: one(repos, {
+    fields: [ciFailures.repoId],
     references: [repos.id],
   }),
 }));
@@ -2017,9 +2185,14 @@ export const issuesRelations = relations(issues, ({ one, many }) => ({
     references: [repos.id],
   }),
   runs: many(runs),
+  pullRequests: many(pullRequests),
 }));
 
 export const runsRelations = relations(runs, ({ one, many }) => ({
+  org: one(orgs, {
+    fields: [runs.orgId],
+    references: [orgs.id],
+  }),
   repo: one(repos, {
     fields: [runs.repoId],
     references: [repos.id],
@@ -2041,6 +2214,26 @@ export const runsRelations = relations(runs, ({ one, many }) => ({
   eventLogs: many(agentEventLogs),
   snapshots: many(runSnapshots),
   notifications: many(notifications),
+  pullRequests: many(pullRequests),
+}));
+
+export const pullRequestsRelations = relations(pullRequests, ({ one }) => ({
+  repo: one(repos, {
+    fields: [pullRequests.repoId],
+    references: [repos.id],
+  }),
+  authorUser: one(users, {
+    fields: [pullRequests.authorUserId],
+    references: [users.id],
+  }),
+  issue: one(issues, {
+    fields: [pullRequests.issueId],
+    references: [issues.id],
+  }),
+  run: one(runs, {
+    fields: [pullRequests.runId],
+    references: [runs.id],
+  }),
 }));
 
 export const agentEventLogsRelations = relations(agentEventLogs, ({ one, many }) => ({
@@ -2463,6 +2656,19 @@ export const selectCodeMetricSchema = createSelectSchema(codeMetrics);
 export type InsertCodeMetric = InferInsertModel<typeof codeMetrics>;
 export type SelectCodeMetric = InferSelectModel<typeof codeMetrics>;
 
+// ROI Metrics (Task 197)
+export const insertRoiMetricSchema = createInsertSchema(roiMetrics);
+export const selectRoiMetricSchema = createSelectSchema(roiMetrics);
+export type InsertRoiMetric = InferInsertModel<typeof roiMetrics>;
+export type SelectRoiMetric = InferSelectModel<typeof roiMetrics>;
+
+// CI Failures (Task 185)
+export const ciFailureStatusZodSchema = z.enum(ciFailureStatusEnum.enumValues);
+export const insertCiFailureSchema = createInsertSchema(ciFailures);
+export const selectCiFailureSchema = createSelectSchema(ciFailures);
+export type InsertCiFailure = InferInsertModel<typeof ciFailures>;
+export type SelectCiFailure = InferSelectModel<typeof ciFailures>;
+
 // Incidents
 export const incidentStatusZodSchema = z.enum(incidentStatusEnum.enumValues);
 export const incidentSeverityZodSchema = z.enum(incidentSeverityEnum.enumValues);
@@ -2541,3 +2747,141 @@ export const insertCustomRuleSchema = createInsertSchema(customRules);
 export const selectCustomRuleSchema = createSelectSchema(customRules);
 export type InsertCustomRule = InferInsertModel<typeof customRules>;
 export type SelectCustomRule = InferSelectModel<typeof customRules>;
+
+/**
+ * Task 164: Slack Installations — one row per org holding the workspace bot
+ * credentials. Bot tokens are stored AES-256-GCM encrypted (never plaintext).
+ * Reinstalls / scope upgrades upsert on org_id (no duplicate rows).
+ */
+export const slackInstallations = pgTable(
+  "slack_installations",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .unique()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    teamId: varchar("team_id", { length: 64 }).notNull(),
+    teamName: varchar("team_name", { length: 255 }).notNull(),
+    botUserId: varchar("bot_user_id", { length: 64 }).notNull(),
+    botTokenEncrypted: text("bot_token_encrypted").notNull(),
+    defaultChannelId: varchar("default_channel_id", { length: 64 }),
+    defaultChannelName: varchar("default_channel_name", { length: 255 }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("slack_installations_org_id_unique").on(t.orgId)]
+);
+
+export const insertSlackInstallationSchema = createInsertSchema(slackInstallations);
+export const selectSlackInstallationSchema = createSelectSchema(slackInstallations);
+export type InsertSlackInstallation = InferInsertModel<typeof slackInstallations>;
+export type SelectSlackInstallation = InferSelectModel<typeof slackInstallations>;
+
+/**
+ * Task 177: Waitlist Entries — lightweight lead-capture ledger for staged
+ * rollout / Enterprise sales contact. One row per email; duplicates are
+ * swallowed via onConflictDoNothing so the API never leaks enumeration.
+ */
+export const waitlistEntries = pgTable(
+  "waitlist_entries",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    email: varchar("email", { length: 255 }).notNull().unique(),
+    source: varchar("source", { length: 64 }).default("hero_banner").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("waitlist_entries_email_idx").on(t.email)]
+);
+
+export type WaitlistEntry = InferSelectModel<typeof waitlistEntries>;
+export type NewWaitlistEntry = InferInsertModel<typeof waitlistEntries>;
+export const insertWaitlistEntrySchema = createInsertSchema(waitlistEntries);
+export const selectWaitlistEntrySchema = createSelectSchema(waitlistEntries);
+export type InsertWaitlistEntry = InferInsertModel<typeof waitlistEntries>;
+export type SelectWaitlistEntry = InferSelectModel<typeof waitlistEntries>;
+
+/**
+ * Task 182: Compliance Logs table — Anonymous system-level compliance audit trail
+ * for GDPR/CCPA "Right to be Forgotten" erasures and statutory audit proofs.
+ * Security invariant: NEVER store PII in this table.
+ */
+export const complianceLogs = pgTable(
+  "compliance_logs",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    action: varchar("action", { length: 64 }).notNull(),
+    status: varchar("status", { length: 64 }).notNull().default("completed"),
+    timestamp: timestamp("timestamp", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("compliance_logs_action_idx").on(t.action),
+    index("compliance_logs_timestamp_idx").on(t.timestamp),
+  ]
+);
+
+export type ComplianceLog = InferSelectModel<typeof complianceLogs>;
+export type NewComplianceLog = InferInsertModel<typeof complianceLogs>;
+export const insertComplianceLogSchema = createInsertSchema(complianceLogs);
+export const selectComplianceLogSchema = createSelectSchema(complianceLogs);
+export type InsertComplianceLog = InferInsertModel<typeof complianceLogs>;
+export type SelectComplianceLog = InferSelectModel<typeof complianceLogs>;
+
+/**
+ * Task 179: Inbound Intake Records table — Asynchronous intake pipeline converting
+ * unstructured emails and Slack messages into structured pending intake records awaiting human confirmation.
+ * Strictly stops short of creating anything in GitHub.
+ */
+export const intakeSourceEnum = pgEnum("intake_source", ["email", "slack"]);
+export const intakeStatusEnum = pgEnum("intake_status", ["pending", "confirmed", "discarded"]);
+
+export const intakeRecords = pgTable(
+  "intake_records",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    source: intakeSourceEnum("source").notNull(),
+    sourceMessageId: text("source_message_id"),
+    rawPayload: jsonb("raw_payload").$type<Record<string, unknown>>().notNull(),
+    extractedTitle: text("extracted_title"),
+    extractedDescription: text("extracted_description"),
+    suggestedRepoId: uuid("suggested_repo_id").references(() => repos.id, {
+      onDelete: "set null",
+    }),
+    referencedFiles: jsonb("referenced_files").$type<string[]>(),
+    referencedErrors: jsonb("referenced_errors").$type<string[]>(),
+    status: intakeStatusEnum("status").default("pending").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("intake_records_org_id_idx").on(t.orgId),
+    index("intake_records_user_id_idx").on(t.userId),
+    index("intake_records_status_idx").on(t.status),
+    index("intake_records_source_message_id_idx").on(t.sourceMessageId),
+  ]
+);
+
+export type IntakeSource = (typeof intakeSourceEnum.enumValues)[number];
+export type IntakeStatus = (typeof intakeStatusEnum.enumValues)[number];
+export type IntakeRecord = InferSelectModel<typeof intakeRecords>;
+export type NewIntakeRecord = InferInsertModel<typeof intakeRecords>;
+export const insertIntakeRecordSchema = createInsertSchema(intakeRecords);
+export const selectIntakeRecordSchema = createSelectSchema(intakeRecords);
+export type InsertIntakeRecord = InferInsertModel<typeof intakeRecords>;
+export type SelectIntakeRecord = InferSelectModel<typeof intakeRecords>;

@@ -3,6 +3,8 @@ import { getSessionCookie } from "better-auth/cookies";
 import { getMaintenanceMode, isMaintenanceExemptPath } from "@/lib/maintenance";
 import { rateLimit } from "@/lib/rate-limit";
 import { isNetworkDenied } from "@/lib/ip-allowlist";
+import { auth } from "@/lib/auth";
+import { getCurrentLegalVersion } from "@/lib/legal";
 
 /**
  * Route Protection & Request Interceptor Proxy
@@ -97,12 +99,17 @@ export async function proxy(request: NextRequest) {
   // 3. Route Protection & Auth Redirection
   const sessionCookie = getSessionCookie(request);
 
-  // Guard /dashboard and /dashboard/* routes, and /admin and /admin/* routes
+  // Guard /dashboard and /dashboard/* routes, and /admin and /admin/* routes.
+  // /onboarding is the self-serve wizard (Task 170): authenticated users only.
+  // Users without any org membership are routed there by the dashboard page;
+  // the wizard page itself resumes or completes based on server-side membership lookup.
   if (
     pathname === "/dashboard" ||
     pathname.startsWith("/dashboard/") ||
     pathname === "/admin" ||
-    pathname.startsWith("/admin/")
+    pathname.startsWith("/admin/") ||
+    pathname === "/onboarding" ||
+    pathname.startsWith("/onboarding/")
   ) {
     if (!sessionCookie) {
       const signInUrl = new URL("/sign-in", request.url);
@@ -111,13 +118,50 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  // 3.5 Legal Consent Enforcer (Task 183)
+  // Blocks interactive frontend routes (/dashboard/*) if an authenticated user
+  // has missing or outdated legal agreement acceptance.
+  // API routes (/api/*) and webhooks are strictly exempt.
+  const isDashboardRoute = pathname === "/dashboard" || pathname.startsWith("/dashboard/");
+  if (isDashboardRoute && sessionCookie) {
+    try {
+      const session = await auth.api.getSession({ headers: request.headers });
+      if (session?.user) {
+        const userObj = session.user as Record<string, unknown>;
+        const userLegalVersion =
+          (userObj.legalDocumentVersion as string | undefined) ??
+          (userObj.legal_document_version as string | undefined);
+        const currentLegalVersion = getCurrentLegalVersion();
+
+        if (!userLegalVersion || userLegalVersion !== currentLegalVersion) {
+          const consentUrl = new URL("/legal-consent", request.url);
+          consentUrl.searchParams.set("callbackUrl", pathname + request.nextUrl.search);
+          return NextResponse.redirect(consentUrl, 307);
+        }
+      }
+    } catch {
+      // Fail open on unexpected error
+    }
+  }
+
+  // Guard /legal-consent: unauthenticated users must sign in first
+  if (pathname === "/legal-consent") {
+    if (!sessionCookie) {
+      const signInUrl = new URL("/sign-in", request.url);
+      signInUrl.searchParams.set("callbackUrl", "/legal-consent");
+      return NextResponse.redirect(signInUrl);
+    }
+  }
+
   // Redirect already authenticated users from /sign-in to /dashboard
-  if (pathname === "/sign-in") {
+  // Task 176: authenticated users hitting / see dashboard, no marketing flash.
+  if (pathname === "/" || pathname === "/sign-in") {
     if (sessionCookie) {
       return NextResponse.redirect(new URL("/dashboard", request.url));
     }
   }
 
+  request.headers.set("x-ratelimit-checked", "true");
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-ratelimit-checked", "true");
 

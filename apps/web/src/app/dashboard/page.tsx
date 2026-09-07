@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * Implements onboarding routing logic:
  * 1. Checks user authentication state (redirects to /sign-in if unauthenticated).
  * 2. Fetches the user's organization memberships from the database.
- * 3. If the user has 0 organizations, redirects to /dashboard/new.
+ * 3. If the user has 0 organizations, redirects to /onboarding (self-serve wizard, Task 170).
  * 4. If the user has >= 1 organizations, seamlessly routes to /dashboard/[first-org-slug].
  */
 export default async function DashboardPage() {
@@ -32,7 +32,7 @@ export default async function DashboardPage() {
     .limit(1);
 
   if (!userOrgs || userOrgs.length === 0) {
-    redirect("/dashboard/new");
+    redirect("/onboarding");
   }
 
   redirect(`/dashboard/${userOrgs[0].slug}`);

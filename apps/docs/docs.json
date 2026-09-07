@@ -1,0 +1,39 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "DevOrbit",
+  "colors": {
+    "primary": "#4D85FF",
+    "light": "#70A3FF",
+    "dark": "#2E62D9"
+  },
+  "favicon": "/favicon.svg",
+  "logo": {
+    "dark": "/logo/dark.svg",
+    "light": "/logo/light.svg"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Getting Started",
+        "pages": ["docs/index", "docs/quickstart", "docs/github-app"]
+      },
+      {
+        "group": "Core Concepts",
+        "pages": ["docs/sandboxes", "docs/gate-approvals", "docs/ephemeral-brain"]
+      },
+      {
+        "group": "Configuration",
+        "pages": ["docs/devorbit-yml"]
+      },
+      {
+        "group": "Integrations",
+        "pages": ["docs/slack-chatops", "docs/webhooks"]
+      },
+      {
+        "group": "Security & Billing",
+        "pages": ["docs/security/architecture", "docs/byok", "docs/data-retention", "docs/rbac"]
+      }
+    ]
+  }
+}

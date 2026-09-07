@@ -54,11 +54,12 @@ def generate_presigned_s3_url(
     access_key: str | None = None,
     secret_key: str | None = None,
     endpoint_url: str | None = None,
+    method: str = "GET",
 ) -> str:
-    """Generates an AWS SigV4 pre-signed GET URL for downloading an S3 object.
+    """Generates an AWS SigV4 pre-signed URL for an S3 object operation.
 
-    Expires in 24 hours (86,400 seconds) by default.
-    """
+    Defaults to a GET (download) URL expiring in 24 hours (86,400 seconds).
+    Set `method="PUT"` to pre-sign an upload (used by the SOC 2 log archive)."""
     ak = (
         access_key or os.getenv("AWS_ACCESS_KEY_ID") or getattr(settings, "AWS_ACCESS_KEY_ID", None)
     )
@@ -107,7 +108,7 @@ def generate_presigned_s3_url(
     payload_hash = "UNSIGNED-PAYLOAD"
 
     canonical_request = (
-        f"GET\n"
+        f"{method.upper()}\n"
         f"{canonical_uri}\n"
         f"{canonical_querystring}\n"
         f"{canonical_headers}\n"
@@ -386,9 +387,13 @@ async def notify_user_data_export_activity(payload: dict[str, Any]) -> dict[str,
         )
 
     web_base_url = (
-        getattr(settings, "WEB_APP_URL", None)
-        or getattr(settings, "NEXT_PUBLIC_APP_URL", None)
-        or "http://localhost:3000"
+        getattr(settings, "NEXT_PUBLIC_APP_URL", None)
+        or getattr(settings, "WEB_APP_URL", None)
+        or (
+            "https://app.devorbit.io"
+            if getattr(settings, "ENVIRONMENT", "") == "production"
+            else "http://localhost:3000"
+        )
     ).rstrip("/")
 
     endpoint = f"{web_base_url}/api/internal/notifications"

@@ -220,4 +220,35 @@ describe("@devorbyx/shared-types - .devorbit.yml config validation suite", () =>
       });
     }).toThrow();
   });
+
+  it("handles auto_request_clarification opt-in and defaults to false (Task 199)", () => {
+    // Default when omitted
+    const defaultParsed = devorbitConfigSchema.parse({});
+    expect(defaultParsed.auto_request_clarification).toBe(false);
+
+    // Default when explicitly null or undefined
+    const nullParsed = devorbitConfigSchema.parse({ auto_request_clarification: null });
+    expect(nullParsed.auto_request_clarification).toBe(false);
+
+    // Explicit opt-in true
+    const optedIn = devorbitConfigSchema.parse({ auto_request_clarification: true });
+    expect(optedIn.auto_request_clarification).toBe(true);
+
+    // Explicit opt-out false
+    const optedOut = devorbitConfigSchema.parse({ auto_request_clarification: false });
+    expect(optedOut.auto_request_clarification).toBe(false);
+
+    // Rejects invalid types
+    expect(() => {
+      devorbitConfigSchema.parse({
+        auto_request_clarification: "true", // string not allowed
+      });
+    }).toThrow();
+
+    expect(() => {
+      devorbitConfigSchema.parse({
+        auto_request_clarification: 1, // number not allowed
+      });
+    }).toThrow();
+  });
 });

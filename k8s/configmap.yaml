@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: devorbit-config
+  namespace: devorbit-production
+  labels:
+    app.kubernetes.io/name: devorbit-config
+    app.kubernetes.io/part-of: devorbit
+data:
+  NODE_ENV: "production"
+  ENVIRONMENT: "production"
+  PORT: "3000"
+  NEXT_TELEMETRY_DISABLED: "1"
+  TEMPORAL_ADDRESS: "temporal-frontend.production:7233"
+  TEMPORAL_NAMESPACE: "devorbit.production"
+  TEMPORAL_TASK_QUEUE: "devorbit-tasks"
+  VAULT_ADDR: "https://vault.internal:8200"
+  VAULT_ROLE: "devorbit-app"

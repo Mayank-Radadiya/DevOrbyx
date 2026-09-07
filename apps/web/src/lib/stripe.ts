@@ -14,6 +14,19 @@ export function getStripeClient(): Stripe {
         "Missing required environment variable: STRIPE_SECRET_KEY. Ensure Stripe billing is configured."
       );
     }
+    const isProduction = process.env.NODE_ENV === "production";
+    if (isProduction) {
+      if (secretKey.startsWith("sk_test_")) {
+        throw new Error(
+          "Cannot use Stripe test-mode API key (sk_test_) in production! Stripe keys must start with sk_live_."
+        );
+      }
+      if (!secretKey.startsWith("sk_live_")) {
+        throw new Error(
+          "Invalid Stripe production key format. Stripe secret keys must start with sk_live_ in production."
+        );
+      }
+    }
     stripeClient = new Stripe(secretKey, {
       apiVersion: "2026-07-29.dahlia",
     });

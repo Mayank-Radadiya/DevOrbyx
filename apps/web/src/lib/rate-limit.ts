@@ -8,12 +8,17 @@ export interface RateLimitTierConfig {
 }
 
 export const RATE_LIMIT_TIERS: Record<
-  "general" | "sensitive" | "webhook" | "plan_generation" | "run_creation" | "global",
+  "general" | "auth" | "sensitive" | "webhook" | "plan_generation" | "run_creation" | "global",
   RateLimitTierConfig
 > = {
   general: {
     capacity: 60,
     refillRate: 1, // 60 requests per 60s = 1 token/sec
+    windowSeconds: 60,
+  },
+  auth: {
+    capacity: 5,
+    refillRate: 5 / 60, // 5 requests per 60s = 0.0833 tokens/sec (strict brute-force defense)
     windowSeconds: 60,
   },
   sensitive: {
@@ -22,8 +27,8 @@ export const RATE_LIMIT_TIERS: Record<
     windowSeconds: 60,
   },
   webhook: {
-    capacity: 150,
-    refillRate: 2.5, // 150 requests per 60s = 2.5 tokens/sec (allows burst, caps DDoS)
+    capacity: 100,
+    refillRate: 100 / 60, // 100 requests per 60s = 1.667 tokens/sec (high tolerance)
     windowSeconds: 60,
   },
   plan_generation: {
@@ -45,7 +50,8 @@ export const RATE_LIMIT_TIERS: Record<
 
 export type RateLimitTier = keyof typeof RATE_LIMIT_TIERS;
 
-export type RateLimitActorType = "user" | "org" | "global" | "ip" | "installation" | "custom";
+export type RateLimitActorType =
+  "user" | "org" | "global" | "ip" | "installation" | "custom" | "auth" | "webhook";
 
 export const ACTOR_RATE_LIMITS: Record<
   "user" | "org" | "global",
@@ -53,13 +59,15 @@ export const ACTOR_RATE_LIMITS: Record<
 > = {
   user: {
     general: { capacity: 60, refillRate: 1, windowSeconds: 60 },
+    auth: { capacity: 5, refillRate: 5 / 60, windowSeconds: 60 },
     sensitive: { capacity: 5, refillRate: 5 / 60, windowSeconds: 60 },
     plan_generation: { capacity: 10, refillRate: 10 / 60, windowSeconds: 60 },
     run_creation: { capacity: 10, refillRate: 10 / 60, windowSeconds: 60 },
-    webhook: { capacity: 60, refillRate: 1, windowSeconds: 60 },
+    webhook: { capacity: 100, refillRate: 100 / 60, windowSeconds: 60 },
   },
   org: {
     general: { capacity: 200, refillRate: 200 / 60, windowSeconds: 60 },
+    auth: { capacity: 5, refillRate: 5 / 60, windowSeconds: 60 },
     sensitive: { capacity: 5, refillRate: 5 / 60, windowSeconds: 60 },
     plan_generation: { capacity: 20, refillRate: 20 / 60, windowSeconds: 60 },
     run_creation: { capacity: 20, refillRate: 20 / 60, windowSeconds: 60 },
@@ -67,8 +75,9 @@ export const ACTOR_RATE_LIMITS: Record<
   },
   global: {
     general: { capacity: 60, refillRate: 1, windowSeconds: 60 },
+    auth: { capacity: 5, refillRate: 5 / 60, windowSeconds: 60 },
     sensitive: { capacity: 5, refillRate: 5 / 60, windowSeconds: 60 },
-    webhook: { capacity: 150, refillRate: 2.5, windowSeconds: 60 },
+    webhook: { capacity: 100, refillRate: 100 / 60, windowSeconds: 60 },
     plan_generation: { capacity: 10, refillRate: 10 / 60, windowSeconds: 60 },
     run_creation: { capacity: 10, refillRate: 10 / 60, windowSeconds: 60 },
   },
@@ -556,11 +565,12 @@ export function isRateLimitExempt(pathname: string, clientIp?: string | null): b
     return true;
   }
 
-  // Whitelist GitHub and Stripe webhook callbacks (automated events must never be rate-limited)
+  // Whitelist GitHub, Stripe, and Slack webhook callbacks (automated events must never be rate-limited)
   if (
     pathname === "/api/github/webhooks" ||
     pathname === "/api/github/callback" ||
-    pathname === "/api/stripe/webhook"
+    pathname === "/api/stripe/webhook" ||
+    pathname === "/api/slack/actions"
   ) {
     return true;
   }
@@ -615,13 +625,27 @@ export function isRateLimitExempt(pathname: string, clientIp?: string | null): b
 export function getRateLimitTier(pathname: string, method = "GET"): RateLimitTier {
   const normalizedMethod = method.toUpperCase();
 
-  if (normalizedMethod === "POST") {
-    // 1. Webhook receiver
-    if (pathname === "/api/github/webhooks") {
-      return "webhook";
-    }
+  // 1. Auth endpoints (Task 186): Extremely strict (5 req/min per IP) to prevent brute-force attacks
+  if (
+    pathname === "/api/auth" ||
+    pathname.startsWith("/api/auth/") ||
+    pathname === "/sign-in" ||
+    pathname.startsWith("/api/test-auth")
+  ) {
+    return "auth";
+  }
 
-    // 2. Plan generation (Task 68 / 150)
+  // 2. Webhook endpoints (Task 186): High tolerance (100 req/min)
+  if (
+    pathname.startsWith("/api/github/") ||
+    pathname.startsWith("/api/slack/") ||
+    pathname.startsWith("/api/stripe/")
+  ) {
+    return "webhook";
+  }
+
+  if (normalizedMethod === "POST") {
+    // 3. Plan generation (Task 68 / 150)
     if (
       pathname.endsWith("/plan") &&
       (pathname.includes("/issues/") || pathname.includes("/runs/") || pathname.includes("/repos/"))
@@ -629,7 +653,7 @@ export function getRateLimitTier(pathname: string, method = "GET"): RateLimitTie
       return "plan_generation";
     }
 
-    // 3. Run creation / execution / dispatch (Task 150)
+    // 4. Run creation / execution / dispatch (Task 150)
     if (
       (pathname.endsWith("/runs") && pathname.includes("/repos/")) ||
       (pathname.includes("/runs/") && pathname.endsWith("/rerun"))
@@ -637,7 +661,7 @@ export function getRateLimitTier(pathname: string, method = "GET"): RateLimitTie
       return "run_creation";
     }
 
-    // 4. Sensitive actions (5 req/min)
+    // 5. Sensitive actions (5 req/min)
     if (
       pathname === "/api/internal/github/pulls/review" ||
       pathname === "/api/internal/github/issues/triage" ||
@@ -693,6 +717,16 @@ export function extractClientIp(req: NextRequest | Headers | Record<string, stri
     return realIp.trim();
   }
 
+  if (
+    typeof req === "object" &&
+    req !== null &&
+    "ip" in req &&
+    typeof (req as { ip?: unknown }).ip === "string"
+  ) {
+    const directIp = (req as { ip: string }).ip.trim();
+    if (directIp) return directIp;
+  }
+
   return "127.0.0.1";
 }
 
@@ -704,6 +738,35 @@ export function extractClientIp(req: NextRequest | Headers | Record<string, stri
  * Prevents users behind shared NATs / VPNs from being blocked by bad actors.
  */
 export function getRateLimitIdentifier(req: NextRequest): string {
+  const pathname = req.nextUrl?.pathname || "";
+
+  // Auth endpoints (Task 186): Strictly IP-bound to prevent brute-force attacks
+  if (
+    pathname === "/api/auth" ||
+    pathname.startsWith("/api/auth/") ||
+    pathname === "/sign-in" ||
+    pathname.startsWith("/api/test-auth")
+  ) {
+    const clientIp = extractClientIp(req);
+    return `auth:ip:${clientIp}`;
+  }
+
+  // Webhook endpoints (Task 186): Mapped to source signature rather than IP when available
+  if (
+    pathname.startsWith("/api/github/") ||
+    pathname.startsWith("/api/slack/") ||
+    pathname.startsWith("/api/stripe/")
+  ) {
+    const signature =
+      req.headers.get("x-hub-signature-256") ||
+      req.headers.get("x-slack-signature") ||
+      req.headers.get("stripe-signature") ||
+      req.headers.get("x-hub-signature");
+    if (signature?.trim()) {
+      return `sig:${signature.trim()}`;
+    }
+  }
+
   // 1. Explicit user ID header (if set by auth proxy / internal services)
   const headerUserId = req.headers.get("x-user-id");
   if (headerUserId?.trim()) {
@@ -793,6 +856,44 @@ export async function rateLimit(
       ...singleResult,
       tier,
       identifier: options.customIdentifier,
+      exempt: false,
+    };
+  }
+
+  // 1. Auth tier (Task 186): Strictly 5 req/min per IP to prevent brute-force attacks
+  if (tier === "auth") {
+    const authTarget: MultiTierTarget = {
+      key: `auth:ip:${clientIp}`,
+      tier: RATE_LIMIT_TIERS.auth,
+      type: "auth",
+    };
+    const result = await checkMultiRateLimit([authTarget], options);
+    return {
+      ...result,
+      tier,
+      identifier: `auth:ip:${clientIp}`,
+      exempt: false,
+    };
+  }
+
+  // 2. Webhook tier (Task 186): High tolerance (100 req/min), mapped to source signature rather than IP when available
+  if (tier === "webhook") {
+    const signature =
+      req.headers.get("x-hub-signature-256") ||
+      req.headers.get("x-slack-signature") ||
+      req.headers.get("stripe-signature") ||
+      req.headers.get("x-hub-signature");
+    const webhookKey = signature?.trim() ? `sig:${signature.trim()}` : `ip:${clientIp}`;
+    const webhookTarget: MultiTierTarget = {
+      key: `webhook:${webhookKey}`,
+      tier: RATE_LIMIT_TIERS.webhook,
+      type: "webhook",
+    };
+    const result = await checkMultiRateLimit([webhookTarget], options);
+    return {
+      ...result,
+      tier,
+      identifier: `webhook:${webhookKey}`,
       exempt: false,
     };
   }

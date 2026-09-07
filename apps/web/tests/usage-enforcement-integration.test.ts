@@ -380,6 +380,11 @@ describe("Task 75: Plan Enforcement & Integration Suite", () => {
               };
             },
           }),
+          update: () => ({
+            set: () => ({
+              where: () => Promise.resolve(),
+            }),
+          }),
         };
         return callback(fakeTx);
       });

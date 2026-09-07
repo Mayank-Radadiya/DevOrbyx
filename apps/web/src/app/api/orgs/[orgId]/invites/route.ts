@@ -5,9 +5,13 @@ import { db, orgInvites, orgMemberships, orgs, users } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
 import { sendInviteEmail } from "@/lib/email";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { createInviteSchema } from "@/lib/validations/invite";
 
 export const dynamic = "force-dynamic";
+
+// Max 50 invite emails per org per day (spam-relay defense)
+const INVITE_RATE_LIMIT = { capacity: 50, refillRate: 50 / 86400, windowSeconds: 86400 };
 
 /**
  * POST /api/orgs/[orgId]/invites
@@ -22,6 +26,21 @@ export const dynamic = "force-dynamic";
  * 6. Dispatches invitation email.
  */
 export const POST = withRole("maintainer", async (req: NextRequest, { user, orgId, userRole }) => {
+  // Spam-relay defense: cap invite emails per org per day before any DB work.
+  const limit = await checkRateLimit(`org_invites:${orgId}`, INVITE_RATE_LIMIT);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      {
+        error: "Too many invitations. Please try again later.",
+        retryAfter: limit.retryAfter,
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(Math.max(1, limit.retryAfter)) },
+      }
+    );
+  }
+
   let body: unknown;
   try {
     body = await req.json();
@@ -73,7 +92,7 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
     if (existingMember) {
       return NextResponse.json(
         { error: "User is already a member of this organization" },
-        { status: 400 }
+        { status: 409 }
       );
     }
 

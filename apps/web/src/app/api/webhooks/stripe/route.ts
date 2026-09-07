@@ -1,9 +1,11 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NextResponse, type NextRequest } from "next/server";
 import type Stripe from "stripe";
-import { db, orgs } from "@/db";
+import { db, orgs, repos, runs } from "@/db";
 import { logAuditAction } from "@/lib/audit-logger";
+import { provisionOrgKey, revokeOrgKey } from "@/lib/litellm-admin";
 import { getStripeClient } from "@/lib/stripe";
+import { signalRunWorkflow } from "@/lib/temporal";
 import {
   deriveWebhookDeliveryId,
   isWebhookDeliveryProcessed,
@@ -180,6 +182,49 @@ async function handleCheckoutSessionCompleted(session: Stripe.Checkout.Session):
       event: "checkout.session.completed",
     },
   });
+
+  // Task 161: provision LiteLLM virtual key + auto-resume budget-paused runs.
+  await provisionOrgKey(orgId, "pro").catch((err) =>
+    console.warn(`[Stripe Webhook] provisionOrgKey failed org=${orgId} error=${String(err)}`)
+  );
+  await resumePausedRuns(orgId);
+}
+
+/** Tasks 161/162: on upgrade, resume runs paused for budget so spend continues on the new key. */
+async function resumePausedRuns(orgId: string): Promise<void> {
+  let paused: { id: string; temporalWorkflowId: string | null }[];
+  try {
+    paused = await db
+      .select({ id: runs.id, temporalWorkflowId: runs.temporalWorkflowId })
+      .from(runs)
+      .innerJoin(repos, eq(runs.repoId, repos.id))
+      .where(and(eq(repos.orgId, orgId), eq(runs.status, "paused_budget_exceeded")))
+      .limit(50);
+  } catch (err) {
+    console.warn(
+      `[Stripe Webhook] resumePausedRuns lookup failed org=${orgId} error=${String(err)}`
+    );
+    return;
+  }
+  for (const row of paused) {
+    try {
+      await signalRunWorkflow(row.temporalWorkflowId || row.id, "resume_run", "stripe-webhook");
+      await db
+        .update(runs)
+        .set({ status: "executing", updatedAt: new Date() })
+        .where(eq(runs.id, row.id));
+      await logAuditAction({
+        orgId,
+        actorId: null,
+        action: "run.resumed",
+        targetType: "run",
+        targetId: row.id,
+        metadata: { resumedBy: "stripe-webhook", previousStatus: "paused_budget_exceeded" },
+      });
+    } catch (err) {
+      console.warn(`[Stripe Webhook] auto-resume failed run=${row.id} error=${String(err)}`);
+    }
+  }
 }
 
 async function handleSubscriptionUpdated(subscription: Stripe.Subscription): Promise<void> {
@@ -219,11 +264,22 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription): Pro
         status: subscription.status,
       },
     });
+
+    // Task 161: (re)provision virtual key + auto-resume paused runs on upgrade.
+    await provisionOrgKey(orgId, "pro").catch((err) =>
+      console.warn(`[Stripe Webhook] provisionOrgKey failed org=${orgId} error=${String(err)}`)
+    );
+    await resumePausedRuns(orgId);
   } else if (SUBSCRIPTION_TERMINAL_STATUSES.has(subscription.status)) {
     await db
       .update(orgs)
       .set({ plan: "free", stripeSubscriptionId: null, updatedAt: new Date() })
       .where(eq(orgs.id, orgId));
+
+    // Task 161: teardown virtual key on downgrade.
+    await revokeOrgKey(orgId).catch((err) =>
+      console.warn(`[Stripe Webhook] revokeOrgKey failed org=${orgId} error=${String(err)}`)
+    );
 
     // Record audit log (System action)
     await logAuditAction({
@@ -266,6 +322,11 @@ async function handleSubscriptionDeleted(subscription: Stripe.Subscription): Pro
     .update(orgs)
     .set({ plan: "free", stripeSubscriptionId: null, updatedAt: new Date() })
     .where(eq(orgs.id, orgId));
+
+  // Task 161: teardown virtual key on cancellation.
+  await revokeOrgKey(orgId).catch((err) =>
+    console.warn(`[Stripe Webhook] revokeOrgKey failed org=${orgId} error=${String(err)}`)
+  );
 
   // Record audit log (System action)
   await logAuditAction({

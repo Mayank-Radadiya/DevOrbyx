@@ -6,6 +6,7 @@ import { getServerSession } from "@/lib/auth";
 import { Header } from "@/components/layout/header";
 import { Sidebar } from "@/components/layout/sidebar";
 import { MobileNav } from "@/components/layout/mobile-nav";
+import { Footer } from "@/components/layout/footer";
 import { OnboardingView } from "@/components/onboarding/onboarding-view";
 
 export const dynamic = "force-dynamic";
@@ -101,7 +102,10 @@ export default async function WorkspaceLayout({ children, params }: WorkspaceLay
       {/* Workspace Page Content */}
       <div className="flex flex-1">
         <Sidebar orgSlug={slug} orgName={org.name} orgs={memberOrgs} />
-        <main className="min-w-0 flex-1">{children}</main>
+        <div className="flex min-w-0 flex-1 flex-col justify-between">
+          <main className="min-w-0 flex-1">{children}</main>
+          <Footer />
+        </div>
       </div>
     </div>
   );

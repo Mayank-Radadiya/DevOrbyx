@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: devorbit-production
+  labels:
+    name: devorbit-production
+    environment: production
+    app.kubernetes.io/part-of: devorbit

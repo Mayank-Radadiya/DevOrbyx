@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from datetime import timedelta
 from typing import Any
 
 from temporalio.client import Client
@@ -13,6 +14,11 @@ from app.activities.audit_streaming import (
     deactivate_audit_destination_activity,
     stream_audit_log_activity,
 )
+from app.activities.bigquery_activities import (
+    extract_bigquery_deltas_activity,
+    load_bigquery_tables_activity,
+    transform_bigquery_deltas_activity,
+)
 from app.activities.budget_activities import rotate_budget_periods_activity
 from app.activities.commit_summary import generate_commit_summary_activity
 from app.activities.custom_rules import (
@@ -25,12 +31,34 @@ from app.activities.data_export import (
     generate_and_upload_export_file_activity,
     notify_user_data_export_activity,
 )
+from app.activities.deletion_activities import (
+    cancel_org_active_runs_activity,
+    chunked_vector_purge_activity,
+    final_purge_org_activity,
+    record_compliance_audit_activity,
+    relational_cascade_delete_activity,
+)
 from app.activities.dependency_scanning import (
     fetch_and_parse_lockfiles_activity,
     find_lockfiles_activity,
     persist_vulnerabilities_activity,
     query_osv_batch_activity,
 )
+from app.activities.docs_activities import (
+    retrieve_all_docs_context_activity,
+    retrieve_api_surface_context_activity,
+    retrieve_architecture_context_activity,
+    retrieve_modules_context_activity,
+    retrieve_patterns_context_activity,
+    save_docs_activity,
+    synthesize_docs_activity,
+)
+from app.activities.docs_refresh import (
+    commit_docs_patch_activity,
+    create_docs_pr_activity,
+    synthesize_docs_patch_activity,
+)
+from app.activities.email_activities import send_email_gate_notification_activity
 from app.activities.embedding_activities import (
     chunk_codebase_activity,
     cleanup_clone_directory_activity,
@@ -39,6 +67,14 @@ from app.activities.embedding_activities import (
     embed_and_upsert_activity,
     fetch_and_filter_activity,
     fetch_and_filter_specific_files_activity,
+)
+from app.activities.github_activities import (
+    extract_ci_failure_logs_activity,
+    update_ci_failure_status_activity,
+)
+from app.activities.github_comment_activities import (
+    create_issue_comment_activity,
+    update_issue_comment_activity,
 )
 from app.activities.github_git_activities import (
     commit_fix_activity,
@@ -64,6 +100,15 @@ from app.activities.ingestion import (
     sync_repo_config_activity,
     update_repo_status,
 )
+from app.activities.ingestion_activities import (
+    embed_and_upsert_activity as ingest_embed_and_upsert_activity,
+)
+from app.activities.ingestion_activities import (
+    parse_and_chunk_activity,
+    provision_and_clone_activity,
+    teardown_sandbox_and_cleanup_activity,
+    update_repo_ingestion_status_activity,
+)
 from app.activities.issue_triage import (
     generate_issue_triage_activity,
     publish_issue_triage_activity,
@@ -74,6 +119,7 @@ from app.activities.metrics_activities import (
     upsert_repo_metrics_activity,
 )
 from app.activities.notifications import (
+    dispatch_clarification_notification_activity,
     get_maintainer_recipients_activity,
     send_in_app_notification_activity,
 )
@@ -82,6 +128,7 @@ from app.activities.pr_review import (
     generate_ai_review_activity,
     publish_pr_review_activity,
 )
+from app.activities.rebase import mark_conflict_handoff, update_branch_activity
 from app.activities.retention_activities import (
     cancel_in_flight_runs_activity,
     delete_expired_tokens_activity,
@@ -91,6 +138,7 @@ from app.activities.retention_activities import (
     purge_repo_data_activity,
     purge_user_data_activity,
 )
+from app.activities.review_activities import preflight_review_activity
 from app.activities.run_agent import execute_agent_loop_activity
 from app.activities.run_execution import (
     cleanup_run_branch_activity,
@@ -118,6 +166,12 @@ from app.activities.secret_scan import (
     persist_leaked_secrets_activity,
     scan_diff_activity,
 )
+from app.activities.slack_notifications import send_slack_gate_notification_activity
+from app.activities.storage_activities import (
+    extract_archivable_batches_activity,
+    purge_archived_batches_activity,
+    upload_archive_batch_activity,
+)
 from app.activities.webhook_activities import (
     check_and_deactivate_webhook_activity,
     deliver_webhook_activity,
@@ -133,6 +187,11 @@ from app.workers.worker_health import (
     start_health_server,
 )
 from app.workflows.audit_streaming_workflow import AuditStreamingWorkflow
+from app.workflows.bigquery_sync_workflow import (
+    BIGQUERY_SYNC_SCHEDULE_ID,
+    BigQuerySyncWorkflow,
+    ensure_bigquery_sync_schedule,
+)
 from app.workflows.budget_rotation_workflow import (
     SCHEDULE_ID as BUDGET_ROTATION_SCHEDULE_ID,
 )
@@ -142,16 +201,26 @@ from app.workflows.budget_rotation_workflow import (
 )
 from app.workflows.custom_rule_scan_workflow import CustomRuleScanWorkflow
 from app.workflows.data_export_workflow import DataExportWorkflow
+from app.workflows.deletion_workflow import OrganizationDeletionWorkflow
 from app.workflows.dependency_scanning_workflow import DependencyScanWorkflow
+from app.workflows.docs_refresh_workflow import DocsRefreshWorkflow
+from app.workflows.docs_workflow import GenerateDocsWorkflow
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
+from app.workflows.ingestion_workflow import RepositoryIngestionWorkflow
 from app.workflows.issue_triage import IssueTriageWorkflow
+from app.workflows.log_retention_workflow import (
+    AUDIT_ARCHIVE_SCHEDULE_ID,
+    LogRetentionWorkflow,
+    ensure_audit_archive_schedule,
+)
 from app.workflows.metrics_workflow import (
     DAILY_METRICS_SCHEDULE_ID,
     DailyMetricsWorkflow,
     ensure_daily_metrics_schedule,
 )
 from app.workflows.pr_review import PRReviewWorkflow
+from app.workflows.rebase_workflow import RebaseWorkflow
 from app.workflows.remediation_workflow import AutoFixWorkflow
 from app.workflows.repo_indexing_workflow import (
     IncrementalIndexWorkflow,
@@ -201,6 +270,9 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     publish_pr_review_activity,
     generate_commit_summary_activity,
     send_in_app_notification_activity,
+    dispatch_clarification_notification_activity,
+    send_slack_gate_notification_activity,
+    send_email_gate_notification_activity,
     get_maintainer_recipients_activity,
     generate_work_plan_activity,
     regenerate_work_plan_activity,
@@ -216,7 +288,12 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     persist_gate_b_rejection_activity,
     rogue_agent_rollback_activity,
     run_tests_activity,
+    preflight_review_activity,
     create_pr_activity,
+    update_branch_activity,
+    mark_conflict_handoff,
+    create_issue_comment_activity,
+    update_issue_comment_activity,
     fetch_active_repo_ids_activity,
     calculate_repo_metrics_activity,
     upsert_repo_metrics_activity,
@@ -255,6 +332,9 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     fetch_active_custom_rules_activity,
     scan_diff_for_custom_rules_activity,
     persist_custom_rule_violations_activity,
+    synthesize_docs_patch_activity,
+    commit_docs_patch_activity,
+    create_docs_pr_activity,
     fetch_and_filter_activity,
     chunk_codebase_activity,
     embed_and_upsert_activity,
@@ -262,20 +342,48 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     clear_repo_code_embeddings_activity,
     fetch_and_filter_specific_files_activity,
     cleanup_clone_directory_activity,
+    provision_and_clone_activity,
+    parse_and_chunk_activity,
+    ingest_embed_and_upsert_activity,
+    teardown_sandbox_and_cleanup_activity,
+    update_repo_ingestion_status_activity,
+    cancel_org_active_runs_activity,
+    chunked_vector_purge_activity,
+    relational_cascade_delete_activity,
+    final_purge_org_activity,
+    record_compliance_audit_activity,
+    extract_archivable_batches_activity,
+    upload_archive_batch_activity,
+    purge_archived_batches_activity,
+    extract_bigquery_deltas_activity,
+    transform_bigquery_deltas_activity,
+    load_bigquery_tables_activity,
+    extract_ci_failure_logs_activity,
+    update_ci_failure_status_activity,
+    retrieve_architecture_context_activity,
+    retrieve_modules_context_activity,
+    retrieve_api_surface_context_activity,
+    retrieve_patterns_context_activity,
+    retrieve_all_docs_context_activity,
+    synthesize_docs_activity,
+    save_docs_activity,
 ]
 
 
 ALL_INGESTION_WORKFLOWS: list[Any] = [
     RepoIngestionWorkflow,
+    RepositoryIngestionWorkflow,
     IncrementalIngestWorkflow,
     IssueTriageWorkflow,
     PRReviewWorkflow,
     RunWorkflow,
+    RebaseWorkflow,
     AutoFixWorkflow,
     DailyMetricsWorkflow,
     DataRetentionWorkflow,
     DailyRetentionSweepWorkflow,
     OrgPurgeWorkflow,
+    OrganizationDeletionWorkflow,
     RepoDisconnectCleanupWorkflow,
     UserPurgeWorkflow,
     AuditStreamingWorkflow,
@@ -285,34 +393,52 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     DependencyScanWorkflow,
     SecretScanWorkflow,
     CustomRuleScanWorkflow,
+    DocsRefreshWorkflow,
+    GenerateDocsWorkflow,
     RepositoryIndexWorkflow,
     IncrementalIndexWorkflow,
+    LogRetentionWorkflow,
+    BigQuerySyncWorkflow,
 ]
+
+
+DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT: timedelta = timedelta(minutes=15)
 
 
 def create_ingestion_worker(
     client: Client,
     task_queue: str | None = None,
+    graceful_shutdown_timeout: timedelta | None = None,
 ) -> Worker:
     """Creates a configured Temporal Worker for the repository ingestion queue.
 
     Registers RepoIngestionWorkflow, IncrementalIngestWorkflow, and IssueTriageWorkflow.
+    Configured with graceful_shutdown_timeout (default 15 minutes) to ensure active
+    sandboxes and activities finish cleanly before termination.
     """
     tq = task_queue or getattr(settings, "TEMPORAL_TASK_QUEUE", INGESTION_TASK_QUEUE)
+    timeout = (
+        graceful_shutdown_timeout
+        if graceful_shutdown_timeout is not None
+        else DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT
+    )
     return Worker(
         client,
         task_queue=tq,
         workflows=ALL_INGESTION_WORKFLOWS,
         activities=ALL_INGESTION_ACTIVITIES,
         interceptors=[SentryInterceptor()],
+        graceful_shutdown_timeout=timeout,
     )
 
 
 async def run_ingestion_worker(
     temporal_address: str | None = None,
     task_queue: str | None = None,
+    graceful_shutdown_timeout: timedelta | None = None,
+    shutdown_event: asyncio.Event | None = None,
 ) -> None:
-    """Connects to Temporal server and begins polling for ingestion tasks."""
+    """Connects to Temporal server and begins polling with graceful shutdown."""
     init_sentry()
     address = temporal_address or getattr(settings, "TEMPORAL_ADDRESS", "localhost:7233")
     tq = task_queue or getattr(settings, "TEMPORAL_TASK_QUEUE", INGESTION_TASK_QUEUE)
@@ -320,7 +446,11 @@ async def run_ingestion_worker(
     logger.info("Connecting Temporal worker client to %s...", address)
     client = await Client.connect(address)
 
-    worker = create_ingestion_worker(client, task_queue=tq)
+    worker = create_ingestion_worker(
+        client,
+        task_queue=tq,
+        graceful_shutdown_timeout=graceful_shutdown_timeout,
+    )
     logger.info("Ingestion worker active and listening on task queue: '%s'", tq)
 
     # Task 152: health sidecar reports polling liveness on $WORKER_HEALTH_PORT/health.
@@ -374,10 +504,43 @@ async def run_ingestion_worker(
         )
 
     try:
+        await ensure_audit_archive_schedule(client, task_queue=tq)
+        logger.info("Audit-log-archive cron schedule ensured ('%s')", AUDIT_ARCHIVE_SCHEDULE_ID)
+    except Exception as sched_err:
+        logger.warning(
+            "Failed to ensure audit-log-archive schedule; continuing without it: %s",
+            sched_err,
+        )
+
+    try:
+        await ensure_bigquery_sync_schedule(client, task_queue=tq)
+        logger.info("BigQuery sync cron schedule ensured ('%s')", BIGQUERY_SYNC_SCHEDULE_ID)
+    except Exception as sched_err:
+        logger.warning(
+            "Failed to ensure BigQuery sync schedule; continuing without it: %s",
+            sched_err,
+        )
+
+    shutdown_task = None
+    if shutdown_event is not None:
+
+        async def _shutdown_watcher() -> None:
+            await shutdown_event.wait()
+            logger.info(
+                "Initiating graceful shutdown: stopping polling and draining active tasks..."
+            )
+            await worker.shutdown()
+
+        shutdown_task = asyncio.create_task(_shutdown_watcher())
+
+    try:
         await worker.run()
     finally:
+        if shutdown_task and not shutdown_task.done():
+            shutdown_task.cancel()
         mark_stopped()
         heartbeat_task.cancel()
+        logger.info("Temporal worker shutdown complete. Clean exit achieved.")
 
 
 if __name__ == "__main__":

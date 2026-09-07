@@ -1,0 +1,36 @@
+---
+title: "GitHub App Installation"
+description: "Install the DevOrbit GitHub App, configure repository access permissions, and manage webhook delivery."
+---
+
+# GitHub App Installation
+
+DevOrbit integrates natively with your GitHub repositories using an official GitHub App. The app grants DevOrbit limited, auditable permissions to read issues, execute sandbox runs, and open pull requests.
+
+---
+
+## Required Permissions
+
+| Permission                   | Access Level | Purpose                                                                         |
+| :--------------------------- | :----------- | :------------------------------------------------------------------------------ |
+| **Repository contents**      | Read & write | Checking out branches in ephemeral sandboxes and pushing pull request branches. |
+| **Issues**                   | Read & write | Receiving `/devorbit run` triggers and posting status timeline updates.         |
+| **Pull requests**            | Read & write | Opening candidate pull requests and submitting automated code review summaries. |
+| **Checks & Commit statuses** | Read & write | Publishing verification status badges and CI pipeline results.                  |
+| **Webhooks**                 | Read-only    | Receiving real-time event notifications (`issues`, `push`, `pull_request`).     |
+
+---
+
+## Organization Installation Steps
+
+1. In the DevOrbit dashboard, navigate to **Workspace Settings > Repos**.
+2. Click **Add Repositories** to open the GitHub App installation modal.
+3. Choose the target organization or personal account.
+4. Select target repositories:
+   - **All repositories**: Automatically discovers and monitors new repositories.
+   - **Only select repositories**: Explicitly whitelist repositories where DevOrbit is authorized.
+5. Click **Install & Authorize**.
+
+Once installed, GitHub immediately delivers an `installation` webhook to DevOrbit, synchronizing your repositories into the organization workspace.
+
+For configuring repository guardrails, proceed to [.devorbit.yml Reference](/docs/devorbit-yml).

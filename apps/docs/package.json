@@ -1,0 +1,18 @@
+{
+  "name": "@devorbyx/docs",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "mintlify dev --port 3001 --no-open",
+    "build": "bun run scripts/check-links.ts && mintlify broken-links && mkdir -p dist && touch dist/.built",
+    "lint": "bun run scripts/check-links.ts",
+    "typecheck": "true",
+    "test": "bun test",
+    "test:links": "bun run scripts/check-links.ts",
+    "check:links": "bun run scripts/check-links.ts && mintlify broken-links"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "mintlify": "^4.2.875"
+  }
+}

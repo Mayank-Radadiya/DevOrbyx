@@ -358,9 +358,13 @@ async def publish_pr_review_activity(
         )
 
     web_base_url = (
-        getattr(settings, "WEB_APP_URL", None)
-        or getattr(settings, "NEXT_PUBLIC_APP_URL", None)
-        or "http://localhost:3000"
+        getattr(settings, "NEXT_PUBLIC_APP_URL", None)
+        or getattr(settings, "WEB_APP_URL", None)
+        or (
+            "https://app.devorbit.io"
+            if getattr(settings, "ENVIRONMENT", "") == "production"
+            else "http://localhost:3000"
+        )
     ).rstrip("/")
 
     endpoint = f"{web_base_url}/api/internal/github/pulls/review"

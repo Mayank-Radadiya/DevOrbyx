@@ -26,15 +26,14 @@ function TickerTrack({ reverse = false }: { reverse?: boolean }) {
       )}
     >
       {items.map((item, i) => (
-        <span key={i} className="flex items-center gap-3 font-mono text-[11px] text-white/20 uppercase tracking-widest">
+        <span
+          key={i}
+          className="flex items-center gap-3 font-mono text-[11px] text-white/20 uppercase tracking-widest"
+        >
           <span
             className={cn(
               "size-1 rounded-full",
-              i % 3 === 0
-                ? "bg-emerald-500/50"
-                : i % 3 === 1
-                  ? "bg-red-500/50"
-                  : "bg-amber-500/40"
+              i % 3 === 0 ? "bg-emerald-500/50" : i % 3 === 1 ? "bg-red-500/50" : "bg-amber-500/40"
             )}
           />
           {item}

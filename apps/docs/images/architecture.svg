@@ -1,0 +1,122 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="100%" height="100%" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0E121B" />
+      <stop offset="100%" stop-color="#161B26" />
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1F2633" />
+      <stop offset="100%" stop-color="#171D28" />
+    </linearGradient>
+    <linearGradient id="primaryGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4D85FF" />
+      <stop offset="100%" stop-color="#2E62D9" />
+    </linearGradient>
+    <linearGradient id="accentAmber" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+    <linearGradient id="accentEmerald" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#10B981" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+  </defs>
+
+  <!-- Background Canvas -->
+  <rect width="960" height="360" rx="16" fill="url(#bgGrad)" stroke="#2D3748" stroke-width="1.5" />
+
+  <!-- Header / Badge -->
+  <rect x="36" y="24" width="160" height="28" rx="14" fill="#4D85FF" fill-opacity="0.15" stroke="#4D85FF" stroke-opacity="0.3" />
+  <text x="50" y="42" fill="#70A3FF" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12" font-weight="600" letter-spacing="0.5">DEVORBIT RUNTIME</text>
+
+  <text x="36" y="80" fill="#F8FAFC" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="700">Autonomous Workflow Pipeline</text>
+  <text x="36" y="104" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="13">Continuous governance from initial issue triage to verified pull request generation.</text>
+
+  <!-- Stage 1: GitHub Issue -->
+  <g transform="translate(36, 140)">
+    <rect width="190" height="170" rx="12" fill="url(#cardGrad)" stroke="#334155" stroke-width="1.5" />
+    <circle cx="36" cy="36" r="18" fill="#3B82F6" fill-opacity="0.15" />
+    <circle cx="36" cy="36" r="6" fill="#60A5FA" />
+    <text x="64" y="34" fill="#F1F5F9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="600">GitHub Issue</text>
+    <text x="64" y="50" fill="#64748B" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11">Trigger &amp; Context</text>
+
+    <text x="20" y="86" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12">
+      <tspan x="20" dy="0">• Webhook dispatch</tspan>
+      <tspan x="20" dy="18">• Issue body triage</tspan>
+      <tspan x="20" dy="18">• Gate A policy check</tspan>
+      <tspan x="20" dy="18">• Blast-radius filter</tspan>
+    </text>
+
+    <rect x="20" y="136" width="150" height="20" rx="4" fill="#1E293B" />
+    <text x="28" y="150" fill="#38BDF8" font-family="monospace" font-size="10">status: awaiting_run</text>
+  </g>
+
+  <!-- Connector 1 -> 2 -->
+  <path d="M234 225 L270 225" stroke="#4D85FF" stroke-width="2" stroke-dasharray="4 4" />
+  <polygon points="274,225 268,221 268,229" fill="#4D85FF" />
+
+  <!-- Stage 2: AI Sandbox -->
+  <g transform="translate(280, 140)">
+    <rect width="190" height="170" rx="12" fill="url(#cardGrad)" stroke="#4D85FF" stroke-width="1.5" />
+    <circle cx="36" cy="36" r="18" fill="#4D85FF" fill-opacity="0.2" />
+    <rect x="29" y="29" width="14" height="14" rx="3" fill="#70A3FF" />
+    <text x="64" y="34" fill="#F1F5F9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="600">AI Sandbox</text>
+    <text x="64" y="50" fill="#64748B" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11">Isolated Execution</text>
+
+    <text x="20" y="86" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12">
+      <tspan x="20" dy="0">• Ephemeral container</tspan>
+      <tspan x="20" dy="18">• BYOK credential auth</tspan>
+      <tspan x="20" dy="18">• Multi-step agent loop</tspan>
+      <tspan x="20" dy="18">• Automated test pass</tspan>
+    </text>
+
+    <rect x="20" y="136" width="150" height="20" rx="4" fill="#1E293B" />
+    <text x="28" y="150" fill="#818CF8" font-family="monospace" font-size="10">sandbox: isolated_docker</text>
+  </g>
+
+  <!-- Connector 2 -> 3 -->
+  <path d="M478 225 L514 225" stroke="#F59E0B" stroke-width="2" stroke-dasharray="4 4" />
+  <polygon points="518,225 512,221 512,229" fill="#F59E0B" />
+
+  <!-- Stage 3: Slack Approval -->
+  <g transform="translate(524, 140)">
+    <rect width="190" height="170" rx="12" fill="url(#cardGrad)" stroke="#F59E0B" stroke-width="1.5" />
+    <circle cx="36" cy="36" r="18" fill="#F59E0B" fill-opacity="0.2" />
+    <circle cx="36" cy="36" r="7" fill="#FBBF24" />
+    <text x="64" y="34" fill="#F1F5F9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="600">Slack Approval</text>
+    <text x="64" y="50" fill="#64748B" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11">Gate B Human Signoff</text>
+
+    <text x="20" y="86" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12">
+      <tspan x="20" dy="0">• ChatOps notification</tspan>
+      <tspan x="20" dy="18">• Diff review &amp; metrics</tspan>
+      <tspan x="20" dy="18">• Interactive Approve</tspan>
+      <tspan x="20" dy="18">• Steering / Reject opt</tspan>
+    </text>
+
+    <rect x="20" y="136" width="150" height="20" rx="4" fill="#1E293B" />
+    <text x="28" y="150" fill="#FBBF24" font-family="monospace" font-size="10">gate: human_in_the_loop</text>
+  </g>
+
+  <!-- Connector 3 -> 4 -->
+  <path d="M722 225 L758 225" stroke="#10B981" stroke-width="2" stroke-dasharray="4 4" />
+  <polygon points="762,225 756,221 756,229" fill="#10B981" />
+
+  <!-- Stage 4: Pull Request -->
+  <g transform="translate(768, 140)">
+    <rect width="156" height="170" rx="12" fill="url(#cardGrad)" stroke="#10B981" stroke-width="1.5" />
+    <circle cx="36" cy="36" r="18" fill="#10B981" fill-opacity="0.2" />
+    <circle cx="36" cy="36" r="6" fill="#34D399" />
+    <text x="64" y="34" fill="#F1F5F9" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="14" font-weight="600">Pull Request</text>
+    <text x="64" y="50" fill="#64748B" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="11">Verified Code</text>
+
+    <text x="20" y="86" fill="#94A3B8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="12">
+      <tspan x="20" dy="0">• Git branch push</tspan>
+      <tspan x="20" dy="18">• PR body &amp; AI footer</tspan>
+      <tspan x="20" dy="18">• Linked issue close</tspan>
+      <tspan x="20" dy="18">• Audit log record</tspan>
+    </text>
+
+    <rect x="20" y="136" width="116" height="20" rx="4" fill="#1E293B" />
+    <text x="26" y="150" fill="#34D399" font-family="monospace" font-size="10">status: ready_merge</text>
+  </g>
+</svg>

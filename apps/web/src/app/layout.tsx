@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import Provider from "@/provider/provider";
 import { CommandMenu } from "@/components/layout/command-menu";
 import { CookieBanner } from "@/components/compliance/cookie-banner";
+import { AnalyticsProvider } from "@/components/analytics/analytics-provider";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 const instrumentSerif = Instrument_Serif({
@@ -21,7 +22,11 @@ const jetbrainsMono = JetBrains_Mono({
 
 const baseUrl =
   process.env.NEXT_PUBLIC_APP_URL ||
-  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+  (process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : process.env.NODE_ENV === "production"
+      ? "https://app.devorbit.io"
+      : "http://localhost:3000");
 
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
@@ -57,7 +62,7 @@ export const metadata: Metadata = {
       "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
     images: [
       {
-        url: "/icons/logo.svg",
+        url: "/images/hero-beams.jpg",
         width: 1200,
         height: 630,
         alt: "DevOrbit — Autonomous AI Software Engineering Platform",
@@ -69,7 +74,7 @@ export const metadata: Metadata = {
     title: "DevOrbit — Autonomous AI Software Engineering Platform",
     description:
       "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
-    images: ["/icons/logo.svg"],
+    images: ["/images/hero-beams.jpg"],
     creator: "@devorbyx",
   },
   robots: {
@@ -105,6 +110,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     >
       <body className="antialiased min-h-screen bg-background text-foreground">
         <Provider>
+          <AnalyticsProvider />
           <CommandMenu />
           <main>{children}</main>
           <CookieBanner />

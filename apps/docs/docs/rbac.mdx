@@ -1,0 +1,32 @@
+---
+title: "Role-Based Access Control (RBAC)"
+description: "Manage organization members, assign role permissions (Owner, Admin, Member, Viewer), and enforce least-privilege security."
+---
+
+# Role-Based Access Control (RBAC)
+
+DevOrbit implements granular, multi-tenant Role-Based Access Control across all organizations, repositories, and secrets.
+
+---
+
+## Role Permissions Matrix
+
+| Permission                   | Owner | Admin | Member | Viewer |
+| :--------------------------- | :---: | :---: | :----: | :----: |
+| **Manage Billing & Plans**   |  Yes  |  No   |   No   |   No   |
+| **Manage BYOK Secrets**      |  Yes  |  Yes  |   No   |   No   |
+| **Configure Guardrails**     |  Yes  |  Yes  |   No   |   No   |
+| **Trigger Agent Runs**       |  Yes  |  Yes  |  Yes   |   No   |
+| **Approve Gate B PRs**       |  Yes  |  Yes  |  Yes   |   No   |
+| **View Dashboards & Audits** |  Yes  |  Yes  |  Yes   |  Yes   |
+
+---
+
+## Managing Team Roles
+
+1. Go to **Workspace Settings > Team** in the DevOrbit dashboard.
+2. Invite team members by their work email address.
+3. Assign the appropriate role.
+4. For Enterprise tiers, roles can be synchronized automatically via SAML SSO and SCIM directory provisioning.
+
+To configure credentials for your organization, review [BYOK Credentials](/docs/byok).

@@ -27,9 +27,10 @@ def workspace_dir_for(run_id: str) -> str:
 
 
 async def _clone_repo(repo_id: str, run_id: str, workspace: str) -> str:
-    """Clone the repo host-side into `workspace` and create the run's working
-    branch (Task 83: 'clones the repo into it (on a new branch)'). Returns the
-    branch name. The sandbox itself has no network; cloning happens here.
+    """Clone the repo host-side into `workspace` and create or restore the run's working
+    branch. Returns the branch name. The sandbox itself has no network; cloning happens here.
+    Task 162: preserves existing branches & unmerged commits upon waking from pause.
+    Handles stale branch conflicts gracefully if main moved forward.
     """
     import asyncio as _asyncio
     import shutil
@@ -47,19 +48,24 @@ async def _clone_repo(repo_id: str, run_id: str, workspace: str) -> str:
             """,
             normalize_uuid(repo_id),
         )
+        run_row = await conn.fetchrow(
+            "SELECT branch_name FROM runs WHERE id = $1::uuid",
+            normalize_uuid(run_id),
+        )
     if not row or not row["github_installation_id"]:
         raise RuntimeError(f"Repo {repo_id} not found or has no GitHub installation")
 
     token = await get_installation_access_token(str(row["github_installation_id"]))
     default_branch = row["default_branch"] or "main"
-    # Task 99/89/94: canonical branch name persisted on the run so rollback
-    # and cancellation can delete it remotely.
-    branch = f"devorbit/run-{run_id[:8]}"
+    # Task 99/89/94/162: canonical branch name persisted on the run so rollback,
+    # cancellation, and re-hydration use the same branch name.
+    existing_branch = run_row["branch_name"] if run_row and "branch_name" in run_row else None
+    branch = existing_branch or f"devorbit/run-{run_id[:8]}"
 
     shutil.rmtree(workspace, ignore_errors=True)
     os.makedirs(workspace, exist_ok=True)
 
-    async def _git(*args: str, cwd: str | None = None) -> None:
+    async def _git(*args: str, cwd: str | None = None) -> str:
         proc = await _asyncio.create_subprocess_exec(
             "git",
             *args,
@@ -67,15 +73,66 @@ async def _clone_repo(repo_id: str, run_id: str, workspace: str) -> str:
             stdout=_asyncio.subprocess.PIPE,
             stderr=_asyncio.subprocess.PIPE,
         )
-        _, stderr = await proc.communicate()
+        stdout, stderr = await proc.communicate()
         if proc.returncode != 0:
             raise RuntimeError(f"git {args[0]} failed: {stderr.decode()[:300]}")
+        return stdout.decode()
 
     # Token only ever lives in the subprocess argv of the host-side clone;
     # never logged, never persisted.
     clone_url = f"https://x-access-token:{token}@github.com/{row['full_name']}.git"
-    await _git("clone", "--depth", "1", "--branch", default_branch, clone_url, ".", cwd=workspace)
-    await _git("checkout", "-b", branch, cwd=workspace)
+
+    # Task 162: Check if the branch already exists on the remote repository
+    remote_branch_exists = False
+    try:
+        proc = await _asyncio.create_subprocess_exec(
+            "git",
+            "ls-remote",
+            "--heads",
+            clone_url,
+            branch,
+            stdout=_asyncio.subprocess.PIPE,
+            stderr=_asyncio.subprocess.PIPE,
+        )
+        stdout, _ = await proc.communicate()
+        if proc.returncode == 0 and branch in stdout.decode():
+            remote_branch_exists = True
+    except Exception as exc:
+        logger.warning("Failed to check remote branch for run %s: %s", run_id, exc)
+
+    if remote_branch_exists:
+        # Re-hydration: clone default branch, fetch and checkout existing branch
+        await _git(
+            "clone", "--depth", "50", "--branch", default_branch, clone_url, ".", cwd=workspace
+        )
+        await _git("fetch", "origin", f"{branch}:{branch}", cwd=workspace)
+        await _git("checkout", branch, cwd=workspace)
+        # Stale branch conflicts: if human merged changes to default_branch while paused,
+        # attempt rebase and gracefully catch any merge conflict.
+        proc = await _asyncio.create_subprocess_exec(
+            "git",
+            "rebase",
+            f"origin/{default_branch}",
+            cwd=workspace,
+            stdout=_asyncio.subprocess.PIPE,
+            stderr=_asyncio.subprocess.PIPE,
+        )
+        _, err = await proc.communicate()
+        if proc.returncode != 0:
+            logger.warning(
+                "Git rebase conflict during branch rehydration for run %s on %s; "
+                "aborting rebase: %s",
+                run_id,
+                branch,
+                err.decode()[:300],
+            )
+            await _git("rebase", "--abort", cwd=workspace)
+    else:
+        # Initial provisioning: clone default branch and create new working branch
+        await _git(
+            "clone", "--depth", "1", "--branch", default_branch, clone_url, ".", cwd=workspace
+        )
+        await _git("checkout", "-b", branch, cwd=workspace)
     return branch
 
 
@@ -150,7 +207,50 @@ async def teardown_sandbox_activity(run_id: str) -> dict:
             labels={},
         )
         await get_sandbox_provider().teardown(handle)
-        shutil.rmtree(workspace_dir_for(run_id), ignore_errors=True)
+
+        # Task 162: preserve any unpushed commits on the run branch before destroying workspace
+        workspace = workspace_dir_for(run_id)
+        if os.path.exists(os.path.join(workspace, ".git")):
+            try:
+                import asyncio as _asyncio
+
+                from app.services.github_auth import get_installation_access_token
+
+                run_info = await conn.fetchrow(
+                    """
+                    SELECT r.branch_name, repos.full_name, orgs.github_installation_id
+                    FROM runs r
+                    JOIN repos ON repos.id = r.repo_id
+                    JOIN orgs ON orgs.id = repos.org_id
+                    WHERE r.id = $1::uuid
+                    """,
+                    normalize_uuid(run_id),
+                )
+                if run_info and run_info["branch_name"] and run_info["github_installation_id"]:
+                    token = await get_installation_access_token(
+                        str(run_info["github_installation_id"])
+                    )
+                    remote_url = (
+                        f"https://x-access-token:{token}@github.com/{run_info['full_name']}.git"
+                    )
+                    b_name = run_info["branch_name"]
+                    push_proc = await _asyncio.create_subprocess_exec(
+                        "git",
+                        "push",
+                        "-u",
+                        remote_url,
+                        f"{b_name}:{b_name}",
+                        cwd=workspace,
+                        stdout=_asyncio.subprocess.PIPE,
+                        stderr=_asyncio.subprocess.PIPE,
+                    )
+                    await push_proc.communicate()
+            except Exception as push_exc:
+                logger.warning(
+                    "Branch preservation during teardown failed for run %s: %s", run_id, push_exc
+                )
+
+        shutil.rmtree(workspace, ignore_errors=True)
 
         await conn.execute("UPDATE runs SET sandbox_id = NULL WHERE id = $1", run_id)
         await emit_event(
@@ -185,9 +285,13 @@ async def cleanup_run_branch_activity(run_id: str) -> dict:
         return {"cleaned": False, "reason": "no branch_name on run"}
 
     web_base_url = (
-        getattr(settings, "WEB_APP_URL", None)
-        or getattr(settings, "NEXT_PUBLIC_APP_URL", None)
-        or "http://localhost:3000"
+        getattr(settings, "NEXT_PUBLIC_APP_URL", None)
+        or getattr(settings, "WEB_APP_URL", None)
+        or (
+            "https://app.devorbit.io"
+            if getattr(settings, "ENVIRONMENT", "") == "production"
+            else "http://localhost:3000"
+        )
     ).rstrip("/")
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:

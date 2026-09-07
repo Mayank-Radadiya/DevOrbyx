@@ -98,6 +98,9 @@ jobs:
       - name: Build applications and packages
         run: bun run turbo build
 
+      - name: Verify Documentation Link Integrity
+        run: bun run --filter=@devorbyx/docs test:links
+
   schema-integrity:
     name: Database Schema Integrity
     runs-on: ubuntu-latest

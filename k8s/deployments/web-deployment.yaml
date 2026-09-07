@@ -1,0 +1,128 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devorbit-web
+  namespace: devorbit-production
+  labels:
+    app.kubernetes.io/name: devorbit-web
+    app.kubernetes.io/component: web
+    app.kubernetes.io/part-of: devorbit
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 25%
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: devorbit-web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: devorbit-web
+        app.kubernetes.io/component: web
+        app.kubernetes.io/part-of: devorbit
+    spec:
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchExpressions:
+                    - key: app.kubernetes.io/name
+                      operator: In
+                      values:
+                        - devorbit-web
+                topologyKey: kubernetes.io/hostname
+      nodeSelector:
+        role: web
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+      initContainers:
+        - name: vault-secrets-init
+          image: hashicorp/vault:1.16.2
+          command: ["sh", "-c"]
+          args:
+            - |
+              if [ -n "$VAULT_ADDR" ] && [ -n "$VAULT_TOKEN" ]; then
+                echo "Fetching runtime credentials from Vault..."
+                vault kv get -format=json secret/devorbit/production > /vault/secrets/devorbit.json 2>/dev/null || true
+              fi
+              echo "Vault initialization complete."
+          env:
+            - name: VAULT_ADDR
+              valueFrom:
+                configMapKeyRef:
+                  name: devorbit-config
+                  key: VAULT_ADDR
+                  optional: true
+            - name: VAULT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: devorbit-secrets
+                  key: VAULT_TOKEN
+                  optional: true
+          volumeMounts:
+            - name: vault-secrets
+              mountPath: /vault/secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+      containers:
+        - name: devorbit-web
+          image: us-docker.pkg.dev/devorbit-prod/devorbit-registry/devorbit-web:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: devorbit-config
+            - secretRef:
+                name: devorbit-secrets
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: vault-secrets
+              mountPath: /vault/secrets
+              readOnly: true
+      volumes:
+        - name: vault-secrets
+          emptyDir:
+            medium: Memory

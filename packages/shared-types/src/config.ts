@@ -57,6 +57,10 @@ const baseDevorbitConfigSchema = z
       z.array(z.string()).default([])
     ),
     model: modelConfigSchema.optional(),
+    auto_request_clarification: z.preprocess(
+      (val) => (val === null || val === undefined ? false : val),
+      z.boolean().default(false)
+    ),
   })
   .strict();
 

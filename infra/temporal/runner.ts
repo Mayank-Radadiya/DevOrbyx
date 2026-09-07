@@ -6,8 +6,9 @@
 import { Connection, Client } from "@temporalio/client";
 
 async function run() {
-  console.log("Connecting Temporal Client...");
-  const connection = await Connection.connect({ address: "localhost:7233" });
+  const address = process.env.TEMPORAL_ADDRESS ?? "localhost:7233";
+  console.log(`Connecting Temporal Client to ${address}...`);
+  const connection = await Connection.connect({ address });
   const client = new Client({ connection });
 
   // healthCheck() was removed in newer @temporalio/client releases;

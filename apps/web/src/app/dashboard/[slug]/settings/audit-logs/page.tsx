@@ -38,9 +38,11 @@ export async function generateMetadata({ params }: AuditLogsPageProps): Promise<
 export async function AuditTrailSection({
   orgId,
   orgSlug,
+  canExport = false,
 }: {
   orgId: string;
   orgSlug: string;
+  canExport?: boolean;
 }): Promise<React.ReactElement> {
   const rawRows = await db
     .select({
@@ -86,7 +88,14 @@ export async function AuditTrailSection({
         : null,
   }));
 
-  return <AuditLogsTable orgId={orgId} orgSlug={orgSlug} initialLogs={initialLogs} />;
+  return (
+    <AuditLogsTable
+      orgId={orgId}
+      orgSlug={orgSlug}
+      initialLogs={initialLogs}
+      canExport={canExport}
+    />
+  );
 }
 
 export default async function AuditLogsSettingsPage({ params }: AuditLogsPageProps) {
@@ -194,7 +203,11 @@ export default async function AuditLogsSettingsPage({ params }: AuditLogsPagePro
           </CardHeader>
           <CardContent>
             <Suspense fallback={<TableSkeleton columns={5} />}>
-              <AuditTrailSection orgId={org.id} orgSlug={org.slug} />
+              <AuditTrailSection
+                orgId={org.id}
+                orgSlug={org.slug}
+                canExport={currentUserRole === "owner"}
+              />
             </Suspense>
           </CardContent>
         </Card>

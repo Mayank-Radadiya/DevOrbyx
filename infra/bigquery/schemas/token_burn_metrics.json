@@ -1,0 +1,86 @@
+[
+  {
+    "name": "id",
+    "type": "STRING",
+    "mode": "REQUIRED",
+    "description": "Unique identifier of the token metric event (UUID)"
+  },
+  {
+    "name": "run_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Associated Run UUID"
+  },
+  {
+    "name": "org_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Organization UUID"
+  },
+  {
+    "name": "repo_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Repository UUID"
+  },
+  {
+    "name": "actor_id",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "User or service actor UUID"
+  },
+  {
+    "name": "model_name",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Model used for LLM invocation"
+  },
+  {
+    "name": "prompt_tokens",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Number of prompt tokens burned"
+  },
+  {
+    "name": "completion_tokens",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Number of completion tokens generated"
+  },
+  {
+    "name": "total_tokens",
+    "type": "INTEGER",
+    "mode": "NULLABLE",
+    "description": "Total tokens consumed"
+  },
+  {
+    "name": "cost_delta",
+    "type": "FLOAT",
+    "mode": "NULLABLE",
+    "description": "Incremental cost in USD"
+  },
+  {
+    "name": "event_type",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Telemetry event type"
+  },
+  {
+    "name": "summary_text",
+    "type": "STRING",
+    "mode": "NULLABLE",
+    "description": "Detailed telemetry description"
+  },
+  {
+    "name": "created_at",
+    "type": "TIMESTAMP",
+    "mode": "REQUIRED",
+    "description": "Timestamp when event occurred (Partitioning column)"
+  },
+  {
+    "name": "synced_at",
+    "type": "TIMESTAMP",
+    "mode": "NULLABLE",
+    "description": "Timestamp when record was ingested into BigQuery"
+  }
+]

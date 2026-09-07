@@ -1,0 +1,50 @@
+# Fly.io deployment configuration for DevOrbit Temporal Worker (Task 187)
+# Runs long-lived AI agent sandboxes, ingestion, and scheduled cron workflows.
+#
+# Deployment command:
+#   flyctl deploy -c fly.temporal-worker.toml --remote-only
+#
+# Required Fly secrets (configured via Doppler / GitHub Actions OIDC):
+#   fly secrets set -c fly.temporal-worker.toml \
+#     DATABASE_URL=... REDIS_URL=... TEMPORAL_ADDRESS=... \
+#     AUTH_SECRET=... JWT_SECRET=... ENCRYPTION_KEY=... INTERNAL_API_SECRET=... \
+#     STRIPE_SECRET_KEY=... ANTHROPIC_API_KEY=... OPENAI_API_KEY=...
+
+app = "devorbyx-temporal-worker"
+primary_region = "iad"
+
+[build]
+  dockerfile = "apps/workers/temporal/Dockerfile"
+
+[env]
+  ENVIRONMENT = "production"
+  NODE_ENV = "production"
+  PYTHONUNBUFFERED = "1"
+  WORKER_HEALTH_PORT = "8081"
+
+# Rolling update strategy: deploy replacement containers before terminating old ones
+[deploy]
+  strategy = "rolling"
+  max_unavailable = 0
+  wait_timeout = "15m"
+
+[processes]
+  worker = "python -m apps.workers.temporal.main"
+
+# Graceful termination: send SIGTERM and allow active sandboxes up to 15m to complete
+kill_signal = "SIGTERM"
+kill_timeout = "15m"
+
+# Health check probe sidecar (Task 152: worker_health runs on $WORKER_HEALTH_PORT/health)
+[[services]]
+  internal_port = 8081
+  protocol = "tcp"
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [services.http_checks]
+    interval = "15s"
+    timeout = "5s"
+    grace_period = "30s"
+    path = "/health"

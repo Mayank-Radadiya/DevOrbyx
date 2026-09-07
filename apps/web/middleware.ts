@@ -1,1 +1,5 @@
-export { proxy, middleware, default, config } from "./src/proxy";
+export { proxy, middleware, default } from "./src/proxy";
+
+export const config = {
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)"],
+};

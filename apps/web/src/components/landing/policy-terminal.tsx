@@ -67,10 +67,7 @@ const EVENT_POOL: Omit<PolicyEvent, "id" | "ts">[] = [
   },
 ];
 
-const STATUS_CONFIG: Record<
-  EventStatus,
-  { color: string; dot: string; symbol: string }
-> = {
+const STATUS_CONFIG: Record<EventStatus, { color: string; dot: string; symbol: string }> = {
   enforced: {
     color: "text-amber-400",
     dot: "bg-amber-400",
@@ -170,18 +167,14 @@ export function PolicyTerminal({ className }: { className?: string }) {
               >
                 {/* Status */}
                 <div className="flex items-center gap-1.5 min-w-[130px]">
-                  <span className={cn("font-mono text-[11px]", config.color)}>
-                    {config.symbol}
-                  </span>
+                  <span className={cn("font-mono text-[11px]", config.color)}>{config.symbol}</span>
                   <span className={cn("font-mono text-[11px] font-medium", config.color)}>
                     {event.label}
                   </span>
                 </div>
 
                 {/* Detail */}
-                <span className="truncate font-mono text-[11px] text-white/40">
-                  {event.detail}
-                </span>
+                <span className="truncate font-mono text-[11px] text-white/40">{event.detail}</span>
 
                 {/* Agent */}
                 <span className="font-mono text-[10px] text-white/20 text-right">
@@ -195,9 +188,7 @@ export function PolicyTerminal({ className }: { className?: string }) {
 
       {/* Bottom timestamp row */}
       <div className="border-t border-white/[0.04] px-4 py-2 flex items-center gap-2">
-        <span className="font-mono text-[9px] text-white/15">
-          {events[0]?.ts ?? "—"}
-        </span>
+        <span className="font-mono text-[9px] text-white/15">{events[0]?.ts ?? "—"}</span>
         <span className="font-mono text-[9px] text-white/10">·</span>
         <span className="font-mono text-[9px] text-white/15">
           {events.length} events intercepted

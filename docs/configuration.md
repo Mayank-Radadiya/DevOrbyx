@@ -1,5 +1,7 @@
 # Repository Configuration (`.devorbit.yml`)
 
+> User-facing reference guide: [`configuration/reference.md`](configuration/reference.md).
+
 The `.devorbit.yml` file serves as the authoritative, version-controlled source of truth for repository-level guardrails, execution constraints, testing commands, and model overrides in DevOrbit. By checking `.devorbit.yml` into the root of your repository, teams configure autonomous agent behavior directly alongside their codebase.
 
 ---
@@ -149,6 +151,19 @@ model:
 
 ---
 
+### 6. `auto_request_clarification`
+
+- **Type**: `boolean`
+- **Required**: No
+- **Default**: `false`
+- **Description**: Opt-in flag to automatically post a polite clarification comment on GitHub issues when the AI triage scores the issue as low-quality (e.g., missing reproduction steps, vague description, or missing error logs). The issue remains open and is never auto-closed.
+- **Example**:
+  ```yaml
+  auto_request_clarification: true
+  ```
+
+---
+
 ## Validation & Governance Rules
 
 1. **Strict Key Checking**: The schema enforces strict validation (`.strict()`). Unrecognized or misspelled keys at the root or within nested objects are immediately rejected during parsing.
@@ -158,6 +173,7 @@ model:
    - `testing`: `{}`
    - `style_guide_paths`: `[]`
    - `model`: `undefined`
+   - `auto_request_clarification`: `false`
 3. **Type Safety**: TypeScript definitions and runtime Zod validation schemas are exported from `@devorbyx/shared-types`:
    ```typescript
    import { devorbitConfigSchema, type DevOrbitConfig } from "@devorbyx/shared-types";

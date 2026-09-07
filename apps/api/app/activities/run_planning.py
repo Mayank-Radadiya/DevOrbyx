@@ -434,4 +434,6 @@ def run_workflow_input_from_dict(raw: dict[str, Any]) -> RunWorkflowInput:
         issue_id=raw.get("issue_id") or raw.get("issueId"),
         title=str(raw.get("title") or ""),
         body=str(raw.get("body") or ""),
+        ci_failure_id=raw.get("ci_failure_id") or raw.get("ciFailureId"),
+        is_synthetic=bool(raw.get("is_synthetic") or raw.get("isSynthetic")),
     )

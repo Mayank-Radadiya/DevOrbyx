@@ -443,4 +443,95 @@ describe("Task 70: Invitation Acceptance API (POST /api/invites/[token]/accept)"
       txSpy.mockRestore();
     }
   });
+
+  it("The Token Re-use Test: second POST with the same token returns 404 after first consumes it", async () => {
+    const validInvite = {
+      id: "inv_reuse_123",
+      orgId: testOrgId,
+      email: "victim@example.com",
+      role: "viewer",
+      token: testToken,
+      expiresAt: new Date(Date.now() + 7 * 24 * 3600000),
+      createdAt: new Date(),
+    };
+
+    const mockOrg = {
+      id: testOrgId,
+      name: "Acme Cloud",
+      slug: "acme-cloud",
+    };
+
+    const buildTxSpy = (inviteRows: unknown[]) => {
+      let selectCallCount = 0;
+      return spyOn(dbMock, "transaction").mockImplementationOnce(async (cb) => {
+        const mockTx: MockTx = {
+          select: () =>
+            ({
+              from: () => ({
+                where: () => ({
+                  limit: async () => {
+                    selectCallCount++;
+                    if (selectCallCount === 1) return inviteRows;
+                    return [mockOrg];
+                  },
+                }),
+              }),
+            }) as unknown as MockDbChain,
+          insert: () =>
+            ({
+              values: () => ({
+                onConflictDoNothing: async () => [],
+              }),
+            }) as unknown as MockDbChain,
+          delete: () =>
+            ({
+              where: async () => [],
+            }) as unknown as MockDbChain,
+        };
+        return cb(mockTx);
+      });
+    };
+
+    // First accept: valid token → 200 OK, membership created, invite deleted.
+    const firstSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
+      user: mockAuthUser,
+      session: mockAuthSession,
+    });
+    const firstTxSpy = buildTxSpy([validInvite]);
+    try {
+      const req = new NextRequest(`http://localhost:3000/api/invites/${testToken}/accept`, {
+        method: "POST",
+      });
+      const res = await acceptInvitePost(req, {
+        params: Promise.resolve({ token: testToken }),
+      });
+      expect(res.status).toBe(200);
+      const data = await res.json();
+      expect(data.success).toBe(true);
+    } finally {
+      firstSessionSpy.mockRestore();
+      firstTxSpy.mockRestore();
+    }
+
+    // Second accept with the exact same token → 404 (invite row gone).
+    const secondSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
+      user: mockAuthUser,
+      session: mockAuthSession,
+    });
+    const secondTxSpy = buildTxSpy([]);
+    try {
+      const req = new NextRequest(`http://localhost:3000/api/invites/${testToken}/accept`, {
+        method: "POST",
+      });
+      const res = await acceptInvitePost(req, {
+        params: Promise.resolve({ token: testToken }),
+      });
+      expect(res.status).toBe(404);
+      const data = await res.json();
+      expect(data.error).toContain("already accepted");
+    } finally {
+      secondSessionSpy.mockRestore();
+      secondTxSpy.mockRestore();
+    }
+  });
 });

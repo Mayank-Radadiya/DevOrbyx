@@ -3,7 +3,7 @@
 import json
 import logging
 import uuid
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 import pydantic
@@ -847,3 +847,288 @@ async def test_temporal_workflow_environment_execution():
             assert res["triage"]["classification"] == "bug"
             assert res["triage"]["priority"] == "high"
             assert res["triage"]["potential_culprit_files"] == ["src/auth.ts"]
+
+
+# =============================================================================
+# 8. Task 199: Low-Quality Issue Auto-Clarification Tests
+# =============================================================================
+
+
+@pytest.mark.asyncio
+async def test_opt_in_bypass_test():
+    """The Opt-In Bypass Test (Task 199):
+    Providing a mocked low-quality issue to the triage workflow, but with a .devorbit.yml
+    configuration where the feature is omitted or set to false. Assert that the triage
+    completes, but no clarification comment is posted (createComment bypassed).
+    """
+    workflow = IssueTriageWorkflow()
+    repo_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+
+    mock_activity_res = {
+        "status": "success",
+        "repo_id": repo_id,
+        "org_id": org_id,
+        "issue_number": 201,
+        "issue_id": None,
+        "triage": {
+            "classification": "bug",
+            "suggested_labels": ["needs-info"],
+            "priority": "medium",
+            "missing_information": ["Step-by-step reproduction instructions", "Error logs"],
+            "initial_response": "Could you provide more details?",
+            "is_low_quality": True,
+            "quality_score": 0.3,
+            "potential_culprit_files": [],
+        },
+        "config": {
+            "auto_request_clarification": False,  # Feature set to false (or omitted)
+        },
+    }
+
+    mock_published_res = {
+        "status": "published",
+        "comment_id": None,
+        "comment_created": False,
+        "labels_applied": ["needs-info"],
+    }
+
+    with patch("temporalio.workflow.execute_activity", new_callable=AsyncMock) as mock_exec:
+        mock_exec.side_effect = [mock_activity_res, mock_published_res]
+
+        input_payload = IssueTriageInput(
+            repo_id=repo_id,
+            org_id=org_id,
+            issue_number=201,
+            title="Broken",
+            body="app broke",
+            labels=["needs-info"],
+            config={"auto_request_clarification": False},
+        )
+
+        result = await workflow.run(input_payload)
+
+        assert result["status"] == "success"
+        assert result["auto_request_clarification"] is False
+        assert result["is_low_quality"] is True
+        assert result["clarification_posted"] is False
+
+        # Verify that publish_issue_triage_activity was called with an empty comment body
+        # ensuring createComment is never invoked on GitHub
+        assert mock_exec.call_count == 2
+        publish_call_args = mock_exec.call_args_list[1]
+        comment_arg = publish_call_args[1]["args"][3]
+        assert comment_arg == ""  # Empty string: comment creation bypassed
+
+
+@pytest.mark.asyncio
+async def test_clarification_comment_test():
+    """The Clarification Comment Test (Task 199):
+    Providing a mocked low-quality issue where configuration is opted in and triage
+    score is low. Assert that the clarification comment is generated with missing details,
+    and that no issue close method is called.
+    """
+    workflow = IssueTriageWorkflow()
+    repo_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+
+    mock_activity_res = {
+        "status": "success",
+        "repo_id": repo_id,
+        "org_id": org_id,
+        "issue_number": 202,
+        "issue_id": None,
+        "triage": {
+            "classification": "bug",
+            "suggested_labels": ["needs-info"],
+            "priority": "medium",
+            "missing_information": ["Reproduction repository", "Environment details"],
+            "initial_response": "Please provide more details.",
+            "is_low_quality": True,
+            "quality_score": 0.35,
+            "potential_culprit_files": [],
+        },
+        "config": {
+            "auto_request_clarification": True,  # Feature opted in!
+        },
+    }
+
+    mock_published_res = {
+        "status": "published",
+        "comment_id": 123456,
+        "comment_created": True,
+        "labels_applied": ["needs-info"],
+    }
+
+    with patch("temporalio.workflow.execute_activity", new_callable=AsyncMock) as mock_exec:
+        mock_exec.side_effect = [mock_activity_res, mock_published_res]
+
+        input_payload = IssueTriageInput(
+            repo_id=repo_id,
+            org_id=org_id,
+            issue_number=202,
+            title="It crashes",
+            body="crash",
+            config={"auto_request_clarification": True},
+        )
+
+        result = await workflow.run(input_payload)
+
+        assert result["status"] == "success"
+        assert result["auto_request_clarification"] is True
+        assert result["is_low_quality"] is True
+        assert result["clarification_posted"] is True
+
+        # Verify comment argument passed to publisher contains polite request and missing items
+        assert mock_exec.call_count == 2
+        publish_call_args = mock_exec.call_args_list[1]
+        comment_arg = publish_call_args[1]["args"][3]
+        assert "Thanks for opening this issue!" in comment_arg
+        assert "Reproduction repository" in comment_arg
+        assert "Environment details" in comment_arg
+        assert "<!-- devorbit-clarification-request -->" in comment_arg
+
+
+@pytest.mark.asyncio
+async def test_high_quality_issue_does_not_post_clarification():
+    """Verifies that high-quality issues do not post clarification comments even if opted in."""
+    workflow = IssueTriageWorkflow()
+    repo_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+
+    mock_activity_res = {
+        "status": "success",
+        "repo_id": repo_id,
+        "org_id": org_id,
+        "issue_number": 203,
+        "issue_id": None,
+        "triage": {
+            "classification": "bug",
+            "suggested_labels": ["bug"],
+            "priority": "high",
+            "missing_information": [],
+            "initial_response": "We will investigate.",
+            "is_low_quality": False,
+            "quality_score": 0.95,
+            "potential_culprit_files": ["src/api.ts"],
+        },
+        "config": {
+            "auto_request_clarification": True,
+        },
+    }
+
+    with patch("temporalio.workflow.execute_activity", new_callable=AsyncMock) as mock_exec:
+        mock_exec.side_effect = [mock_activity_res, {"status": "published"}]
+
+        input_payload = IssueTriageInput(
+            repo_id=repo_id,
+            org_id=org_id,
+            issue_number=203,
+            title="Crash in src/api.ts line 42 on null token",
+            body="Here are reproduction steps: 1. call /api 2. see 500 error",
+            config={"auto_request_clarification": True},
+        )
+
+        result = await workflow.run(input_payload)
+
+        assert result["status"] == "success"
+        assert result["clarification_posted"] is False
+        publish_call_args = mock_exec.call_args_list[1]
+        comment_arg = publish_call_args[1]["args"][3]
+        assert comment_arg == ""  # High quality issue: no clarification comment
+
+
+def test_format_clarification_comment():
+    """Unit test for format_clarification_comment helper."""
+    from app.activities.github_activities import (
+        CLARIFICATION_MARKER,
+        format_clarification_comment,
+    )
+
+    # 1. With missing information
+    comment = format_clarification_comment(
+        initial_response="Initial response",
+        missing_information=["reproduction steps", "error log"],
+    )
+    assert CLARIFICATION_MARKER in comment
+    assert "- reproduction steps" in comment
+    assert "- error log" in comment
+    assert "Thanks for opening this issue!" in comment
+
+    # 2. Without missing information
+    comment_generic = format_clarification_comment(initial_response="")
+    assert CLARIFICATION_MARKER in comment_generic
+    assert "reproduction repository or error logs" in comment_generic
+
+
+@pytest.mark.asyncio
+async def test_post_issue_clarification_comment_activity_success():
+    """Unit test for post_issue_clarification_comment_activity."""
+    from app.activities.github_activities import post_issue_clarification_comment_activity
+
+    repo_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+    issue_number = 777
+
+    mock_client = AsyncMock()
+    mock_client.__aenter__.return_value = mock_client
+    mock_res = MagicMock()
+    mock_res.status_code = 200
+    mock_res.json.return_value = {
+        "success": True,
+        "comment_id": 554433,
+        "comment_created": True,
+        "idempotent_skipped": False,
+    }
+    mock_client.post.return_value = mock_res
+
+    with patch("httpx.AsyncClient", return_value=mock_client):
+        res = await post_issue_clarification_comment_activity(
+            repo_id=repo_id,
+            org_id=org_id,
+            issue_number=issue_number,
+            comment_body="Please provide reproduction steps",
+            installation_id=12345,
+            repo_full_name="org/repo",
+        )
+
+        assert res["status"] == "published"
+        assert res["comment_id"] == 554433
+        assert res["issue_state"] == "open"  # Issue state preserved
+
+
+@pytest.mark.asyncio
+async def test_post_issue_clarification_comment_activity_loop_prevention():
+    """Loop Prevention: Unit test verifying already commented issues are skipped."""
+    from app.activities.github_activities import post_issue_clarification_comment_activity
+
+    repo_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+    issue_number = 888
+
+    mock_client = AsyncMock()
+    mock_client.__aenter__.return_value = mock_client
+    mock_res = MagicMock()
+    mock_res.status_code = 200
+    mock_res.json.return_value = {
+        "success": True,
+        "comment_id": 443322,
+        "comment_created": False,
+        "idempotent_skipped": True,  # Already commented!
+    }
+    mock_client.post.return_value = mock_res
+
+    with patch("httpx.AsyncClient", return_value=mock_client):
+        res = await post_issue_clarification_comment_activity(
+            repo_id=repo_id,
+            org_id=org_id,
+            issue_number=issue_number,
+            comment_body="Please provide reproduction steps",
+            installation_id=12345,
+            repo_full_name="org/repo",
+        )
+
+        assert res["status"] == "skipped"
+        assert res["reason"] == "already_commented"
+        assert res["comment_created"] is False
+        assert res["issue_state"] == "open"

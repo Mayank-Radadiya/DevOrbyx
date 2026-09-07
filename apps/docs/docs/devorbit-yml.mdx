@@ -1,0 +1,56 @@
+---
+title: ".devorbit.yml Reference"
+description: "Repository configuration schema for guardrails, testing commands, path restrictions, and notification channels."
+---
+
+# `.devorbit.yml` Reference
+
+The `.devorbit.yml` file lives at the root of your repository default branch. It declares the operational constraints, testing parameters, and notification preferences for DevOrbit agents.
+
+---
+
+## Example Configuration
+
+```yaml
+version: "1"
+
+# Security & Blast-Radius Limits
+guardrails:
+  max_files_modified: 15
+  max_lines_added: 800
+  max_lines_deleted: 400
+  blocked_directories:
+    - ".github"
+    - "infra"
+    - "packages/db/migrations"
+
+# Automated Test Suite Verification
+testing:
+  test_command: "bun test"
+  timeout_seconds: 300
+  environment:
+    NODE_ENV: "test"
+
+# ChatOps & Delivery Settings
+notifications:
+  slack_channel: "#engineering-approvals"
+  github_issue_comments: true
+```
+
+---
+
+## Key Schema Blocks
+
+### `guardrails`
+
+Defines upper limits on what the agent can modify during a single task run. Exceeding any limit results in an immediate abort.
+
+### `testing`
+
+Specifies the exact test runner commands and timeouts required before Gate B approval can be requested.
+
+### `notifications`
+
+Configures where Gate B approval cards are routed.
+
+> For the comprehensive syntax reference, JSON schema, and validation tooling, see the upcoming deep-dive schema guide (Task 180).

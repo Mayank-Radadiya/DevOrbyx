@@ -189,7 +189,7 @@ describe("Task 68: Team Invitation and Role Management API", () => {
       }
     });
 
-    it("returns 400 Bad Request if email belongs to an already active organization member", async () => {
+    it("returns 409 Conflict if email belongs to an already active organization member", async () => {
       const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
         user: mockAuthUser,
         session: mockAuthSession,
@@ -240,7 +240,7 @@ describe("Task 68: Team Invitation and Role Management API", () => {
         const res = await createInvitePost(req, {
           params: Promise.resolve({ orgId: testOrgId }),
         });
-        expect(res.status).toBe(400);
+        expect(res.status).toBe(409);
         const data = await res.json();
         expect(data.error).toContain("User is already a member of this organization");
       } finally {
@@ -443,6 +443,105 @@ describe("Task 68: Team Invitation and Role Management API", () => {
         insertSpy.mockRestore();
         emailSpy.mockRestore();
       }
+    });
+
+    it("enforces max 50 invites per org per day with 429 Too Many Requests", async () => {
+      const { resetRateLimitStore } = await import("../src/lib/rate-limit");
+      resetRateLimitStore();
+
+      const sendOneInvite = async (email: string) => {
+        const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
+          user: mockAuthUser,
+          session: mockAuthSession,
+        });
+
+        let selectCount = 0;
+        const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
+          selectCount++;
+          if (selectCount === 1) {
+            return {
+              from: () => ({
+                where: () => ({
+                  limit: async () => [{ orgId: testOrgId, role: "owner" }],
+                }),
+              }),
+            } as unknown as MockDbChain;
+          }
+          if (selectCount === 2) {
+            return {
+              from: () => ({
+                where: () => ({
+                  limit: async () => [{ id: testOrgId, name: "Acme Corp" }],
+                }),
+              }),
+            } as unknown as MockDbChain;
+          }
+          return {
+            from: () => ({
+              innerJoin: () => ({
+                where: () => ({
+                  limit: async () => [],
+                }),
+              }),
+            }),
+          } as unknown as MockDbChain;
+        });
+
+        const insertSpy = spyOn(dbMock, "insert").mockImplementation(
+          () =>
+            ({
+              values: () => ({
+                onConflictDoUpdate: () => ({
+                  returning: async () => [
+                    {
+                      id: testInviteId,
+                      orgId: testOrgId,
+                      email,
+                      role: "viewer",
+                      token: "f".repeat(64),
+                      expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+                      createdAt: new Date(),
+                    },
+                  ],
+                }),
+                returning: async () => [{ id: "mock_audit_id" }],
+              }),
+            }) as unknown as MockDbChain
+        );
+
+        const emailSpy = spyOn(emailModule, "sendInviteEmail").mockResolvedValue({
+          success: true,
+          messageId: "mock_123",
+        });
+
+        try {
+          const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/invites`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email, role: "viewer" }),
+          });
+          return await createInvitePost(req, {
+            params: Promise.resolve({ orgId: testOrgId }),
+          });
+        } finally {
+          getSessionSpy.mockRestore();
+          selectSpy.mockRestore();
+          insertSpy.mockRestore();
+          emailSpy.mockRestore();
+        }
+      };
+
+      for (let i = 0; i < 50; i++) {
+        const res = await sendOneInvite(`teammate${i}@example.com`);
+        expect(res.status).toBe(201);
+      }
+
+      const limited = await sendOneInvite("teammate51@example.com");
+      expect(limited.status).toBe(429);
+      const data = await limited.json();
+      expect(data.error).toContain("Too many invitations");
+
+      resetRateLimitStore();
     });
   });
 

@@ -1,0 +1,97 @@
+---
+title: "DevOrbit Documentation"
+description: "Autonomous AI software engineering platform with zero-trust security guardrails and human oversight."
+---
+
+# DevOrbit Documentation
+
+**DevOrbit** is an enterprise-grade, autonomous AI software engineering platform designed to solve issues, implement features, and refactor code while enforcing strict organizational guardrails.
+
+Unlike unrestricted coding assistants, DevOrbit operates on a **zero-trust execution model**: agents are confined to isolated, ephemeral sandboxes with strict blast-radius controls, real-time Slack ChatOps notifications, and mandatory human approval gates before code reaches production.
+
+---
+
+## High-Level Architecture & Workflow
+
+DevOrbit follows an asynchronous event-driven lifecycle orchestrated via Temporal workflows. Every task proceeds through a verifiable pipeline:
+
+```
+GitHub Issue  ──▶  Gate A: Policy Check  ──▶  AI Sandbox  ──▶  Gate B: Slack Approval  ──▶  Pull Request
+```
+
+### Architecture Diagram
+
+![DevOrbit Architecture Workflow](/images/architecture.svg)
+
+### End-to-End Execution Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Dev as Software Engineer
+    participant GH as GitHub Issue
+    participant Orchestrator as DevOrbit Workflow Engine
+    participant Sandbox as Ephemeral Docker Sandbox
+    participant Slack as Slack Channel
+    participant PR as GitHub Pull Request
+
+    Dev->>GH: Open Issue or invoke /devorbit run
+    GH->>Orchestrator: Webhook event dispatched
+    Note over Orchestrator: Gate A: Policy, budget, & blast-radius check
+    Orchestrator->>Sandbox: Provision isolated container
+    Note over Sandbox: Git clone, context ingestion, code edits, test runs
+    Sandbox-->>Orchestrator: Verification passed & git diff generated
+    Orchestrator->>Slack: Gate B: Interactive approval card posted
+    Dev->>Slack: Click "Approve & Create PR"
+    Slack->>Orchestrator: Approval callback received
+    Orchestrator->>PR: Push branch & open Pull Request
+    Note over PR: PR linked to original issue with AI transparency footer
+```
+
+---
+
+## Platform Pillars
+
+### 1. Isolated AI Sandboxes
+
+Code generation, dependency installation, and test suite execution take place inside disposable container sandboxes. Repositories are protected against destructive actions with configurable path restrictions, line limits, and file caps.
+
+Learn more in [AI Sandboxes](/docs/sandboxes) and the [Security Architecture Whitepaper](/docs/security/architecture).
+
+### 2. Gate A and Gate B Human-in-the-Loop Approvals
+
+- **Gate A (Pre-flight)**: Verifies that issue triggers comply with organizational policies, spend allowances, and repository access rules.
+- **Gate B (Post-execution)**: Delivers diff previews and test execution logs directly to Slack, requiring explicit human sign-off before a branch or Pull Request is published.
+
+Learn more in [Gate Approvals](/docs/gate-approvals).
+
+### 3. Bring Your Own Key (BYOK)
+
+DevOrbit integrates directly with HashiCorp Vault to keep your model provider credentials (Anthropic, OpenAI, AWS Bedrock) encrypted and isolated within your trust boundary.
+
+Learn more in [BYOK Credentials](/docs/byok).
+
+### 4. Zero Data Retention
+
+DevOrbit never trains on your proprietary codebase. Ephemeral workspaces and reasoning artifacts are purged immediately upon workflow completion.
+
+Learn more in [Data Retention](/docs/data-retention).
+
+---
+
+## Documentation Roadmap
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="bolt" href="/docs/quickstart">
+    Get up and running with DevOrbit in under 5 minutes.
+  </Card>
+  <Card title="GitHub App Setup" icon="github" href="/docs/github-app">
+    Install and configure repository webhooks and permissions.
+  </Card>
+  <Card title="Configuration Reference" icon="sliders" href="/docs/devorbit-yml">
+    Declare rules, spend limits, and no-go zones in `.devorbit.yml`.
+  </Card>
+  <Card title="Slack ChatOps" icon="slack" href="/docs/slack-chatops">
+    Review diffs, approve PRs, and steer agents directly from Slack.
+  </Card>
+</CardGroup>

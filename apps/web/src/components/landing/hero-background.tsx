@@ -34,10 +34,7 @@ export function HeroBackground({ className }: { className?: string }) {
     <div
       aria-hidden
       onMouseMove={onMove}
-      className={cn(
-        "pointer-events-none absolute inset-0 overflow-hidden",
-        className
-      )}
+      className={cn("pointer-events-none absolute inset-0 overflow-hidden", className)}
     >
       {/* Ambient orb — top right, blue-indigo */}
       <div className="hero-orb-primary absolute" />

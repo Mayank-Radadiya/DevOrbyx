@@ -1,10 +1,43 @@
-import { db, repos } from "@/db";
-import { eq } from "drizzle-orm";
+import { db, repos, runs } from "@/db";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import {
   startDependencyScanWorkflow,
+  startDocsRefreshWorkflow,
   startIncrementalIngestionWorkflow,
+  startRebaseWorkflow,
   startSecretScanWorkflow,
 } from "@/lib/temporal";
+
+/**
+ * Task 190: pure heuristic deciding whether a push is a docs-drift
+ * candidate. Exported for unit testing.
+ *
+ * Rules:
+ * - Only default-branch pushes (ref matches heads/{defaultBranch}).
+ * - At least one added/modified file with a code-ish extension.
+ * - Docs-only change sets (only *.md / docs/**) return false — keeps the
+ *   docs refresh loop from re-triggering on its own PRs.
+ */
+export function isDocsDriftCandidate(input: {
+  ref: string;
+  defaultBranch?: string;
+  added: string[];
+  modified: string[];
+  removed: string[];
+}): boolean {
+  const branch = input.defaultBranch ?? "main";
+  if (input.ref !== `refs/heads/${branch}`) return false;
+  const changed = [...input.added, ...input.modified];
+  if (changed.length === 0) return false;
+  const CODEISH =
+    /\.(ts|tsx|js|jsx|py|go|rs|java|rb|php|cs|swift|kt|vue|svelte|sql|graphql|proto|tf|yaml|yml|json)$/i;
+  const DOCS_ONLY = /^(docs\/|.*\.mdx?$)/i;
+  const codeish = changed.filter((f) => CODEISH.test(f));
+  if (codeish.length === 0) return false;
+  // Docs-only change set (e.g. our own docs PR merge) → no new drift.
+  if (codeish.every((f) => DOCS_ONLY.test(f))) return false;
+  return true;
+}
 
 export interface GitHubCommit {
   id?: string;
@@ -245,6 +278,131 @@ export async function enqueueReindexJob(
 }
 
 /**
+ * Run statuses with a live AI branch that must follow base branch movement.
+ * Task 183: executing, awaiting_approval, or pr_opened. human_takeover is
+ * excluded — handed-off branches belong to the human (Task 143).
+ */
+export const REBASE_ELIGIBLE_RUN_STATUSES = [
+  "executing",
+  "awaiting_approval",
+  "pr_opened",
+] as const;
+
+export interface ActiveRunBranch {
+  runId: string;
+  branchName: string;
+  prNumber: number;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Finds active AI runs for a repo that have both a branch and an open PR.
+ * Runs without a PR number (still executing, no PR yet) are skipped — there
+ * is nothing for the update-branch API to update.
+ */
+export async function findActiveRunBranches(repoId: string): Promise<ActiveRunBranch[]> {
+  const rows = await db
+    .select({
+      runId: runs.id,
+      branchName: runs.branchName,
+      prNumber: runs.prNumber,
+    })
+    .from(runs)
+    .where(
+      and(
+        eq(runs.repoId, repoId),
+        inArray(runs.status, [...REBASE_ELIGIBLE_RUN_STATUSES]),
+        isNotNull(runs.branchName),
+        isNotNull(runs.prNumber)
+      )
+    )
+    .limit(50);
+
+  return rows.flatMap((row) =>
+    row.branchName && row.prNumber
+      ? [{ runId: row.runId, branchName: row.branchName, prNumber: row.prNumber }]
+      : []
+  );
+}
+
+export interface DispatchAutoRebaseOptions {
+  repoId: string;
+  orgId: string;
+  repoFullName: string;
+  baseSha: string;
+  installationId?: number | null;
+}
+
+export interface DispatchAutoRebaseResult {
+  dispatched: number;
+  skipped: number;
+}
+
+/**
+ * Dispatches one RebaseWorkflow per active AI branch after the base branch
+ * moved. Staggers starts with a short random jitter so N simultaneous
+ * rebases do not trip GitHub secondary rate limits (Task 183 edge case).
+ * Fail-safe: per-run failures are counted, never thrown.
+ */
+export async function dispatchAutoRebase({
+  repoId,
+  orgId,
+  repoFullName,
+  baseSha,
+  installationId = null,
+}: DispatchAutoRebaseOptions): Promise<DispatchAutoRebaseResult> {
+  let branches: ActiveRunBranch[];
+  try {
+    branches = await findActiveRunBranches(repoId);
+  } catch (error) {
+    console.error(`[AutoRebase] Active branch lookup failed for repo ${repoId}:`, error);
+    return { dispatched: 0, skipped: 0 };
+  }
+
+  if (branches.length === 0) {
+    return { dispatched: 0, skipped: 0 };
+  }
+
+  console.log(
+    `[AutoRebase] Base moved for ${repoFullName}@${baseSha.slice(0, 12)} — rebasing ${branches.length} active branch(es)`
+  );
+
+  let dispatched = 0;
+  let skipped = 0;
+  for (let index = 0; index < branches.length; index++) {
+    const branch = branches[index];
+    if (index > 0) {
+      await sleep(150 + Math.random() * 500);
+    }
+    try {
+      await startRebaseWorkflow({
+        runId: branch.runId,
+        repoId,
+        orgId,
+        repoFullName,
+        branchName: branch.branchName,
+        prNumber: branch.prNumber,
+        baseSha,
+        installationId,
+        staggerIndex: index,
+      });
+      dispatched++;
+    } catch (error) {
+      console.error(
+        `[AutoRebase] Dispatch failed for run ${branch.runId} (${branch.branchName}):`,
+        error
+      );
+      skipped++;
+    }
+  }
+
+  return { dispatched, skipped };
+}
+
+/**
  * Handles incoming GitHub `push` webhook events.
  *
  * Workflow:
@@ -440,6 +598,47 @@ export async function handlePushEvent(
       });
     } catch (error) {
       console.error(`Failed to start dependency scan workflow for repo ${repo.id}:`, error);
+    }
+  }
+
+  // 9. Auto-Rebase (Task 183): base branch moved — bring active AI branches
+  // up to date. Fail-safe: dispatch failures must not fail the push event.
+  try {
+    await dispatchAutoRebase({
+      repoId: repo.id,
+      orgId: repo.orgId,
+      repoFullName: repo.fullName,
+      baseSha: commitSha,
+      installationId,
+    });
+  } catch (error) {
+    console.error(`Failed to dispatch auto-rebase for repo ${repo.id}:`, error);
+  }
+
+  // 10. Docs Drift Refresh (Task 190): code-ish changes on the default
+  // branch may have drifted project docs — refresh them via PR.
+  // Fail-safe: dispatch failures must not fail the push event.
+  if (
+    isDocsDriftCandidate({
+      ref: payload.ref ?? targetDefaultBranchRef,
+      defaultBranch: currentDefaultBranch,
+      added: addedFiles,
+      modified: modifiedFiles,
+      removed: removedFiles,
+    })
+  ) {
+    try {
+      await startDocsRefreshWorkflow({
+        repoId: repo.id,
+        orgId: repo.orgId,
+        repoFullName: repo.fullName,
+        commitSha,
+        branch: currentDefaultBranch,
+        installationId,
+        affectedFiles: changedFiles,
+      });
+    } catch (error) {
+      console.error(`Failed to start docs refresh workflow for repo ${repo.id}:`, error);
     }
   }
 

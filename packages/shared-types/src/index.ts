@@ -35,6 +35,8 @@ export type RunStatus =
   | "paused_budget_exceeded"
   | "gate_b_checking"
   | "paused_rogue_agent_rollback"
+  | "paused_awaiting_clarification"
+  | "paused_conflict_handoff"
   | "testing"
   | "test_failed"
   | "pr_opening"
@@ -137,6 +139,17 @@ export const PlanEditHistoryItemSchema = z.object({
   changes: z.array(PlanEditChangeItemSchema),
 });
 export type PlanEditHistoryItem = z.infer<typeof PlanEditHistoryItemSchema>;
+
+// --- Preflight Review Finding Schema (runs.preflight_review, Task 182) ---
+export const PreflightFindingSchema = z
+  .object({
+    category: z.enum(["style", "convention", "potential_issue"]),
+    message: z.string(),
+    file_path: z.string().optional(),
+    line_number: z.number().int().positive().optional(),
+  })
+  .passthrough();
+export type PreflightFinding = z.infer<typeof PreflightFindingSchema>;
 
 // --- RAG Chunk Payload Schema (run_snapshots.retrieved_rag_chunks) ---
 export const RagChunkPayloadSchema = z

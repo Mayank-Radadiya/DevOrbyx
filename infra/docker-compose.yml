@@ -172,6 +172,7 @@ services:
     environment:
       # App DB lives on the host postgres (:5432) — hooks must write where apps read.
       - DATABASE_URL=postgresql://devorbyx:devorbyx@host.docker.internal:5432/devorbyx
+      - REDIS_URL=redis://redis:6379
       - ANTHROPIC_API_KEY
       - GEMINI_API_KEY
       - OPENAI_API_KEY

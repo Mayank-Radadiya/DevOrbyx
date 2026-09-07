@@ -270,6 +270,10 @@ identify missing information, draft a polite initial response, and identify pote
    - For spam: provide a concise neutral notice.
 9. **potential_culprit_files**: List of codebase file paths from RAG context relevant to this issue.
 10. **likely_files**: List of codebase file paths from RAG context relevant to this issue.
+11. **is_low_quality**: Boolean (true if the issue lacks required context,
+    reproduction steps, or details; false otherwise).
+12. **quality_score**: Float between 0.0 and 1.0 assessing overall issue quality
+    (0.0=unusable/vague, 1.0=complete/high quality).
 
 Output your analysis strictly in JSON format.
 """

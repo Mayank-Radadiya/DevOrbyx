@@ -6,7 +6,11 @@ import type { HealthResponse } from "@devorbyx/shared-types";
 const port = Number(process.env.PORT || (process.env.NODE_ENV === "test" ? 0 : 4001));
 const REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
 const SSE_TOKEN_SECRET = process.env.SSE_TOKEN_SECRET || "";
-const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || "http://localhost:3000";
+const ALLOWED_ORIGIN =
+  process.env.ALLOWED_ORIGIN ||
+  process.env.NEXT_PUBLIC_APP_URL ||
+  (process.env.NODE_ENV === "production" ? "https://app.devorbit.io" : "http://localhost:3000");
+
 const HEARTBEAT_MS = 15_000;
 
 const SENTRY_DSN = process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN;

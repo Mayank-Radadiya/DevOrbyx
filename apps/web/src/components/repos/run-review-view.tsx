@@ -2,7 +2,7 @@
 
 import { useActionState, useCallback, useOptimistic, useState, startTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, RefreshCw, X } from "lucide-react";
+import { Check, HelpCircle, Loader2, RefreshCw, X } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { RunStatusBadge } from "@/components/runs/run-status-badge";
@@ -13,6 +13,9 @@ import type { CostEstimate } from "@/lib/cost-estimator";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
 import { toastManager } from "@/components/ui/toast";
+import { AiReviewSummary } from "@/components/repos/ai-review-summary";
+import { postCancelRun, postMarkResolved } from "@/lib/runs/conflict-actions";
+import type { PreflightFinding } from "@devorbyx/shared-types";
 
 export interface RunPlanStep {
   id: string;
@@ -62,6 +65,8 @@ export interface RunDetail {
     comment?: string;
   }> | null;
   rejectionReason: string | null;
+  /** Task 182: pre-flight style/convention findings from runs.preflight_review. */
+  preflightReview?: PreflightFinding[] | null;
   modelName: string | null;
   totalCost: string | number | null;
   branchName: string | null;
@@ -82,11 +87,25 @@ interface RunReviewViewProps {
   remainingBudget?: number | null;
   /** Task 98: latest lint/test runs pulled from agent_event_logs (tests_run). */
   testResults?: TestingResultsView | null;
+  /** Task 182: pre-flight findings; falls back to initialRun.preflightReview. */
+  preflightReview?: PreflightFinding[] | null;
   initialEvents?: RunEvent[];
 }
 
 const ACTIVE_ROLES = new Set(["owner", "maintainer", "contributor"]);
 const DECIDER_ROLES = new Set(["owner", "maintainer"]);
+
+/** Task 184: parses the CONFLICT_FILES::<json>::<msg> encoding (garbage → []). */
+function parseConflictFiles(reason: string | null | undefined): string[] {
+  const PREFIX = "CONFLICT_FILES::";
+  if (!reason?.startsWith(PREFIX)) return [];
+  try {
+    const parsed: unknown = JSON.parse(reason.slice(PREFIX.length).split("::", 1)[0]);
+    return Array.isArray(parsed) ? parsed.filter((f): f is string => typeof f === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Task 71 — Work Plan Review UI. Shows the generated plan while a run is
@@ -104,6 +123,7 @@ export function RunReviewView({
   costEstimate = null,
   remainingBudget = null,
   testResults = null,
+  preflightReview = null,
   initialEvents = [],
 }: RunReviewViewProps) {
   const { events, connected, loading } = useRunEvents(
@@ -260,6 +280,39 @@ export function RunReviewView({
   const testFailed = status === "test_failed";
   const budgetPaused = status === "paused_budget_exceeded";
   const rogueRollback = status === "paused_rogue_agent_rollback";
+  const awaitingClarification = status === "paused_awaiting_clarification";
+  const canAnswer = ACTIVE_ROLES.has(userRole);
+  const [clarificationAnswer, setClarificationAnswer] = useState("");
+
+  const submitClarification = useCallback(async () => {
+    if (!clarificationAnswer.trim()) return;
+    setBusy("answer");
+    try {
+      const res = await fetch(`/api/runs/${runId}/answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answer: clarificationAnswer.trim() }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toastManager.add({
+          title: "Failed to submit answer",
+          description: data.error,
+          type: "error",
+        });
+        return;
+      }
+      toastManager.add({
+        title: "Answer submitted",
+        description: "Agent execution resumed.",
+        type: "success",
+      });
+      setClarificationAnswer("");
+      setTimeout(() => void refresh(), 3000);
+    } finally {
+      setBusy(null);
+    }
+  }, [runId, clarificationAnswer, refresh]);
 
   const resumeBudget = useCallback(async () => {
     setBusy("resume-budget");
@@ -275,6 +328,43 @@ export function RunReviewView({
         return;
       }
       toastManager.add({ title: "Budget resumed", type: "success" });
+      setTimeout(() => void refresh(), 4000);
+    } finally {
+      setBusy(null);
+    }
+  }, [orgId, repoId, runId, refresh]);
+
+  const conflictPaused = status === "paused_conflict_handoff";
+  const conflictFiles = parseConflictFiles(run.rejectionReason);
+
+  const markResolved = useCallback(async () => {
+    setBusy("resolve-conflict");
+    try {
+      const result = await postMarkResolved(fetch, orgId, repoId, runId);
+      if (!result.ok) {
+        toastManager.add({
+          title: "Mark resolved failed",
+          description: result.error,
+          type: "error",
+        });
+        return;
+      }
+      toastManager.add({ title: "Conflict marked resolved", type: "success" });
+      setTimeout(() => void refresh(), 4000);
+    } finally {
+      setBusy(null);
+    }
+  }, [orgId, repoId, runId, refresh]);
+
+  const cancelRun = useCallback(async () => {
+    setBusy("cancel");
+    try {
+      const result = await postCancelRun(fetch, orgId, repoId, runId);
+      if (!result.ok) {
+        toastManager.add({ title: "Cancel failed", description: result.error, type: "error" });
+        return;
+      }
+      toastManager.add({ title: "Run cancelled", type: "success" });
       setTimeout(() => void refresh(), 4000);
     } finally {
       setBusy(null);
@@ -508,6 +598,53 @@ export function RunReviewView({
         </Card>
       )}
 
+      {/* Task 182: AI Review card sits below Testing; live refresh wins over initial. */}
+      <AiReviewSummary findings={run.preflightReview ?? preflightReview ?? null} />
+
+      {awaitingClarification && (
+        <Alert
+          data-testid="clarification-alert"
+          className="border-amber-500/50 bg-amber-500/10 dark:bg-amber-950/20"
+        >
+          <HelpCircle className="size-4 text-amber-500" />
+          <AlertTitle className="text-base font-semibold text-amber-700 dark:text-amber-400">
+            Agent Needs Clarification
+          </AlertTitle>
+          <AlertDescription className="mt-2 space-y-4">
+            <div className="rounded-md border border-amber-500/20 bg-background/80 p-3 font-medium text-foreground text-sm">
+              {run.rejectionReason || "The agent paused execution and requested clarification."}
+            </div>
+            <div className="space-y-3">
+              <Textarea
+                value={clarificationAnswer}
+                onChange={(e) => setClarificationAnswer(e.target.value)}
+                placeholder="Provide clarification to resume execution…"
+                disabled={!canAnswer || busy !== null}
+                rows={3}
+                data-testid="clarification-answer-input"
+                className="bg-background"
+              />
+              <div className="flex justify-end">
+                <Button
+                  onClick={() => void submitClarification()}
+                  disabled={!canAnswer || !clarificationAnswer.trim() || busy !== null}
+                  data-testid="submit-clarification-btn"
+                >
+                  {busy === "answer" ? (
+                    <>
+                      <Loader2 className="mr-2 size-4 animate-spin" />
+                      Submitting…
+                    </>
+                  ) : (
+                    "Submit Answer & Resume"
+                  )}
+                </Button>
+              </div>
+            </div>
+          </AlertDescription>
+        </Alert>
+      )}
+
       {budgetPaused && (
         <Alert variant="destructive">
           <AlertTitle>Run paused — budget cap exceeded</AlertTitle>
@@ -522,6 +659,49 @@ export function RunReviewView({
                 )}
               </Button>
             )}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {conflictPaused && (
+        <Alert variant="destructive" data-testid="run-conflict-alert">
+          <AlertTitle>Merge conflict — your move</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <span>
+              Auto-rebase could not merge the base into {run.branchName}. Resolve locally, then mark
+              resolved.
+            </span>
+            {conflictFiles.length > 0 && (
+              <ul className="list-disc pl-4 font-mono text-xs" data-testid="run-conflict-files">
+                {conflictFiles.map((f) => (
+                  <li key={f}>{f}</li>
+                ))}
+              </ul>
+            )}
+            <pre className="overflow-auto whitespace-pre-wrap rounded bg-muted/50 p-2 font-mono text-[11px]">
+              {`git fetch origin
+git checkout ${run.branchName ?? "<ai-branch>"}
+git merge origin/main  # resolve conflicts, then git push`}
+            </pre>
+            <div className="flex gap-2">
+              {DECIDER_ROLES.has(userRole) && (
+                <Button size="sm" onClick={() => void markResolved()} disabled={busy !== null}>
+                  {busy === "resolve-conflict" ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    "Mark resolved"
+                  )}
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void cancelRun()}
+                disabled={busy !== null}
+              >
+                Cancel run
+              </Button>
+            </div>
           </AlertDescription>
         </Alert>
       )}

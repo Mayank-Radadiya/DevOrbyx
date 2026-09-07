@@ -67,6 +67,7 @@ export interface GitHubIssuesPayload {
     default_branch?: string;
     [key: string]: unknown;
   };
+  label?: GitHubLabel;
   sender?: GitHubUser;
   installation?: {
     id: number;
@@ -332,9 +333,16 @@ export async function handleIssuesEvent(
   }
 
   // 8. Enqueue AI Triage strictly on genuinely new 'opened' action (prevent duplicate triage on redelivery)
+  // Task 180: Defer automated triage if the issue is an AI-drafted intake issue (devorbit-intake label)
   let triageEnqueued = false;
+  const isDraftIntake = labels.some((l) => l.toLowerCase() === "devorbit-intake");
+
   if (payload.action === "opened" && isGenuinelyNew && savedIssue?.id) {
-    if (!repo.aiIssueTriageEnabled) {
+    if (isDraftIntake) {
+      console.log(
+        `AI triage deferred for draft intake issue #${githubIssueNumber} in repo ${repo.fullName} (devorbit-intake label present).`
+      );
+    } else if (!repo.aiIssueTriageEnabled) {
       console.log(
         `AI triage disabled for repo ${repo.fullName}; skipping triage for issue #${githubIssueNumber}.`
       );
@@ -354,6 +362,37 @@ export async function handleIssuesEvent(
         triageEnqueued = true;
       } catch (error) {
         console.error(`Failed to enqueue AI triage job for issue ${savedIssue.id}:`, error);
+      }
+    }
+  } else if (
+    payload.action === "unlabeled" &&
+    payload.label?.name?.toLowerCase() === "devorbit-intake" &&
+    savedIssue?.id
+  ) {
+    // When devorbit-intake label is removed on GitHub, the draft is confirmed by human review
+    if (!repo.aiIssueTriageEnabled) {
+      console.log(
+        `AI triage disabled for repo ${repo.fullName}; skipping triage for confirmed issue #${githubIssueNumber}.`
+      );
+    } else {
+      try {
+        await enqueueAITriageJob({
+          repoId: repo.id,
+          orgId: repo.orgId,
+          issueNumber: githubIssueNumber,
+          title,
+          body,
+          issueId: savedIssue.id,
+          repoFullName: repo.fullName,
+          installationId: payload.installation?.id ?? null,
+          labels: labels.filter((l) => l.toLowerCase() !== "devorbit-intake"),
+        });
+        triageEnqueued = true;
+      } catch (error) {
+        console.error(
+          `Failed to enqueue AI triage job for confirmed issue ${savedIssue.id}:`,
+          error
+        );
       }
     }
   }

@@ -261,6 +261,7 @@ async def load_cached_guardrails_from_db(
         "model_provider": model_row["provider"] if model_row else None,
         "model_name": model_row["model_name"] if model_row else None,
         "style_guide_paths": [],
+        "auto_request_clarification": False,
     }
 
 
@@ -309,6 +310,7 @@ async def resolve_effective_config(
                     "model_provider": config.model.provider,
                     "model_name": config.model.name,
                     "style_guide_paths": config.style_guide_paths,
+                    "auto_request_clarification": config.auto_request_clarification,
                     "source": "yaml",
                 }
             except DevOrbitConfigError as err:
@@ -352,5 +354,6 @@ async def resolve_effective_config(
             "model_provider": "anthropic",
             "model_name": "claude-3-5-sonnet",
             "style_guide_paths": [],
+            "auto_request_clarification": False,
             "source": "default",
         }

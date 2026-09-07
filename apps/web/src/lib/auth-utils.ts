@@ -117,6 +117,9 @@ export async function getServerSession(
             avatarUrl: user.avatarUrl ?? null,
             githubId: user.githubId,
             githubUsername: user.githubUsername,
+            tosAcceptedAt: user.tosAcceptedAt,
+            privacyAcceptedAt: user.privacyAcceptedAt,
+            legalDocumentVersion: user.legalDocumentVersion,
             createdAt: user.createdAt,
             updatedAt: user.updatedAt,
           } as unknown as AuthUser;

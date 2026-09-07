@@ -19,7 +19,10 @@ __pycache__/
 .env.*.local
 .env.test
 .env.*.test
+.env.production
+.env.prod*
 *.pem
+
 
 # runtime / local
 .DS_Store

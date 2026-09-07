@@ -90,6 +90,21 @@ export const PLANS: readonly PlanPricing[] = [
       "Custom AI guardrails",
     ],
   },
+  {
+    id: "enterprise",
+    name: "Enterprise",
+    description: "For organizations that need SSO, audit streaming, and dedicated support.",
+    monthlyPrice: null,
+    stripePriceIds: [],
+    features: [
+      "Unlimited repositories",
+      "Unlimited PR reviews",
+      "Unlimited chat queries",
+      "SSO / SCIM directory sync",
+      "Audit log streaming (SIEM)",
+      "Dedicated support",
+    ],
+  },
 ];
 
 /** Server-side guard: only known Stripe Price IDs may reach checkout.sessions.create. */

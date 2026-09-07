@@ -197,7 +197,7 @@ export function OrgOverviewView({
                 className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-2 transition-colors hover:bg-accent"
               >
                 <span className="truncate font-mono text-sm">{r.fullName}</span>
-                <RepoStatusBadge status={r.ingestionStatus} />
+                <RepoStatusBadge status={r.ingestionStatus} ingestingOnPending={true} />
               </Link>
             ))}
           </CardContent>

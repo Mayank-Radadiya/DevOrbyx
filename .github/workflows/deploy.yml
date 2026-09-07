@@ -36,6 +36,8 @@ jobs:
     environment: production
     env:
       DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+      CI_MIGRATION_RUNNER: "true"
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

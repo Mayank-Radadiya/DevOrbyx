@@ -21,6 +21,7 @@ dependencies = [
     "docker>=7.2.0",
     "sentry-sdk>=2.68.0",
     "pyyaml>=6.0.0",
+    "google-cloud-bigquery>=3.20.0",
 ]
 
 [project.optional-dependencies]
@@ -44,6 +45,7 @@ packages = ["app"]
 [tool.pytest.ini_options]
 testpaths = ["tests", "../workers/temporal/tests"]
 asyncio_default_fixture_loop_scope = "function"
+pythonpath = [".", "../.."]
 
 [tool.ruff]
 line-length = 100

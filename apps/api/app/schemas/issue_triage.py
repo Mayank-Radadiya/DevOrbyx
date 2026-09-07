@@ -87,6 +87,16 @@ class IssueTriageResult(BaseModel):
         default_factory=list,
         description="Likely files relevant to the issue (Task.md spec)",
     )
+    is_low_quality: bool = Field(
+        default=False,
+        description="Whether the issue is assessed as low-quality or lacking required context",
+    )
+    quality_score: float = Field(
+        default=1.0,
+        ge=0.0,
+        le=1.0,
+        description="Quality score of the issue (0.0=lowest, 1.0=highest)",
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -97,6 +107,21 @@ class IssueTriageResult(BaseModel):
                 data["likely_files"] = data["potential_culprit_files"]
             elif "likely_files" in data and not data.get("potential_culprit_files"):
                 data["potential_culprit_files"] = data["likely_files"]
+
+            # Derive is_low_quality and quality_score
+            missing_info = data.get("missing_information") or []
+            if "is_low_quality" not in data:
+                if len(missing_info) > 0 or float(data.get("quality_score", 1.0)) < 0.7:
+                    data["is_low_quality"] = True
+                else:
+                    data["is_low_quality"] = False
+            if "quality_score" not in data:
+                if data.get("is_low_quality"):
+                    data["quality_score"] = 0.4
+                else:
+                    data["quality_score"] = 1.0
+            elif float(data.get("quality_score", 1.0)) < 0.7:
+                data["is_low_quality"] = True
 
             # Sync classification <-> type
             if "classification" in data and "type" not in data:
@@ -137,6 +162,7 @@ class IssueTriageInput:
     installation_id: int | None = None
     repo_full_name: str | None = None
     labels: list[str] = field(default_factory=list)
+    config: dict[str, Any] | None = None
 
 
 class IssueTriageActivityOutput(BaseModel):

@@ -98,6 +98,11 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
           }) as unknown as MockDbChain
       );
 
+      // Handoff Auth Test: the Stripe SDK must never be touched on 403
+      const checkoutSpy = spyOn(stripeMock.checkout.sessions, "create").mockResolvedValueOnce({
+        url: "https://checkout.stripe.com/c/pay/should-never-happen",
+      } as never);
+
       try {
         const req = new NextRequest(
           `http://localhost:3000/api/orgs/${testOrgId}/billing/checkout`,
@@ -112,9 +117,11 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
           params: Promise.resolve({ orgId: testOrgId }),
         });
         expect(res.status).toBe(403);
+        expect(checkoutSpy).not.toHaveBeenCalled();
       } finally {
         getSessionSpy.mockRestore();
         selectSpy.mockRestore();
+        checkoutSpy.mockRestore();
       }
     });
 
@@ -323,6 +330,144 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
       }
     });
 
+    it("routes to the Customer Portal instead of Checkout when a subscription is active", async () => {
+      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
+        user: mockAuthUser,
+        session: mockAuthSession,
+      });
+
+      const selectSpy = spyOn(dbMock, "select")
+        .mockImplementationOnce(
+          () =>
+            ({
+              from: () => ({
+                where: () => ({
+                  limit: async () => [{ orgId: testOrgId, role: "owner" }],
+                }),
+              }),
+            }) as unknown as MockDbChain
+        )
+        .mockImplementationOnce(
+          () =>
+            ({
+              from: () => ({
+                where: () => ({
+                  limit: async () => [
+                    {
+                      id: testOrgId,
+                      slug: "acme-corp",
+                      plan: "pro",
+                      stripeCustomerId: "cus_existing_123",
+                      stripeSubscriptionId: "sub_existing_123",
+                    },
+                  ],
+                }),
+              }),
+            }) as unknown as MockDbChain
+        );
+
+      const checkoutSpy = spyOn(stripeMock.checkout.sessions, "create").mockResolvedValueOnce({
+        url: "https://checkout.stripe.com/c/pay/should-never-happen",
+      } as never);
+      const portalSpy = spyOn(stripeMock.billingPortal.sessions, "create").mockResolvedValueOnce({
+        url: "https://billing.stripe.com/p/session/existing-sub",
+      } as never);
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/billing/checkout`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ price_id: "price_pro_monthly" }),
+          }
+        );
+
+        const res = await checkoutPost(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(data.url).toBe("https://billing.stripe.com/p/session/existing-sub");
+        expect(data.portal).toBe(true);
+
+        // No second Checkout session — prevents double-billing
+        expect(checkoutSpy).not.toHaveBeenCalled();
+        expect(portalSpy).toHaveBeenCalledTimes(1);
+        const params = portalSpy.mock.calls[0][0] as Record<string, unknown>;
+        expect(params.customer).toBe("cus_existing_123");
+      } finally {
+        getSessionSpy.mockRestore();
+        selectSpy.mockRestore();
+        checkoutSpy.mockRestore();
+        portalSpy.mockRestore();
+      }
+    });
+
+    it("returns 409 desync error when a subscription exists without a customer record", async () => {
+      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
+        user: mockAuthUser,
+        session: mockAuthSession,
+      });
+
+      const selectSpy = spyOn(dbMock, "select")
+        .mockImplementationOnce(
+          () =>
+            ({
+              from: () => ({
+                where: () => ({
+                  limit: async () => [{ orgId: testOrgId, role: "owner" }],
+                }),
+              }),
+            }) as unknown as MockDbChain
+        )
+        .mockImplementationOnce(
+          () =>
+            ({
+              from: () => ({
+                where: () => ({
+                  limit: async () => [
+                    {
+                      id: testOrgId,
+                      slug: "acme-corp",
+                      plan: "pro",
+                      stripeCustomerId: null,
+                      stripeSubscriptionId: "sub_orphaned_123",
+                    },
+                  ],
+                }),
+              }),
+            }) as unknown as MockDbChain
+        );
+
+      const checkoutSpy = spyOn(stripeMock.checkout.sessions, "create").mockResolvedValueOnce({
+        url: "https://checkout.stripe.com/c/pay/should-never-happen",
+      } as never);
+
+      try {
+        const req = new NextRequest(
+          `http://localhost:3000/api/orgs/${testOrgId}/billing/checkout`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ price_id: "price_pro_monthly" }),
+          }
+        );
+
+        const res = await checkoutPost(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+        expect(res.status).toBe(409);
+        const data = await res.json();
+        expect(data.error).toContain("desynced");
+        expect(checkoutSpy).not.toHaveBeenCalled();
+      } finally {
+        getSessionSpy.mockRestore();
+        selectSpy.mockRestore();
+        checkoutSpy.mockRestore();
+      }
+    });
+
     it("returns 404 if organization does not exist", async () => {
       const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
         user: mockAuthUser,
@@ -447,6 +592,59 @@ describe("Task 72: Stripe Checkout & Customer Portal APIs (/api/orgs/[orgId]/bil
       } finally {
         getSessionSpy.mockRestore();
         selectSpy.mockRestore();
+      }
+    });
+
+    it("returns 409 desync error if org is on a paid plan but has no Stripe customer", async () => {
+      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
+        user: mockAuthUser,
+        session: mockAuthSession,
+      });
+
+      const selectSpy = spyOn(dbMock, "select")
+        .mockImplementationOnce(
+          () =>
+            ({
+              from: () => ({
+                where: () => ({
+                  limit: async () => [{ orgId: testOrgId, role: "owner" }],
+                }),
+              }),
+            }) as unknown as MockDbChain
+        )
+        .mockImplementationOnce(
+          () =>
+            ({
+              from: () => ({
+                where: () => ({
+                  limit: async () => [
+                    { id: testOrgId, slug: "acme-corp", plan: "pro", stripeCustomerId: null },
+                  ],
+                }),
+              }),
+            }) as unknown as MockDbChain
+        );
+
+      const portalSpy = spyOn(stripeMock.billingPortal.sessions, "create").mockResolvedValueOnce({
+        url: "https://billing.stripe.com/p/session/should-never-happen",
+      } as never);
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/billing/portal`, {
+          method: "POST",
+        });
+
+        const res = await portalPost(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+        expect(res.status).toBe(409);
+        const data = await res.json();
+        expect(data.error).toContain("desynced");
+        expect(portalSpy).not.toHaveBeenCalled();
+      } finally {
+        getSessionSpy.mockRestore();
+        selectSpy.mockRestore();
+        portalSpy.mockRestore();
       }
     });
 
