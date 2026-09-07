@@ -281,13 +281,15 @@ describe("Task 50: GitHub Push Webhook Handler & File Extraction Pipeline", () =
       expect(enqueueSpy).not.toHaveBeenCalled();
     });
 
-    it("synchronizes repos.default_branch when GitHub payload default_branch differs from DB", async () => {
+    it("never touches repos.default_branch on pushes to non-default branches (Task 50 scoping)", async () => {
       const updateSetSpy = spyOn(db, "update").mockImplementation((() => ({
         set: (_updateObj: unknown) => ({
           where: () => Promise.resolve([{ ...mockActiveRepo, defaultBranch: "master" }]),
         }),
       })) as any);
 
+      // Push target (master) does NOT match the stored default branch (main):
+      // must be ignored WITHOUT mutating repos.defaultBranch and WITHOUT enqueuing.
       const payloadWithRenamedBranch: GitHubPushPayload = {
         ref: "refs/heads/master",
         after: "commit_new_default",
@@ -302,18 +304,37 @@ describe("Task 50: GitHub Push Webhook Handler & File Extraction Pipeline", () =
 
       const result = await handlePushEvent(payloadWithRenamedBranch);
 
-      expect(updateSetSpy).toHaveBeenCalled();
-      expect(result.status).toBe("processed");
-      expect(enqueueSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          repoId: mockRepoId,
-          commitSha: "commit_new_default",
-          branch: "master",
-          addedFiles: ["index.ts"],
-        })
-      );
+      expect(updateSetSpy).not.toHaveBeenCalled();
+      expect(result.status).toBe("ignored");
+      expect(enqueueSpy).not.toHaveBeenCalled();
 
       updateSetSpy.mockRestore();
+    });
+
+    it("redelivering the identical push payload enqueues no duplicate work beyond the idempotent workflow ID", async () => {
+      const payload: GitHubPushPayload = {
+        ref: "refs/heads/main",
+        after: "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+        repository: {
+          id: 987654321,
+          name: "project-brain",
+          full_name: "acme-corp/project-brain",
+          default_branch: "main",
+        },
+        commits: [{ id: "c1", added: ["index.ts"], modified: [], removed: [] }],
+      };
+
+      const first = await handlePushEvent(payload);
+      const second = await handlePushEvent(payload);
+
+      expect(first.status).toBe("processed");
+      expect(second.status).toBe("processed");
+      // Deterministic Temporal workflow ID repo-incremental-<repoId>-<sha>
+      // collapses the redelivery server-side (WorkflowExecutionAlreadyStarted).
+      const ids = enqueueSpy.mock.calls.map(
+        (c) => `${(c[0] as { repoId: string }).repoId}-${(c[0] as { commitSha: string }).commitSha}`
+      );
+      expect(new Set(ids).size).toBe(1);
     });
 
     it("Cost Prevention & Branch Filter: safely aborts push to a feature branch without enqueuing", async () => {
