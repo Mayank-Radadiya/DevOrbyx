@@ -6,8 +6,12 @@ import { db, orgs, orgMemberships, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
 import { getOrgRoiAnalytics } from "@/lib/roi-analytics";
+import { getOrgRoiPrBreakdown } from "@/lib/roi/queries";
 import { RoiMetricCards } from "@/components/analytics/roi-metric-cards";
+import { RoiMetricsGrid } from "@/components/analytics/roi-metrics-grid";
 import { RoiRunsChart } from "@/components/analytics/roi-runs-chart";
+import { RoiTrendChart } from "@/components/analytics/roi-trend-chart";
+import { UnderlyingDataTable } from "@/components/analytics/underlying-data-table";
 import { RoiFailuresTable } from "@/components/analytics/roi-failures-table";
 
 export const dynamic = "force-dynamic";
@@ -76,7 +80,10 @@ export default async function OrgRoiPage({ params }: RoiPageProps) {
     );
   }
 
-  const roi = await getOrgRoiAnalytics({ orgId: org.id, days: 30 });
+  const [roi, prBreakdown] = await Promise.all([
+    getOrgRoiAnalytics({ orgId: org.id, days: 30 }),
+    getOrgRoiPrBreakdown({ orgId: org.id }),
+  ]);
 
   return (
     <div className="min-h-screen bg-background p-4 sm:p-8">
@@ -146,6 +153,30 @@ export default async function OrgRoiPage({ params }: RoiPageProps) {
           <div className="space-y-6" data-testid="roi-dashboard">
             <RoiMetricCards roi={roi} />
             <RoiRunsChart trend={roi.trend} />
+            {prBreakdown.hasSufficientData ? (
+              <div className="space-y-6" data-testid="roi-methodology-section">
+                <RoiMetricsGrid
+                  totalHoursSaved={prBreakdown.totalHoursSaved}
+                  avgCostPerPr={prBreakdown.avgCostPerPr}
+                  mergedCount={prBreakdown.rows.length}
+                />
+                <RoiTrendChart trend={prBreakdown.weeklyTrend} />
+                <UnderlyingDataTable rows={prBreakdown.rows} />
+              </div>
+            ) : (
+              <div
+                className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border/80 bg-card/60 p-16 text-center"
+                data-testid="roi-gathering-data"
+              >
+                <CircleDollarSign className="size-10 text-muted-foreground/40 mb-3" />
+                <p className="font-medium text-foreground">Gathering Data</p>
+                <p className="text-muted-foreground text-sm max-w-md mt-1">
+                  More merged AI-assisted PRs — plus historical baselines for the same difficulty
+                  level — are needed before per-PR ROI trends can be computed. The throughput
+                  metrics above remain available in the meantime.
+                </p>
+              </div>
+            )}
             <RoiFailuresTable failures={roi.recentFailures} orgSlug={org.slug} />
           </div>
         )}
