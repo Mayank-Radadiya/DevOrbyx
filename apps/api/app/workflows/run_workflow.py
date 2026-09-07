@@ -67,6 +67,7 @@ DEFAULT_RETRY = RetryPolicy(
     backoff_coefficient=2.0,
     maximum_interval=timedelta(seconds=30),
     maximum_attempts=3,
+    non_retryable_error_types=["NotFoundError"],
 )
 
 # Task 193: max clarifying questions per run before hard-failing to human
@@ -80,6 +81,7 @@ SLACK_RETRY = RetryPolicy(
     backoff_coefficient=2.0,
     maximum_interval=timedelta(minutes=2),
     maximum_attempts=5,
+    non_retryable_error_types=["NotFoundError"],
 )
 
 # Task 168: one sticky GitHub issue comment per run — created at start, then
