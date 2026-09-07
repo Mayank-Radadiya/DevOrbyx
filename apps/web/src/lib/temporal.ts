@@ -332,6 +332,7 @@ export type RunSignalName =
   | "reject"
   | "edit_plan"
   | "resume_budget"
+  | "resolve_conflict"
   | "resume_run"
   | "retry_tests"
   | "human_takeover"
