@@ -109,6 +109,7 @@ from app.activities.pr_review import (
     generate_ai_review_activity,
     publish_pr_review_activity,
 )
+from app.activities.rebase import update_branch_activity
 from app.activities.retention_activities import (
     cancel_in_flight_runs_activity,
     delete_expired_tokens_activity,
@@ -197,6 +198,7 @@ from app.workflows.metrics_workflow import (
     ensure_daily_metrics_schedule,
 )
 from app.workflows.pr_review import PRReviewWorkflow
+from app.workflows.rebase_workflow import RebaseWorkflow
 from app.workflows.remediation_workflow import AutoFixWorkflow
 from app.workflows.repo_indexing_workflow import (
     IncrementalIndexWorkflow,
@@ -264,6 +266,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     rogue_agent_rollback_activity,
     run_tests_activity,
     create_pr_activity,
+    update_branch_activity,
     create_issue_comment_activity,
     update_issue_comment_activity,
     fetch_active_repo_ids_activity,
@@ -337,6 +340,7 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     IssueTriageWorkflow,
     PRReviewWorkflow,
     RunWorkflow,
+    RebaseWorkflow,
     AutoFixWorkflow,
     DailyMetricsWorkflow,
     DataRetentionWorkflow,

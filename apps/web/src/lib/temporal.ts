@@ -1258,3 +1258,94 @@ export async function startRepositoryIngestionWorkflow({
     throw error;
   }
 }
+
+// -----------------------------------------------------------------------------
+// Task 183: Auto-rebase on base branch movement
+// -----------------------------------------------------------------------------
+
+export interface RebaseWorkflowInput {
+  run_id: string;
+  repo_id: string;
+  org_id: string;
+  repo_full_name: string;
+  branch_name: string;
+  pr_number: number;
+  base_sha: string;
+  installation_id?: number | null;
+  stagger_index?: number;
+}
+
+export interface StartRebaseWorkflowOptions {
+  runId: string;
+  repoId: string;
+  orgId: string;
+  repoFullName: string;
+  branchName: string;
+  prNumber: number;
+  baseSha: string;
+  installationId?: number | null;
+  staggerIndex?: number;
+  taskQueue?: string;
+  workflowId?: string;
+}
+
+/**
+ * Starts the RebaseWorkflow asynchronously in Temporal to bring one AI branch
+ * up to date with the moved base branch via the GitHub update-branch API
+ * (merge commit only — never rewrites history, so human commits are safe).
+ *
+ * Workflow ID format: `rebase-${runId}-${shortBaseSha}` — one attempt per
+ * run/base pair, so duplicate push deliveries are deduplicated.
+ */
+export async function startRebaseWorkflow({
+  runId,
+  repoId,
+  orgId,
+  repoFullName,
+  branchName,
+  prNumber,
+  baseSha,
+  installationId = null,
+  staggerIndex = 0,
+  taskQueue = INGESTION_TASK_QUEUE,
+  workflowId,
+}: StartRebaseWorkflowOptions): Promise<WorkflowHandle> {
+  const wid = workflowId || `rebase-${runId}-${baseSha.slice(0, 12)}`;
+
+  const inputPayload: RebaseWorkflowInput = {
+    run_id: runId,
+    repo_id: repoId,
+    org_id: orgId,
+    repo_full_name: repoFullName,
+    branch_name: branchName,
+    pr_number: prNumber,
+    base_sha: baseSha,
+    installation_id: installationId,
+    stagger_index: staggerIndex,
+  };
+
+  try {
+    const client = await getTemporalClient();
+    return await client.workflow.start("RebaseWorkflow", {
+      taskQueue,
+      workflowId: wid,
+      args: [inputPayload],
+    });
+  } catch (error: unknown) {
+    const err = error as { name?: string; message?: string };
+    if (
+      err?.name === "WorkflowExecutionAlreadyStartedError" ||
+      err?.message?.includes("already started")
+    ) {
+      const client = await getTemporalClient();
+      return client.workflow.getHandle(wid);
+    }
+    if (process.env.NODE_ENV === "test") {
+      return {
+        workflowId: wid,
+        result: async () => ({ status: "completed", run_id: runId }),
+      } as unknown as WorkflowHandle;
+    }
+    throw error;
+  }
+}
