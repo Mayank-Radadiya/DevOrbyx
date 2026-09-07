@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach, spyOn } from "bun:test";
-import { db } from "../src/db";
+import { db, orgs } from "../src/db";
 import {
   enqueueDisconnectCleanupJob,
   enqueueRepoCleanupJob,
@@ -110,12 +110,22 @@ describe("Task 52: GitHub Installation & Repository Sync Webhook Suite", () => {
     let insertSpy: ReturnType<typeof spyOn>;
     let disconnectSpy: ReturnType<typeof spyOn>;
     let repoCleanupSpy: ReturnType<typeof spyOn>;
+    // Queued rows for repos-table existence selects (installation added-flow
+    // cross-org/idempotency guard). Each entry is the resolved array for one
+    // select call, in order. Defaults to [] when empty.
+    let repoSelectQueue: Array<Array<(typeof storedRepos)[number]>>;
 
     beforeEach(() => {
+      repoSelectQueue = [];
       selectSpy = spyOn(db, "select").mockImplementation((() => ({
-        from: (_table: unknown) => ({
+        from: (table: unknown) => ({
           where: (_condition: unknown) => ({
             limit: () => {
+              if (table !== orgs) {
+                // Repos-table existence check: serve queued rows in order.
+                const next = repoSelectQueue.shift();
+                return Promise.resolve(next ?? []);
+              }
               if (storedOrg.githubInstallationId === mockInstallationId) {
                 return Promise.resolve([storedOrg]);
               }
@@ -143,13 +153,14 @@ describe("Task 52: GitHub Installation & Repository Sync Webhook Suite", () => {
               };
             }
 
-            // Repos table update
+            // Repos table update: only rows matching the query predicate change.
+            // Mirrors the real query (deleted-flow: isActive=true only).
             const deactivated: typeof storedRepos = [];
             storedRepos = storedRepos.map((r) => {
-              if (updateSet.isActive !== undefined) {
+              if (updateSet.isActive === false && r.isActive) {
                 const updated = {
                   ...r,
-                  isActive: Boolean(updateSet.isActive),
+                  isActive: false,
                   updatedAt: new Date(),
                 };
                 deactivated.push(updated);
@@ -243,6 +254,8 @@ describe("Task 52: GitHub Installation & Repository Sync Webhook Suite", () => {
     it("handles installation_repositories.added by upserting new and reactivating existing repos", async () => {
       // First mark repo 101 as inactive
       storedRepos[0].isActive = false;
+      // Existence-check selects, in order: 101 (inactive, same org), 201 (absent)
+      repoSelectQueue = [[{ ...storedRepos[0] }], []];
 
       const addedPayload: GitHubInstallationPayload = {
         action: "added",
@@ -328,6 +341,62 @@ describe("Task 52: GitHub Installation & Repository Sync Webhook Suite", () => {
 
       // Verify repo cleanup stub called for each removed repo
       expect(repoCleanupSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("redelivered installation_repositories.added never resets ready repos to pending", async () => {
+      // Repo 101 is already active + indexed. Redelivery must leave it alone.
+      repoSelectQueue = [[{ ...storedRepos[0] }]];
+      insertSpy.mockClear();
+
+      const addedPayload: GitHubInstallationPayload = {
+        action: "added",
+        installation: { id: 12345 },
+        repositories_added: [{ id: 101, full_name: "acme/repo-one", default_branch: "main" }],
+      };
+
+      const result = await handleInstallationEvent(addedPayload, "installation_repositories");
+
+      expect(result.status).toBe("processed");
+      const repo101 = storedRepos.find((r) => r.githubRepoId === "101");
+      expect(repo101?.isActive).toBe(true);
+      expect(repo101?.ingestionStatus).toBe("ready");
+      expect(insertSpy).not.toHaveBeenCalled();
+    });
+
+    it("installation_repositories.added never steals repos owned by another org (409-guard)", async () => {
+      repoSelectQueue = [[{ ...storedRepos[0], orgId: "other-org-id" }]];
+      insertSpy.mockClear();
+
+      const addedPayload: GitHubInstallationPayload = {
+        action: "added",
+        installation: { id: 12345 },
+        repositories_added: [{ id: 101, full_name: "acme/repo-one", default_branch: "main" }],
+      };
+
+      const result = await handleInstallationEvent(addedPayload, "installation_repositories");
+
+      expect(result.status).toBe("processed");
+      expect(insertSpy).not.toHaveBeenCalled();
+      const repo101 = storedRepos.find((r) => r.githubRepoId === "101");
+      expect(repo101?.orgId).toBe(mockOrgId);
+    });
+
+    it("redelivered installation.deleted enqueues no duplicate cleanup jobs", async () => {
+      const uninstallPayload: GitHubInstallationPayload = {
+        action: "deleted",
+        installation: { id: 12345, account: { login: "acme-corp" } },
+      };
+
+      const first = await handleInstallationEvent(uninstallPayload, "installation");
+      expect(first.status).toBe("processed");
+      expect(repoCleanupSpy).toHaveBeenCalledTimes(3);
+
+      // Simulate the org already unlinked + repos already inactive (redelivery
+      // with a fresh delivery ID): second run must be a no-op for cleanup.
+      storedOrg.githubInstallationId = mockInstallationId;
+      const second = await handleInstallationEvent(uninstallPayload, "installation");
+      expect(second.status).toBe("processed");
+      expect(repoCleanupSpy).toHaveBeenCalledTimes(3);
     });
 
     it("ignores installation.created event safely (handled via OAuth redirect flow)", async () => {
