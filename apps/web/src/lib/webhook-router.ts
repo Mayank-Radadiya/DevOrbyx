@@ -15,6 +15,12 @@ import {
   handleDeploymentStatusEvent,
   type GitHubDeploymentStatusPayload,
 } from "./webhooks/deployment_status";
+import {
+  handleCheckRunEvent,
+  handleWorkflowRunEvent,
+  type GitHubCheckRunPayload,
+  type GitHubWorkflowRunPayload,
+} from "./webhooks/ci_failures";
 
 /**
  * Centralized Asynchronous Webhook Processor
@@ -60,6 +66,14 @@ export async function processWebhookAsync(
     case "deployment_status":
       // Task 133: DORA production deployment frequency capture
       await handleDeploymentStatusEvent(payload as unknown as GitHubDeploymentStatusPayload);
+      break;
+    case "check_run":
+      // Task 185: external CI failure ingestion for the "Fix with DevOrbit" CTA
+      await handleCheckRunEvent(payload as unknown as GitHubCheckRunPayload);
+      break;
+    case "workflow_run":
+      // Task 185: external CI failure ingestion for the "Fix with DevOrbit" CTA
+      await handleWorkflowRunEvent(payload as unknown as GitHubWorkflowRunPayload);
       break;
     case "installation":
     case "installation_repositories":

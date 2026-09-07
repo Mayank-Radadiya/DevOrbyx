@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { RepoStatusBadge } from "@/components/repos/repo-status-badge";
+import { CiFailuresList, type CiFailureSummary } from "@/components/repos/ci-failures-list";
 import { RunStatusBadge } from "@/components/runs/run-status-badge";
 import { toastManager } from "@/components/ui/toast";
 
@@ -63,6 +64,7 @@ interface RepoOverviewViewProps {
   openIssueCount: number;
   openIssues?: OpenIssueWithTriage[];
   recentRuns?: RecentRunSummary[];
+  ciFailures?: CiFailureSummary[];
 }
 
 type Role = "owner" | "maintainer" | "contributor" | "viewer";
@@ -91,6 +93,7 @@ export function RepoOverviewView({
   openIssueCount,
   openIssues = [],
   recentRuns = [],
+  ciFailures = [],
 }: RepoOverviewViewProps) {
   const router = useRouter();
   const base = `/dashboard/${org.slug}/repos/${repo.id}`;
@@ -193,6 +196,8 @@ export function RepoOverviewView({
           </div>
         </div>
       )}
+
+      <CiFailuresList failures={ciFailures} />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {sections.map(({ href, icon: Icon, label, hint }) => (

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
-import { db, issues, orgs, orgMemberships, repos, runs } from "@/db";
+import { db, ciFailures, issues, orgs, orgMemberships, repos, runs } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { RepoOverviewView } from "@/components/repos/repo-overview-view";
 
@@ -98,6 +98,23 @@ export default async function RepoOverviewPage({ params }: RepoOverviewPageProps
     .orderBy(desc(runs.createdAt))
     .limit(5);
 
+  // Task 185: unresolved external CI failures for the "Fix with DevOrbit" CTA.
+  const unresolvedCiFailures = await db
+    .select({
+      id: ciFailures.id,
+      eventType: ciFailures.eventType,
+      jobName: ciFailures.jobName,
+      commitSha: ciFailures.commitSha,
+      branchName: ciFailures.branchName,
+      logUrl: ciFailures.logUrl,
+      status: ciFailures.status,
+      createdAt: ciFailures.createdAt,
+    })
+    .from(ciFailures)
+    .where(and(eq(ciFailures.repoId, repo.id), eq(ciFailures.status, "unresolved")))
+    .orderBy(desc(ciFailures.createdAt))
+    .limit(10);
+
   return (
     <RepoOverviewView
       org={org}
@@ -125,6 +142,16 @@ export default async function RepoOverviewPage({ params }: RepoOverviewPageProps
         id: r.id,
         status: r.status,
         createdAt: r.createdAt.toISOString(),
+      }))}
+      ciFailures={unresolvedCiFailures.map((f) => ({
+        id: f.id,
+        eventType: f.eventType,
+        jobName: f.jobName,
+        commitSha: f.commitSha,
+        branchName: f.branchName,
+        logUrl: f.logUrl,
+        status: f.status,
+        createdAt: f.createdAt.toISOString(),
       }))}
     />
   );

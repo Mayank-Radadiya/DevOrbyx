@@ -1803,6 +1803,54 @@ export type LeakedSecretStatus = (typeof leakedSecretStatusEnum.enumValues)[numb
 export type LeakedSecret = InferSelectModel<typeof leakedSecrets>;
 export type NewLeakedSecret = InferInsertModel<typeof leakedSecrets>;
 
+/**
+ * CI Failure Status ENUM — Triage lifecycle for external CI failures (Task 185).
+ * `fixing` is set when the AI fix dispatch (Task 186) picks the failure up.
+ */
+export const ciFailureStatusEnum = pgEnum("ci_failure_status", [
+  "unresolved",
+  "fixing",
+  "resolved",
+]);
+
+/**
+ * CI Failures table — External CI failures ingested from GitHub `check_run`
+ * and `workflow_run` webhooks (Task 185). Surfaced on the repository
+ * dashboard with a "Fix with DevOrbit" call-to-action.
+ *
+ * Deduplication: GitHub occasionally redelivers webhooks, so inserts use
+ * ON CONFLICT DO NOTHING on the unique external run id.
+ */
+export const ciFailures = pgTable(
+  "ci_failures",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    externalRunId: varchar("external_run_id", { length: 255 }).notNull(),
+    eventType: varchar("event_type", { length: 32 }).notNull(),
+    jobName: varchar("job_name", { length: 255 }),
+    commitSha: varchar("commit_sha", { length: 40 }).notNull(),
+    branchName: varchar("branch_name", { length: 255 }),
+    logUrl: varchar("log_url", { length: 2048 }),
+    status: ciFailureStatusEnum("status").default("unresolved").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    uniqueIndex("ci_failures_external_run_id_unique").on(t.externalRunId),
+    index("ci_failures_repo_id_idx").on(t.repoId),
+    index("ci_failures_repo_status_idx").on(t.repoId, t.status),
+  ]
+);
+
+export type CiFailureStatus = (typeof ciFailureStatusEnum.enumValues)[number];
+export type CiFailure = InferSelectModel<typeof ciFailures>;
+export type NewCiFailure = InferInsertModel<typeof ciFailures>;
+
 // ==============================================================================
 // Relational Graph Definitions (Relations API)
 // ==============================================================================
@@ -1972,6 +2020,7 @@ export const reposRelations = relations(repos, ({ one, many }) => ({
   leadTimes: many(leadTimes),
   incidents: many(incidents),
   codeMetrics: many(codeMetrics),
+  ciFailures: many(ciFailures),
 }));
 
 export const deploymentsRelations = relations(deployments, ({ one, many }) => ({
@@ -1992,6 +2041,13 @@ export const leadTimesRelations = relations(leadTimes, ({ one }) => ({
 export const codeMetricsRelations = relations(codeMetrics, ({ one }) => ({
   repo: one(repos, {
     fields: [codeMetrics.repoId],
+    references: [repos.id],
+  }),
+}));
+
+export const ciFailuresRelations = relations(ciFailures, ({ one }) => ({
+  repo: one(repos, {
+    fields: [ciFailures.repoId],
     references: [repos.id],
   }),
 }));
@@ -2479,6 +2535,13 @@ export const insertCodeMetricSchema = createInsertSchema(codeMetrics);
 export const selectCodeMetricSchema = createSelectSchema(codeMetrics);
 export type InsertCodeMetric = InferInsertModel<typeof codeMetrics>;
 export type SelectCodeMetric = InferSelectModel<typeof codeMetrics>;
+
+// CI Failures (Task 185)
+export const ciFailureStatusZodSchema = z.enum(ciFailureStatusEnum.enumValues);
+export const insertCiFailureSchema = createInsertSchema(ciFailures);
+export const selectCiFailureSchema = createSelectSchema(ciFailures);
+export type InsertCiFailure = InferInsertModel<typeof ciFailures>;
+export type SelectCiFailure = InferSelectModel<typeof ciFailures>;
 
 // Incidents
 export const incidentStatusZodSchema = z.enum(incidentStatusEnum.enumValues);
