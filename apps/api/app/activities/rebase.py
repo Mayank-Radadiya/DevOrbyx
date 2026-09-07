@@ -220,6 +220,20 @@ async def mark_conflict_handoff(payload: dict[str, Any]) -> dict[str, Any]:
         # Best-effort: must not mask the handoff itself.
         try:
             org_uuid = uuid.UUID(org_id) if len(org_id) == 36 else org_id
+            org_row = await conn.fetchrow(
+                "SELECT slug FROM orgs WHERE id = $1",
+                org_uuid,
+            )
+            org_slug = org_row["slug"] if org_row else None
+            if org_slug:
+                action_url = f"/dashboard/{org_slug}/repos/{repo_id}/runs/{run_id}"
+            else:
+                logger.warning(
+                    "Conflict-handoff found no slug for org %s; "
+                    "falling back to org id in link",
+                    org_id,
+                )
+                action_url = f"/dashboard/orgs/{org_id}/repos/{repo_id}/runs/{run_id}"
             members = await conn.fetch(
                 """
                 SELECT user_id FROM org_memberships
@@ -238,7 +252,6 @@ async def mark_conflict_handoff(payload: dict[str, Any]) -> dict[str, Any]:
                     f"Auto-rebase of branch {branch_name} (PR #{pr_number}) hit a merge "
                     "conflict. Resolve locally, then mark resolved."
                 )
-            action_url = f"/dashboard/orgs/{org_id}/repos/{repo_id}/runs/{run_id}"
             for member in members:
                 await conn.execute(
                     """

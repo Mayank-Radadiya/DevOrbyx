@@ -304,6 +304,7 @@ async def test_mark_conflict_handoff_pauses_run_and_notifies():
         ]
     )
     mock_conn = AsyncMock()
+    mock_conn.fetchrow.return_value = {"slug": "acme"}
     mock_conn.fetch.return_value = [{"user_id": uid} for uid in member_ids]
     mock_pool = MagicMock()
     mock_pool.acquire.return_value.__aenter__.return_value = mock_conn
@@ -355,10 +356,67 @@ async def test_mark_conflict_handoff_pauses_run_and_notifies():
     assert len(notif_calls) == 2
     for call in notif_calls:
         assert "'warning'" in call.args[0]
-        assert any(
-            isinstance(a, str) and run_id in a and "dashboard" in a
-            for a in call.args[1:]
+        assert call.args[6] == f"/dashboard/acme/repos/{repo_id}/runs/{run_id}"
+
+
+@pytest.mark.asyncio
+async def test_mark_conflict_handoff_link_falls_back_without_org_slug():
+    """No org row -> action_url keeps the org_id-based fallback shape."""
+    run_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+    repo_id = str(uuid.uuid4())
+
+    fake = FakeHttpClient(
+        [
+            (
+                "GET",
+                "/pulls/11/files",
+                FakeResponse(200, [{"filename": "src/a.ts"}]),
+            ),
+        ]
+    )
+    mock_conn = AsyncMock()
+    mock_conn.fetchrow.return_value = None
+    mock_conn.fetch.return_value = [{"user_id": uuid.uuid4()}]
+    mock_pool = MagicMock()
+    mock_pool.acquire.return_value.__aenter__.return_value = mock_conn
+
+    with (
+        patch(
+            "app.activities.rebase.get_installation_access_token",
+            new=AsyncMock(return_value="tok"),
+        ),
+        patch("app.activities.rebase.httpx.AsyncClient", _client_cls(fake)),
+        patch(
+            "app.activities.rebase.get_db_pool",
+            new_callable=AsyncMock,
+            return_value=mock_pool,
+        ),
+    ):
+        res = await mark_conflict_handoff(
+            {
+                "run_id": run_id,
+                "org_id": org_id,
+                "repo_id": repo_id,
+                "repo_full_name": "acme/widgets",
+                "branch_name": "devorbyx/fix-a",
+                "pr_number": 11,
+                "installation_id": 42,
+                "http_status": 422,
+            }
         )
+
+    assert res["status"] == "handoff_created"
+    notif_calls = [
+        c
+        for c in mock_conn.execute.call_args_list
+        if "INSERT INTO notifications" in str(c.args[0])
+    ]
+    assert len(notif_calls) == 1
+    assert (
+        notif_calls[0].args[6]
+        == f"/dashboard/orgs/{org_id}/repos/{repo_id}/runs/{run_id}"
+    )
 
 
 @pytest.mark.asyncio
@@ -372,6 +430,7 @@ async def test_mark_conflict_handoff_empty_files_on_fetch_failure():
         [("GET", "/pulls/11/files", FakeResponse(404, {}, text="Not Found"))]
     )
     mock_conn = AsyncMock()
+    mock_conn.fetchrow.return_value = {"slug": "acme"}
     mock_conn.fetch.return_value = [{"user_id": uuid.uuid4()}]
     mock_pool = MagicMock()
     mock_pool.acquire.return_value.__aenter__.return_value = mock_conn
