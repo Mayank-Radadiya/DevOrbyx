@@ -239,3 +239,96 @@ async def dispatch_takeover_notification_activity(
         "action_url": diff_url,
         "branch_name": branch_name,
     }
+
+
+@activity.defn(name="dispatch_clarification_notification_activity")
+async def dispatch_clarification_notification_activity(
+    run_id: str,
+    org_id: str,
+    repo_id: str,
+    question: str,
+    triggered_by_user_id: str | None = None,
+) -> dict[str, Any]:
+    """Task 194: Dispatches clarifying question notification to the issue assignee
+    with fallback to the user who originally triggered the run.
+    """
+    pool = await get_db_pool()
+    if pool is None:
+        logger.warning("DB pool unavailable for clarification notification")
+        return {"status": "skipped", "reason": "no_db"}
+
+    recipient_user_id: str | None = None
+    org_slug: str = ""
+
+    async with pool.acquire() as conn:
+        run_row = await conn.fetchrow(
+            """
+            SELECT r.issue_id, r.triggered_by_user_id,
+                   i.assignee_user_id, i.assignee_github_username,
+                   o.slug AS org_slug
+            FROM runs r
+            JOIN orgs o ON o.id = r.org_id
+            LEFT JOIN issues i ON i.id = r.issue_id
+            WHERE r.id = $1::uuid
+            """,
+            normalize_uuid(run_id),
+        )
+        if run_row:
+            org_slug = run_row["org_slug"] or ""
+            if run_row["assignee_user_id"]:
+                recipient_user_id = str(run_row["assignee_user_id"])
+            elif run_row["assignee_github_username"]:
+                user_row = await conn.fetchrow(
+                    "SELECT id FROM users WHERE github_username = $1",
+                    run_row["assignee_github_username"],
+                )
+                if user_row:
+                    recipient_user_id = str(user_row["id"])
+
+            if not recipient_user_id and run_row["triggered_by_user_id"]:
+                recipient_user_id = str(run_row["triggered_by_user_id"])
+
+    if not recipient_user_id and triggered_by_user_id:
+        recipient_user_id = str(triggered_by_user_id)
+
+    if not recipient_user_id:
+        recipient_user_id = await resolve_notification_recipient(org_id)
+
+    if not recipient_user_id:
+        logger.warning("No recipient found for clarification notification on run %s", run_id)
+        return {"status": "skipped", "reason": "no_recipient"}
+
+    action_url = (
+        f"/dashboard/{org_slug}/repos/{repo_id}/runs/{run_id}" if org_slug else f"/runs/{run_id}"
+    )
+
+    title = "Agent Needs Clarification"
+    try:
+        res = await send_in_app_notification_activity(
+            {
+                "user_id": recipient_user_id,
+                "org_id": org_id,
+                "type": "clarifying_question",
+                "title": title,
+                "message": question,
+                "action_url": action_url,
+            }
+        )
+        return {
+            "status": "sent",
+            "recipient_user_id": recipient_user_id,
+            "action_url": action_url,
+            "notification_id": res.get("notification_id"),
+        }
+    except Exception as exc:
+        logger.warning(
+            "Failed to deliver clarification notification to %s on run %s: %s",
+            recipient_user_id,
+            run_id,
+            exc,
+        )
+        return {
+            "status": "failed",
+            "error": str(exc),
+            "recipient_user_id": recipient_user_id,
+        }

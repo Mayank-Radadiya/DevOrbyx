@@ -1,7 +1,7 @@
 import type { BadgeProps } from "@/components/ui/badge";
 
 /**
- * Canonical presentation metadata for all 21 `runs.status` enum values.
+ * Canonical presentation metadata for all 22 `runs.status` enum values.
  * Single source of truth for run status badges across the app.
  */
 
@@ -19,6 +19,7 @@ type RunStatus =
   | "paused_budget_exceeded"
   | "gate_b_checking"
   | "paused_rogue_agent_rollback"
+  | "paused_awaiting_clarification"
   | "testing"
   | "test_failed"
   | "pr_opening"
@@ -56,6 +57,7 @@ const STATUS_META: Record<RunStatus, StatusMeta> = {
   pr_opening: { label: "Opening PR", variant: "secondary" },
   sandbox_teardown: { label: "Tearing down sandbox", variant: "secondary" },
   paused_budget_exceeded: { label: "Paused — budget exceeded", variant: "secondary" },
+  paused_awaiting_clarification: { label: "Paused — needs clarification", variant: "secondary" },
   cancelled: { label: "Cancelled", variant: "secondary" },
   human_takeover: { label: "Human takeover", variant: "secondary" },
 

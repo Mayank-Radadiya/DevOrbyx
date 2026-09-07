@@ -6,7 +6,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from temporalio.exceptions import ApplicationError
 
-from app.activities.notifications import send_in_app_notification_activity
+from app.activities.notifications import (
+    dispatch_clarification_notification_activity,
+    send_in_app_notification_activity,
+)
 
 
 class MockResponse:
@@ -313,3 +316,131 @@ async def test_dispatch_takeover_notification_activity():
         payload["action_url"]
         == "https://github.com/acme/backend/compare/main...devorbit/run-test1234"
     )
+
+
+@pytest.mark.asyncio
+async def test_dispatch_clarification_notification_assignee_user_id():
+    """Task 194: delivers notification to the issue's assignee_user_id."""
+    run_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+    repo_id = str(uuid.uuid4())
+    assignee_id = str(uuid.uuid4())
+
+    mock_conn = AsyncMock()
+    mock_conn.fetchrow.return_value = {
+        "issue_id": uuid.uuid4(),
+        "triggered_by_user_id": None,
+        "assignee_user_id": uuid.UUID(assignee_id),
+        "assignee_github_username": "testdev",
+        "org_slug": "acme-corp",
+    }
+    mock_pool = MagicMock()
+    ctx = AsyncMock()
+    ctx.__aenter__.return_value = mock_conn
+    ctx.__aexit__.return_value = False
+    mock_pool.acquire.return_value = ctx
+
+    mock_client = _mock_http_client(
+        status_code=200,
+        json_data={"success": True, "deduplicated": False, "notification_id": "notif-123"},
+    )
+
+    with (
+        patch("app.activities.notifications.get_db_pool", AsyncMock(return_value=mock_pool)),
+        patch("httpx.AsyncClient", return_value=mock_client),
+    ):
+        result = await dispatch_clarification_notification_activity(
+            run_id=run_id,
+            org_id=org_id,
+            repo_id=repo_id,
+            question="Which database migration strategy should we use?",
+        )
+
+    assert result["status"] == "sent"
+    assert result["recipient_user_id"] == assignee_id
+    assert result["action_url"] == f"/dashboard/acme-corp/repos/{repo_id}/runs/{run_id}"
+    assert result["notification_id"] == "notif-123"
+
+    assert mock_client.post.await_count == 1
+    call_args = mock_client.post.call_args_list[0]
+    payload = call_args.kwargs["json"]
+    assert payload["type"] == "clarifying_question"
+    assert payload["title"] == "Agent Needs Clarification"
+    assert payload["message"] == "Which database migration strategy should we use?"
+    assert payload["user_id"] == assignee_id
+
+
+@pytest.mark.asyncio
+async def test_dispatch_clarification_notification_fallback_to_triggered_by():
+    """Task 194: falls back to triggered_by_user_id when issue has no assignee."""
+    run_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+    repo_id = str(uuid.uuid4())
+    triggered_id = str(uuid.uuid4())
+
+    mock_conn = AsyncMock()
+    mock_conn.fetchrow.return_value = {
+        "issue_id": uuid.uuid4(),
+        "triggered_by_user_id": uuid.UUID(triggered_id),
+        "assignee_user_id": None,
+        "assignee_github_username": None,
+        "org_slug": "",
+    }
+    mock_pool = MagicMock()
+    ctx = AsyncMock()
+    ctx.__aenter__.return_value = mock_conn
+    ctx.__aexit__.return_value = False
+    mock_pool.acquire.return_value = ctx
+
+    mock_client = _mock_http_client(
+        status_code=200,
+        json_data={"success": True, "deduplicated": False, "notification_id": "notif-456"},
+    )
+
+    with (
+        patch("app.activities.notifications.get_db_pool", AsyncMock(return_value=mock_pool)),
+        patch("httpx.AsyncClient", return_value=mock_client),
+    ):
+        result = await dispatch_clarification_notification_activity(
+            run_id=run_id,
+            org_id=org_id,
+            repo_id=repo_id,
+            question="Should this be an opt-in flag?",
+        )
+
+    assert result["status"] == "sent"
+    assert result["recipient_user_id"] == triggered_id
+    assert result["action_url"] == f"/runs/{run_id}"
+
+
+@pytest.mark.asyncio
+async def test_dispatch_clarification_notification_no_recipient_skips():
+    """Task 194: skips gracefully if no assignee, triggered_by, or org owner found."""
+    run_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+    repo_id = str(uuid.uuid4())
+
+    mock_conn = AsyncMock()
+    mock_conn.fetchrow.return_value = None
+    mock_pool = MagicMock()
+    ctx = AsyncMock()
+    ctx.__aenter__.return_value = mock_conn
+    ctx.__aexit__.return_value = False
+    mock_pool.acquire.return_value = ctx
+
+    with (
+        patch("app.activities.notifications.get_db_pool", AsyncMock(return_value=mock_pool)),
+        patch(
+            "app.activities.notifications.resolve_notification_recipient",
+            new=AsyncMock(return_value=None),
+        ),
+    ):
+        result = await dispatch_clarification_notification_activity(
+            run_id=run_id,
+            org_id=org_id,
+            repo_id=repo_id,
+            question="Should this be an opt-in flag?",
+        )
+
+    assert result["status"] == "skipped"
+    assert result["reason"] == "no_recipient"

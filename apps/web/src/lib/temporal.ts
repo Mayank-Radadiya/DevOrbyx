@@ -335,7 +335,8 @@ export type RunSignalName =
   | "resume_run"
   | "retry_tests"
   | "human_takeover"
-  | "cancel";
+  | "cancel"
+  | "clarification_provided";
 
 export interface StartRunWorkflowOptions {
   runId: string;

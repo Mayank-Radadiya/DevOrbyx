@@ -119,6 +119,7 @@ from app.activities.metrics_activities import (
     upsert_repo_metrics_activity,
 )
 from app.activities.notifications import (
+    dispatch_clarification_notification_activity,
     get_maintainer_recipients_activity,
     send_in_app_notification_activity,
 )
@@ -269,6 +270,7 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     publish_pr_review_activity,
     generate_commit_summary_activity,
     send_in_app_notification_activity,
+    dispatch_clarification_notification_activity,
     send_slack_gate_notification_activity,
     send_email_gate_notification_activity,
     get_maintainer_recipients_activity,

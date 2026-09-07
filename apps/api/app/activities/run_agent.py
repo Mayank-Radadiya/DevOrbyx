@@ -107,6 +107,7 @@ async def execute_agent_loop_activity(
     plan_payload: dict[str, Any],
     triggered_by_user_id: str | None,
     completed_steps: int = 0,
+    clarification_answer: str | None = None,
 ) -> dict[str, Any]:
     pool = await get_db_pool()
     conn = await pool.acquire()
@@ -203,6 +204,7 @@ async def execute_agent_loop_activity(
             },
             co_authored_by=co_author_trailer,
             rag_search_fn=rag_search_fn,
+            clarification_answer=clarification_answer,
         )
     except AgentBudgetExceededError:
         # Task 91: surface as typed non-retryable so the workflow can pause
@@ -222,8 +224,23 @@ async def execute_agent_loop_activity(
             type="ByokProviderError",
         ) from None
     except SandboxCommandTimeoutError as exc:
-        # Task 93: per-command timeout is fatal — the workflow tears down.
+        # Task 93: per-command timeout is fatal — the workflow tears the sandbox down.
         raise ApplicationError(str(exc), non_retryable=True, type="SandboxCommandTimeout") from exc
+    if result.get("clarifying_question"):
+        # Task 193: agent asked for help — typed non-retryable so the workflow
+        # pauses at paused_awaiting_clarification instead of continuing.
+        question = str(result["clarifying_question"])[:500]
+        conn = await pool.acquire()
+        try:
+            await emit_event(
+                conn,
+                event_type="clarifying_question_asked",
+                summary_text=question[:500],
+                run_id=run_id,
+            )
+        finally:
+            await pool.release(conn)
+        raise ApplicationError(question, non_retryable=True, type="ClarifyingQuestionAsked")
     conn = await pool.acquire()
     try:
         await emit_event(

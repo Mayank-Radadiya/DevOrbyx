@@ -36,6 +36,11 @@ class ByokProviderError(RuntimeError):
     """Tenant BYOK key rejected by the provider (401/quota). Never carries key material."""
 
 
+# Task 193: hard cap on clarification rounds per run (enforced by the
+# workflow; the loop re-prompts a vague question at most once per round).
+MAX_CLARIFYING_QUESTIONS = 3
+
+
 # Task 163 Path B: direct provider endpoints for BYOK bypass (no LiteLLM proxy).
 OPENAI_API_BASE = "https://api.openai.com/v1"
 ANTHROPIC_API_BASE = "https://api.anthropic.com/v1"
@@ -126,6 +131,7 @@ TOOL_NAMES = (
     "search_codebase",
     "create_branch",
     "git_commit",
+    "ask_clarifying_question",
 )
 
 SYSTEM_PROMPT = """You are DevOrbyx, an autonomous coding agent working inside \
@@ -138,9 +144,13 @@ Available tools:
 - search_codebase {"query": str}
 - create_branch {"branch": str}  (call once before your first commit)
 - git_commit {"message": str}
+- ask_clarifying_question {"question": str}  (ONLY when blocked: ambiguous
+  instructions, missing dependencies, or conflicting context — cite the exact
+  file, variable, or symbol you are confused about, never a bare "what next?")
 
 Respond with ONLY a JSON object, one of:
 {"tool": "<name>", "args": {…}}        to execute the next step
+{"clarifying_question": "<specific question>"}  to pause and ask for help
 {"done": true, "summary": "<what you did>"}
 
 Work through the plan step by step; keep changes minimal and focused."""
@@ -248,6 +258,46 @@ def _parse_action(raw: str) -> dict[str, Any]:
     return json.loads(text[start : end + 1])
 
 
+_GENERIC_PLEA_RE = (
+    r"^\s*(what (should|do) (i|we) do( next)?"
+    r"|how (do|should) (i|we) proceed"
+    r"|i['\u2019]m (stuck|blocked|confused|lost|not sure)"
+    r"|i (need|dont|don't) know"
+    r"|help( me)?"
+    r"|what('s| is) next"
+    r"|what now)\s*[?.!]*\s*$"
+)
+
+
+def _extract_clarifying_question(action: dict[str, Any]) -> str | None:
+    """Return the agent's question when it signals uncertainty, else None."""
+    if action.get("tool") == "ask_clarifying_question":
+        args = action.get("args") or {}
+        q = args.get("question")
+        return str(q).strip() if q else ""
+    if action.get("clarifying_question"):
+        return str(action["clarifying_question"]).strip()
+    return None
+
+
+def _is_vague_question(question: str) -> bool:
+    """Only content-free pleas ('what next?') are vague — anything naming the
+    actual confusion (e.g. 'Does the user schema require a middle name field?')
+    is specific enough to surface to a human."""
+    import re
+
+    if len(question) < 20:
+        return True
+    return re.match(_GENERIC_PLEA_RE, question, re.IGNORECASE) is not None
+
+
+_VAGUE_REPROMPT = (
+    "That question is too vague to answer. Re-ask it citing the exact file path,"
+    " variable, or symbol you are confused about (e.g. `src/auth.ts`, `middleName`)."
+    " Reply with the JSON format."
+)
+
+
 async def _execute_tool(
     provider: SandboxProvider,
     handle: SandboxHandle,
@@ -311,10 +361,13 @@ async def run_agent_loop(
     on_step: Callable[[int, dict[str, Any], str, dict[str, Any]], Awaitable[None]] | None = None,
     co_authored_by: str | None = None,
     rag_search_fn: Callable[[str], Awaitable[list[dict[str, Any]]]] | None = None,
+    clarification_answer: str | None = None,
 ) -> dict[str, Any]:
     """Drive tool-selection rounds until the model signals done or cap hits.
 
-    Returns {"steps": n, "summary": str}. `on_step(step_idx, action, observation,
+    Returns {"steps": n, "summary": str} — plus "clarifying_question": str when
+    the model asked for help (Task 193: pause, don't execute further).
+    `on_step(step_idx, action, observation,
     context)` fires after every executed action (used for events/snapshots/publish);
     context carries system_prompt/user_prompt/messages/rag_chunks/raw_response/model.
     `completed_steps` supports budget-pause resume (Task 92): the loop continues
@@ -337,9 +390,13 @@ async def run_agent_loop(
     messages: list[dict[str, str]] = [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": user_prompt},
-        # ponytail: fresh context per invocation — cross-pause message history is
-        # future work; step accounting still continues via completed_steps.
     ]
+    if clarification_answer:
+        # Task 194: append human answer to context history as new user message
+        messages.append(
+            {"role": "user", "content": f"Clarification provided: {clarification_answer}"}
+        )
+
     # Snapshot fidelity (Task 107): per-step context threaded to on_step so
     # snapshots store the real prompts/conversation/RAG excerpts, not placeholders.
     rag_chunks: list[dict[str, str]] = []
@@ -357,6 +414,7 @@ async def run_agent_loop(
 
     executed = completed_steps
     final_summary = ""
+    vague_reprompts = 0
     for idx in range(completed_steps, max_steps):
         raw = await llm(messages)
         try:
@@ -376,6 +434,36 @@ async def run_agent_loop(
                     snapshot_context(raw),
                 )
             continue
+
+        # Task 193: uncertainty signal — pause and surface the question
+        # instead of executing further. A vague question earns one re-prompt
+        # forcing a specific reference, then pauses as-is.
+        question = _extract_clarifying_question(action)
+        if question is not None:
+            if _is_vague_question(question) and vague_reprompts < 1:
+                vague_reprompts += 1
+                messages.append({"role": "assistant", "content": raw[:1000]})
+                messages.append({"role": "user", "content": _VAGUE_REPROMPT})
+                if on_step is not None:
+                    await on_step(
+                        idx,
+                        {"clarifying_question": True, "question": question, "vague": True},
+                        "",
+                        snapshot_context(raw),
+                    )
+                continue
+            if on_step is not None:
+                await on_step(
+                    idx,
+                    {"clarifying_question": True, "question": question},
+                    "",
+                    snapshot_context(raw),
+                )
+            return {
+                "steps": executed,
+                "summary": f"Paused awaiting clarification: {question[:200]}",
+                "clarifying_question": question,
+            }
 
         if action.get("done"):
             final_summary = str(action.get("summary", ""))

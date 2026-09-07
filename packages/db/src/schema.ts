@@ -216,6 +216,7 @@ export const repos = pgTable(
     fullName: varchar("full_name", { length: 255 }).notNull(),
     defaultBranch: varchar("default_branch", { length: 255 }).notNull(),
     isActive: boolean("is_active").default(true).notNull(),
+    isPrivate: boolean("is_private").default(false).notNull(),
     aiIssueTriageEnabled: boolean("ai_issue_triage_enabled").default(true).notNull(),
     aiPrReviewEnabled: boolean("ai_pr_review_enabled").default(true).notNull(),
     ingestionStatus: repoIngestionStatusEnum("ingestion_status").default("pending").notNull(),
@@ -262,6 +263,9 @@ export const issues = pgTable(
     body: text("body"),
     state: issueStateEnum("state").default("open").notNull(),
     authorGithubUsername: varchar("author_github_username", { length: 255 }).notNull(),
+    assigneeGithubUsername: varchar("assignee_github_username", { length: 255 }),
+    assigneeUserId: uuid("assignee_user_id").references(() => users.id, { onDelete: "set null" }),
+    closedAt: timestamp("closed_at", { withTimezone: true, mode: "date" }),
     labels: jsonb("labels")
       .$type<string[]>()
       .default(sql`'[]'::jsonb`)
@@ -270,7 +274,11 @@ export const issues = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
-  (t) => [unique("issues_repo_id_github_issue_number_unique").on(t.repoId, t.githubIssueNumber)]
+  (t) => [
+    unique("issues_repo_id_github_issue_number_unique").on(t.repoId, t.githubIssueNumber),
+    index("issues_assignee_user_id_idx").on(t.assigneeUserId),
+    index("issues_assignee_github_username_idx").on(t.assigneeGithubUsername),
+  ]
 );
 
 export type IssueState = (typeof issueStateEnum.enumValues)[number];
@@ -308,6 +316,48 @@ export const prReviews = pgTable(
 
 export type PRReview = InferSelectModel<typeof prReviews>;
 export type NewPRReview = InferInsertModel<typeof prReviews>;
+
+/**
+ * Pull Requests table — Persisted GitHub pull requests across DevOrbit-connected repositories.
+ * Tracks author attribution, merge lifecycle, linked issue, and AI run association (Task 191).
+ */
+export const pullRequests = pgTable(
+  "pull_requests",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    prNumber: integer("pr_number").notNull(),
+    title: text("title").notNull(),
+    body: text("body"),
+    state: varchar("state", { length: 32 }).default("open").notNull(),
+    merged: boolean("merged").default(false).notNull(),
+    mergedAt: timestamp("merged_at", { withTimezone: true, mode: "date" }),
+    closedAt: timestamp("closed_at", { withTimezone: true, mode: "date" }),
+    authorGithubUsername: varchar("author_github_username", { length: 255 }).notNull(),
+    authorUserId: uuid("author_user_id").references(() => users.id, { onDelete: "set null" }),
+    issueId: uuid("issue_id").references(() => issues.id, { onDelete: "set null" }),
+    runId: uuid("run_id").references(() => runs.id, { onDelete: "set null" }),
+    isAiAssisted: boolean("is_ai_assisted").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique("pull_requests_repo_id_pr_number_unique").on(t.repoId, t.prNumber),
+    index("pull_requests_repo_id_idx").on(t.repoId),
+    index("pull_requests_author_user_id_idx").on(t.authorUserId),
+    index("pull_requests_author_github_username_idx").on(t.authorGithubUsername),
+    index("pull_requests_run_id_idx").on(t.runId),
+    index("pull_requests_issue_id_idx").on(t.issueId),
+    index("pull_requests_merged_idx").on(t.merged),
+  ]
+);
+
+export type PullRequest = InferSelectModel<typeof pullRequests>;
+export type NewPullRequest = InferInsertModel<typeof pullRequests>;
 
 /**
  * Repository Metrics table — Daily rollup aggregations of AI pull-request reviews,
@@ -486,7 +536,7 @@ export type Incident = InferSelectModel<typeof incidents>;
 export type NewIncident = InferInsertModel<typeof incidents>;
 
 /**
- * Run Status ENUM — 21-state lifecycle tracking for autonomous agent execution.
+ * Run Status ENUM — 22-state lifecycle tracking for autonomous agent execution.
  */
 export const runStatusEnum = pgEnum("run_status", [
   "queued",
@@ -502,6 +552,7 @@ export const runStatusEnum = pgEnum("run_status", [
   "paused_budget_exceeded",
   "gate_b_checking",
   "paused_rogue_agent_rollback",
+  "paused_awaiting_clarification",
   "testing",
   "test_failed",
   "pr_opening",
@@ -1935,6 +1986,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   sessions: many(sessions),
   accounts: many(accounts),
   personalAccessTokens: many(personalAccessTokens),
+  authoredPullRequests: many(pullRequests),
   triggeredRuns: many(runs, { relationName: "triggeredRuns" }),
   approvedRuns: many(runs, { relationName: "approvedRuns" }),
   eventLogs: many(agentEventLogs),
@@ -2021,6 +2073,7 @@ export const reposRelations = relations(repos, ({ one, many }) => ({
   incidents: many(incidents),
   codeMetrics: many(codeMetrics),
   ciFailures: many(ciFailures),
+  pullRequests: many(pullRequests),
 }));
 
 export const deploymentsRelations = relations(deployments, ({ one, many }) => ({
@@ -2086,6 +2139,7 @@ export const issuesRelations = relations(issues, ({ one, many }) => ({
     references: [repos.id],
   }),
   runs: many(runs),
+  pullRequests: many(pullRequests),
 }));
 
 export const runsRelations = relations(runs, ({ one, many }) => ({
@@ -2114,6 +2168,26 @@ export const runsRelations = relations(runs, ({ one, many }) => ({
   eventLogs: many(agentEventLogs),
   snapshots: many(runSnapshots),
   notifications: many(notifications),
+  pullRequests: many(pullRequests),
+}));
+
+export const pullRequestsRelations = relations(pullRequests, ({ one }) => ({
+  repo: one(repos, {
+    fields: [pullRequests.repoId],
+    references: [repos.id],
+  }),
+  authorUser: one(users, {
+    fields: [pullRequests.authorUserId],
+    references: [users.id],
+  }),
+  issue: one(issues, {
+    fields: [pullRequests.issueId],
+    references: [issues.id],
+  }),
+  run: one(runs, {
+    fields: [pullRequests.runId],
+    references: [runs.id],
+  }),
 }));
 
 export const agentEventLogsRelations = relations(agentEventLogs, ({ one, many }) => ({

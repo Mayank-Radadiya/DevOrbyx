@@ -26,6 +26,7 @@ with workflow.unsafe.imports_passed_through():
         update_issue_comment_activity,
     )
     from app.activities.notifications import (
+        dispatch_clarification_notification_activity,
         dispatch_takeover_notification_activity,
         get_maintainer_recipients_activity,
         send_in_app_notification_activity,
@@ -68,6 +69,10 @@ DEFAULT_RETRY = RetryPolicy(
     maximum_attempts=3,
 )
 
+# Task 193: max clarifying questions per run before hard-failing to human
+# takeover. Local constant — the workflow sandbox must not import agent_loop.
+MAX_CLARIFYING_QUESTIONS = 3
+
 # Task 165: Slack dispatch rides 429s/5xx with exponential backoff so the
 # message is eventually delivered; graceful skips never raise.
 SLACK_RETRY = RetryPolicy(
@@ -96,6 +101,10 @@ _COMMENT_ROGUE = (
     "🚫 Run halted at Gate B: the executed diff violated no-go zone / blast-radius checks."
 )
 _COMMENT_TAKEOVER = "🤝 Run handed over to a human maintainer."
+_COMMENT_CLARIFYING = (
+    "⏸️ DevOrbit AI needs clarification before continuing. "
+    "Answer the question on the DevOrbit dashboard to resume."
+)
 _COMMENT_FAILED = "❌ Run failed due to an internal error."
 _COMMENT_COMPLETED = "✅ DevOrbit AI completed the run."
 
@@ -116,6 +125,10 @@ class RunWorkflow:
         self._edit_request: dict[str, str] | None = None
         self._human_takeover_requested = False  # Task 143 human takeover signal
         self._human_takeover_by: str | None = None
+        self._clarifying_attempts = 0  # Task 193: cap questions per run
+        self._clarification_received = False  # Task 194: clarification signal
+        self._clarification_answer: str | None = None
+        self._clarification_user_id: str | None = None
         self._issue_comment_id: int | None = None  # Task 168 sticky GitHub comment
         self._pr_url: str | None = None  # Task 168 PR link for the terminal comment
 
@@ -170,6 +183,19 @@ class RunWorkflow:
     async def retry_tests(self) -> None:
         """Task 98: maintainer fixed the commands; run tests again."""
         self._retry_tests_requested = True
+
+    @workflow.signal
+    async def clarification_provided(
+        self, answer: str | dict[str, Any] = "", user_id: str = ""
+    ) -> None:
+        """Task 194: human provided clarification answer to resume agent loop."""
+        if isinstance(answer, dict):
+            self._clarification_answer = str(answer.get("answer") or answer.get("text") or "")
+            self._clarification_user_id = str(answer.get("user_id") or user_id or "")
+        else:
+            self._clarification_answer = str(answer) if answer is not None else ""
+            self._clarification_user_id = user_id or None
+        self._clarification_received = True
 
     async def _handle_human_takeover(self, input: RunWorkflowInput) -> dict[str, Any]:
         """Handle human takeover (Tasks 143 & 145):
@@ -237,6 +263,198 @@ class RunWorkflow:
             "action_url": takeover_notify_result.get("action_url"),
             "notified_count": takeover_notify_result.get("notified_count", 0),
         }
+
+    async def _handle_clarifying_question(
+        self, input: RunWorkflowInput, question: str
+    ) -> dict[str, Any] | str:
+        """Handle clarifying question from agent (Tasks 193 & 194):
+        1. Cap questions per run: past MAX_CLARIFYING_QUESTIONS, hard-fail to takeover.
+        2. Best-effort teardown of sandbox compute so paused run doesn't hold resources.
+        3. Update sticky GitHub issue comment and optionally post question comment.
+        4. Update DB status to 'paused_awaiting_clarification'.
+        5. Record clarifying_question_asked event.
+        6. Dispatch clarification notification to assignee / triggered_by_user.
+        7. Wait for clarification_provided signal, human takeover, cancel signal, or 7-day timeout.
+        8. On timeout: mark cancelled with 7-day timeout message, update
+           issue comment, return cancelled dict.
+        9. On cancel: mark cancelled with cancel reason, update issue comment,
+           return cancelled dict.
+        10. On human takeover: delegate to _handle_human_takeover.
+        11. On clarification_provided:
+            - Record clarification_provided event.
+            - Re-provision sandbox (status -> sandbox_provisioning ->
+              provision_sandbox_activity -> executing).
+            - Update sticky issue comment back to working.
+            - Return the clarification answer string to resume agent loop.
+        """
+        self._clarifying_attempts += 1
+        if self._clarifying_attempts >= MAX_CLARIFYING_QUESTIONS:
+            self._human_takeover_requested = True
+            self._human_takeover_by = self._human_takeover_by or "system"
+            return await self._handle_human_takeover(input)
+
+        run_id = input.run_id
+
+        # 2. Best-effort teardown of sandbox compute
+        try:
+            await workflow.execute_activity(
+                teardown_sandbox_activity,
+                args=[run_id],
+                start_to_close_timeout=timedelta(minutes=5),
+                retry_policy=DEFAULT_RETRY,
+            )
+        except Exception:  # noqa: BLE001 - best-effort teardown
+            pass
+
+        # 3. Update sticky comment and optionally post question comment
+        await self._update_issue_comment(input, _COMMENT_CLARIFYING)
+        if not getattr(input, "is_synthetic", False) and not getattr(input, "ci_failure_id", None):
+            try:
+                clarification_msg = (
+                    f"❓ **DevOrbit AI needs clarification before continuing:**\n\n"
+                    f"> {question}\n\n"
+                    f"Please reply in the DevOrbit dashboard to resume execution."
+                )
+                await workflow.execute_activity(
+                    create_issue_comment_activity,
+                    args=[
+                        run_id,
+                        input.repo_id,
+                        clarification_msg,
+                    ],
+                    start_to_close_timeout=timedelta(minutes=1),
+                    retry_policy=DEFAULT_RETRY,
+                )
+            except Exception as exc:  # noqa: BLE001 - best effort
+                workflow.logger.warning(
+                    "create clarification comment failed for run %s: %s", run_id, exc
+                )
+
+        # 4. Update run status in DB
+        await workflow.execute_activity(
+            update_run_status_activity,
+            args=[run_id, "paused_awaiting_clarification", question],
+            start_to_close_timeout=timedelta(minutes=1),
+            retry_policy=DEFAULT_RETRY,
+        )
+
+        # 5. Record run event
+        await workflow.execute_activity(
+            record_run_event_activity,
+            args=[run_id, "clarifying_question_asked", question],
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=DEFAULT_RETRY,
+        )
+
+        # 6. Dispatch notification to assignee / triggered_by_user
+        try:
+            await workflow.execute_activity(
+                dispatch_clarification_notification_activity,
+                args=[
+                    run_id,
+                    input.org_id,
+                    input.repo_id,
+                    question,
+                    input.triggered_by_user_id,
+                ],
+                start_to_close_timeout=timedelta(minutes=1),
+                retry_policy=DEFAULT_RETRY,
+            )
+        except Exception as notify_exc:  # noqa: BLE001 - best effort
+            workflow.logger.warning(
+                "dispatch_clarification_notification failed for run %s: %s",
+                run_id,
+                notify_exc,
+            )
+
+        # 7. Wait for signal or timeout (7 days)
+        try:
+            await workflow.wait_condition(
+                lambda: (
+                    self._clarification_received
+                    or self._human_takeover_requested
+                    or self._cancel_requested
+                ),
+                timeout=timedelta(days=7),
+            )
+        except TimeoutError:
+            await self._update_issue_comment(input, _COMMENT_CANCELLED)
+            reason = "Zombie workflow: paused_awaiting_clarification timed out after 7 days"
+            await workflow.execute_activity(
+                update_run_status_activity,
+                args=[run_id, "cancelled", reason],
+                start_to_close_timeout=timedelta(minutes=1),
+                retry_policy=DEFAULT_RETRY,
+            )
+            return {
+                "status": "cancelled",
+                "run_id": run_id,
+                "rejection_reason": reason,
+            }
+
+        # 8. Check cancellation
+        if self._cancel_requested:
+            await self._update_issue_comment(input, _COMMENT_CANCELLED)
+            await workflow.execute_activity(
+                update_run_status_activity,
+                args=[run_id, "cancelled", self._cancel_reason],
+                start_to_close_timeout=timedelta(minutes=1),
+                retry_policy=DEFAULT_RETRY,
+            )
+            return {
+                "status": "cancelled",
+                "run_id": run_id,
+                "rejection_reason": self._cancel_reason,
+            }
+
+        # 9. Check human takeover
+        if self._human_takeover_requested:
+            return await self._handle_human_takeover(input)
+
+        # 10. Clarification answered: resume agent execution
+        answer = self._clarification_answer or ""
+        self._clarification_received = False
+        self._clarification_answer = None
+        self._clarification_user_id = None
+
+        await workflow.execute_activity(
+            record_run_event_activity,
+            args=[
+                run_id,
+                "clarification_provided",
+                f"Clarification answered: {answer[:300]}",
+            ],
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=DEFAULT_RETRY,
+        )
+
+        await self._update_issue_comment(input, _COMMENT_START)
+
+        # Re-provision sandbox
+        await workflow.execute_activity(
+            update_run_status_activity,
+            args=[run_id, "sandbox_provisioning"],
+            start_to_close_timeout=timedelta(minutes=1),
+            retry_policy=DEFAULT_RETRY,
+        )
+        await workflow.execute_activity(
+            provision_sandbox_activity,
+            args=[
+                run_id,
+                input.repo_id,
+                self._decision_by or input.triggered_by_user_id,
+            ],
+            start_to_close_timeout=timedelta(minutes=5),
+            retry_policy=DEFAULT_RETRY,
+        )
+        await workflow.execute_activity(
+            update_run_status_activity,
+            args=[run_id, "executing"],
+            start_to_close_timeout=timedelta(minutes=1),
+            retry_policy=DEFAULT_RETRY,
+        )
+
+        return answer
 
     # ---- Task 168: GitHub issue comment sync -------------------------------
 
@@ -584,6 +802,7 @@ class RunWorkflow:
                 # /resume-budget signals resume_budget and execution continues
                 # from the completed-step count (no spend restart).
                 completed_steps = 0
+                clarification_answer: str | None = None
                 while True:
                     try:
                         agent_result = await workflow.execute_activity(
@@ -595,6 +814,7 @@ class RunWorkflow:
                                 plan_result.get("plan") or {},
                                 input.triggered_by_user_id,
                                 completed_steps,
+                                clarification_answer,
                             ],
                             start_to_close_timeout=timedelta(minutes=30),
                             heartbeat_timeout=timedelta(minutes=2),
@@ -606,6 +826,15 @@ class RunWorkflow:
                                 maximum_attempts=4,
                             ),
                         )
+                        if isinstance(agent_result, dict) and agent_result.get(
+                            "clarifying_question"
+                        ):
+                            question = str(agent_result["clarifying_question"])[:500]
+                            res = await self._handle_clarifying_question(input, question)
+                            if isinstance(res, dict):
+                                return res
+                            clarification_answer = res
+                            continue
                         break
                     except Exception as exc:
                         # temporalio wraps activity failures in ActivityError
@@ -677,6 +906,15 @@ class RunWorkflow:
                                 "run_id": input.run_id,
                                 "rejection_reason": reason,
                             }
+                        if ea.type == "ClarifyingQuestionAsked":
+                            # Task 193/194: agent blocked on ambiguity — pause for
+                            # clarification, notify assignee, and resume on signal.
+                            question = str(ea.message)[:500]
+                            res = await self._handle_clarifying_question(input, question)
+                            if isinstance(res, dict):
+                                return res
+                            clarification_answer = res
+                            continue
                         if ea.type != "BudgetLimitExceeded" or self._decision != "approved":
                             raise
                         steps_done = int(str(ea.message).split("=")[1])

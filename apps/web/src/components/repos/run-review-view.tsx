@@ -2,7 +2,7 @@
 
 import { useActionState, useCallback, useOptimistic, useState, startTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, RefreshCw, X } from "lucide-react";
+import { Check, HelpCircle, Loader2, RefreshCw, X } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { RunStatusBadge } from "@/components/runs/run-status-badge";
@@ -267,6 +267,39 @@ export function RunReviewView({
   const testFailed = status === "test_failed";
   const budgetPaused = status === "paused_budget_exceeded";
   const rogueRollback = status === "paused_rogue_agent_rollback";
+  const awaitingClarification = status === "paused_awaiting_clarification";
+  const canAnswer = ACTIVE_ROLES.has(userRole);
+  const [clarificationAnswer, setClarificationAnswer] = useState("");
+
+  const submitClarification = useCallback(async () => {
+    if (!clarificationAnswer.trim()) return;
+    setBusy("answer");
+    try {
+      const res = await fetch(`/api/runs/${runId}/answer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ answer: clarificationAnswer.trim() }),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        toastManager.add({
+          title: "Failed to submit answer",
+          description: data.error,
+          type: "error",
+        });
+        return;
+      }
+      toastManager.add({
+        title: "Answer submitted",
+        description: "Agent execution resumed.",
+        type: "success",
+      });
+      setClarificationAnswer("");
+      setTimeout(() => void refresh(), 3000);
+    } finally {
+      setBusy(null);
+    }
+  }, [runId, clarificationAnswer, refresh]);
 
   const resumeBudget = useCallback(async () => {
     setBusy("resume-budget");
@@ -517,6 +550,50 @@ export function RunReviewView({
 
       {/* Task 182: AI Review card sits below Testing; live refresh wins over initial. */}
       <AiReviewSummary findings={run.preflightReview ?? preflightReview ?? null} />
+
+      {awaitingClarification && (
+        <Alert
+          data-testid="clarification-alert"
+          className="border-amber-500/50 bg-amber-500/10 dark:bg-amber-950/20"
+        >
+          <HelpCircle className="size-4 text-amber-500" />
+          <AlertTitle className="text-base font-semibold text-amber-700 dark:text-amber-400">
+            Agent Needs Clarification
+          </AlertTitle>
+          <AlertDescription className="mt-2 space-y-4">
+            <div className="rounded-md border border-amber-500/20 bg-background/80 p-3 font-medium text-foreground text-sm">
+              {run.rejectionReason || "The agent paused execution and requested clarification."}
+            </div>
+            <div className="space-y-3">
+              <Textarea
+                value={clarificationAnswer}
+                onChange={(e) => setClarificationAnswer(e.target.value)}
+                placeholder="Provide clarification to resume execution…"
+                disabled={!canAnswer || busy !== null}
+                rows={3}
+                data-testid="clarification-answer-input"
+                className="bg-background"
+              />
+              <div className="flex justify-end">
+                <Button
+                  onClick={() => void submitClarification()}
+                  disabled={!canAnswer || !clarificationAnswer.trim() || busy !== null}
+                  data-testid="submit-clarification-btn"
+                >
+                  {busy === "answer" ? (
+                    <>
+                      <Loader2 className="mr-2 size-4 animate-spin" />
+                      Submitting…
+                    </>
+                  ) : (
+                    "Submit Answer & Resume"
+                  )}
+                </Button>
+              </div>
+            </div>
+          </AlertDescription>
+        </Alert>
+      )}
 
       {budgetPaused && (
         <Alert variant="destructive">
