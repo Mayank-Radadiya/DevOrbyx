@@ -85,6 +85,65 @@ export function buildAuditLogsRequestUrl(orgId: string, page: number): string {
   return `/api/orgs/${orgId}/audit-logs?limit=${AUDIT_LOG_PAGE_SIZE}&page=${page}`;
 }
 
+export type AuditExportFormat = "csv" | "json";
+
+/** One row of the Task 195 audit ledger export (GET audit-export, JSON). */
+export interface AuditLedgerEntry {
+  run_id: string;
+  authorizer: string | null;
+  plan: unknown;
+  changes: string;
+  cost: number;
+  outcome: string;
+  created_at: string;
+}
+
+export interface AuditLedgerRange {
+  from?: string;
+  to?: string;
+}
+
+function ledgerQueryString(range: AuditLedgerRange, format: AuditExportFormat): string {
+  const search = new URLSearchParams();
+  if (range.from) search.set("from", range.from);
+  if (range.to) search.set("to", range.to);
+  search.set("format", format);
+  return search.toString();
+}
+
+/** Task 195 ledger download URL (YYYY-MM-DD range, explicit format). */
+export function buildAuditLedgerExportUrl(
+  orgId: string,
+  range: AuditLedgerRange,
+  format: AuditExportFormat
+): string {
+  return `/api/orgs/${orgId}/audit-export?${ledgerQueryString(range, format)}`;
+}
+
+/** First-20 preview fetch = ledger JSON, sliced client-side. */
+export function buildAuditLedgerPreviewUrl(orgId: string, range: AuditLedgerRange): string {
+  return `/api/orgs/${orgId}/audit-export?${ledgerQueryString(range, "json")}`;
+}
+
+/** Legacy CSV download link for the audit-logs table (Task 195 owns export API). */
 export function buildAuditLogsExportUrl(orgId: string, days = 30): string {
   return `/api/orgs/${orgId}/audit-logs/export?days=${days}`;
+}
+
+/** Safe Blob download: fetch → object URL → synthetic anchor click → cleanup. */
+export async function downloadAuditExport(url: string, filename: string): Promise<void> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Export failed with status ${res.status}`);
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
 }

@@ -13,6 +13,7 @@ import {
   Radio,
   ShieldCheck,
   Database,
+  Download,
 } from "lucide-react";
 import { db, orgs, orgMemberships, users, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
@@ -244,6 +245,33 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
                 className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-all hover:bg-primary/90 shadow-xs"
               >
                 <span>View Audit Logs</span>
+                <span aria-hidden="true">&rarr;</span>
+              </Link>
+            </div>
+          </CardHeader>
+        </Card>
+
+        {/* Audit Export Navigation Card (Owner-only download UI) */}
+        <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
+          <CardHeader className="pb-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                    <Download className="size-4" />
+                  </span>
+                  <CardTitle className="text-lg font-semibold">Audit Export</CardTitle>
+                </div>
+                <CardDescription>
+                  Preview the first 20 ledger entries for a date range and download the full export
+                  as CSV or JSON.
+                </CardDescription>
+              </div>
+              <Link
+                href={`/dashboard/${org.slug}/settings/audit`}
+                className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-all hover:bg-primary/90 shadow-xs"
+              >
+                <span>Export Audit Logs</span>
                 <span aria-hidden="true">&rarr;</span>
               </Link>
             </div>
