@@ -1355,3 +1355,160 @@ export async function startRebaseWorkflow({
     throw error;
   }
 }
+
+// -----------------------------------------------------------------------------
+// Task 190: Docs drift refresh on default-branch push
+// -----------------------------------------------------------------------------
+
+export interface DocsRefreshWorkflowInput {
+  repo_id: string;
+  org_id: string;
+  repo_full_name: string;
+  commit_sha: string;
+  branch?: string;
+  installation_id?: number | null;
+  affected_files?: string[];
+}
+
+export interface StartDocsRefreshWorkflowOptions {
+  repoId: string;
+  orgId: string;
+  repoFullName: string;
+  commitSha: string;
+  branch?: string;
+  installationId?: number | null;
+  affectedFiles?: string[];
+  taskQueue?: string;
+  workflowId?: string;
+}
+
+/**
+ * Starts the DocsRefreshWorkflow with a per-repo deterministic workflow ID.
+ *
+ * Workflow ID format: `docs-refresh-${repoId}` — one pending refresh per
+ * repo. Terminates any in-flight refresh first so rapid successive pushes
+ * supersede instead of spawning redundant documentation PRs.
+ */
+export async function startDocsRefreshWorkflow({
+  repoId,
+  orgId,
+  repoFullName,
+  commitSha,
+  branch = "main",
+  installationId = null,
+  affectedFiles = [],
+  taskQueue = INGESTION_TASK_QUEUE,
+  workflowId,
+}: StartDocsRefreshWorkflowOptions): Promise<WorkflowHandle> {
+  const wid = workflowId || `docs-refresh-${repoId}`;
+
+  const inputPayload: DocsRefreshWorkflowInput = {
+    repo_id: repoId,
+    org_id: orgId,
+    repo_full_name: repoFullName,
+    commit_sha: commitSha,
+    branch,
+    installation_id: installationId,
+    affected_files: affectedFiles,
+  };
+
+  try {
+    const client = await getTemporalClient();
+    // Debounce: supersede any pending refresh for this repo.
+    try {
+      const existingHandle = client.workflow.getHandle(wid);
+      await existingHandle.terminate(`Superseded by new commit ${commitSha.slice(0, 8)}`);
+    } catch {
+      // Ignored if workflow does not exist or already completed
+    }
+
+    return await client.workflow.start("DocsRefreshWorkflow", {
+      taskQueue,
+      workflowId: wid,
+      args: [inputPayload],
+    });
+  } catch (error: unknown) {
+    if (process.env.NODE_ENV === "test") {
+      return {
+        workflowId: wid,
+        result: async () => ({ status: "queued", repo_id: repoId }),
+      } as unknown as WorkflowHandle;
+    }
+    throw error;
+  }
+}
+
+  repo_id: string;
+  org_id?: string;
+  repo_full_name?: string;
+  default_branch?: string;
+  triggered_by_user_id?: string | null;
+  model?: string | null;
+  commit_sha?: string;
+}
+
+  repoId: string;
+  orgId?: string;
+  repoFullName?: string;
+  defaultBranch?: string;
+  triggeredByUserId?: string | null;
+  model?: string | null;
+  commitSha?: string;
+  taskQueue?: string;
+  workflowId?: string;
+}
+
+/**
+ *
+ * Workflow ID format: `docs-generate-${repoId}`
+ */
+  repoId,
+  orgId = "",
+  repoFullName = "",
+  defaultBranch = "main",
+  triggeredByUserId = null,
+  model = null,
+  commitSha = "HEAD",
+  taskQueue = INGESTION_TASK_QUEUE,
+  workflowId,
+  const wid = workflowId || `docs-generate-${repoId}`;
+
+    repo_id: repoId,
+    org_id: orgId,
+    repo_full_name: repoFullName,
+    default_branch: defaultBranch,
+    triggered_by_user_id: triggeredByUserId,
+    model,
+    commit_sha: commitSha,
+  };
+
+  try {
+    const client = await getTemporalClient();
+      taskQueue,
+      workflowId: wid,
+      args: [inputPayload],
+    });
+    return handle;
+  } catch (error: unknown) {
+    const err = error as { name?: string; message?: string };
+    if (
+      err?.name === "WorkflowExecutionAlreadyStartedError" ||
+      err?.message?.includes("already started")
+    ) {
+      const client = await getTemporalClient();
+      return client.workflow.getHandle(wid);
+    }
+    if (process.env.NODE_ENV === "test") {
+      return {
+        workflowId: wid,
+        result: async () => ({
+          status: "completed",
+          repo_id: repoId,
+          markdown:
+            "# Project Documentation\n\n## Architecture Overview\n...\n\n## Module Descriptions\n...\n\n## API Surface\n...\n\n## Key Patterns\n...",
+        }),
+      } as unknown as WorkflowHandle;
+    }
+    throw error;
+  }
+}

@@ -2,10 +2,42 @@ import { db, repos, runs } from "@/db";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import {
   startDependencyScanWorkflow,
+  startDocsRefreshWorkflow,
   startIncrementalIngestionWorkflow,
   startRebaseWorkflow,
   startSecretScanWorkflow,
 } from "@/lib/temporal";
+
+/**
+ * Task 190: pure heuristic deciding whether a push is a docs-drift
+ * candidate. Exported for unit testing.
+ *
+ * Rules:
+ * - Only default-branch pushes (ref matches heads/{defaultBranch}).
+ * - At least one added/modified file with a code-ish extension.
+ * - Docs-only change sets (only *.md / docs/**) return false — keeps the
+ *   docs refresh loop from re-triggering on its own PRs.
+ */
+export function isDocsDriftCandidate(input: {
+  ref: string;
+  defaultBranch?: string;
+  added: string[];
+  modified: string[];
+  removed: string[];
+}): boolean {
+  const branch = input.defaultBranch ?? "main";
+  if (input.ref !== `refs/heads/${branch}`) return false;
+  const changed = [...input.added, ...input.modified];
+  if (changed.length === 0) return false;
+  const CODEISH =
+    /\.(ts|tsx|js|jsx|py|go|rs|java|rb|php|cs|swift|kt|vue|svelte|sql|graphql|proto|tf|yaml|yml|json)$/i;
+  const DOCS_ONLY = /^(docs\/|.*\.mdx?$)/i;
+  const codeish = changed.filter((f) => CODEISH.test(f));
+  if (codeish.length === 0) return false;
+  // Docs-only change set (e.g. our own docs PR merge) → no new drift.
+  if (codeish.every((f) => DOCS_ONLY.test(f))) return false;
+  return true;
+}
 
 export interface GitHubCommit {
   id?: string;
@@ -581,6 +613,33 @@ export async function handlePushEvent(
     });
   } catch (error) {
     console.error(`Failed to dispatch auto-rebase for repo ${repo.id}:`, error);
+  }
+
+  // 10. Docs Drift Refresh (Task 190): code-ish changes on the default
+  // branch may have drifted project docs — refresh them via PR.
+  // Fail-safe: dispatch failures must not fail the push event.
+  if (
+    isDocsDriftCandidate({
+      ref: payload.ref ?? targetDefaultBranchRef,
+      defaultBranch: currentDefaultBranch,
+      added: addedFiles,
+      modified: modifiedFiles,
+      removed: removedFiles,
+    })
+  ) {
+    try {
+      await startDocsRefreshWorkflow({
+        repoId: repo.id,
+        orgId: repo.orgId,
+        repoFullName: repo.fullName,
+        commitSha,
+        branch: currentDefaultBranch,
+        installationId,
+        affectedFiles: changedFiles,
+      });
+    } catch (error) {
+      console.error(`Failed to start docs refresh workflow for repo ${repo.id}:`, error);
+    }
   }
 
   return {

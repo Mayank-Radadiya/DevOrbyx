@@ -44,6 +44,12 @@ from app.activities.dependency_scanning import (
     persist_vulnerabilities_activity,
     query_osv_batch_activity,
 )
+)
+from app.activities.docs_refresh import (
+    commit_docs_patch_activity,
+    create_docs_pr_activity,
+    synthesize_docs_patch_activity,
+)
 from app.activities.email_activities import send_email_gate_notification_activity
 from app.activities.embedding_activities import (
     chunk_codebase_activity,
@@ -188,6 +194,7 @@ from app.workflows.custom_rule_scan_workflow import CustomRuleScanWorkflow
 from app.workflows.data_export_workflow import DataExportWorkflow
 from app.workflows.deletion_workflow import OrganizationDeletionWorkflow
 from app.workflows.dependency_scanning_workflow import DependencyScanWorkflow
+from app.workflows.docs_refresh_workflow import DocsRefreshWorkflow
 from app.workflows.incremental_ingestion import IncrementalIngestWorkflow
 from app.workflows.ingestion import RepoIngestionWorkflow
 from app.workflows.ingestion_workflow import RepositoryIngestionWorkflow
@@ -313,6 +320,9 @@ ALL_INGESTION_ACTIVITIES: list[Any] = [
     fetch_active_custom_rules_activity,
     scan_diff_for_custom_rules_activity,
     persist_custom_rule_violations_activity,
+    synthesize_docs_patch_activity,
+    commit_docs_patch_activity,
+    create_docs_pr_activity,
     fetch_and_filter_activity,
     chunk_codebase_activity,
     embed_and_upsert_activity,
@@ -364,6 +374,7 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
     DependencyScanWorkflow,
     SecretScanWorkflow,
     CustomRuleScanWorkflow,
+    DocsRefreshWorkflow,
     RepositoryIndexWorkflow,
     IncrementalIndexWorkflow,
     LogRetentionWorkflow,
