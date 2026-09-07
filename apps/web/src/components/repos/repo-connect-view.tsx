@@ -81,8 +81,9 @@ function GitHubIcon({ className }: { className?: string }) {
 const REQUIRED_PERMISSIONS = [
   {
     name: "Repository Contents",
-    level: "Read-only",
-    purpose: "Constructs AST symbol trees, dependency graphs, and multi-file semantic maps.",
+    level: "Read & Write",
+    purpose:
+      "Reads code for analysis and pushes branches/commits for automated AI fixes (matches the GitHub App's registered Contents scope).",
     icon: FileCode2,
   },
   {
