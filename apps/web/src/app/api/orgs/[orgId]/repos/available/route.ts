@@ -53,11 +53,11 @@ export const GET = withRole("maintainer", async (_req: NextRequest, { orgId }) =
     );
 
     // 4. Exclude repositories already activated for this organization (server-side filter)
+    // No row limit: capping this set would leak already-active repos as "available".
     const activeRepoRows = await db
       .select({ githubRepoId: repos.githubRepoId })
       .from(repos)
-      .where(and(eq(repos.orgId, orgId), eq(repos.isActive, true)))
-      .limit(1000);
+      .where(and(eq(repos.orgId, orgId), eq(repos.isActive, true)));
     const activeRepoIds = new Set(activeRepoRows.map((row) => String(row.githubRepoId)));
 
     // 5. Map to clean response format

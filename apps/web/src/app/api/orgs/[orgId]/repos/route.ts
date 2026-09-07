@@ -111,6 +111,23 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
       );
     }
 
+    // 2.5. Cross-org guard: github_repo_id is globally unique — a row owned by a
+    // different org must never be overwritten via upsert (would steal the repo).
+    const [foreignRepo] = await db
+      .select({ id: repos.id, orgId: repos.orgId })
+      .from(repos)
+      .where(eq(repos.githubRepoId, targetGithubRepoId))
+      .limit(1);
+
+    if (foreignRepo && foreignRepo.orgId !== orgId) {
+      return NextResponse.json(
+        {
+          error: "Conflict: Repository is already connected to a different organization",
+        },
+        { status: 409 }
+      );
+    }
+
     // 3. Plan Enforcement: Check if organization has reached maxRepos limit
     const [existingRepo] = await db
       .select({ id: repos.id, isActive: repos.isActive })
