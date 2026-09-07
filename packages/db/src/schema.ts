@@ -486,6 +486,43 @@ export type CodeMetric = InferSelectModel<typeof codeMetrics>;
 export type NewCodeMetric = InferInsertModel<typeof codeMetrics>;
 
 /**
+ * ROI Metrics table — One row per AI-assisted merged PR capturing the actual
+ * AI inference cost and estimated human-hours saved for ROI reporting
+ * (Task 197). Written by the PR-merge webhook path; upserted idempotently on
+ * (repo_id, pr_number).
+ */
+export const roiMetrics = pgTable(
+  "roi_metrics",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    prNumber: integer("pr_number").notNull(),
+    prTitle: text("pr_title").default("").notNull(),
+    mergedAt: timestamp("merged_at", { withTimezone: true, mode: "date" }),
+    runId: uuid("run_id").references(() => runs.id, { onDelete: "set null" }),
+    issueId: uuid("issue_id").references(() => issues.id, { onDelete: "set null" }),
+    aiCostUsd: numeric("ai_cost_usd", { precision: 10, scale: 6 }).default("0.000000").notNull(),
+    humanHoursSaved: numeric("human_hours_saved", { precision: 8, scale: 2 }),
+    hourlyRateUsd: numeric("hourly_rate_usd", { precision: 10, scale: 2 })
+      .default("150.00")
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique("roi_metrics_repo_id_pr_number_unique").on(t.repoId, t.prNumber),
+    index("roi_metrics_repo_id_idx").on(t.repoId),
+    index("roi_metrics_created_at_idx").on(t.createdAt),
+  ]
+);
+
+export type RoiMetric = InferSelectModel<typeof roiMetrics>;
+export type NewRoiMetric = InferInsertModel<typeof roiMetrics>;
+
+/**
  * Incident Status ENUM — Lifecycle stages of a production outage or incident.
  */
 export const incidentStatusEnum = pgEnum("incident_status", [
@@ -2072,6 +2109,7 @@ export const reposRelations = relations(repos, ({ one, many }) => ({
   leadTimes: many(leadTimes),
   incidents: many(incidents),
   codeMetrics: many(codeMetrics),
+  roiMetrics: many(roiMetrics),
   ciFailures: many(ciFailures),
   pullRequests: many(pullRequests),
 }));
@@ -2094,6 +2132,13 @@ export const leadTimesRelations = relations(leadTimes, ({ one }) => ({
 export const codeMetricsRelations = relations(codeMetrics, ({ one }) => ({
   repo: one(repos, {
     fields: [codeMetrics.repoId],
+    references: [repos.id],
+  }),
+}));
+
+export const roiMetricsRelations = relations(roiMetrics, ({ one }) => ({
+  repo: one(repos, {
+    fields: [roiMetrics.repoId],
     references: [repos.id],
   }),
 }));
@@ -2609,6 +2654,12 @@ export const insertCodeMetricSchema = createInsertSchema(codeMetrics);
 export const selectCodeMetricSchema = createSelectSchema(codeMetrics);
 export type InsertCodeMetric = InferInsertModel<typeof codeMetrics>;
 export type SelectCodeMetric = InferSelectModel<typeof codeMetrics>;
+
+// ROI Metrics (Task 197)
+export const insertRoiMetricSchema = createInsertSchema(roiMetrics);
+export const selectRoiMetricSchema = createSelectSchema(roiMetrics);
+export type InsertRoiMetric = InferInsertModel<typeof roiMetrics>;
+export type SelectRoiMetric = InferSelectModel<typeof roiMetrics>;
 
 // CI Failures (Task 185)
 export const ciFailureStatusZodSchema = z.enum(ciFailureStatusEnum.enumValues);

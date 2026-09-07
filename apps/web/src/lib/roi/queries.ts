@@ -1,5 +1,5 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
-import { issues, pullRequests, readDb, repos, runs } from "@/db";
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { issues, readDb, repos, roiMetrics, runs } from "@/db";
 import { isValidUuid } from "../rbac";
 import {
   calculateDevHoursSaved,
@@ -52,7 +52,7 @@ function emptyBreakdown(orgId: string): RoiPrBreakdown {
   };
 }
 
-function toDifficulty(value: unknown): RoiDifficulty {
+export function toDifficulty(value: unknown): RoiDifficulty {
   if (value === "easy" || value === "medium" || value === "hard") return value;
   return "unknown";
 }
@@ -81,9 +81,40 @@ export function backfillWeeklyTrend(points: RoiWeeklyPoint[], weeks = 8): RoiWee
 }
 
 /**
- * Per-PR ROI breakdown for one org. All PR reads join `repos` and filter
- * `repos.orgId` — never trust a caller-supplied org id on the PR row itself.
- * Pure Task 197 math runs server-side; the UI consumes rows only.
+ * Median issue-creation → issue-close seconds for closed non-AI issues at one
+ * difficulty in this org. Null when the cohort is empty. Non-AI = no linked
+ * run row. Shared by the merge-time writer and the read path so both agree.
+ */
+export async function getBaselineMedianSeconds(
+  orgId: string,
+  difficulty: "easy" | "medium" | "hard"
+): Promise<number | null> {
+  const cohort = await readDb
+    .select({
+      createdAt: issues.createdAt,
+      closedAt: issues.closedAt,
+      aiTriage: issues.aiTriage,
+    })
+    .from(issues)
+    .innerJoin(repos, eq(issues.repoId, repos.id))
+    .leftJoin(runs, eq(runs.issueId, issues.id))
+    .where(and(eq(repos.orgId, orgId), eq(issues.state, "closed"), isNull(runs.id)))
+    .limit(500);
+  const seconds = cohort
+    .filter(
+      (row) =>
+        row.createdAt &&
+        row.closedAt &&
+        toDifficulty((row.aiTriage as { difficulty?: unknown } | null)?.difficulty) === difficulty
+    )
+    .map((row) => calculateTimeToResolutionSeconds(row.createdAt, row.closedAt as Date));
+  return calculateMedianSeconds(seconds);
+}
+
+/**
+ * Per-PR ROI breakdown for one org, read from persisted `roi_metrics` rows
+ * (Task 197). All reads join `repos` and filter `repos.orgId` — never trust
+ * a caller-supplied org id on the metric row itself.
  */
 export async function getOrgRoiPrBreakdown({
   orgId,
@@ -95,132 +126,65 @@ export async function getOrgRoiPrBreakdown({
   if (!isValidUuid(orgId)) return emptyBreakdown(orgId);
   const rowLimit = Number.isFinite(limit) && limit > 0 ? Math.min(Math.floor(limit), 100) : 50;
 
-  // 1. Merged AI-assisted PRs for this org (tenant-scoped via repos join).
-  const aiPrs = await readDb
+  // 1. Persisted ROI rows for this org (tenant-scoped via repos join).
+  const metricRows = await readDb
     .select({
-      prId: pullRequests.id,
-      prNumber: pullRequests.prNumber,
-      title: pullRequests.title,
-      mergedAt: pullRequests.mergedAt,
-      prCreatedAt: pullRequests.createdAt,
-      issueId: pullRequests.issueId,
-      runId: pullRequests.runId,
+      prId: roiMetrics.id,
+      prNumber: roiMetrics.prNumber,
+      prTitle: roiMetrics.prTitle,
+      mergedAt: roiMetrics.mergedAt,
+      issueId: roiMetrics.issueId,
+      aiCostUsd: roiMetrics.aiCostUsd,
+      humanHoursSaved: roiMetrics.humanHoursSaved,
       repoName: repos.fullName,
+      issueCreatedAt: issues.createdAt,
+      aiTriage: issues.aiTriage,
     })
-    .from(pullRequests)
-    .innerJoin(repos, eq(pullRequests.repoId, repos.id))
-    .where(
-      and(
-        eq(repos.orgId, orgId),
-        eq(pullRequests.merged, true),
-        eq(pullRequests.isAiAssisted, true)
-      )
-    )
-    .orderBy(desc(pullRequests.mergedAt))
+    .from(roiMetrics)
+    .innerJoin(repos, eq(roiMetrics.repoId, repos.id))
+    .leftJoin(issues, eq(roiMetrics.issueId, issues.id))
+    .where(eq(repos.orgId, orgId))
+    .orderBy(desc(roiMetrics.mergedAt))
     .limit(rowLimit);
 
-  if (aiPrs.length === 0) return emptyBreakdown(orgId);
+  if (metricRows.length === 0) return emptyBreakdown(orgId);
 
-  // 2. Batch linked issues (createdAt + triage difficulty) and run costs.
-  const issueIds = [...new Set(aiPrs.map((r) => r.issueId).filter((v): v is string => !!v))];
-  const runIds = [...new Set(aiPrs.map((r) => r.runId).filter((v): v is string => !!v))];
-  const [issueRows, runRows] = await Promise.all([
-    issueIds.length
-      ? readDb
-          .select({ id: issues.id, createdAt: issues.createdAt, aiTriage: issues.aiTriage })
-          .from(issues)
-          .where(inArray(issues.id, issueIds))
-      : [],
-    runIds.length
-      ? readDb
-          .select({ id: runs.id, totalCost: runs.totalCost })
-          .from(runs)
-          .where(inArray(runs.id, runIds))
-      : [],
-  ]);
-  const issueById = new Map(issueRows.map((r) => [r.id, r]));
-  const costByRunId = new Map(runRows.map((r) => [r.id, Number(r.totalCost) || 0]));
-
-  // 3. Baseline cohort: non-AI merged PRs + linked issue dates, grouped by difficulty.
-  const baselinePrs = await readDb
-    .select({
-      mergedAt: pullRequests.mergedAt,
-      issueId: pullRequests.issueId,
-    })
-    .from(pullRequests)
-    .innerJoin(repos, eq(pullRequests.repoId, repos.id))
-    .where(
-      and(
-        eq(repos.orgId, orgId),
-        eq(pullRequests.merged, true),
-        eq(pullRequests.isAiAssisted, false)
-      )
-    )
-    .orderBy(desc(pullRequests.mergedAt))
-    .limit(500);
-  const baselineIssueIds = [
-    ...new Set(baselinePrs.map((r) => r.issueId).filter((v): v is string => !!v)),
-  ];
-  const baselineIssues = baselineIssueIds.length
-    ? await readDb
-        .select({ id: issues.id, createdAt: issues.createdAt, aiTriage: issues.aiTriage })
-        .from(issues)
-        .where(inArray(issues.id, baselineIssueIds))
-    : [];
-  const baselineIssueById = new Map(baselineIssues.map((r) => [r.id, r]));
-  const cohortByDifficulty = new Map<RoiDifficulty, number[]>([
-    ["easy", []],
-    ["medium", []],
-    ["hard", []],
-  ]);
-  for (const pr of baselinePrs) {
-    if (!pr.mergedAt || !pr.issueId) continue;
-    const issue = baselineIssueById.get(pr.issueId);
-    if (!issue?.createdAt) continue;
-    const diff = toDifficulty((issue.aiTriage as { difficulty?: unknown } | null)?.difficulty);
-    if (diff === "unknown") continue; // same-difficulty comparison only
-    cohortByDifficulty
-      .get(diff)
-      ?.push(calculateTimeToResolutionSeconds(issue.createdAt, pr.mergedAt));
+  // 2. Baselines per difficulty present (usually 1 query, cached per call).
+  const baselineCache = new Map<RoiDifficulty, number | null>();
+  async function baselineFor(difficulty: RoiDifficulty): Promise<number | null> {
+    if (difficulty === "unknown") return null;
+    if (!baselineCache.has(difficulty)) {
+      baselineCache.set(difficulty, await getBaselineMedianSeconds(orgId, difficulty));
+    }
+    return baselineCache.get(difficulty) ?? null;
   }
-  const medianByDifficulty = new Map<RoiDifficulty, number | null>([
-    ["easy", calculateMedianSeconds(cohortByDifficulty.get("easy") ?? [])],
-    ["medium", calculateMedianSeconds(cohortByDifficulty.get("medium") ?? [])],
-    ["hard", calculateMedianSeconds(cohortByDifficulty.get("hard") ?? [])],
-    ["unknown", null],
-  ]);
 
-  // 4. Per-PR rows via Task 197 math.
-  const rows: RoiPrRow[] = aiPrs
-    .filter((pr) => pr.mergedAt)
-    .map((pr) => {
-      const issue = pr.issueId ? issueById.get(pr.issueId) : undefined;
-      const difficulty = toDifficulty(
-        (issue?.aiTriage as { difficulty?: unknown } | null)?.difficulty
-      );
-      const startAt = issue?.createdAt ?? pr.prCreatedAt;
-      const aiSeconds = startAt
-        ? calculateTimeToResolutionSeconds(startAt, pr.mergedAt as Date)
-        : 0;
-      const baselineSeconds = medianByDifficulty.get(difficulty) ?? null;
-      const hoursSaved = calculateDevHoursSaved(aiSeconds, baselineSeconds);
-      return {
-        prId: pr.prId,
-        repoName: pr.repoName ?? "Unknown",
-        prNumber: pr.prNumber,
-        title: pr.title,
-        difficulty,
-        aiSeconds,
-        baselineSeconds,
-        hoursSaved,
-        costUsd: (pr.runId ? costByRunId.get(pr.runId) : undefined) ?? 0,
-        mergedAt:
-          (pr.mergedAt as Date) instanceof Date
-            ? (pr.mergedAt as Date).toISOString()
-            : String(pr.mergedAt),
-        hasSufficientBaseline: hoursSaved !== null,
-      };
+  // 3. Rows: persisted cost/savings win; fall back to live math when the row
+  // predates a field (e.g. backfilled rows without hours saved).
+  const rows: RoiPrRow[] = [];
+  for (const m of metricRows) {
+    if (!m.mergedAt) continue;
+    const mergedAt = m.mergedAt as Date;
+    const difficulty = toDifficulty((m.aiTriage as { difficulty?: unknown } | null)?.difficulty);
+    const aiSeconds =
+      m.issueCreatedAt != null ? calculateTimeToResolutionSeconds(m.issueCreatedAt, mergedAt) : 0;
+    const baselineSeconds = await baselineFor(difficulty);
+    const persistedHours = m.humanHoursSaved == null ? null : Number(m.humanHoursSaved);
+    const hoursSaved = persistedHours ?? calculateDevHoursSaved(aiSeconds, baselineSeconds);
+    rows.push({
+      prId: m.prId,
+      repoName: m.repoName ?? "Unknown",
+      prNumber: m.prNumber,
+      title: m.prTitle || `PR #${m.prNumber}`,
+      difficulty,
+      aiSeconds,
+      baselineSeconds,
+      hoursSaved,
+      costUsd: Number(m.aiCostUsd) || 0,
+      mergedAt: mergedAt instanceof Date ? mergedAt.toISOString() : String(mergedAt),
+      hasSufficientBaseline: (persistedHours ?? hoursSaved) !== null,
     });
+  }
 
   const billable = rows.filter((r) => r.hasSufficientBaseline);
   const totalHoursSaved =
