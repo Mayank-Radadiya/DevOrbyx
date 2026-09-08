@@ -361,8 +361,9 @@ class TestResourceExhaustionIsolation:
         """
         provider, handle, _ = live_adversarial_sandbox
 
-        # Spec was provisioned with memory_mb=128; allocate 500MB
-        cmd = 'python3 -c "b = bytearray(500 * 1024 * 1024)"'
+        # Spec was provisioned with memory_mb=128; allocate 500MB and touch every page
+        # so the cgroup actually charges resident memory (untouched virtual alloc never OOMs).
+        cmd = 'python3 -c "b = bytearray(500 * 1024 * 1024)\nfor i in range(0, len(b), 4096): b[i] = 1\nprint(len(b))"'
         result = await provider.exec(handle, cmd, timeout_s=10)
 
         # 137 = SIGKILL by OOM killer, or MemoryError
