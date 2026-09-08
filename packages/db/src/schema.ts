@@ -370,6 +370,42 @@ export type PullRequest = InferSelectModel<typeof pullRequests>;
 export type NewPullRequest = InferInsertModel<typeof pullRequests>;
 
 /**
+ * PR Negotiation Queue table (Tasks 170-171) — Human review comments on
+ * DevOrbit-created PRs awaiting AI processing. Webhook handler enqueues;
+ * sweep cron / inline worker drains. Dedupe via comment_github_id unique.
+ */
+export const prNegotiationQueue = pgTable(
+  "pr_negotiation_queue",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    prNumber: integer("pr_number").notNull(),
+    commentGithubId: varchar("comment_github_id", { length: 64 }).notNull().unique(),
+    commentBody: text("comment_body").notNull(),
+    commentAuthor: varchar("comment_author", { length: 255 }).notNull(),
+    commentUrl: text("comment_url"),
+    status: varchar("status", { length: 32 }).default("queued").notNull(),
+    runId: uuid("run_id").references(() => runs.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("pr_negotiation_queue_repo_id_status_idx").on(t.repoId, t.status),
+    index("pr_negotiation_queue_status_created_at_idx").on(t.status, t.createdAt),
+  ]
+);
+
+export type PrNegotiationQueueRow = InferSelectModel<typeof prNegotiationQueue>;
+export type NewPrNegotiationQueueRow = InferInsertModel<typeof prNegotiationQueue>;
+
+/**
  * Repository Metrics table — Daily rollup aggregations of AI pull-request reviews,
  * approval rates, and guardrail violations for analytics and insights (Tasks 102, 104).
  */
@@ -927,7 +963,15 @@ export type NewByokKey = InferInsertModel<typeof byokKeys>;
 /**
  * Chunk Type ENUM — Classification of tokenized codebase and knowledge artifacts for RAG search.
  */
-export const chunkTypeEnum = pgEnum("chunk_type", ["code", "issue", "pr", "commit", "doc"]);
+export const chunkTypeEnum = pgEnum("chunk_type", [
+  "code",
+  "issue",
+  "pr",
+  "commit",
+  "doc",
+  // Task 172: reviewer standing rules extracted from PR comments.
+  "standing_rule",
+]);
 
 /**
  * Embeddings table — Vector embeddings repository for the persistent "Project Brain"

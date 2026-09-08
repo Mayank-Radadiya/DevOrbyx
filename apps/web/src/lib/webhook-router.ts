@@ -12,6 +12,11 @@ import {
   type GitHubPullRequestReviewPayload,
 } from "./webhooks/pull_request_review";
 import {
+  handleIssueCommentEvent,
+  handlePullRequestReviewCommentEvent,
+} from "./webhooks/pr_comments";
+import { sweepNegotiationQueue } from "./pr_negotiation";
+import {
   handleDeploymentStatusEvent,
   type GitHubDeploymentStatusPayload,
 } from "./webhooks/deployment_status";
@@ -86,6 +91,24 @@ export async function processWebhookAsync(
     case "pull_request_review":
       // Task 135: review turnaround capture
       await handlePullRequestReviewEvent(payload as unknown as GitHubPullRequestReviewPayload);
+      break;
+    case "pull_request_review_comment":
+      // Tasks 170-172: queue inline review feedback on DevOrbit PRs, drain inline.
+      await handlePullRequestReviewCommentEvent(payload);
+      try {
+        await sweepNegotiationQueue(5);
+      } catch (err) {
+        console.error("[PR Negotiation] inline sweep failed, cron retries:", err);
+      }
+      break;
+    case "issue_comment":
+      // Tasks 170-172: PR-scoped comments only; issue chatter stays on triage path.
+      await handleIssueCommentEvent(payload);
+      try {
+        await sweepNegotiationQueue(5);
+      } catch (err) {
+        console.error("[PR Negotiation] inline sweep failed, cron retries:", err);
+      }
       break;
     case "deployment_status":
       // Task 133: DORA production deployment frequency capture

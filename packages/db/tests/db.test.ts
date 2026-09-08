@@ -202,7 +202,14 @@ describe("@devorbyx/web db schema suite", () => {
     expect(schema.modelProviderEnum).toBeDefined();
     expect(modelProviderEnum.enumValues).toEqual(["anthropic", "openai", "google", "custom"]);
     expect(schema.chunkTypeEnum).toBeDefined();
-    expect(chunkTypeEnum.enumValues).toEqual(["code", "issue", "pr", "commit", "doc"]);
+    expect(chunkTypeEnum.enumValues).toEqual([
+      "code",
+      "issue",
+      "pr",
+      "commit",
+      "doc",
+      "standing_rule",
+    ]);
     expect(schema.notificationTypeEnum).toBeDefined();
     expect(notificationTypeEnum.enumValues).toEqual([
       "success",
