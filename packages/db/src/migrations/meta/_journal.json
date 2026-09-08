@@ -561,6 +561,13 @@
       "when": 1788991000000,
       "tag": "0079_ai_solvability",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1788992000000,
+      "tag": "0080_repo_sponsorship",
+      "breakpoints": true
     }
   ]
 }
