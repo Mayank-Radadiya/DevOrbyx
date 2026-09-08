@@ -2,9 +2,10 @@
  * Task 197: Pure ROI math for AI-assisted merged PRs.
  *
  * Grounded in the org's own historical median time-to-resolution per triage
- * difficulty — never a flat assumed multiplier (cf. the legacy 2.5h heuristic
- * in ../roi-analytics.ts, reserved for the aggregate dashboard until Task 198
- * migrates it onto persisted roi_metrics rows).
+ * difficulty — never a flat assumed multiplier. The legacy 2.5h heuristic
+ * lives in ../roi-analytics.ts for the throughput KPI card only (labeled as
+ * such in the UI); per-PR savings always come from persisted roi_metrics rows
+ * via ./queries.ts getOrgRoiPrBreakdown.
  */
 
 export interface ComputeRoiMetricInput {

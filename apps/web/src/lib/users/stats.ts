@@ -12,9 +12,9 @@ import { db, issues, repos, runs, users } from "@/db";
  *   (modelName != 'unassigned'). Every run is AI-driven; this excludes
  *   rows that never reached model execution.
  *
- * Counts are global and factual. The activity feed redacts repo names the
- * join cannot resolve ("private repository"); deep links into dashboard run
- * pages stay behind the existing auth guard, external PR URLs are public.
+ * Counts are public-repo only (no requester on this path). The activity feed
+ * joins repos with the same public predicate; orphan/private runs drop out.
+ * Deep links into dashboard run pages stay behind the existing auth guard.
  */
 
 export const PROFILE_ACTIVITY_LIMIT = 20;
@@ -84,20 +84,39 @@ export async function getContributorProfileByUsername(
 
   if (!user) return null;
 
+  // Public profile: no requester context, so only public repos count.
+  // Matches Task 191 unauthenticated predicate (isPrivate=false OR NULL).
+  const publicRepo = sql`(${repos.isPrivate} = false OR ${repos.isPrivate} IS NULL)`;
   const triggered = eq(runs.triggeredByUserId, user.id);
-  const completedByUser = and(triggered, eq(runs.status, "completed"));
-  const mergedPr = and(triggered, eq(runs.status, "completed"), isNotNull(runs.prNumber));
+  const publicTriggered = and(triggered, publicRepo);
+  const completedByUser = and(triggered, publicRepo, eq(runs.status, "completed"));
+  const mergedPr = and(
+    triggered,
+    publicRepo,
+    eq(runs.status, "completed"),
+    isNotNull(runs.prNumber)
+  );
 
   const [[runsRow], [issuesRow], [prsRow], [aiPrsRow], rows] = await Promise.all([
-    db.select({ total: count() }).from(runs).where(triggered),
     db
       .select({ total: count() })
       .from(runs)
+      .innerJoin(repos, eq(runs.repoId, repos.id))
+      .where(publicTriggered),
+    db
+      .select({ total: count() })
+      .from(runs)
+      .innerJoin(repos, eq(runs.repoId, repos.id))
       .where(and(completedByUser, isNotNull(runs.issueId))),
-    db.select({ total: count() }).from(runs).where(mergedPr),
     db
       .select({ total: count() })
       .from(runs)
+      .innerJoin(repos, eq(runs.repoId, repos.id))
+      .where(mergedPr),
+    db
+      .select({ total: count() })
+      .from(runs)
+      .innerJoin(repos, eq(runs.repoId, repos.id))
       .where(and(mergedPr, ne(runs.modelName, "unassigned"))),
     db
       .select({
@@ -110,9 +129,9 @@ export async function getContributorProfileByUsername(
         issueTitle: issues.title,
       })
       .from(runs)
-      .leftJoin(repos, eq(runs.repoId, repos.id))
+      .innerJoin(repos, eq(runs.repoId, repos.id))
       .leftJoin(issues, eq(runs.issueId, issues.id))
-      .where(triggered)
+      .where(publicTriggered)
       .orderBy(desc(runs.createdAt))
       .limit(PROFILE_ACTIVITY_LIMIT),
   ]);

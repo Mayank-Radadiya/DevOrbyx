@@ -217,6 +217,9 @@ export const repos = pgTable(
     defaultBranch: varchar("default_branch", { length: 255 }).notNull(),
     isActive: boolean("is_active").default(true).notNull(),
     isPrivate: boolean("is_private").default(false).notNull(),
+    // Tasks 166/169: public discovery opts in via isPrivate=false; sponsors cover compute.
+    isSponsored: boolean("is_sponsored").default(false).notNull(),
+    sponsorOrgId: uuid("sponsor_org_id").references(() => orgs.id, { onDelete: "set null" }),
     aiIssueTriageEnabled: boolean("ai_issue_triage_enabled").default(true).notNull(),
     aiPrReviewEnabled: boolean("ai_pr_review_enabled").default(true).notNull(),
     ingestionStatus: repoIngestionStatusEnum("ingestion_status").default("pending").notNull(),
@@ -226,7 +229,7 @@ export const repos = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
-  (t) => [index("repos_org_id_idx").on(t.orgId)]
+  (t) => [index("repos_org_id_idx").on(t.orgId), index("repos_sponsored_idx").on(t.isSponsored)]
 );
 
 export type RepoIngestionStatus = (typeof repoIngestionStatusEnum.enumValues)[number];
