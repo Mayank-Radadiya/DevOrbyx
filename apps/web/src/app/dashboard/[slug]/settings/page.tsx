@@ -15,7 +15,7 @@ import {
   Database,
   Download,
 } from "lucide-react";
-import { db, orgs, orgMemberships, users, type OrgRole } from "@/db";
+import { db, orgs, orgMemberships, users, slackInstallations, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
 import type { MemberWithUser } from "@/lib/validations/org";
@@ -24,6 +24,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { MembersTable } from "@/components/orgs/members-table";
 import { GitHubIntegrationCard } from "@/components/orgs/github-integration-card";
+import { SlackIntegrationCard } from "@/components/orgs/slack-integration-card";
 import { InstallGitHubAppButton } from "@/components/orgs/install-github-app-button";
 import { DangerZone } from "@/components/settings/danger-zone";
 
@@ -108,6 +109,17 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
     .innerJoin(users, eq(orgMemberships.userId, users.id))
     .where(eq(orgMemberships.orgId, org.id));
 
+  // 3b. Slack workspace link (Task 175) — drives the connector card below.
+  const [slackInstallation] = await db
+    .select({
+      teamName: slackInstallations.teamName,
+      defaultChannelId: slackInstallations.defaultChannelId,
+      defaultChannelName: slackInstallations.defaultChannelName,
+    })
+    .from(slackInstallations)
+    .where(eq(slackInstallations.orgId, org.id))
+    .limit(1);
+
   const members: MemberWithUser[] = rawMembers.map((m) => ({
     id: m.id,
     orgId: m.orgId,
@@ -154,7 +166,6 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
             </div>
           </div>
         </div>
-
         {/* GitHub Integration Card */}
         <GitHubIntegrationCard
           orgId={org.id}
@@ -163,8 +174,13 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
           currentUserRole={currentUserRole}
           githubAppSlug={process.env.NEXT_PUBLIC_GITHUB_APP_SLUG}
         />
-
-        {/* Automated GitHub App Onboarding Card (Task 169) */}
+        {/* Slack Integration Card (Task 175) */}
+        <SlackIntegrationCard
+          orgId={org.id}
+          currentUserRole={currentUserRole}
+          installation={slackInstallation ?? null}
+        />
+        {/* Automated GitHub App Onboarding Card (Task 169) */}{" "}
         <Card
           className="border-border/80 shadow-sm transition-all hover:border-primary/40"
           data-testid="github-app-onboarding-card"
@@ -196,7 +212,6 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
             </div>
           </CardHeader>
         </Card>
-
         {/* Custom AI Guardrails Navigation Card */}
         <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
           <CardHeader className="pb-4">
@@ -223,7 +238,6 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
             </div>
           </CardHeader>
         </Card>
-
         {/* Audit Logs Navigation Card */}
         <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
           <CardHeader className="pb-4">
@@ -250,7 +264,6 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
             </div>
           </CardHeader>
         </Card>
-
         {/* Audit Export Navigation Card (Owner-only download UI) */}
         <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
           <CardHeader className="pb-4">
@@ -277,7 +290,6 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
             </div>
           </CardHeader>
         </Card>
-
         {/* Network Security Navigation Card (Task 119) */}
         <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
           <CardHeader className="pb-4">
@@ -304,7 +316,6 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
             </div>
           </CardHeader>
         </Card>
-
         {/* Custom Policy Rules Navigation Card (Task 132) */}
         <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
           <CardHeader className="pb-4">
@@ -331,7 +342,6 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
             </div>
           </CardHeader>
         </Card>
-
         {/* Outbound Webhooks Navigation Card */}
         <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
           <CardHeader className="pb-4">
@@ -358,7 +368,6 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
             </div>
           </CardHeader>
         </Card>
-
         {/* SCIM 2.0 Directory Sync Navigation Card */}
         <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
           <CardHeader className="pb-4">
@@ -385,7 +394,6 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
             </div>
           </CardHeader>
         </Card>
-
         {/* Audit Log Streaming (SIEM Integration) Navigation Card */}
         <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
           <CardHeader className="pb-4">
@@ -414,7 +422,6 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
             </div>
           </CardHeader>
         </Card>
-
         {/* Data & Retention Navigation Card (Task 149) */}
         <Card className="border-border/80 shadow-sm transition-all hover:border-primary/40">
           <CardHeader className="pb-4">
@@ -441,7 +448,6 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
             </div>
           </CardHeader>
         </Card>
-
         {/* Team Members Card */}
         <Card className="border-border/80 shadow-sm">
           <CardHeader className="pb-4">
@@ -464,7 +470,6 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
             />
           </CardContent>
         </Card>
-
         {/* Danger Zone (Task 182: GDPR/CCPA Automated Deletion) */}
         <DangerZone orgId={org.id} orgSlug={org.slug} currentUserRole={currentUserRole} />
       </div>

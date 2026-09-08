@@ -26,6 +26,15 @@ mock.module("@/lib/audit-logger", () => ({
   logAuditAction: async () => ({ id: "mock_audit_id" }),
 }));
 
+// Task 176: Slack clicker identity. Tests override per-case via memberState.
+export const memberState: { member: { userId: string; role: string } | null } = {
+  member: { userId: "u-maintainer-1", role: "maintainer" },
+};
+mock.module("@/lib/slack/user-mapping", () => ({
+  resolveSlackUserToMember: async () => memberState.member,
+  fetchSlackUserEmail: async () => "alice@example.com",
+}));
+
 const { POST } = await import("../src/app/api/slack/actions/route");
 
 const dbMock = db as unknown as {
@@ -85,6 +94,7 @@ describe("Task 166: POST /api/slack/actions", () => {
 
   beforeEach(() => {
     process.env.SLACK_SIGNING_SECRET = SECRET;
+    memberState.member = { userId: "u-maintainer-1", role: "maintainer" };
     signalState.calls = [];
     signalState.error = null;
     fetchCalls = [];
@@ -197,5 +207,21 @@ describe("Task 166: POST /api/slack/actions", () => {
     expect(JSON.stringify(fetchCalls[0])).toContain(
       "Run is no longer awaiting approval (Current status: cancelled)."
     );
+  });
+
+  it("unmapped clicker gets 403 with buttons stripped, no signal (Task 176)", async () => {
+    memberState.member = null;
+    const res = await POST(signedRequest(buildPayload("approve_gate_a")));
+    expect(res.status).toBe(403);
+    expect(signalState.calls).toHaveLength(0);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(fetchCalls[0])).toContain("Not authorized");
+  });
+
+  it("contributor clicker gets 403, no signal (Task 176)", async () => {
+    memberState.member = { userId: "u-contrib-1", role: "contributor" };
+    const res = await POST(signedRequest(buildPayload("approve_gate_a")));
+    expect(res.status).toBe(403);
+    expect(signalState.calls).toHaveLength(0);
   });
 });

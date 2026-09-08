@@ -101,7 +101,21 @@ export async function processWebhookAsync(
         console.error("[PR Negotiation] inline sweep failed, cron retries:", err);
       }
       break;
-    case "issue_comment":
+    case "issue_comment": {
+      // Task 173: /devorbit approve|reject commands win over negotiation —
+      // a command is an explicit control action, never review feedback.
+      try {
+        const { handleDevorbitCommentCommand } = await import("./github/commands");
+        const cmd = await handleDevorbitCommentCommand(payload);
+        if (cmd.handled) {
+          console.log(
+            `[ChatOps] /devorbit command ${cmd.status}${cmd.reason ? `: ${cmd.reason}` : ""}${deliveryInfo}`
+          );
+          break;
+        }
+      } catch (err) {
+        console.error("[ChatOps] command handling failed, falling through:", err);
+      }
       // Tasks 170-172: PR-scoped comments only; issue chatter stays on triage path.
       await handleIssueCommentEvent(payload);
       try {
@@ -110,6 +124,7 @@ export async function processWebhookAsync(
         console.error("[PR Negotiation] inline sweep failed, cron retries:", err);
       }
       break;
+    }
     case "deployment_status":
       // Task 133: DORA production deployment frequency capture
       await handleDeploymentStatusEvent(payload as unknown as GitHubDeploymentStatusPayload);

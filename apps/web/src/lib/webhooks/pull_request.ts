@@ -4,6 +4,10 @@ import { eq } from "drizzle-orm";
 import { startPRReviewWorkflow } from "@/lib/temporal";
 import { checkAndIncrementUsage, UsageLimitExceededError } from "@/lib/billing/usage";
 
+// Re-exported from its canonical home so existing importers keep working.
+import { isBotAuthor } from "@/lib/github/bots";
+export { isBotAuthor };
+
 export interface GitHubUser {
   login: string;
   id?: number;
@@ -479,14 +483,6 @@ export interface CodeMetricCaptureResult {
   prNumber?: number;
   isRevert?: boolean;
   isBot?: boolean;
-}
-
-/**
- * GitHub App / bot authors always carry the `[bot]` login suffix; human
- * accounts cannot. Covers dependabot[bot], github-actions[bot], renovate[bot], etc.
- */
-export function isBotAuthor(login: string | undefined | null): boolean {
-  return !!login && /\[bot\]$/i.test(login);
 }
 
 /**

@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, prNegotiationQueue, pullRequests, repos } from "@/db";
-import { isBotAuthor } from "./pull_request";
+import { isBotAuthor } from "@/lib/github/bots";
 
 const commentSchema = z.object({
   id: z.union([z.number(), z.string()]),

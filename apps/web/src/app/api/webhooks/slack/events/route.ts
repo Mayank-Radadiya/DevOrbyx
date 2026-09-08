@@ -2,36 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, readDb, users, orgMemberships, repos, slackInstallations, intakeRecords } from "@/db";
 import { verifySlackRequest } from "@/lib/slack/verify";
+import { fetchSlackUserEmail } from "@/lib/slack/user-mapping";
 import { decrypt } from "@/lib/encryption";
 import { hasRequiredRole, isValidUuid } from "@/lib/rbac";
 import { extractIntakeContext } from "@/lib/intake/extractor";
 
 export const dynamic = "force-dynamic";
-
-/**
- * Fetches user email from Slack Web API using the installation's bot token.
- */
-async function fetchSlackUserEmail(botToken: string, slackUserId: string): Promise<string | null> {
-  try {
-    const res = await fetch(
-      `https://slack.com/api/users.info?user=${encodeURIComponent(slackUserId)}`,
-      {
-        headers: { Authorization: `Bearer ${botToken}` },
-      }
-    );
-    if (!res.ok) return null;
-    const data = (await res.json()) as {
-      ok?: boolean;
-      user?: { profile?: { email?: string } };
-    };
-    if (data.ok && data.user?.profile?.email) {
-      return data.user.profile.email.trim().toLowerCase();
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Strips leading/trailing bot mention tags like `<@U123456789>` from message text.
