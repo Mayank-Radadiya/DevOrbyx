@@ -207,8 +207,3 @@ export function withRole(requiredRole: OrgRole, handler: RoleProtectedHandler) {
     }
   };
 }
-
-/**
- * Convenient alias for withRole.
- */
-export const withOrgRole = withRole;

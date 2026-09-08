@@ -1,5 +1,5 @@
 import chalk from "chalk";
-import type { LocalScanResponse } from "./types.js";
+import type { LocalScanResponse } from "@devorbyx/shared-types";
 
 const LABEL = {
   strict: ["CRITICAL", chalk.red],

@@ -2,7 +2,7 @@ import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { auth } from "../src/lib/auth";
 import { resetTelemetryCache, getOpsOverview, OPS_PAGE_LIMIT } from "../src/lib/admin/telemetry";
 import { refreshOpsAction } from "../src/app/admin/overview/actions";
-import { requireSuperAdmin } from "../src/lib/auth/super-admin";
+import { requireSuperAdmin } from "../src/lib/auth-utils";
 import { db, readDb } from "@/db";
 
 type MockDbClient = {
@@ -127,7 +127,7 @@ describe("Task 156: Admin Ops Dashboard", () => {
     resetTelemetryCache();
   });
 
-  it("super-admin.ts re-exports the zero-trust guard (brief canonical path)", () => {
+  it("auth-utils exposes the zero-trust super-admin guard (canonical path)", () => {
     expect(typeof requireSuperAdmin).toBe("function");
   });
 

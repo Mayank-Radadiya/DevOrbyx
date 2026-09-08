@@ -1,7 +1,16 @@
 import { describe, expect, it, beforeEach, afterEach, spyOn } from "bun:test";
 import { NextRequest } from "next/server";
 import { auth } from "../../src/lib/auth";
-import { db, ciFailures, issues, orgs, repos, SYSTEM_ACTOR_EMAIL } from "../../src/db";
+import {
+  db,
+  ciFailures,
+  issues,
+  orgs,
+  repos,
+  runs,
+  prNegotiationQueue,
+  SYSTEM_ACTOR_EMAIL,
+} from "../../src/db";
 import { resetRateLimitStore } from "../../src/lib/rate-limit";
 import { installRedisMocks, resetRedisMocks } from "../setup/redis-mock";
 import * as temporalModule from "../../src/lib/temporal";
@@ -13,14 +22,18 @@ import { dispatchAutoRebase } from "../../src/lib/webhooks/push";
 import { dispatchCiFix } from "../../src/lib/ci/ci-fix-service";
 import { POST as approvePost } from "../../src/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/approve/route";
 import { GET as auditExportGet } from "../../src/app/api/orgs/[orgId]/audit-export/route";
+import { POST as claimPost } from "../../src/app/api/claim/[issueId]/route";
+import ExplorePage from "../../src/app/explore/page";
+import { handlePullRequestReviewCommentEvent } from "../../src/lib/webhooks/pr_comments";
+import { provisionPreview, teardownPreview } from "../../src/lib/preview";
 
 /**
  * Task 200: Phase 2 integration tests (web slice).
  *
  * Covers the API-to-Temporal-to-Database seams for: ChatOps approval,
- * CI-fix dispatch, audit export, PR negotiation webhook, and auto-rebase
- * dispatch. PR preview lifecycle + public claim/sponsored-budget flows have
- * no handlers yet (see BLOCKER notes) and are pinned as skipped contracts.
+ * CI-fix dispatch, audit export, PR negotiation webhook, auto-rebase
+ * dispatch, public claim/sponsored-budget flow, public discovery page,
+ * and PR preview lifecycle (Tasks 160-172 handlers, wired here).
  *
  * Conventions follow tests/integration/api_hardening.test.ts (redis mocks,
  * in-memory rate limit) and tests/ci-fix-dispatch.test.ts (db chain mocks).
@@ -108,9 +121,9 @@ afterEach(() => {
 });
 
 describe("Phase 2: ChatOps approval routes to Temporal signal", () => {
-  // Contract for the missing issue_comment parser (BLOCKER: no
-  // issue_comment handler in webhook-router.ts). When it lands it must emit
-  // this shape; the approve route below is the signal target it must call.
+  // `/devorbit approve <runId>` is parsed by the issue_comment handler in
+  // lib/github/commands.ts (Tasks 173-177); the approve route below is the
+  // signal target it must call.
   const APPROVE_COMMENT_RE = /^\/devorbit\s+approve\s+([0-9a-f-]{36})\s*$/i;
 
   function mockApproveDb(runStatus: string) {
@@ -593,7 +606,83 @@ describe("Phase 2: AI PR negotiation webhook", () => {
     expect(inserted).toHaveLength(0);
   });
 
-  it.skip("BLOCKER: review-comment fix generation + commit push — no negotiation handler exists (pull_request_review.ts only records metrics)", async () => {});
+  function mockNegotiationDb(opts: { aiAssisted: boolean }) {
+    const inserted: Array<{ table: unknown; values: unknown }> = [];
+    let calls = 0;
+    trackSpy(spyOn(db, "select")).mockImplementation((() => {
+      calls++;
+      if (calls === 1) {
+        return {
+          from: () => ({
+            where: () => ({
+              limit: async () => [
+                { id: testRepoId, orgId: testOrgId, fullName: "acme/demo", isActive: true },
+              ],
+            }),
+          }),
+        };
+      }
+      return {
+        from: () => ({
+          where: () => ({
+            limit: async () => [{ id: "pr1", runId: testRunId, isAiAssisted: opts.aiAssisted }],
+          }),
+        }),
+      };
+    }) as never);
+    trackSpy(spyOn(db, "insert")).mockImplementation(((table: unknown) => ({
+      values: (values: unknown) => {
+        inserted.push({ table, values });
+        return {
+          onConflictDoNothing: () => ({ returning: async () => [{ id: "queue1" }] }),
+        };
+      },
+    })) as never);
+    return { inserted };
+  }
+
+  function reviewCommentPayload() {
+    return {
+      action: "created",
+      repository: { id: 987654321 },
+      pull_request: { number: 42 },
+      comment: {
+        id: 555,
+        body: "please fix the null check",
+        user: { login: "reviewer" },
+        html_url: null,
+      },
+    };
+  }
+
+  it("review comment on a DevOrbit PR enqueues negotiation (idempotent comment id)", async () => {
+    const { inserted } = mockNegotiationDb({ aiAssisted: true });
+    const res = await handlePullRequestReviewCommentEvent(reviewCommentPayload() as never);
+
+    expect(res.status).toBe("queued");
+    expect(res.repoId).toBe(testRepoId);
+    expect(res.prNumber).toBe(42);
+    expect(res.queueId).toBe("queue1");
+    const row = inserted.find((c) => c.table === prNegotiationQueue);
+    expect(row).toBeDefined();
+    expect(row!.values).toEqual(
+      expect.objectContaining({
+        commentGithubId: "555",
+        commentBody: "please fix the null check",
+        commentAuthor: "reviewer",
+        status: "queued",
+        runId: testRunId,
+      })
+    );
+  });
+
+  it("review comment on a non-DevOrbit PR is ignored with no enqueue", async () => {
+    const { inserted } = mockNegotiationDb({ aiAssisted: false });
+    const res = await handlePullRequestReviewCommentEvent(reviewCommentPayload() as never);
+
+    expect(res.status).toBe("ignored");
+    expect(inserted).toHaveLength(0);
+  });
 });
 
 describe("Phase 2: auto-rebase dispatch on base movement", () => {
@@ -660,11 +749,294 @@ describe("Phase 2: auto-rebase dispatch on base movement", () => {
 });
 
 describe("Phase 2: public claim flow + sponsored budgets", () => {
-  it.skip("BLOCKER: unauthenticated discovery of AI-solvable issues — no public discovery endpoint exists", async () => {});
-  it.skip("BLOCKER: authenticated claim + sponsored compute budget — no claim/sponsor handler exists", async () => {});
+  function claimReq() {
+    return new NextRequest(`http://localhost:3000/api/claim/${testIssueId}`, { method: "POST" });
+  }
+  function claimParams(issueId: string = testIssueId) {
+    return { params: Promise.resolve({ issueId }) };
+  }
+
+  /** db.select call shapes used by POST /api/claim/[issueId]. */
+  function mockClaimDb(opts: { isPrivate: boolean; activeRun: unknown | null }) {
+    const updates: Array<{ table: unknown; values: unknown }> = [];
+    let calls = 0;
+    trackSpy(spyOn(db, "select")).mockImplementation((() => {
+      calls++;
+      if (calls === 1) {
+        return {
+          from: () => ({
+            innerJoin: () => ({
+              where: () => ({
+                limit: async () => [
+                  {
+                    issueId: testIssueId,
+                    issueTitle: "Add login",
+                    issueBody: "body",
+                    repoId: testRepoId,
+                    orgId: testOrgId,
+                    isActive: true,
+                    isPrivate: opts.isPrivate,
+                  },
+                ],
+              }),
+            }),
+          }),
+        };
+      }
+      if (calls === 2) {
+        return {
+          from: () => ({
+            where: () => ({
+              orderBy: () => ({ limit: async () => (opts.activeRun ? [opts.activeRun] : []) }),
+            }),
+          }),
+        };
+      }
+      return {
+        from: () => ({
+          where: () => ({ limit: async () => [{ githubUsername: "owner" }] }),
+        }),
+      };
+    }) as never);
+    trackSpy(spyOn(db, "update")).mockImplementation(((table: unknown) => ({
+      set: (values: unknown) => ({
+        where: async () => {
+          updates.push({ table, values });
+          return [];
+        },
+      }),
+    })) as never);
+    trackSpy(spyOn(db, "insert")).mockImplementation((() => ({
+      values: () => ({ returning: async () => [{ id: testRunId }] }),
+    })) as never);
+    return { updates };
+  }
+
+  it("unauthenticated claim is 401 before touching claim logic", async () => {
+    trackSpy(spyOn(authApi, "getSession")).mockResolvedValue(null as never);
+    const startSpy = trackSpy(
+      spyOn(temporalModule, "startRunWorkflow").mockResolvedValue(undefined as never)
+    );
+
+    const res = await claimPost(claimReq(), claimParams());
+    expect(res.status).toBe(401);
+    expect(startSpy).not.toHaveBeenCalled();
+  });
+
+  it("malformed issue id is 400 with no DB existence leak", async () => {
+    mockSession();
+    const res = await claimPost(claimReq(), claimParams("not-a-uuid"));
+    expect(res.status).toBe(400);
+  });
+
+  it("private repo claims 404 indistinguishably (no name leak)", async () => {
+    mockSession();
+    mockClaimDb({ isPrivate: true, activeRun: null });
+    const startSpy = trackSpy(
+      spyOn(temporalModule, "startRunWorkflow").mockResolvedValue(undefined as never)
+    );
+
+    const res = await claimPost(claimReq(), claimParams());
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body).toEqual({ error: "Issue not found" });
+    expect(JSON.stringify(body)).not.toContain("acme");
+    expect(startSpy).not.toHaveBeenCalled();
+  });
+
+  it("public claim assigns the issue and starts the standard workflow (deterministic id)", async () => {
+    mockSession();
+    const { updates } = mockClaimDb({ isPrivate: false, activeRun: null });
+    const startSpy = trackSpy(
+      spyOn(temporalModule, "startRunWorkflow").mockResolvedValue({
+        workflowId: `run-issue-${testIssueId}`,
+      } as never)
+    );
+    const auditSpy = trackSpy(
+      spyOn(auditModule, "logAuditAction").mockResolvedValue({ id: "audit_1" } as never)
+    );
+
+    const res = await claimPost(claimReq(), claimParams());
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ success: true, runId: testRunId });
+
+    // Deterministic workflow id + duplicate rejection (Task 155 guard).
+    expect(startSpy).toHaveBeenCalledTimes(1);
+    expect(startSpy.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        issueId: testIssueId,
+        workflowId: `run-issue-${testIssueId}`,
+        workflowIdReusePolicy:
+          temporalModule.WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
+      })
+    );
+    // Issue assigned to the claimer.
+    expect(updates[0].values).toEqual(
+      expect.objectContaining({ assigneeUserId: ownerUserId, assigneeGithubUsername: "owner" })
+    );
+    // Audit trail asserted.
+    expect(auditSpy).toHaveBeenCalledTimes(1);
+    expect(auditSpy.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ action: "issue.claimed", targetId: testIssueId })
+    );
+  });
+
+  it("second claim while a run is active is 409 with no new workflow", async () => {
+    mockSession();
+    mockClaimDb({ isPrivate: false, activeRun: { id: "other-run", status: "executing" } });
+    const startSpy = trackSpy(
+      spyOn(temporalModule, "startRunWorkflow").mockResolvedValue(undefined as never)
+    );
+
+    const res = await claimPost(claimReq(), claimParams());
+    expect(res.status).toBe(409);
+    expect(startSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("Phase 2: public discovery page (no sign-in to browse)", () => {
+  function mockExploreDb() {
+    let calls = 0;
+    trackSpy(spyOn(db, "select")).mockImplementation((() => {
+      calls++;
+      if (calls === 1) {
+        return {
+          from: () => ({
+            where: () => ({
+              orderBy: () => ({
+                limit: async () => [
+                  { id: "r1", fullName: "acme/demo", isSponsored: true },
+                  { id: "r2", fullName: "acme/docs", isSponsored: false },
+                ],
+              }),
+            }),
+          }),
+        };
+      }
+      const issueRows =
+        calls === 2
+          ? [{ aiSolvability: { score: "high" } }, { aiSolvability: null }]
+          : [{ aiSolvability: { score: "low" } }];
+      return { from: () => ({ where: () => ({ limit: async () => issueRows }) }) };
+    }) as never);
+  }
+
+  function findAll(
+    node: unknown,
+    pred: (n: Record<string, unknown>) => boolean
+  ): Array<Record<string, unknown>> {
+    const out: Array<Record<string, unknown>> = [];
+    const seen = new Set<unknown>();
+    const walk = (n: unknown) => {
+      if (!n || typeof n !== "object") return;
+      if (seen.has(n)) return;
+      seen.add(n);
+      if (Array.isArray(n)) {
+        n.forEach(walk);
+        return;
+      }
+      const rec = n as Record<string, unknown>;
+      if (rec.props && typeof rec.props === "object") {
+        if (pred(rec)) out.push(rec);
+        walk((rec.props as Record<string, unknown>).children);
+      }
+    };
+    walk(node);
+    return out;
+  }
+
+  /** Cycle-safe text extraction from a React element tree. */
+  function treeText(node: unknown): string {
+    const parts: string[] = [];
+    const seen = new Set<unknown>();
+    const walk = (n: unknown) => {
+      if (typeof n === "string" || typeof n === "number") {
+        parts.push(String(n));
+        return;
+      }
+      if (!n || typeof n !== "object") return;
+      if (seen.has(n)) return;
+      seen.add(n);
+      if (Array.isArray(n)) {
+        n.forEach(walk);
+        return;
+      }
+      const props = (n as Record<string, unknown>).props;
+      if (props && typeof props === "object") walk((props as Record<string, unknown>).children);
+    };
+    walk(node);
+    return parts.join(" ");
+  }
+
+  it("lists public repos with solvable counts + sponsored badge, no auth needed", async () => {
+    mockExploreDb();
+    const el = await ExplorePage({ searchParams: Promise.resolve({ q: "", difficulty: "all" }) });
+
+    const flat = treeText(el);
+    expect(flat).toContain("acme/demo");
+    expect(flat).toContain("acme/docs");
+    expect(flat).toContain("Sponsored compute");
+    expect(flat).toContain("AI-solvable");
+
+    const grids = findAll(
+      el,
+      (n) => (n.props as Record<string, unknown>)["data-testid"] === "explore-grid"
+    );
+    expect(grids).toHaveLength(1);
+    const cards = (grids[0].props as Record<string, unknown>).children;
+    expect(Array.isArray(cards) ? cards.length : 0).toBe(2);
+  });
+
+  it("difficulty filter keeps only repos with high-solvability issues", async () => {
+    mockExploreDb();
+    const el = await ExplorePage({ searchParams: Promise.resolve({ q: "", difficulty: "high" }) });
+
+    const grids = findAll(
+      el,
+      (n) => (n.props as Record<string, unknown>)["data-testid"] === "explore-grid"
+    );
+    const cards = (grids[0].props as Record<string, unknown>).children;
+    const list = Array.isArray(cards) ? cards : [cards];
+    expect(list).toHaveLength(1);
+    expect(treeText(list[0])).toContain("acme/demo");
+  });
 });
 
 describe("Phase 2: PR preview lifecycle", () => {
-  it.skip("BLOCKER: preview provisioning on PR open — no preview environment handler exists", async () => {});
-  it.skip("BLOCKER: preview auto-teardown on PR close — no preview environment handler exists", async () => {});
+  function mockPreviewUpdate() {
+    const updates: Array<{ table: unknown; values: unknown }> = [];
+    trackSpy(spyOn(db, "update")).mockImplementation(((table: unknown) => ({
+      set: (values: unknown) => ({
+        where: async () => {
+          updates.push({ table, values });
+          return [];
+        },
+      }),
+    })) as never);
+    return { updates };
+  }
+
+  it("provisioning reserves a deterministic URL and marks the run active", async () => {
+    const { updates } = mockPreviewUpdate();
+    const res = await provisionPreview(testRunId, "devorbyx/fix-a");
+
+    expect(res.url).toContain("/p/d1111111");
+    const row = updates.find((u) => u.table === runs);
+    expect(row).toBeDefined();
+    expect(row!.values).toEqual(
+      expect.objectContaining({ previewUrl: res.url, previewStatus: "active" })
+    );
+  });
+
+  it("teardown on PR close clears the URL and marks the run torn down", async () => {
+    const { updates } = mockPreviewUpdate();
+    const res = await teardownPreview(testRunId, "closed");
+
+    expect(res).toEqual({ runId: testRunId, reason: "closed" });
+    const row = updates.find((u) => u.table === runs);
+    expect(row).toBeDefined();
+    expect(row!.values).toEqual(
+      expect.objectContaining({ previewStatus: "torn_down", previewUrl: null })
+    );
+  });
 });

@@ -3,7 +3,7 @@ import { apiFetch } from "../utils/api.js";
 import { loadConfig, resolveBaseUrl } from "../utils/config.js";
 import { getBranch, getDiff, parseDiff, preparePayload } from "../utils/git.js";
 import { renderResult } from "../render.js";
-import type { LocalScanResponse } from "../types.js";
+import type { LocalScanResponse } from "@devorbyx/shared-types";
 
 export interface ScanIo {
   log(m: string): void;
