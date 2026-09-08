@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, notInArray } from "drizzle-orm";
 import { db, repos, runs } from "@/db";
 import { withRole, type RouteParams } from "@/lib/api-middlewares";
 import { isValidUuid } from "@/lib/rbac";
-import { startRunWorkflow } from "@/lib/temporal";
+import { startRunWorkflow, TERMINAL_RUN_STATUS_LIST, WorkflowIdReusePolicy } from "@/lib/temporal";
 import { createRunSchema } from "@/lib/validations/run";
 import { logAuditAction } from "@/lib/audit-logger";
 import { checkMultiRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
@@ -71,6 +71,32 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
       );
     }
 
+    // Task 155: pre-flight idempotency guard for issue-bound runs (mirrors plan route).
+    // Prevents duplicate concurrent workflows when two clients race run creation.
+    const issueId = parsed.data.issueId ?? null;
+    if (issueId) {
+      const [activeRun] = await db
+        .select({ id: runs.id, status: runs.status })
+        .from(runs)
+        .where(
+          and(eq(runs.issueId, issueId), notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST]))
+        )
+        .orderBy(desc(runs.createdAt))
+        .limit(1);
+
+      if (activeRun) {
+        return NextResponse.json(
+          {
+            error: `An active run is already in progress for this issue (current status: ${activeRun.status})`,
+            run_id: activeRun.id,
+            runId: activeRun.id,
+            status: activeRun.status,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const [run] = await db
       .insert(runs)
       .values({
@@ -81,15 +107,54 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
       })
       .returning({ id: runs.id });
 
-    const handle = await startRunWorkflow({
-      runId: run.id,
-      repoId: targetRepoId,
-      orgId,
-      title: parsed.data.title,
-      body: parsed.data.body,
-      issueId: parsed.data.issueId ?? undefined,
-      triggeredByUserId: user.id,
-    });
+    let handle;
+    try {
+      handle = await startRunWorkflow({
+        runId: run.id,
+        repoId: targetRepoId,
+        orgId,
+        title: parsed.data.title,
+        body: parsed.data.body,
+        issueId: parsed.data.issueId ?? undefined,
+        workflowId: issueId ? `run-issue-${issueId}` : undefined,
+        workflowIdReusePolicy: WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
+        triggeredByUserId: user.id,
+      });
+    } catch (temporalErr: unknown) {
+      await db
+        .delete(runs)
+        .where(eq(runs.id, run.id))
+        .catch(() => {});
+
+      const terr = temporalErr as { name?: string; message?: string };
+      const isAlreadyStarted =
+        terr?.name === "WorkflowExecutionAlreadyStartedError" ||
+        terr?.message?.includes("WorkflowExecutionAlreadyStartedError") ||
+        terr?.message?.includes("already started");
+
+      if (isAlreadyStarted) {
+        const [inProgressRun] = await db
+          .select({ id: runs.id, status: runs.status })
+          .from(runs)
+          .where(
+            and(eq(runs.issueId, issueId!), notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST]))
+          )
+          .orderBy(desc(runs.createdAt))
+          .limit(1);
+
+        return NextResponse.json(
+          {
+            error: "A workflow execution is already active for this issue",
+            run_id: inProgressRun?.id ?? run.id,
+            runId: inProgressRun?.id ?? run.id,
+            status: inProgressRun?.status ?? "active",
+          },
+          { status: 409 }
+        );
+      }
+
+      throw temporalErr;
+    }
 
     await db.update(runs).set({ temporalWorkflowId: handle.workflowId }).where(eq(runs.id, run.id));
 
