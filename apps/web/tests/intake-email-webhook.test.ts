@@ -285,4 +285,119 @@ describe("Task 179: Inbound Email Webhook (/api/webhooks/inbound-email)", () => 
     expect(res.status).toBe(400);
     expect(insertedRecords.length).toBe(0);
   });
+
+  it("Duplicate Delivery: same source message id returns 200 duplicate without second insert", async () => {
+    global.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  title: "Retry storm",
+                  description: "same message delivered twice",
+                  likely_repo: "acme/backend-api",
+                  referenced_files: [],
+                  referenced_errors: [],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )) as unknown as typeof fetch;
+
+    // Overlay: intake_records lookup finds the already-stored message,
+    // all other tables behave like the base mock above.
+    const dupSpy = trackedSpyOn(readDb, "select").mockImplementation(((_fields: any) => ({
+      from: (table: any) => {
+        let tableName = "";
+        try {
+          tableName = getTableName(table);
+        } catch {
+          tableName = "";
+        }
+        if (tableName === "intake_records") {
+          return {
+            where: () => ({
+              limit: () => Promise.resolve([{ id: mockRecordId, status: "pending" }]),
+            }),
+          };
+        }
+        return {
+          innerJoin: () => ({
+            where: () => Promise.resolve([{ ...membershipRow, role: userRole }]),
+          }),
+          where: () => {
+            const rows =
+              tableName === "users" ? [knownUser] : tableName === "repos" ? [mockRepo] : [];
+            const p = Promise.resolve(rows);
+            return Object.assign(p, { limit: () => Promise.resolve(rows.slice(0, 1)) });
+          },
+        };
+      },
+    })) as any);
+
+    const emailPayload = {
+      from: "dedup-probe@company.com",
+      to: ["intake@devorbit.io"],
+      subject: "Retry storm",
+      text: "same message delivered twice",
+      email_id: "msg_dup_999",
+    };
+    const makeReq = () =>
+      new NextRequest("http://localhost:3000/api/webhooks/inbound-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(emailPayload),
+      });
+
+    const res = await handleInboundEmail(makeReq());
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.status).toBe("duplicate");
+    expect(body.recordId).toBe(mockRecordId);
+    expect(insertedRecords.length).toBe(0);
+    dupSpy.mockRestore();
+  });
+
+  it("Flood Guard: sender exceeding per-minute cap gets 429", async () => {
+    global.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  title: "bulk send",
+                  description: "bulk send",
+                  likely_repo: "acme/backend-api",
+                  referenced_files: [],
+                  referenced_errors: [],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )) as unknown as typeof fetch;
+
+    let lastStatus = 0;
+    for (let i = 0; i < 21; i++) {
+      const req = new NextRequest("http://localhost:3000/api/webhooks/inbound-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from: "flood-probe@company.com",
+          to: ["intake@devorbit.io"],
+          subject: `Flood ${i}`,
+          text: "bulk send",
+        }),
+      });
+      const res = await handleInboundEmail(req);
+      lastStatus = res.status;
+      await res.json();
+    }
+    expect(lastStatus).toBe(429);
+  });
 });

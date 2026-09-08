@@ -4,8 +4,9 @@ import { budgetForPlan } from "./litellm-admin";
 import { isValidUuid } from "./rbac";
 
 /**
- * Conservative developer-time heuristic per completed run.
- * Exported so the UI and tests share one source of truth.
+ * Conservative developer-time heuristic per completed run, throughput KPI only.
+ * Per-PR savings use persisted roi_metrics rows (lib/roi/queries.ts), not this.
+ * UI must label figures derived from this constant as heuristic/estimate.
  */
 export const HOURS_SAVED_PER_RUN = 2.5;
 
