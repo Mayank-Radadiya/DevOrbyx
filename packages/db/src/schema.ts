@@ -271,6 +271,13 @@ export const issues = pgTable(
       .default(sql`'[]'::jsonb`)
       .notNull(),
     aiTriage: jsonb("ai_triage").$type<IssueTriageResult>(),
+    // Tasks 163-164: AI-solvability score {score enum, reasoning, content_hash, scored_at}. NULL = unscored.
+    aiSolvability: jsonb("ai_solvability").$type<{
+      score: "high" | "medium" | "low";
+      reasoning: string;
+      content_hash: string;
+      scored_at: string;
+    }>(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },

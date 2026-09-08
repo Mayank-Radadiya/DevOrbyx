@@ -554,6 +554,13 @@
       "when": 1788990000000,
       "tag": "0078_pr_preview_env",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1788991000000,
+      "tag": "0079_ai_solvability",
+      "breakpoints": true
     }
   ]
 }
