@@ -15,10 +15,11 @@ import crypto from "node:crypto";
  *    to process rather than dropping critical repository events.
  * 4. Deterministic Fallback: If `x-github-delivery` header is missing, derives a SHA-256 hash
  *    of the raw request body as the deduplication key.
- * 5. Expiring TTL: Stores delivery IDs with a TTL (default 24h / 86400s) to keep memory bounded.
+ * 5. Expiring TTL: Stores delivery IDs with a TTL (default 4d / 345600s) to cover
+ *    GitHub's 3-day redelivery window plus buffer, keeping memory bounded.
  */
 
-export const DEFAULT_WEBHOOK_DEDUP_TTL_SECONDS = 86400; // 24 hours
+export const DEFAULT_WEBHOOK_DEDUP_TTL_SECONDS = 345600; // 4 days (covers GitHub 3-day redelivery window)
 export const WEBHOOK_DEDUP_PREFIX = "webhook:delivery:";
 const REDIS_TIMEOUT_MS = 200;
 
