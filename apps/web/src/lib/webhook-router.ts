@@ -55,6 +55,23 @@ export async function processWebhookAsync(
     case "pull_request":
       // Task 63: PR review workflow dispatch
       await handlePullRequestEvent(payload as unknown as GitHubPullRequestPayload);
+      // Tasks 160-162: teardown preview on merge AND close-without-merge (both paths).
+      try {
+        const pr = payload as unknown as {
+          action?: string;
+          pull_request?: { merged?: boolean; head?: { ref?: string } };
+          repository?: { full_name?: string };
+        };
+        if (pr.action === "closed") {
+          const { teardownPreviewByBranch } = await import("./preview-teardown");
+          await teardownPreviewByBranch(
+            pr.pull_request?.head?.ref,
+            pr.pull_request?.merged ? "merged" : "closed"
+          );
+        }
+      } catch (err) {
+        console.error("[Preview] teardown on PR close failed:", err);
+      }
       // Task 133: DORA lead-time capture for merged pull requests
       await recordMergedPRLeadTime(payload as unknown as GitHubPullRequestPayload);
       // Task 135: code quality size/churn capture for merged pull requests

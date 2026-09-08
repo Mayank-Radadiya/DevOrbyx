@@ -632,6 +632,10 @@ export const runs = pgTable(
     prNumber: integer("pr_number"),
     branchName: text("branch_name"),
     sandboxId: text("sandbox_id"),
+    // Tasks 160-162: live PR preview env (isolated, never prod secrets).
+    previewUrl: text("preview_url"),
+    previewStatus: text("preview_status").default("none").notNull(),
+    previewCreatedAt: timestamp("preview_created_at", { withTimezone: true, mode: "date" }),
     modelName: varchar("model_name", { length: 64 }).default("unassigned").notNull(),
     totalCost: numeric("total_cost", { precision: 10, scale: 6 }).default("0.000000").notNull(),
     // Task 163: BYOK runs bypass LiteLLM metering — flag so cost dashboards ignore them.
