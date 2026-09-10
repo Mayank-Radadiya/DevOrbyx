@@ -9,10 +9,13 @@ import {
   CommandMenuTrigger,
   openCommandMenu,
   useShortcutKey,
+  useCommandMenuData,
   OPEN_COMMAND_MENU_EVENT,
   type CommandOrg,
   type CommandRepo,
 } from "../src/components/layout/command-menu";
+import { toastManager, type ToastAddOptions } from "../src/components/ui/toast";
+import * as authClient from "../src/lib/auth-client";
 import {
   Command,
   CommandDialog,
@@ -320,6 +323,124 @@ describe("Task 85: Global Command Palette (Cmd+K) Navigation Suite", () => {
           })
         )
       ).not.toThrow();
+    });
+
+    it("renders CommandMenu without initial data without throwing", () => {
+      expect(() =>
+        renderToString(
+          React.createElement(CommandMenu, {
+            open: false,
+          })
+        )
+      ).not.toThrow();
+    });
+  });
+
+  describe("Authentication & Landing Page Error Suppression", () => {
+    it("does not fetch organizations or fire error toast when user is unauthenticated", async () => {
+      const addedToasts: ToastAddOptions[] = [];
+      const toastSpy = spyOn(toastManager, "add").mockImplementation((toast: ToastAddOptions) => {
+        addedToasts.push(toast);
+        return "toast-id";
+      });
+      activeSpies.push(toastSpy);
+
+      const sessionSpy = spyOn(authClient, "useSession").mockReturnValue({
+        data: null,
+        isPending: false,
+        error: null,
+      } as unknown as ReturnType<typeof authClient.useSession>);
+      activeSpies.push(sessionSpy);
+
+      let fetchCalled = false;
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const urlStr = String(input);
+        if (urlStr.includes("/api/orgs")) {
+          fetchCalled = true;
+          return new Response(
+            JSON.stringify({ error: "Unauthorized: Missing or invalid session" }),
+            {
+              status: 401,
+              headers: { "Content-Type": "application/json" },
+            }
+          );
+        }
+        return originalFetch(input);
+      }) as typeof fetch;
+
+      try {
+        // Render hook in a test component
+        let hookResult: ReturnType<typeof useCommandMenuData> | undefined;
+        function TestHookComponent() {
+          hookResult = useCommandMenuData();
+          return React.createElement("div", null, "test");
+        }
+
+        renderToString(React.createElement(TestHookComponent));
+
+        // Attempting refetch while unauthenticated should be a no-op
+        await hookResult?.refetch();
+
+        // Unauthenticated visitor should not have fetched orgs
+        expect(fetchCalled).toBe(false);
+        expect(addedToasts.length).toBe(0);
+        expect(hookResult?.orgs).toEqual([]);
+        expect(hookResult?.repos).toEqual([]);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+
+    it("silently suppresses toasts if /api/orgs returns 401 or 403", async () => {
+      const addedToasts: ToastAddOptions[] = [];
+      const toastSpy = spyOn(toastManager, "add").mockImplementation((toast: ToastAddOptions) => {
+        addedToasts.push(toast);
+        return "toast-id";
+      });
+      activeSpies.push(toastSpy);
+
+      const sessionSpy = spyOn(authClient, "useSession").mockReturnValue({
+        data: { user: { id: "user-1", name: "Test User" }, session: { id: "sess-1" } },
+        isPending: false,
+        error: null,
+      } as unknown as ReturnType<typeof authClient.useSession>);
+      activeSpies.push(sessionSpy);
+
+      const originalFetch = globalThis.fetch;
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const urlStr = String(input);
+        if (urlStr.includes("/api/orgs")) {
+          return new Response(
+            JSON.stringify({ error: "Unauthorized: Missing or invalid session" }),
+            {
+              status: 401,
+              headers: { "Content-Type": "application/json" },
+            }
+          );
+        }
+        return originalFetch(input);
+      }) as typeof fetch;
+
+      try {
+        let hookResult: ReturnType<typeof useCommandMenuData> | undefined;
+        function TestHookComponent() {
+          hookResult = useCommandMenuData();
+          return React.createElement("div", null, "test");
+        }
+
+        renderToString(React.createElement(TestHookComponent));
+
+        // Call refetch to simulate execution
+        await hookResult?.refetch();
+
+        // 401 Unauthorized should never fire an error toast
+        expect(addedToasts.length).toBe(0);
+        expect(hookResult?.orgs).toEqual([]);
+        expect(hookResult?.repos).toEqual([]);
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
     });
   });
 });

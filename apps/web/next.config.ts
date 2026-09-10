@@ -29,6 +29,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.join(__dirname, "../../"),
+  serverExternalPackages: ["postgres", "ioredis", "@boxyhq/saml-jackson"],
   async headers() {
     // Computed per call so tests can exercise both dev and prod branches.
     const isDev = process.env.NODE_ENV === "development";

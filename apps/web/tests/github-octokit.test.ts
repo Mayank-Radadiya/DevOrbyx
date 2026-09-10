@@ -6,6 +6,7 @@ import {
   getInstallationOctokit,
   getInstallationAccessToken,
   clearInstallationOctokitCache,
+  getAppOctokit,
 } from "@/lib/github";
 
 describe("Task 46: GitHub App Octokit Client Factory Suite (@/lib/github)", () => {
@@ -217,6 +218,23 @@ MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDTCFakeKeyForTesting
       clearInstallationOctokitCache();
       const client = getInstallationOctokit(123456);
       expect(client).toBeDefined();
+    });
+  });
+
+  describe("getAppOctokit Suite", () => {
+    test("returns an authenticated Octokit instance for the GitHub App itself", () => {
+      clearInstallationOctokitCache();
+      const client = getAppOctokit();
+      expect(client).toBeInstanceOf(Octokit);
+      expect(client.rest).toBeDefined();
+      expect(typeof client.rest.apps?.listInstallations).toBe("function");
+    });
+
+    test("reuses cached app client instance across successive calls", () => {
+      clearInstallationOctokitCache();
+      const client1 = getAppOctokit();
+      const client2 = getAppOctokit();
+      expect(client1).toBe(client2);
     });
   });
 });

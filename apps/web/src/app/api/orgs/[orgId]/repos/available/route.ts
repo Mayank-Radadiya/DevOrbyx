@@ -3,29 +3,96 @@ import { and, eq } from "drizzle-orm";
 import { db, orgs, repos } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { getInstallationOctokit } from "@/lib/github";
+import { resolveActiveInstallation } from "@/lib/github/installation-resolver";
 import type { AvailableRepo } from "@/lib/validations/repo";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Helper to fetch accessible repositories for a specific installation ID with pagination and fallback.
+ */
+async function fetchAccessibleRepos(installationId: string): Promise<
+  Array<{
+    id: number | string;
+    full_name: string;
+    default_branch?: string | null;
+  }>
+> {
+  const octokit = getInstallationOctokit(installationId);
+
+  try {
+    const paginated = await octokit.paginate(octokit.rest.apps.listReposAccessibleToInstallation, {
+      per_page: 100,
+    });
+    return Array.isArray(paginated)
+      ? (paginated as Array<{
+          id: number | string;
+          full_name: string;
+          default_branch?: string | null;
+        }>)
+      : (((
+          paginated as unknown as {
+            repositories?: Array<{
+              id: number | string;
+              full_name: string;
+              default_branch?: string | null;
+            }>;
+          }
+        )?.repositories ?? []) as Array<{
+          id: number | string;
+          full_name: string;
+          default_branch?: string | null;
+        }>);
+  } catch (paginateError: unknown) {
+    const pErr = paginateError as { status?: number };
+    if (pErr?.status === 404 || pErr?.status === 401 || pErr?.status === 403) {
+      throw paginateError;
+    }
+    // Fall back to direct request if paginate fails or custom handler is used
+    if (typeof octokit.rest?.apps?.listReposAccessibleToInstallation === "function") {
+      const directResp = await octokit.rest.apps.listReposAccessibleToInstallation({
+        per_page: 100,
+      });
+      const respData = directResp?.data;
+      return Array.isArray(respData)
+        ? (respData as Array<{
+            id: number | string;
+            full_name: string;
+            default_branch?: string | null;
+          }>)
+        : (((
+            respData as unknown as {
+              repositories?: Array<{
+                id: number | string;
+                full_name: string;
+                default_branch?: string | null;
+              }>;
+            }
+          )?.repositories ?? []) as Array<{
+            id: number | string;
+            full_name: string;
+            default_branch?: string | null;
+          }>);
+    }
+    throw paginateError;
+  }
+}
 
 /**
  * GET /api/orgs/[orgId]/repos/available
  *
  * Protected with `withRole('maintainer')` (maintainers and owners).
  * Queries GitHub for all repositories accessible to the organization's GitHub App installation.
- *
- * Flow:
- * 1. Checks `orgs.github_installation_id`. If null or empty, returns 400 Bad Request.
- * 2. Initializes authenticated Octokit client for the target installation ID.
- * 3. Uses Octokit's built-in paginator to fetch all pages of accessible repositories.
- * 4. Filters out repositories already activated for this organization.
- * 5. Maps and returns a sanitized JSON array of available repositories.
+ * Automatically reconciles and recovers from stale (404) or missing installation IDs.
  */
-export const GET = withRole("maintainer", async (_req: NextRequest, { orgId }) => {
+export const GET = withRole("maintainer", async (_req: NextRequest, { user, orgId }) => {
   try {
-    // 1. Query organization to get github_installation_id
+    // 1. Query organization to get current github_installation_id, slug, and name
     const [org] = await db
       .select({
         id: orgs.id,
+        slug: orgs.slug,
+        name: orgs.name,
         githubInstallationId: orgs.githubInstallationId,
       })
       .from(orgs)
@@ -36,24 +103,77 @@ export const GET = withRole("maintainer", async (_req: NextRequest, { orgId }) =
       return NextResponse.json({ error: "Organization not found" }, { status: 404 });
     }
 
-    if (!org.githubInstallationId || org.githubInstallationId.trim() === "") {
+    let installationId = org.githubInstallationId?.trim() || null;
+
+    // 2. If no installation ID is configured, attempt auto-reconciliation
+    if (!installationId) {
+      installationId = await resolveActiveInstallation({
+        orgId,
+        userId: user.id,
+        orgSlug: org.slug,
+        orgName: org.name,
+      });
+    }
+
+    if (!installationId) {
       return NextResponse.json(
         { error: "GitHub App not connected to this organization" },
         { status: 400 }
       );
     }
 
-    // 2. Instantiate Octokit for the installation
-    const octokit = getInstallationOctokit(org.githubInstallationId);
+    // 3. Fetch accessible repositories with auto-recovery if installation returns 404
+    let accessibleRepos: Array<{
+      id: number | string;
+      full_name: string;
+      default_branch?: string | null;
+    }> = [];
 
-    // 3. Fetch accessible repositories with automatic pagination handling
-    const accessibleRepos = await octokit.paginate(
-      octokit.rest.apps.listReposAccessibleToInstallation,
-      { per_page: 100 }
-    );
+    try {
+      accessibleRepos = await fetchAccessibleRepos(installationId);
+    } catch (fetchError: unknown) {
+      const errStatus = (fetchError as { status?: number })?.status;
+      if (errStatus === 404) {
+        // Stale installation ID: discover active replacement installation
+        const reconciledId = await resolveActiveInstallation({
+          orgId,
+          userId: user.id,
+          orgSlug: org.slug,
+          orgName: org.name,
+          excludeInstallationId: installationId,
+        });
+
+        if (reconciledId) {
+          installationId = reconciledId;
+          accessibleRepos = await fetchAccessibleRepos(reconciledId);
+        } else {
+          // If no active installation could be found, clear stale ID from database
+          try {
+            await db
+              .update(orgs)
+              .set({
+                githubInstallationId: null,
+                updatedAt: new Date(),
+              })
+              .where(eq(orgs.id, orgId));
+          } catch (dbErr) {
+            console.error("Failed to clear stale githubInstallationId from org:", dbErr);
+          }
+
+          return NextResponse.json(
+            {
+              error: "GitHub App not connected to this organization",
+              details: "GitHub App installation was not found or access was revoked",
+            },
+            { status: 400 }
+          );
+        }
+      } else {
+        throw fetchError;
+      }
+    }
 
     // 4. Exclude repositories already activated for this organization (server-side filter)
-    // No row limit: capping this set would leak already-active repos as "available".
     const activeRepoRows = await db
       .select({ githubRepoId: repos.githubRepoId })
       .from(repos)
@@ -61,13 +181,7 @@ export const GET = withRole("maintainer", async (_req: NextRequest, { orgId }) =
     const activeRepoIds = new Set(activeRepoRows.map((row) => String(row.githubRepoId)));
 
     // 5. Map to clean response format
-    const availableRepos: AvailableRepo[] = (
-      accessibleRepos as Array<{
-        id: number | string;
-        full_name: string;
-        default_branch?: string | null;
-      }>
-    )
+    const availableRepos: AvailableRepo[] = accessibleRepos
       .filter((repo) => !activeRepoIds.has(String(repo.id)))
       .map((repo) => ({
         github_repo_id: repo.id,
@@ -80,6 +194,7 @@ export const GET = withRole("maintainer", async (_req: NextRequest, { orgId }) =
     const err = error as { message?: string; status?: number };
     const statusCode =
       typeof err?.status === "number" && err.status >= 400 && err.status < 600 ? err.status : 500;
+
     return NextResponse.json(
       {
         error: "Failed to fetch accessible repositories from GitHub",

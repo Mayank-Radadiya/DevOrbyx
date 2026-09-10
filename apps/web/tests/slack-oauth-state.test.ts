@@ -14,7 +14,7 @@ describe("Task 164: Slack OAuth state tokens", () => {
 
   it("rejects a tampered state parameter before any Slack/DB call", async () => {
     const state = await signSlackState({ orgId: ORG_ID, userId: USER_ID });
-    const tampered = state.slice(0, -1) + (state.endsWith("a") ? "b" : "a");
+    const tampered = state.slice(0, 20) + (state[20] === "a" ? "b" : "a") + state.slice(21);
     await expect(verifySlackState(tampered)).resolves.toBeNull();
   });
 

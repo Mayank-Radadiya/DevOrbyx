@@ -548,6 +548,17 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
         }
 
         if (selectCount === 3) {
+          // Cross-org guard (foreign repo check)
+          return {
+            from: () => ({
+              where: () => ({
+                limit: async () => [],
+              }),
+            }),
+          } as unknown as MockDbChain;
+        }
+
+        if (selectCount === 4) {
           // Existing repo check
           return {
             from: () => ({
@@ -558,10 +569,14 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
           } as unknown as MockDbChain;
         }
 
-        // Active repos list
+        // Active repos list / destinations
         return {
           from: () => ({
-            where: async () => [],
+            where: () => {
+              const res: any = Promise.resolve([]);
+              res.limit = async () => [];
+              return res;
+            },
           }),
         } as unknown as MockDbChain;
       });

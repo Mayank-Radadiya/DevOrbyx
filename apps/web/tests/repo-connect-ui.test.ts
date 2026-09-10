@@ -2,7 +2,11 @@ import { describe, expect, it } from "bun:test";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { RepoStatusBadge } from "../src/components/repos/repo-status-badge";
-import { RepoConnectView } from "../src/components/repos/repo-connect-view";
+import {
+  RepoConnectView,
+  ActiveReposTable,
+  AvailableReposTable,
+} from "../src/components/repos/repo-connect-view";
 import { generateMetadata } from "../src/app/dashboard/[slug]/repos/connect/page";
 
 describe("Task 48: Repository Connection & Activation UI Suite", () => {
@@ -139,6 +143,121 @@ describe("Task 48: Repository Connection & Activation UI Suite", () => {
       expect(html).toContain("Activate repositories");
       expect(html).toContain("Auto-index");
       expect(html).toContain("Live");
+    });
+
+    it("displays installation ID badge chip when connected", () => {
+      const html = renderToString(React.createElement(RepoConnectView, defaultProps));
+      expect(html).toContain("ID: gh-inst-9999");
+    });
+  });
+
+  describe("ActiveReposTable Unit Tests", () => {
+    const tableProps = {
+      repos: [],
+      isLoading: false,
+      isConnected: true,
+      canManage: true,
+      orgSlug: "acme-corp",
+      onDisconnect: () => {},
+      searchQuery: "",
+    };
+
+    it("renders empty state guidance when connected and repos list is empty", () => {
+      const html = renderToString(React.createElement(ActiveReposTable, tableProps));
+      expect(html).toContain("No repositories activated");
+      expect(html).toContain("Switch to the Available tab to activate your first repository");
+      expect(html).toContain('data-testid="empty-active-repos"');
+    });
+
+    it("renders 'View Available Repositories' button when availableCount > 0", () => {
+      const html = renderToString(
+        React.createElement(ActiveReposTable, {
+          ...tableProps,
+          availableCount: 5,
+          onSwitchToAvailable: () => {},
+        })
+      );
+      expect(html).toContain("View Available Repositories (5)");
+      expect(html).toContain('data-testid="switch-to-available-btn"');
+    });
+
+    it("renders loading state spinner when isLoading is true", () => {
+      const html = renderToString(
+        React.createElement(ActiveReposTable, {
+          ...tableProps,
+          isLoading: true,
+        })
+      );
+      expect(html).toContain("Loading repositories…");
+    });
+  });
+
+  describe("AvailableReposTable Unit Tests", () => {
+    const availableProps = {
+      repos: [],
+      isLoading: false,
+      canManage: true,
+      availableError: null,
+      unactivatedCount: 0,
+      activatingRepoId: null,
+      searchQuery: "",
+      onActivate: () => {},
+      onRetry: () => {},
+    };
+
+    it("renders 'No repositories found' notice when unactivatedCount is 0 and activeCount is 0", () => {
+      const html = renderToString(
+        React.createElement(AvailableReposTable, {
+          ...availableProps,
+          activeCount: 0,
+          connectGitHubUrl: "https://github.com/apps/devorbyx/installations/new",
+        })
+      );
+      expect(html).toContain("No repositories found");
+      expect(html).toContain('data-testid="no-repos-found-notice"');
+      expect(html).toContain("Configure in GitHub");
+    });
+
+    it("renders 'All repositories activated' notice when unactivatedCount is 0 and activeCount > 0", () => {
+      const html = renderToString(
+        React.createElement(AvailableReposTable, {
+          ...availableProps,
+          activeCount: 3,
+        })
+      );
+      expect(html).toContain("All repositories activated");
+      expect(html).toContain('data-testid="all-activated-notice"');
+    });
+
+    it("renders error banner and retry button when availableError is present", () => {
+      const html = renderToString(
+        React.createElement(AvailableReposTable, {
+          ...availableProps,
+          availableError: "GitHub API rate limit exceeded",
+        })
+      );
+      expect(html).toContain("GitHub API rate limit exceeded");
+      expect(html).toContain("Retry");
+    });
+
+    it("renders available repo rows with Activate button when repos are available", () => {
+      const sampleRepo = {
+        github_repo_id: 123456,
+        full_name: "R-Mayank/webprodigies-yeezy",
+        default_branch: "main",
+        is_private: false,
+      };
+      const html = renderToString(
+        React.createElement(AvailableReposTable, {
+          ...availableProps,
+          repos: [sampleRepo],
+          unactivatedCount: 1,
+        })
+      );
+      expect(html).toContain("R-Mayank/webprodigies-yeezy");
+      expect(html).toContain("main");
+      expect(html).toContain("Activate");
+      expect(html).toContain('data-testid="activate-btn-123456"');
     });
   });
 });

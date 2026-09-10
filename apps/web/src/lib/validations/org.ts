@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { orgRoleEnum, orgRoleZodSchema, type OrgRole } from "@/db";
 
-export const ORG_ROLES = orgRoleEnum.enumValues;
-export type { OrgRole };
+export const ORG_ROLES = ["owner", "maintainer", "contributor", "viewer"] as const;
+export type OrgRole = (typeof ORG_ROLES)[number];
+export const orgRoleZodSchema = z.enum(ORG_ROLES);
 
 /**
  * Zod validation schema for organization creation.

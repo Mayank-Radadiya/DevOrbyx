@@ -332,7 +332,8 @@ describe("Task 50: GitHub Push Webhook Handler & File Extraction Pipeline", () =
       // Deterministic Temporal workflow ID repo-incremental-<repoId>-<sha>
       // collapses the redelivery server-side (WorkflowExecutionAlreadyStarted).
       const ids = enqueueSpy.mock.calls.map(
-        (c) => `${(c[0] as { repoId: string }).repoId}-${(c[0] as { commitSha: string }).commitSha}`
+        (c: any) =>
+          `${(c[0] as { repoId: string }).repoId}-${(c[0] as { commitSha: string }).commitSha}`
       );
       expect(new Set(ids).size).toBe(1);
     });
