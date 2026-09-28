@@ -1,6 +1,11 @@
 import { z } from "zod";
 
-export const WAITLIST_SOURCES = ["hero_banner", "footer", "enterprise_contact"] as const;
+export const WAITLIST_SOURCES = [
+  "hero_banner",
+  "final_cta",
+  "footer",
+  "enterprise_contact",
+] as const;
 export type WaitlistSource = (typeof WAITLIST_SOURCES)[number];
 
 export const WAITLIST_SUCCESS_MESSAGE = "Thanks for joining! We'll be in touch.";

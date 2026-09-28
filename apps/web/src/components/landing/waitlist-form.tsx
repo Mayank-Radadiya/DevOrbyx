@@ -20,12 +20,15 @@ interface WaitlistFormProps {
   source?: WaitlistSource;
   className?: string;
   inputClassName?: string;
+  /** Icon-only submit, sized to sit inline beside other CTAs. */
+  compact?: boolean;
 }
 
 export function WaitlistForm({
   source = "hero_banner",
   className,
   inputClassName,
+  compact = false,
 }: WaitlistFormProps) {
   const [done, setDone] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -89,12 +92,21 @@ export function WaitlistForm({
           autoComplete="email"
           disabled={isSubmitting}
           aria-invalid={Boolean(errors.email)}
-          className={cn("h-11 flex-1", inputClassName)}
+          className={cn(compact ? "h-9" : "h-11", "flex-1", inputClassName)}
           {...register("email")}
         />
-        <Button type="submit" disabled={isSubmitting} className="h-11 gap-1.5 px-5">
+        <Button
+          type="submit"
+          disabled={isSubmitting}
+          className={cn(compact ? "size-9 shrink-0 rounded-full" : "h-11 gap-1.5 px-5")}
+        >
           {isSubmitting ? (
             <Loader2 className="size-4 animate-spin" />
+          ) : compact ? (
+            <>
+              <span className="sr-only">Join waitlist</span>
+              <ArrowRight className="size-4" aria-hidden />
+            </>
           ) : (
             <>
               Join waitlist

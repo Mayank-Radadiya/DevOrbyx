@@ -1,7 +1,9 @@
 "use client";
 
-import { Reveal } from "@/components/landing/reveal";
+import { motion } from "motion/react";
 import { X, Check } from "lucide-react";
+import { SectionHeader } from "@/components/landing/section-header";
+import { useSectionEnter } from "@/lib/hooks/use-section-enter";
 
 const ROWS = [
   {
@@ -32,61 +34,88 @@ const ROWS = [
 ];
 
 export function Differentiation() {
+  /*
+    Single animation owner for the whole section. The old version ran a
+    `Reveal` on the header, a `Reveal` on each column, and a third stagger
+    inside — three systems racing on the same nodes.
+  */
+  const { ref: sectionRef, enter } = useSectionEnter<HTMLElement>("statement");
+
   return (
-    <section className="bg-[#0d0b0f] py-28 lg:py-36">
-      <div className="max-w-6xl mx-auto px-6 lg:px-12">
-        <Reveal>
-          <h2 className="text-[clamp(2rem,4vw,3.5rem)] font-light tracking-[-0.02em] leading-[1.08] text-white text-center">
-            Not another coding agent.
-          </h2>
-          <p className="text-[15px] text-white/55 max-w-2xl mx-auto mt-4 text-center leading-relaxed">
-            DevOrbyx wraps any model with governance. You pick the model — we enforce the rules.
-          </p>
-        </Reveal>
+    <section
+      ref={sectionRef}
+      className="wash-sunk border-y border-white/[0.04] bg-ink-sunk py-32 lg:py-44"
+    >
+      <div className="mx-auto max-w-6xl px-6 lg:px-12">
+        <motion.div {...enter(0)}>
+          <SectionHeader
+            align="center"
+            title="Not another coding agent."
+            lede="DevOrbyx wraps any model with governance. You pick the model — we enforce the rules."
+          />
+        </motion.div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-16">
-          <Reveal>
-            <div className="rounded-2xl border border-white/[0.06] bg-white/[0.01] p-8 md:p-10 h-full">
-              <div className="font-mono text-[11px] tracking-[0.15em] uppercase text-white/30 mb-8">
-                SINGLE-PLAYER AGENTS
-              </div>
+        {/*
+          One ledger, not two cards. Each capability is a single row element
+          holding both cells, so `group/row` lights the before and the after
+          together with no shared state and no JS — and every row inherits the
+          same `grid-cols-*`, so the two columns cannot drift out of alignment.
+          On mobile the pair stacks, which still reads before-then-after.
 
-              <div className="divide-y divide-white/[0.04]">
-                {ROWS.map((row, i) => (
-                  <div key={i} className="py-4 first:pt-0 last:pb-0 flex gap-3">
-                    <X className="size-4 text-red-400/50 shrink-0 mt-0.5" />
-                    <div>
-                      <div className="text-[13px] text-white/35 font-medium">{row.capability}</div>
-                      <div className="text-[13px] text-white/30 mt-0.5">{row.before}</div>
+          The `gap-px` + opaque cell backgrounds come from the hero: the grid's
+          own background shows through every 1px gap, in both directions.
+        */}
+        <motion.div
+          {...enter(1)}
+          className="mt-16 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.06]"
+        >
+          <div className="grid grid-cols-1 gap-px bg-white/[0.06] md:grid-cols-2">
+            <div className="bg-ink-sunk px-6 py-5 font-mono text-eyebrow tracking-[0.15em] uppercase text-white/30 md:px-8">
+              SINGLE-PLAYER AGENTS
+            </div>
+            <div className="bg-ink-sunk px-6 py-5 font-mono text-eyebrow tracking-[0.15em] uppercase text-signal-emerald md:px-8">
+              WITH DEVORBYX
+            </div>
+          </div>
+
+          {ROWS.map((row, i) => (
+            <motion.div
+              key={row.capability}
+              {...enter(2 + i)}
+              className="group/row relative grid grid-cols-1 gap-px bg-white/[0.06] md:grid-cols-2"
+            >
+              <span className="pointer-events-none absolute inset-y-0 left-0 w-px origin-top scale-y-0 bg-signal-emerald/70 transition-transform duration-500 ease-out group-hover/row:scale-y-100" />
+
+              <div className="bg-ink-sunk px-6 py-5 transition-colors duration-500 ease-out group-hover/row:bg-white/[0.03] md:px-8">
+                <div className="flex gap-3">
+                  <X className="size-4 shrink-0 translate-y-0.5 text-signal-red/50 transition-all duration-500 ease-out group-hover/row:scale-110 group-hover/row:text-signal-red/80" />
+                  <div>
+                    <div className="text-caption font-medium text-white/35 transition-colors duration-500 ease-out group-hover/row:text-white/70">
+                      {row.capability}
+                    </div>
+                    <div className="mt-0.5 text-caption text-white/30 transition-colors duration-500 ease-out group-hover/row:text-white/45">
+                      {row.before}
                     </div>
                   </div>
-                ))}
-              </div>
-            </div>
-          </Reveal>
-
-          <Reveal delay={0.15}>
-            <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/[0.02] p-8 md:p-10 relative overflow-hidden h-full">
-              <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-emerald-500/40 to-transparent" />
-
-              <div className="font-mono text-[11px] tracking-[0.15em] uppercase text-emerald-400 mb-8">
-                WITH DEVORBYX
+                </div>
               </div>
 
-              <div className="divide-y divide-white/[0.04]">
-                {ROWS.map((row, i) => (
-                  <div key={i} className="py-4 first:pt-0 last:pb-0 flex gap-3">
-                    <Check className="size-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <div>
-                      <div className="text-[13px] text-white/80 font-medium">{row.capability}</div>
-                      <div className="text-[13px] text-white/50 mt-0.5">{row.after}</div>
+              <div className="bg-ink-sunk px-6 py-5 transition-colors duration-500 ease-out group-hover/row:bg-white/[0.03] md:px-8">
+                <div className="flex gap-3">
+                  <Check className="size-4 shrink-0 translate-y-0.5 text-signal-emerald transition-all duration-500 ease-out group-hover/row:scale-110" />
+                  <div>
+                    <div className="text-caption font-medium text-white/80 transition-colors duration-500 ease-out group-hover/row:text-white">
+                      {row.capability}
+                    </div>
+                    <div className="mt-0.5 text-caption text-white/50 transition-colors duration-500 ease-out group-hover/row:text-white/70">
+                      {row.after}
                     </div>
                   </div>
-                ))}
+                </div>
               </div>
-            </div>
-          </Reveal>
-        </div>
+            </motion.div>
+          ))}
+        </motion.div>
       </div>
     </section>
   );

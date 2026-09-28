@@ -1,6 +1,9 @@
 "use client";
 
-import { Reveal } from "@/components/landing/reveal";
+import { motion } from "motion/react";
+
+import { SectionHeader } from "@/components/landing/section-header";
+import { useSectionEnter } from "@/lib/hooks/use-section-enter";
 
 const FAILURES = [
   {
@@ -22,34 +25,36 @@ const FAILURES = [
 ];
 
 export function ProblemFraming() {
-  return (
-    <section className="bg-[#0d0b0f] py-28 lg:py-36 relative overflow-hidden">
-      <div className="max-w-7xl mx-auto px-6 lg:px-12">
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_0.8fr] gap-16 lg:gap-24 items-start">
-          <div>
-            <Reveal>
-              <div className="font-mono text-[11px] tracking-[0.15em] uppercase text-white/40">
-                THE STATUS QUO
-              </div>
-              <h2 className="text-[clamp(2rem,4vw,3.5rem)] font-light tracking-[-0.02em] leading-[1.08] text-white mt-6">
-                Every AI agent is a single-player tool.
-              </h2>
-              <div className="h-px w-full max-w-[200px] bg-gradient-to-r from-white/30 to-transparent mt-8" />
-            </Reveal>
-          </div>
+  /*
+    A statement section: one idea, a lot of air, so it gets the slow blurred
+    arrival. The single observer also gates the list — the old version wrapped
+    each item in its own `Reveal`, so four independent blur+lift animations
+    started at four different moments, a stutter rather than a cascade.
+  */
+  const { ref: sectionRef, enter } = useSectionEnter<HTMLElement>("statement");
 
-          <div className="space-y-0 divide-y divide-white/[0.06]">
-            {FAILURES.map((item, i) => (
-              <Reveal key={item.label} delay={i * 0.08}>
-                <div className="py-6 first:pt-0 last:pb-0">
-                  <div className="font-mono text-[11px] tracking-[0.15em] uppercase text-red-400/70 mb-2">
-                    {item.label}
-                  </div>
-                  <p className="text-[15px] text-white/55 leading-relaxed">{item.text}</p>
+  return (
+    <section
+      ref={sectionRef}
+      className="wash-sunk relative overflow-hidden border-y border-white/[0.04] bg-ink-sunk py-32 lg:py-44"
+    >
+      <div className="mx-auto grid max-w-7xl grid-cols-1 items-start gap-16 px-6 lg:grid-cols-[1fr_0.8fr] lg:gap-24 lg:px-12">
+        <motion.div {...enter(0)}>
+          <SectionHeader eyebrow="The status quo" title="Every AI agent is a single-player tool." />
+          <div className="hairline-rule mt-8 w-full max-w-[200px]" />
+        </motion.div>
+
+        <div className="space-y-0 divide-y divide-white/[0.06]">
+          {FAILURES.map((item, i) => (
+            <motion.div key={item.label} {...enter(1 + i)}>
+              <div className="py-6 first:pt-0 last:pb-0">
+                <div className="mb-2 font-mono text-eyebrow tracking-[0.15em] text-signal-red/70 uppercase">
+                  {item.label}
                 </div>
-              </Reveal>
-            ))}
-          </div>
+                <p className="text-body leading-relaxed text-pretty text-white/55">{item.text}</p>
+              </div>
+            </motion.div>
+          ))}
         </div>
       </div>
     </section>

@@ -48,7 +48,7 @@ export default function HomePage() {
   return (
     <>
       <Nav />
-      <main className="bg-[#0d0b0f] text-white selection:bg-emerald-500/30">
+      <main className="bg-ink text-white selection:bg-emerald-500/30">
         <Hero />
         <CredibilityBar />
         <ProblemFraming />

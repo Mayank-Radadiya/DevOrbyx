@@ -1,71 +1,106 @@
 "use client";
 
+import { motion } from "motion/react";
 import { Shield, Lock, FileSearch } from "lucide-react";
-import { Reveal } from "@/components/landing/reveal";
+import { SectionHeader } from "@/components/landing/section-header";
+import { Surface } from "@/components/landing/surface";
+import type { Signal } from "@/components/landing/surface";
+import { useSectionEnter } from "@/lib/hooks/use-section-enter";
+
+// The three signal colours are not decoration. They carry the same meaning the
+// policy terminal already gives them, which is what stops this row reading as
+// three arbitrary tinted boxes: green = a run was allowed, amber = a rule is
+// being enforced, indigo = a record was captured.
+const CARDS = [
+  {
+    signal: "emerald" as Signal,
+    icon: Shield,
+    eyebrow: "OPEN GOVERNANCE",
+    title: "Every change is proposed, reviewed, and approved before execution",
+    body: "The approval gate is a hard stop between plan and code. Nothing writes to a branch without explicit human sign-off. Natural-language steering lets reviewers redirect the plan without starting over.",
+  },
+  {
+    signal: "amber" as Signal,
+    icon: Lock,
+    eyebrow: "ZERO RETENTION",
+    title: "No training on your code. Ever.",
+    body: "Ephemeral processing only. Embeddings and repo clones are wiped within 24 hours of disconnect. Secrets are redacted before anything reaches an LLM.",
+  },
+  {
+    signal: "indigo" as Signal,
+    icon: FileSearch,
+    eyebrow: "AUDIT-READY",
+    title: "SOC2-ready event structure from day one",
+    body: "Append-only event log captures who authorized which run, the approved plan, and cost. Export for compliance without a retrofit.",
+  },
+];
 
 export function SocialProof() {
+  const { ref: sectionRef, enter } = useSectionEnter<HTMLElement>("dense");
+
+  const TONE: Record<Signal, string> = {
+    amber: "text-signal-amber",
+    emerald: "text-signal-emerald",
+    red: "text-signal-red",
+    indigo: "text-signal-indigo",
+    neutral: "text-white/40",
+  };
+
   return (
-    <section className="bg-[#0d0b0f] py-28 lg:py-36 border-b border-white/5">
-      <div className="max-w-7xl mx-auto px-6 lg:px-12">
-        <Reveal>
-          <h2 className="text-[clamp(2rem,4vw,3.5rem)] font-light tracking-[-0.02em] leading-[1.08] text-white max-w-3xl">
-            Built for teams who ship with AI
-            <span className="font-serif font-normal italic text-white/70">
-              {" "}
-              — and need to trust it.
-            </span>
-          </h2>
-        </Reveal>
+    <section ref={sectionRef} className="bg-ink py-24 lg:py-32">
+      <div className="mx-auto max-w-7xl px-6 lg:px-12">
+        <motion.div {...enter(0)}>
+          <SectionHeader
+            className="max-w-3xl"
+            title={
+              <>
+                Built for teams who ship with AI
+                <span className="font-serif font-normal italic text-white/70">
+                  {" "}
+                  — and need to trust it.
+                </span>
+              </>
+            }
+          />
+        </motion.div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-16 items-start">
-          <Reveal delay={0}>
-            <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] hover:border-white/10 hover:bg-white/[0.03] transition-colors duration-300 p-8 md:p-10">
-              <Shield className="size-5 text-emerald-400" />
-              <div className="font-mono text-[11px] tracking-[0.15em] uppercase text-emerald-400 mt-4">
-                OPEN GOVERNANCE
-              </div>
-              <h3 className="text-lg font-medium text-white mt-3">
-                Every change is proposed, reviewed, and approved before execution
-              </h3>
-              <p className="text-[15px] text-white/50 mt-3 leading-relaxed">
-                The approval gate is a hard stop between plan and code. Nothing writes to a branch
-                without explicit human sign-off. Natural-language steering lets reviewers redirect
-                the plan without starting over.
-              </p>
-            </div>
-          </Reveal>
-
-          <Reveal delay={0.1}>
-            <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] hover:border-white/10 hover:bg-white/[0.03] transition-colors duration-300 p-8">
-              <Lock className="size-5 text-amber-400" />
-              <div className="font-mono text-[11px] tracking-[0.15em] uppercase text-amber-400 mt-4">
-                ZERO RETENTION
-              </div>
-              <h3 className="text-lg font-medium text-white mt-3">
-                No training on your code. Ever.
-              </h3>
-              <p className="text-[15px] text-white/50 mt-3 leading-relaxed">
-                Ephemeral processing only. Embeddings and repo clones are wiped within 24 hours of
-                disconnect. Secrets are redacted before anything reaches an LLM.
-              </p>
-            </div>
-          </Reveal>
-
-          <Reveal delay={0.2}>
-            <div className="rounded-2xl border border-white/[0.06] bg-white/[0.02] hover:border-white/10 hover:bg-white/[0.03] transition-colors duration-300 p-8">
-              <FileSearch className="size-5 text-indigo-400" />
-              <div className="font-mono text-[11px] tracking-[0.15em] uppercase text-indigo-400 mt-4">
-                AUDIT-READY
-              </div>
-              <h3 className="text-lg font-medium text-white mt-3">
-                SOC2-ready event structure from day one
-              </h3>
-              <p className="text-[15px] text-white/50 mt-3 leading-relaxed">
-                Append-only event log captures who authorized which run, the approved plan, and
-                cost. Export for compliance without a retrofit.
-              </p>
-            </div>
-          </Reveal>
+        {/*
+          Deliberately not three equal cards. The lead claim gets a full column
+          and a larger headline; the other two support it. Equal thirds made the
+          three claims read as interchangeable filler, which is exactly what
+          they are not — one is the product, the other two are the assurances.
+        */}
+        <div className="mt-16 grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+          {CARDS.map((card, i) => {
+            const lead = i === 0;
+            const Icon = card.icon;
+            return (
+              <motion.div
+                key={card.eyebrow}
+                {...enter(1 + i)}
+                className={lead ? "lg:row-span-2" : undefined}
+              >
+                <Surface signal={card.signal} tinted={lead} className="h-full p-8 md:p-10">
+                  <Icon className={`size-5 ${TONE[card.signal]}`} />
+                  <div
+                    className={`mt-4 font-mono text-eyebrow uppercase tracking-[0.15em] ${TONE[card.signal]}`}
+                  >
+                    {card.eyebrow}
+                  </div>
+                  <h3
+                    className={
+                      lead
+                        ? "mt-3 text-xl leading-snug font-medium text-white md:text-2xl"
+                        : "mt-3 text-body leading-snug font-medium text-white/90"
+                    }
+                  >
+                    {card.title}
+                  </h3>
+                  <p className="mt-3 text-body leading-relaxed text-white/50">{card.body}</p>
+                </Surface>
+              </motion.div>
+            );
+          })}
         </div>
       </div>
     </section>

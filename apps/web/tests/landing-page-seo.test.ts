@@ -162,12 +162,16 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
     it("renders the editorial platform hero with copy and CTAs", () => {
       const html = renderToString(React.createElement(HomePage));
 
-      expect(html).toContain("Ship");
-      expect(html).toContain("software");
-      expect(html).toContain("kept on rails.");
-      expect(html).toContain("PR reviews, guardrails, and analytics");
+      // StaggerLine emits one span per word — headline is per-word contiguous only.
+      for (const w of ["AI", "agents", "write", "code."]) {
+        expect(html).toContain(`>${w}</span>`);
+      }
+      expect(html).toContain("Your team writes the rules");
+      // Period is a separate amber span, so it is not contiguous in SSR output.
+      expect(html).toMatch(/not-italic">\.<\/span>/);
+      expect(html).toContain("Now in early access");
       expect(html).toContain("Start building");
-      expect(html).toContain("See how it works");
+      expect(html).toContain("Watch the governance loop");
       expect(html).toContain('href="/sign-in"');
       expect(html).toContain('href="/developers"');
     });

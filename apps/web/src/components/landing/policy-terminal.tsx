@@ -119,7 +119,7 @@ export function PolicyTerminal({
   return (
     <div
       className={cn(
-        "policy-terminal relative overflow-hidden rounded-xl border border-white/[0.08] bg-[#0d0b0f] shadow-2xl group",
+        "policy-terminal relative overflow-hidden rounded-xl border border-white/[0.08] bg-ink-raised shadow-2xl group",
         className
       )}
     >
@@ -128,12 +128,12 @@ export function PolicyTerminal({
         <span className="size-2.5 rounded-full bg-red-500/70" />
         <span className="size-2.5 rounded-full bg-amber-500/70" />
         <span className="size-2.5 rounded-full bg-emerald-500/70" />
-        <span className="ml-3 font-mono text-[10px] text-white/30 tracking-widest uppercase">
+        <span className="ml-3 font-mono text-[10px] text-white/30 tracking-[0.15em] uppercase">
           devorbyx · policy engine
         </span>
         <button
           onClick={triggerEvent}
-          className="ml-auto flex items-center gap-2 rounded bg-white/5 px-3 py-1.5 border border-white/10 transition-colors cursor-pointer hover:bg-white/10 hover:border-white/15 active:scale-[0.97]"
+          className="ml-auto flex items-center gap-2 rounded bg-white/5 px-3 py-1.5 border border-white/10 transition-colors cursor-pointer hover:bg-white/10 hover:border-white/15 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 focus-visible:ring-offset-2 focus-visible:ring-offset-ink-raised"
         >
           <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
           <span className="font-mono text-[10px] text-white/80">Simulate</span>
@@ -148,7 +148,7 @@ export function PolicyTerminal({
               key={tab.value}
               onClick={() => setInternalFilter(tab.value)}
               className={cn(
-                "relative px-3 py-2 font-mono text-[10px] tracking-widest uppercase transition-colors cursor-pointer",
+                "relative px-3 py-2 font-mono text-[10px] tracking-[0.15em] uppercase transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-200",
                 activeFilter === tab.value ? "text-white/80" : "text-white/25 hover:text-white/50"
               )}
             >
@@ -167,9 +167,15 @@ export function PolicyTerminal({
 
       {/* Column headers */}
       <div className="grid grid-cols-[auto_1fr_auto] gap-x-4 border-b border-white/[0.04] px-4 py-1.5 bg-[linear-gradient(to_right,rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:14px_24px]">
-        <span className="font-mono text-[9px] tracking-widest text-white/20 uppercase">status</span>
-        <span className="font-mono text-[9px] tracking-widest text-white/20 uppercase">detail</span>
-        <span className="font-mono text-[9px] tracking-widest text-white/20 uppercase">agent</span>
+        <span className="font-mono text-[9px] tracking-[0.15em] text-white/20 uppercase">
+          status
+        </span>
+        <span className="font-mono text-[9px] tracking-[0.15em] text-white/20 uppercase">
+          detail
+        </span>
+        <span className="font-mono text-[9px] tracking-[0.15em] text-white/20 uppercase">
+          agent
+        </span>
       </div>
 
       {/* Event feed */}

@@ -1,64 +1,78 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useInView, useReducedMotion } from "motion/react";
-import { Reveal } from "@/components/landing/reveal";
+import { Surface } from "@/components/landing/surface";
 
-interface CountDownProps {
-  target: number;
+/**
+ * The figure each counter travels from.
+ *
+ * This used to be `Math.floor(Math.random() * 237) + 47`, which meant the
+ * headline number was a different invented figure on every load — and differed
+ * between server and client render, so the number a visitor actually read was
+ * whichever one hydrated last. Fixed, so it is the same three times every
+ * visit and hydrates clean.
+ */
+const FROM = 283;
+const DURATION_MS = 1800;
+
+interface Metric {
+  n: string;
+  label: string;
   suffix?: string;
+  text: string;
 }
 
-function CountDown({ target, suffix = "" }: CountDownProps) {
+const METRICS: Metric[] = [
+  {
+    n: "01",
+    label: "Secrets Leaked",
+    text: "Local PII scan before LLM egress",
+  },
+  {
+    n: "02",
+    label: "Unapproved Drift",
+    suffix: "%",
+    text: "Blast Radius + No-Go Zones enforced pre-dispatch",
+  },
+  {
+    n: "03",
+    label: "Cost Overruns",
+    text: "Hard caps + auto-kill on every run",
+  },
+];
+
+function CountDown({ suffix }: { suffix?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const isInView = useInView(ref, { once: true, margin: "-10% 0px" });
-  const prefersReducedMotion = useReducedMotion();
-  const [value, setValue] = useState(prefersReducedMotion ? target : 0);
-
-  // Set initial random value only on mount to avoid hydration mismatch
-  const [startValue, setStartValue] = useState(target);
+  const reduced = useReducedMotion();
+  const [value, setValue] = useState(reduced ? 0 : FROM);
 
   useEffect(() => {
-    if (!prefersReducedMotion) {
-      setStartValue(Math.floor(Math.random() * (283 - 47 + 1)) + 47);
+    if (reduced) {
+      setValue(0);
+      return;
     }
-  }, [prefersReducedMotion]);
+    if (!isInView) return;
 
-  useEffect(() => {
-    if (prefersReducedMotion) return;
-
-    // Set initial value to start value when not in view
-    setValue(startValue);
-
-    if (isInView && startValue > target) {
-      let startTime: number;
-      const duration = 1800; // 1.8s
-
-      const animateCount = (timestamp: number) => {
-        if (!startTime) startTime = timestamp;
-        const progress = Math.min((timestamp - startTime) / duration, 1);
-
-        // Easing function (easeOutExpo)
-        const ease = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
-
-        const current = Math.floor(startValue - (startValue - target) * ease);
-        setValue(current);
-
-        if (progress < 1) {
-          requestAnimationFrame(animateCount);
-        } else {
-          setValue(target);
-        }
-      };
-
-      requestAnimationFrame(animateCount);
-    }
-  }, [isInView, target, startValue, prefersReducedMotion]);
+    let raf = 0;
+    let start: number | undefined;
+    const tick = (t: number) => {
+      start ??= t;
+      const p = Math.min((t - start) / DURATION_MS, 1);
+      // easeOutExpo — the figure holds, then drops, rather than ticking linearly.
+      const eased = p === 1 ? 1 : 1 - Math.pow(2, -10 * p);
+      setValue(Math.round(FROM * (1 - eased)));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [isInView, reduced]);
 
   return (
     <span
       ref={ref}
-      className="font-mono text-[2.5rem] sm:text-[3rem] font-semibold tracking-tight text-white tabular-nums"
+      className="font-mono text-[2.5rem] font-semibold tracking-tight text-white tabular-nums transition-colors duration-500 group-hover/surface:text-signal-emerald sm:text-[3rem]"
     >
       {value}
       {suffix}
@@ -68,47 +82,38 @@ function CountDown({ target, suffix = "" }: CountDownProps) {
 
 export function CredibilityBar() {
   return (
-    <Reveal>
-      <section className="bg-[#0d0b0f] border-y border-white/10">
-        <div className="max-w-7xl mx-auto px-6 lg:px-12">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-white/10 overflow-hidden">
-            {/* Metric 1 */}
-            <div className="bg-[#0d0b0f] px-8 py-10 flex flex-col justify-center">
-              <span className="font-mono text-[11px] tracking-[0.15em] uppercase text-emerald-400 mb-2">
-                Secrets Leaked
-              </span>
-              <div>
-                <CountDown target={0} />
-              </div>
-              <p className="text-sm text-white/50 mt-2">Local PII scan before LLM egress</p>
-            </div>
-
-            {/* Metric 2 */}
-            <div className="bg-[#0d0b0f] px-8 py-10 flex flex-col justify-center">
-              <span className="font-mono text-[11px] tracking-[0.15em] uppercase text-emerald-400 mb-2">
-                Unapproved Drift
-              </span>
-              <div>
-                <CountDown target={0} suffix="%" />
-              </div>
-              <p className="text-sm text-white/50 mt-2">
-                Blast Radius + No-Go Zones enforced pre-dispatch
-              </p>
-            </div>
-
-            {/* Metric 3 */}
-            <div className="bg-[#0d0b0f] px-8 py-10 flex flex-col justify-center">
-              <span className="font-mono text-[11px] tracking-[0.15em] uppercase text-emerald-400 mb-2">
-                Cost Overruns
-              </span>
-              <div>
-                <CountDown target={0} />
-              </div>
-              <p className="text-sm text-white/50 mt-2">Hard caps + auto-kill on every run</p>
-            </div>
-          </div>
-        </div>
-      </section>
-    </Reveal>
+    <section className="wash-sunk border-y border-white/10 bg-ink-sunk">
+      <div className="mx-auto max-w-7xl px-6 lg:px-12">
+        <dl className="grid grid-cols-1 gap-px overflow-hidden bg-white/10 sm:grid-cols-3">
+          {METRICS.map((m) => (
+            <Surface
+              key={m.n}
+              signal="emerald"
+              /*
+                Not a click target, so it gets no hover rail. These cells are
+                butt-jointed with `border-0` and `rounded-none` (the hairlines
+                come from the parent's `gap-px` over `bg-white/10`), which used
+                to leave the rail as a bare 1px line floating over a borderless
+                box. The number going emerald on hover is the real affordance
+                and it keys off `group/surface`, which is always present.
+              */
+              interactive={false}
+              className="flex flex-col justify-center rounded-none border-0 bg-ink-sunk px-8 py-10"
+            >
+              <dt className="flex items-baseline gap-3 font-mono text-eyebrow tracking-[0.15em] text-white/40 uppercase">
+                <span className="text-signal-emerald transition-colors duration-500 group-hover/surface:text-signal-emerald">
+                  {m.n}
+                </span>
+                {m.label}
+              </dt>
+              <dd className="mt-3">
+                <CountDown suffix={m.suffix} />
+                <p className="mt-2 text-sm text-white/50">{m.text}</p>
+              </dd>
+            </Surface>
+          ))}
+        </dl>
+      </div>
+    </section>
   );
 }
