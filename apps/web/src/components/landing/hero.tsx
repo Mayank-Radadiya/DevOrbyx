@@ -115,9 +115,9 @@ function StaggerLine({ words, delay }: { words: string[]; delay: number }) {
 }
 
 const LEDGER = [
-  { n: "01", label: "Reviews", text: "Every AI diff read before it merges." },
-  { n: "02", label: "Guardrails", text: "Spend caps and No-Go Zones, enforced." },
-  { n: "03", label: "Analytics", text: "Velocity and quality, measured." },
+  { n: "01", label: "Policy Gates", text: "Two hard stops before any code ships." },
+  { n: "02", label: "Blast Radius", text: "Max files and lines enforced per run." },
+  { n: "03", label: "Cost Control", text: "Hard caps + auto-kill, BYOK from day one." },
 ];
 
 export function Hero() {
@@ -131,16 +131,15 @@ export function Hero() {
             <span aria-hidden className="text-white/60">
               ✦
             </span>
-            <span className="relative">Trusted by industry leaders</span>
+            <span className="relative">Now in early access</span>
           </span>
         </Reveal>
 
         <h1 className="mt-8 max-w-5xl text-[clamp(2.75rem,7vw,5.5rem)] leading-[1.02] font-light tracking-[-0.02em] text-balance">
-          <StaggerLine words={["Ship", "software"]} delay={0.15} />
-          <StaggerLine words={["with", "agents"]} delay={0.35} />
+          <StaggerLine words={["AI", "agents", "write", "code."]} delay={0.15} />
           <Reveal delay={0.55} y={16}>
             <span className="mt-1 block font-serif font-normal italic tracking-normal text-white/60">
-              kept on rails.
+              Your team writes the rules.
             </span>
           </Reveal>
         </h1>
@@ -154,8 +153,8 @@ export function Hero() {
 
         <Reveal delay={0.72}>
           <p className="mt-6 max-w-md text-sm leading-relaxed text-white/55 md:text-[15px]">
-            PR reviews, guardrails, and analytics — one platform for AI coding agents to do real
-            engineering work.
+            Define who can dispatch agents, what code they can touch, and what they can spend —
+            before a single line is written.
           </p>
         </Reveal>
 
@@ -183,7 +182,7 @@ export function Hero() {
               render={<Link href="/developers" />}
               className="rounded-full border-white/10 bg-white/8 px-6 text-[14px] font-medium text-white shadow-none backdrop-blur-sm hover:border-white/20 hover:bg-white/14 hover:text-white"
             >
-              See how it works
+              Watch the governance loop
               <span className="flex size-5 items-center justify-center rounded-full bg-white/15">
                 <Play className="ml-px size-2.5 fill-white text-white" />
               </span>

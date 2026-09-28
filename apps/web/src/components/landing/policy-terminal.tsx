@@ -1,9 +1,9 @@
 "use client";
 
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { useEffect, useState } from "react";
+import { useState, useCallback } from "react";
 import { cn } from "@/lib/utils";
-import { EASE_OUT } from "@/lib/ease";
+import { EASE_OUT, SPRING_LAYOUT } from "@/lib/ease";
 
 type EventStatus = "enforced" | "blocked" | "quarantined" | "allowed";
 
@@ -17,30 +17,15 @@ interface PolicyEvent {
 }
 
 const EVENT_POOL: Omit<PolicyEvent, "id" | "ts">[] = [
-  {
-    status: "enforced",
-    label: "cap enforced",
-    detail: "$45.20 / $100 limit",
-    agent: "claude-3.7",
-  },
-  {
-    status: "blocked",
-    label: "zone blocked",
-    detail: "/infra/prod/terraform",
-    agent: "gpt-4o",
-  },
+  { status: "enforced", label: "cap enforced", detail: "$45.20 / $100 limit", agent: "claude-3.7" },
+  { status: "blocked", label: "zone blocked", detail: "/infra/prod/terraform", agent: "gpt-4o" },
   {
     status: "quarantined",
     label: "diff quarantined",
     detail: "892 lines across 14 files",
     agent: "gemini-2.5",
   },
-  {
-    status: "allowed",
-    label: "write allowed",
-    detail: "/src/components/**",
-    agent: "claude-3.7",
-  },
+  { status: "allowed", label: "write allowed", detail: "/src/components/**", agent: "claude-3.7" },
   {
     status: "blocked",
     label: "secret access denied",
@@ -68,27 +53,18 @@ const EVENT_POOL: Omit<PolicyEvent, "id" | "ts">[] = [
 ];
 
 const STATUS_CONFIG: Record<EventStatus, { color: string; dot: string; symbol: string }> = {
-  enforced: {
-    color: "text-amber-400",
-    dot: "bg-amber-400",
-    symbol: "⚡",
-  },
-  blocked: {
-    color: "text-red-400",
-    dot: "bg-red-400",
-    symbol: "⊘",
-  },
-  quarantined: {
-    color: "text-orange-400",
-    dot: "bg-orange-400",
-    symbol: "◈",
-  },
-  allowed: {
-    color: "text-emerald-400",
-    dot: "bg-emerald-400",
-    symbol: "✓",
-  },
+  enforced: { color: "text-amber-400", dot: "bg-amber-400", symbol: "⚡" },
+  blocked: { color: "text-red-400", dot: "bg-red-400", symbol: "⊘" },
+  quarantined: { color: "text-orange-400", dot: "bg-orange-400", symbol: "◈" },
+  allowed: { color: "text-emerald-400", dot: "bg-emerald-400", symbol: "✓" },
 };
+
+const FILTER_TABS: { label: string; value: EventStatus | "all" }[] = [
+  { label: "All", value: "all" },
+  { label: "Enforced", value: "enforced" },
+  { label: "Blocked", value: "blocked" },
+  { label: "Allowed", value: "allowed" },
+];
 
 function getTimestamp(): string {
   const now = new Date();
@@ -105,27 +81,45 @@ const INITIAL_EVENTS: PolicyEvent[] = [
   { ...EVENT_POOL[0], id: ++_id, ts: "09:41:02" },
   { ...EVENT_POOL[1], id: ++_id, ts: "09:41:05" },
   { ...EVENT_POOL[2], id: ++_id, ts: "09:41:09" },
+  { ...EVENT_POOL[3], id: ++_id, ts: "09:41:12" },
 ];
 
-export function PolicyTerminal({ className }: { className?: string }) {
+interface PolicyTerminalProps {
+  className?: string;
+  /** External filter override — when set, hides the internal tab bar */
+  filter?: EventStatus | "all";
+  /** Hide the tab bar (useful when embedded in a compact context) */
+  compact?: boolean;
+}
+
+export function PolicyTerminal({
+  className,
+  filter: externalFilter,
+  compact,
+}: PolicyTerminalProps) {
   const reduce = useReducedMotion();
   const [events, setEvents] = useState<PolicyEvent[]>(INITIAL_EVENTS);
+  const [internalFilter, setInternalFilter] = useState<EventStatus | "all">("all");
 
-  useEffect(() => {
-    if (reduce) return;
-    const interval = setInterval(() => {
-      setEvents((prev) => {
-        const next = [makeEvent(), ...prev];
-        return next.slice(0, 6); // keep 6 visible at most
-      });
-    }, 2200);
-    return () => clearInterval(interval);
-  }, [reduce]);
+  const activeFilter = externalFilter ?? internalFilter;
+  const showTabs = !compact && externalFilter === undefined;
+
+  const triggerEvent = useCallback(() => {
+    setEvents((prev) => {
+      const next = [makeEvent(), ...prev];
+      return next.slice(0, 8);
+    });
+  }, []);
+
+  const filteredEvents =
+    activeFilter === "all" ? events : events.filter((e) => e.status === activeFilter);
+
+  const displayEvents = filteredEvents.slice(0, 6);
 
   return (
     <div
       className={cn(
-        "policy-terminal relative overflow-hidden rounded-xl border border-white/[0.08] bg-[oklch(0.12_0_0)] shadow-2xl",
+        "policy-terminal relative overflow-hidden rounded-xl border border-white/[0.08] bg-[#0d0b0f] shadow-2xl group",
         className
       )}
     >
@@ -137,46 +131,69 @@ export function PolicyTerminal({ className }: { className?: string }) {
         <span className="ml-3 font-mono text-[10px] text-white/30 tracking-widest uppercase">
           devorbyx · policy engine
         </span>
-        <span className="ml-auto flex items-center gap-1.5">
+        <button
+          onClick={triggerEvent}
+          className="ml-auto flex items-center gap-2 rounded bg-white/5 px-3 py-1.5 border border-white/10 transition-colors cursor-pointer hover:bg-white/10 hover:border-white/15 active:scale-[0.97]"
+        >
           <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="font-mono text-[10px] text-emerald-400/70">live</span>
-        </span>
+          <span className="font-mono text-[10px] text-white/80">Simulate</span>
+        </button>
       </div>
 
+      {/* Filter tabs */}
+      {showTabs && (
+        <div className="relative flex items-center gap-0 border-b border-white/[0.04] px-4">
+          {FILTER_TABS.map((tab) => (
+            <button
+              key={tab.value}
+              onClick={() => setInternalFilter(tab.value)}
+              className={cn(
+                "relative px-3 py-2 font-mono text-[10px] tracking-widest uppercase transition-colors cursor-pointer",
+                activeFilter === tab.value ? "text-white/80" : "text-white/25 hover:text-white/50"
+              )}
+            >
+              {tab.label}
+              {activeFilter === tab.value && (
+                <motion.span
+                  layoutId="terminal-tab-indicator"
+                  className="absolute inset-x-1 bottom-0 h-px bg-gradient-to-r from-transparent via-white/50 to-transparent"
+                  transition={reduce ? { duration: 0 } : SPRING_LAYOUT}
+                />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Column headers */}
-      <div className="grid grid-cols-[auto_1fr_auto] gap-x-4 border-b border-white/[0.04] px-4 py-1.5">
+      <div className="grid grid-cols-[auto_1fr_auto] gap-x-4 border-b border-white/[0.04] px-4 py-1.5 bg-[linear-gradient(to_right,rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:14px_24px]">
         <span className="font-mono text-[9px] tracking-widest text-white/20 uppercase">status</span>
         <span className="font-mono text-[9px] tracking-widest text-white/20 uppercase">detail</span>
         <span className="font-mono text-[9px] tracking-widest text-white/20 uppercase">agent</span>
       </div>
 
       {/* Event feed */}
-      <div className="flex flex-col divide-y divide-white/[0.035] px-1">
+      <div className="flex flex-col min-h-[250px] divide-y divide-white/[0.035] px-1 bg-[linear-gradient(to_right,rgba(255,255,255,0.02)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,0.02)_1px,transparent_1px)] bg-[size:14px_24px]">
         <AnimatePresence initial={false} mode="popLayout">
-          {events.map((event) => {
+          {displayEvents.map((event) => {
             const config = STATUS_CONFIG[event.status];
             return (
               <motion.div
                 key={event.id}
                 layout
-                initial={{ opacity: 0, y: -8, filter: "blur(4px)" }}
+                initial={reduce ? false : { opacity: 0, y: -8, filter: "blur(4px)" }}
                 animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
                 exit={{ opacity: 0, scale: 0.97 }}
                 transition={{ duration: 0.38, ease: EASE_OUT }}
                 className="grid grid-cols-[auto_1fr_auto] items-center gap-x-4 px-3 py-2.5"
               >
-                {/* Status */}
                 <div className="flex items-center gap-1.5 min-w-[130px]">
                   <span className={cn("font-mono text-[11px]", config.color)}>{config.symbol}</span>
                   <span className={cn("font-mono text-[11px] font-medium", config.color)}>
                     {event.label}
                   </span>
                 </div>
-
-                {/* Detail */}
                 <span className="truncate font-mono text-[11px] text-white/40">{event.detail}</span>
-
-                {/* Agent */}
                 <span className="font-mono text-[10px] text-white/20 text-right">
                   {event.agent}
                 </span>
@@ -184,6 +201,11 @@ export function PolicyTerminal({ className }: { className?: string }) {
             );
           })}
         </AnimatePresence>
+        {displayEvents.length === 0 && (
+          <div className="flex items-center justify-center py-12">
+            <span className="font-mono text-[11px] text-white/20">No events match filter</span>
+          </div>
+        )}
       </div>
 
       {/* Bottom timestamp row */}
@@ -195,16 +217,6 @@ export function PolicyTerminal({ className }: { className?: string }) {
         </span>
         <div className="ml-auto h-px flex-1 max-w-[60px] bg-gradient-to-r from-transparent to-emerald-500/30" />
       </div>
-
-      {/* Glassmorphic inner glow */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 rounded-xl"
-        style={{
-          background:
-            "radial-gradient(ellipse 80% 50% at 50% 0%, oklch(0.6315 0.1974 263.2789 / 0.06), transparent 60%)",
-        }}
-      />
     </div>
   );
 }
