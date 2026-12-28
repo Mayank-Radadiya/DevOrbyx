@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { RepoStatusBadge } from "../src/components/repos/repo-status-badge";
-import { RepoList } from "../src/components/dashboard/repo-list";
+import { OrgOverviewView } from "../src/components/dashboard/org-overview-view";
 
 describe("Task 172: Repository List UI & Ingestion Status Badges", () => {
   describe("RepoStatusBadge Unit Tests", () => {
@@ -57,11 +57,15 @@ describe("Task 172: Repository List UI & Ingestion Status Badges", () => {
     });
   });
 
-  describe("RepoList Dashboard Component", () => {
+  describe("Workspace overview activated repositories", () => {
     it("renders empty state message when repo list is empty", () => {
-      const html = renderToString(React.createElement(RepoList, { repos: [] }));
-      expect(html).toContain('data-testid="repo-list-empty"');
-      expect(html).toContain("No repositories connected yet.");
+      const html = renderToString(
+        React.createElement(OrgOverviewView, { orgId: "org-1", slug: "acme-corp" })
+      );
+
+      expect(html).not.toContain('data-testid="overview-activated-repos"');
+      expect(html).toContain("No activity yet");
+      expect(html).toContain('href="/dashboard/acme-corp/repos/connect"');
     });
 
     it("renders repository items with Ingesting... spinner for pending and in_progress repos", () => {
@@ -72,10 +76,14 @@ describe("Task 172: Repository List UI & Ingestion Status Badges", () => {
       ];
 
       const html = renderToString(
-        React.createElement(RepoList, { repos: mockRepos, slug: "acme-corp" })
+        React.createElement(OrgOverviewView, {
+          orgId: "org-1",
+          slug: "acme-corp",
+          activatedRepos: mockRepos,
+        })
       );
 
-      expect(html).toContain('data-testid="dashboard-repo-list"');
+      expect(html).toContain('data-testid="overview-activated-repos"');
       expect(html).toContain("acme/syncing-repo");
       expect(html).toContain("acme/indexing-repo");
       expect(html).toContain("acme/ready-repo");
@@ -86,6 +94,7 @@ describe("Task 172: Repository List UI & Ingestion Status Badges", () => {
       expect(html).toContain('href="/dashboard/acme-corp/repos/repo-3"');
 
       // Both pending and in_progress render "Ingesting..." on dashboard repo list
+      expect(html.match(/data-testid="status-badge-in-progress"/g)).toHaveLength(2);
       expect(html).toContain("Ingesting...");
       expect(html).toContain("Ready");
     });
