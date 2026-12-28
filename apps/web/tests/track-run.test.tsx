@@ -145,7 +145,9 @@ test("renders the requester's status and PR without the review component or live
   expect(html).toContain(prUrl);
   expect(html).toContain("#12");
   expect(
-    /private-|Context Snapshots|Steer the plan|Approve plan|Regenerate|<button/i.test(html)
+    /private-|Context Snapshots|Live Activity|Steer the plan|Approve plan|>Reject<|Regenerate|<button/i.test(
+      html
+    )
   ).toBe(false);
   expect(
     JSON.stringify(page, (_key, value: unknown) =>

@@ -111,10 +111,27 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
 
     // Steering textarea
     await expect(page.getByPlaceholder(/Skip the database migration/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Regenerate with steering" })).toBeVisible();
+    const workspace = page.locator("#workspace-content");
+    await expect(workspace.getByRole("heading", { level: 1, name: "Run Review" })).toBeVisible();
+    await expect(workspace.getByRole("main")).toHaveCount(0);
     await testInfo.attach("run-review-approval", {
       body: await page.screenshot({ animations: "disabled" }),
       contentType: "image/png",
     });
+
+    for (const width of [375, 768, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect
+        .poll(() => workspace.evaluate((element) => element.scrollWidth <= element.clientWidth))
+        .toBe(true);
+      if (width === 375) {
+        await testInfo.attach("run-review-approval-mobile", {
+          body: await page.screenshot({ animations: "disabled" }),
+          contentType: "image/png",
+        });
+      }
+    }
   });
 
   test("renders live activity feed and context snapshots for active run", async ({ page }) => {

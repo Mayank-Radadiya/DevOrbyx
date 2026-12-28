@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
@@ -15,7 +16,6 @@ import {
 } from "@/db";
 import { asc } from "drizzle-orm";
 import { getServerSession } from "@/lib/auth";
-import { Badge } from "@/components/ui/badge";
 import {
   RunReviewView,
   type RunDetail,
@@ -23,6 +23,7 @@ import {
   type TestingResultsView,
 } from "@/components/repos/run-review-view";
 import { estimateRunCost } from "@/lib/cost-estimator";
+import { RunReviewLoading } from "./run-review-loading";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ interface RunDetailPageProps {
   }>;
 }
 
+/** Identifies the run and workspace in the browser title. */
 export async function generateMetadata({ params }: RunDetailPageProps): Promise<Metadata> {
   const { slug, repoId, runId } = await params;
   return {
@@ -109,6 +111,73 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
     notFound();
   }
 
+  const breadcrumbLink =
+    "min-w-0 rounded-md wrap-anywhere underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+  return (
+    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <header className="space-y-3 border-b border-border pb-6">
+        <nav
+          aria-label="Breadcrumb"
+          className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+        >
+          <Link
+            href={`/dashboard/${org.slug}`}
+            className={`inline-flex items-center gap-1.5 ${breadcrumbLink}`}
+          >
+            <Building2 aria-hidden="true" className="size-4 shrink-0" />
+            <span className="min-w-0">{org.name}</span>
+          </Link>
+          <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
+          <Link href={`/dashboard/${org.slug}/repos/${repo.id}/runs`} className={breadcrumbLink}>
+            {repo.fullName}
+          </Link>
+          <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
+          <span
+            aria-current="page"
+            className="inline-flex items-center gap-1.5 font-mono text-xs text-foreground"
+          >
+            <GitBranch aria-hidden="true" className="size-4 shrink-0" />
+            <span>run {run.id.slice(0, 8)}</span>
+          </span>
+        </nav>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[2rem]">
+          Run Review
+        </h1>
+      </header>
+      <Suspense fallback={<RunReviewLoading />}>
+        <RunReviewContent orgId={org.id} repo={repo} run={run} userRole={userMembership.role} />
+      </Suspense>
+    </div>
+  );
+}
+
+async function RunReviewContent({
+  orgId,
+  repo,
+  run,
+  userRole,
+}: {
+  orgId: string;
+  repo: Pick<typeof repos.$inferSelect, "id" | "fullName">;
+  run: Pick<
+    typeof runs.$inferSelect,
+    | "id"
+    | "status"
+    | "issueId"
+    | "plan"
+    | "planEditHistory"
+    | "rejectionReason"
+    | "modelName"
+    | "totalCost"
+    | "branchName"
+    | "prUrl"
+    | "prNumber"
+    | "previewUrl"
+    | "preflightReview"
+  >;
+  userRole: typeof orgMemberships.$inferSelect.role;
+}) {
   const snapshotRows = await db
     .select({
       stepNumber: runSnapshots.stepNumber,
@@ -180,7 +249,7 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
   const [orgCap] = await db
     .select({ capAmount: budgetCaps.capAmount, currentSpend: budgetCaps.currentSpend })
     .from(budgetCaps)
-    .where(and(eq(budgetCaps.orgId, org.id), eq(budgetCaps.capType, "per_org_monthly")))
+    .where(and(eq(budgetCaps.orgId, orgId), eq(budgetCaps.capType, "per_org_monthly")))
     .limit(1);
   const remainingBudget =
     orgCap != null ? Number(orgCap.capAmount) - Number(orgCap.currentSpend) : null;
@@ -215,56 +284,19 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
   }));
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
-            <Link
-              href={`/dashboard/${org.slug}`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <Link
-              href={`/dashboard/${org.slug}/repos/${repo.id}/runs`}
-              className="font-mono hover:text-foreground transition-colors"
-            >
-              {repo.fullName}
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <span className="flex items-center gap-1.5 font-mono font-medium text-foreground">
-              <GitBranch className="size-4" />
-              <span>run {run.id.slice(0, 8)}</span>
-            </span>
-          </div>
-
-          <div>
-            <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-bold tracking-tight text-foreground">
-              <span>Run Review</span>
-              <Badge variant="secondary" className="font-mono text-xs font-normal">
-                {repo.fullName}
-              </Badge>
-            </h1>
-          </div>
-        </div>
-
-        <RunReviewView
-          orgId={org.id}
-          repoId={repo.id}
-          runId={run.id}
-          initialRun={runDetail}
-          costEstimate={costEstimate}
-          remainingBudget={remainingBudget}
-          userRole={userMembership.role}
-          repoFullName={repo.fullName}
-          snapshots={snapshotRows}
-          testResults={testResults}
-          preflightReview={runDetail.preflightReview}
-          initialEvents={initialEvents}
-        />
-      </div>
-    </div>
+    <RunReviewView
+      orgId={orgId}
+      repoId={repo.id}
+      runId={run.id}
+      initialRun={runDetail}
+      costEstimate={costEstimate}
+      remainingBudget={remainingBudget}
+      userRole={userRole}
+      repoFullName={repo.fullName}
+      snapshots={snapshotRows}
+      testResults={testResults}
+      preflightReview={runDetail.preflightReview}
+      initialEvents={initialEvents}
+    />
   );
 }
