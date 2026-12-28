@@ -23,6 +23,13 @@ const issueClient = {
   },
 };
 
+let runBelongsToRepository = false;
+const preview = mock(async (_runId: string, _branch: string) => ({
+  ok: false,
+  url: "https://preview.test/p/run",
+}));
+const update = mock(() => ({ set: () => ({ where: async () => [] }) }));
+
 const select = mock(() => {
   const tables = new Set<string>();
   const query = {
@@ -49,7 +56,8 @@ const select = mock(() => {
         async limit() {
           // Fixture: the requested repository exists, but owns no matching run.
           // With an unscoped lookup the run is also visible by its standalone ID.
-          if (tables.has("runs") && /"runs"\."repo_id"/.test(sql)) return [];
+          if (!runBelongsToRepository && tables.has("runs") && /"runs"\."repo_id"/.test(sql))
+            return [];
           if (tables.has("repos") && params.includes("fixture/repo")) {
             // In this fixture the same name is present under a prior installation.
             if (tables.has("orgs") && /"orgs"\."github_installation_id"/.test(sql)) return [];
@@ -61,6 +69,7 @@ const select = mock(() => {
               defaultBranch: "main",
               fullName: "fixture/repo",
               installationId: "123",
+              runBranch: branchName,
               githubId: "1",
               githubUsername: "fixture-user",
             },
@@ -75,7 +84,7 @@ const github = mock((): typeof issueClient => {
   throw new Error("GitHub must remain untouched");
 });
 mock.module("@/db", () => ({
-  db: { select, insert },
+  db: { select, insert, update },
   featureFlags,
   guardrails,
   orgs,
@@ -90,7 +99,7 @@ mock.module("@/lib/maintenance", () => ({
 }));
 mock.module("@/lib/secrets", () => ({ secrets: {}, maskSecret: mock() }));
 mock.module("@/lib/env", () => ({ getServerEnv: mock() }));
-mock.module("@/lib/preview", () => ({ provisionPreview: mock() }));
+mock.module("@/lib/preview", () => ({ provisionPreview: preview }));
 mock.module("@/lib/security/guardrail-logger", () => ({ logGuardrailViolations }));
 mock.module("@/lib/webhooks/dispatch", () => ({ dispatchWebhookEvent }));
 
@@ -106,6 +115,9 @@ import { GET as getStatus, POST as setStatus } from "@/app/api/internal/status/r
 afterEach(() => {
   if (originalSecret === undefined) delete process.env.INTERNAL_API_SECRET;
   else process.env.INTERNAL_API_SECRET = originalSecret;
+  runBelongsToRepository = false;
+  preview.mockClear();
+  update.mockClear();
   select.mockClear();
   github.mockClear();
   insert.mockClear();
@@ -217,4 +229,39 @@ test("review keeps ledger, findings, and webhook delivery within the publishing 
   expect(insert).not.toHaveBeenCalled();
   expect(logGuardrailViolations).not.toHaveBeenCalled();
   expect(dispatchWebhookEvent).not.toHaveBeenCalled();
+});
+
+test.each([false, true])("PR comment requires confirmed preview deployment (%s)", async (ok) => {
+  process.env.INTERNAL_API_SECRET = testSecret;
+  runBelongsToRepository = true;
+  preview.mockResolvedValueOnce({ ok, url: "https://preview.test/p/run" });
+  const createComment = mock(async () => ({ data: { id: 20 } }));
+  github.mockReturnValueOnce({
+    ...issueClient,
+    git: {
+      getRef: async () => ({ data: { object: { sha: "base" } } }),
+      createTree: async () => ({ data: { sha: "tree" } }),
+      createCommit: async () => ({ data: { sha: "commit" } }),
+      updateRef: async () => ({}),
+    },
+    pulls: {
+      create: async () => ({
+        data: { html_url: "https://github.test/fixture/repo/pull/42", number: 42 },
+      }),
+    },
+    issues: { createComment, addLabels: async () => ({}) },
+  } as typeof issueClient);
+
+  const response = await createPr(
+    request("POST", `internal/repos/${repoId}/create-pr`, testSecret, {
+      runId,
+      branchName,
+      title: "Test PR",
+    })
+  );
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ prNumber: 42 });
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(createComment).toHaveBeenCalledTimes(ok ? 1 : 0);
 });

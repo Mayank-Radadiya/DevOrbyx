@@ -1,5 +1,7 @@
-import { describe, expect, it, afterEach, spyOn } from "bun:test";
+import { describe, expect, it, afterEach, beforeEach, spyOn } from "bun:test";
 import { NextRequest } from "next/server";
+import { type SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { auth } from "../../src/lib/auth";
 import {
   db,
@@ -1001,25 +1003,45 @@ describe("Phase 2: public discovery page (no sign-in to browse)", () => {
 });
 
 describe("Phase 2: PR preview lifecycle", () => {
+  const originalProvider = process.env.PREVIEW_PROVIDER_URL;
+  const dialect = new PgDialect();
+
+  beforeEach(() => {
+    process.env.PREVIEW_PROVIDER_URL = "https://provider.preview.test";
+  });
+
+  afterEach(() => {
+    if (originalProvider === undefined) delete process.env.PREVIEW_PROVIDER_URL;
+    else process.env.PREVIEW_PROVIDER_URL = originalProvider;
+  });
+
   function mockPreviewUpdate() {
     const updates: Array<{ table: unknown; values: unknown }> = [];
     trackSpy(spyOn(db, "update")).mockImplementation(((table: unknown) => ({
       set: (values: unknown) => ({
-        where: async () => {
-          updates.push({ table, values });
-          return [];
-        },
+        where: (condition: SQL) => ({
+          returning: async () => {
+            if (dialect.sqlToQuery(condition).sql.includes('"preview_created_at" >')) return [];
+            updates.push({ table, values });
+            return [{ id: testRunId }];
+          },
+        }),
       }),
     })) as never);
     return { updates };
   }
 
-  it("provisioning reserves a deterministic URL and marks the run active", async () => {
+  it("confirmed provisioning publishes a deterministic URL and marks the run active", async () => {
     const { updates } = mockPreviewUpdate();
+    const fetchProvider = trackSpy(spyOn(globalThis, "fetch")).mockResolvedValue(
+      Response.json({ ok: true })
+    );
     const res = await provisionPreview(testRunId, "devorbyx/fix-a");
 
+    expect(fetchProvider.mock.calls[0][0]).toBe("https://provider.preview.test/deploy");
+    if (!res.ok) throw new Error("Expected the provider to confirm the preview deployment");
     expect(res.url).toContain("/p/d1111111");
-    const row = updates.find((u) => u.table === runs);
+    const row = updates.findLast((u) => u.table === runs);
     expect(row).toBeDefined();
     expect(row!.values).toEqual(
       expect.objectContaining({ previewUrl: res.url, previewStatus: "active" })
@@ -1028,10 +1050,14 @@ describe("Phase 2: PR preview lifecycle", () => {
 
   it("teardown on PR close clears the URL and marks the run torn down", async () => {
     const { updates } = mockPreviewUpdate();
+    const fetchProvider = trackSpy(spyOn(globalThis, "fetch")).mockResolvedValue(
+      Response.json({ ok: true })
+    );
     const res = await teardownPreview(testRunId, "closed");
 
-    expect(res).toEqual({ runId: testRunId, reason: "closed" });
-    const row = updates.find((u) => u.table === runs);
+    expect(fetchProvider.mock.calls[0][0]).toBe("https://provider.preview.test/destroy");
+    expect(res).toEqual({ runId: testRunId, reason: "closed", ok: true });
+    const row = updates.findLast((u) => u.table === runs);
     expect(row).toBeDefined();
     expect(row!.values).toEqual(
       expect.objectContaining({ previewStatus: "torn_down", previewUrl: null })

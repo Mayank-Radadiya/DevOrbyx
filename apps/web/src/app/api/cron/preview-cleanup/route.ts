@@ -3,6 +3,7 @@ import { cleanupOrphanedPreviews } from "@/lib/preview";
 import { verifyCronSecret } from "@/lib/internal-auth";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 /** Cleans up expired previews as the authenticated scheduler. */
 export async function POST(req: Request) {

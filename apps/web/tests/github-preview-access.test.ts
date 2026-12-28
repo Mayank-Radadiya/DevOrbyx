@@ -1,4 +1,4 @@
-import { expect, it, spyOn } from "bun:test";
+import { expect, it, mock, spyOn } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { db, repos, runs } from "@/db";
 import * as preview from "@/lib/preview";
@@ -30,6 +30,30 @@ it("restricts closed-PR preview teardown to the event repository", async () => {
     });
     expect(select).toHaveBeenCalledTimes(1);
     expect(teardown).not.toHaveBeenCalled();
+  } finally {
+    select.mockRestore();
+    teardown.mockRestore();
+  }
+});
+
+it("reports only confirmed destroys from the repository-scoped rows", async () => {
+  const database = db as unknown as { select: () => unknown };
+  const select = spyOn(database, "select").mockImplementation(() => {
+    const chain = {
+      from: () => chain,
+      innerJoin: () => chain,
+      where: async () => [{ id: "destroyed" }, { id: "retry-later" }],
+    };
+    return chain;
+  });
+  const teardown = spyOn(preview, "teardownPreview").mockImplementation(
+    mock(async (runId, reason) => ({ runId, reason, ok: runId === "destroyed" }))
+  );
+  try {
+    expect(await teardownPreviewByBranch("devorbit/fix", "closed", "109")).toEqual({
+      cleaned: ["destroyed"],
+    });
+    expect(teardown).toHaveBeenCalledWith("retry-later", "closed");
   } finally {
     select.mockRestore();
     teardown.mockRestore();

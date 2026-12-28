@@ -14,6 +14,9 @@ export async function teardownPreviewByBranch(
     .from(runs)
     .innerJoin(repos, eq(runs.repoId, repos.id))
     .where(and(eq(runs.branchName, branchName), eq(repos.githubRepoId, githubRepoId)));
-  for (const row of rows) await teardownPreview(row.id, reason);
-  return { cleaned: rows.map((r) => r.id) };
+  const cleaned: string[] = [];
+  for (const row of rows) {
+    if ((await teardownPreview(row.id, reason)).ok) cleaned.push(row.id);
+  }
+  return { cleaned };
 }
