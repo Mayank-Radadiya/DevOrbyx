@@ -40,6 +40,7 @@ with workflow.unsafe.imports_passed_through():
         upload_archive_batch_activity,
     )
     from app.core.config import settings
+    from app.core.schedule_config import schedule_cron
 
 logger = logging.getLogger("devorbyx.workflows.log_retention")
 
@@ -132,7 +133,9 @@ def _archive_schedule(task_queue: str) -> Schedule:
             id=f"{AUDIT_ARCHIVE_SCHEDULE_ID}-workflow",
             task_queue=task_queue,
         ),
-        spec=ScheduleSpec(cron_expressions=[AUDIT_ARCHIVE_CRON]),
+        spec=ScheduleSpec(
+            cron_expressions=[schedule_cron("TEMPORAL_AUDIT_ARCHIVE_CRON", AUDIT_ARCHIVE_CRON)]
+        ),
         policy=_SKIP_OVERLAP,
     )
 
