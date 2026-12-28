@@ -280,7 +280,8 @@ describe("Task 131: Software Composition Analysis (SCA) Dashboard & Actions", ()
         params: Promise.resolve({ slug: "acme-corp", repoId: testRepoId }),
       });
 
-      const html = renderToString(pageComponent);
+      const html = renderToString(React.createElement("main", null, pageComponent));
+      expect(html.match(/<main[ >]/g)).toHaveLength(1);
 
       expect(html).toContain("Software Composition Analysis (SCA)");
       expect(html).toContain("Open CVEs");

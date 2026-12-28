@@ -1,6 +1,7 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { act, type ReactNode } from "react";
+import * as navigation from "next/navigation";
 import type { Root } from "react-dom/client";
 import type { RunEvent } from "@/lib/hooks/use-run-events";
 
@@ -10,6 +11,7 @@ const previous = environment.IS_REACT_ACT_ENVIRONMENT;
 environment.IS_REACT_ACT_ENVIRONMENT = true;
 
 const { createRoot } = await import("react-dom/client");
+const { RunReviewView } = await import("@/components/repos/run-review-view");
 const { RunReviewActivity } = await import("@/components/repos/run-review-activity");
 const { RunReviewTesting } = await import("@/components/repos/run-review-testing");
 const { RunReviewLoading } =
@@ -146,4 +148,60 @@ test("test output has distinct tokenized results and a focusable scrolling regio
   expect(log.classList.contains("overflow-auto")).toBe(true);
   expect(log.classList.contains("focus-visible:outline-ring")).toBe(true);
   expect(log.tabIndex).toBe(0);
+});
+
+test.each([
+  ["Approve plan", "approve"],
+  ["Reject", "reject"],
+] as const)("%s posts only the %s decision", async (label, action) => {
+  const router = spyOn(navigation, "useRouter").mockReturnValue({
+    refresh: () => {},
+  } as ReturnType<typeof navigation.useRouter>);
+  const decisions: Array<{ url: string; method?: string; body: unknown }> = [];
+  const respond = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/approve") || url.endsWith("/reject")) {
+      decisions.push({ url, method: init?.method, body: JSON.parse(String(init?.body)) });
+    }
+    return Response.json({}, { status: 400 });
+  };
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(respond, { preconnect: () => undefined })
+  );
+  try {
+    await mount(
+      <RunReviewView
+        orgId="org"
+        repoId="repo"
+        runId="run"
+        userRole="maintainer"
+        initialRun={{
+          id: "run",
+          status: "awaiting_approval",
+          issueId: "issue",
+          plan: null,
+          planEditHistory: [],
+          rejectionReason: null,
+          modelName: null,
+          totalCost: null,
+          branchName: null,
+        }}
+      />
+    );
+    const form = get("[data-testid=run-decision-form]");
+    const submitter = Array.from(form.querySelectorAll("button")).find(
+      (button) => button.textContent === label
+    );
+    if (!submitter) throw new Error(`Missing ${label} button`);
+    await act(async () => {
+      form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true, submitter }));
+    });
+
+    expect(decisions).toEqual([
+      { url: `/api/orgs/org/repos/repo/runs/run/${action}`, method: "POST", body: {} },
+    ]);
+  } finally {
+    fetchSpy.mockRestore();
+    router.mockRestore();
+  }
 });

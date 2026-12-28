@@ -4,6 +4,7 @@ import * as React from "react";
 import { renderToString, renderToReadableStream } from "react-dom/server";
 import {
   AUDIT_CATEGORIES,
+  AUDIT_LOG_PAGE_SIZE,
   buildAuditLogsRequestUrl,
   formatActionLabel,
   hasMetadata,
@@ -381,61 +382,58 @@ describe("Task 80: Organization Audit Logs UI", () => {
       expect(redirectedUrl).toBe("/dashboard/acme-corp/settings");
     });
 
-    it("renders the activity trail with server-fetched first page for maintainers", async () => {
-      const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
-        user: { id: testUserId, email: "user@example.com" },
-        session: { id: "sess_1", userId: testUserId },
-      });
-      activeSpies.push(authSpy);
+    it.each([
+      [AUDIT_LOG_PAGE_SIZE, false],
+      [AUDIT_LOG_PAGE_SIZE + 1, true],
+    ] as const)(
+      "renders the first page from %i fetched rows (Next enabled: %p)",
+      async (rowCount, nextEnabled) => {
+        const authSpy = spyOn(authApi, "getSession").mockResolvedValue({
+          user: { id: testUserId, email: "user@example.com" },
+          session: { id: "sess_1", userId: testUserId },
+        });
+        activeSpies.push(authSpy);
 
-      let selectCallCount = 0;
-      const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
-        selectCallCount++;
-        if (selectCallCount === 1) {
-          // org query
-          return makeChain([{ id: testOrgId, name: "Acme Corp", slug: "acme-corp" }]);
-        }
-        if (selectCallCount === 2) {
-          // membership query -> maintainer
-          return makeChain([{ role: "maintainer" }]);
-        }
-        // first-page audit query
-        return makeChain([
-          {
-            id: "a1111111-1111-1111-1111-111111111111",
-            orgId: testOrgId,
-            actorId: testUserId,
-            action: "member.invited",
-            targetType: "invite",
-            targetId: "i7777777-7777-7777-7777-777777777777",
-            metadata: { email: "newbie@example.com" },
-            createdAt: new Date("2026-08-01T12:00:00Z"),
-            actor: {
-              id: testUserId,
-              email: "actor@example.com",
-              githubUsername: "ada-actor",
-              avatarUrl: null,
-            },
-          },
-        ]);
-      });
-      activeSpies.push(dbSpy);
+        let selectCallCount = 0;
+        const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
+          selectCallCount++;
+          if (selectCallCount === 1) {
+            // org query
+            return makeChain([{ id: testOrgId, name: "Acme Corp", slug: "acme-corp" }]);
+          }
+          if (selectCallCount === 2) {
+            // membership query -> maintainer
+            return makeChain([{ role: "maintainer" }]);
+          }
+          // first-page audit query
+          return makeChain(
+            Array.from({ length: rowCount }, (_, index) =>
+              makeLog({ id: `audit-${index}`, action: "member.invited" })
+            )
+          );
+        });
+        activeSpies.push(dbSpy);
 
-      mockNavigationHooks();
+        mockNavigationHooks();
 
-      const element = await AuditLogsPage({
-        params: Promise.resolve({ slug: "acme-corp" }),
-      });
-      const html = await renderToHtml(element as React.ReactElement);
+        const element = await AuditLogsPage({
+          params: Promise.resolve({ slug: "acme-corp" }),
+        });
+        const html = await renderToHtml(element as React.ReactElement);
 
-      expect(selectCallCount).toBe(3);
-      expect(html).toContain("Organization Audit Logs");
-      expect(html.match(/<h1[ >]/g)).toHaveLength(1);
-      expect(html).not.toMatch(/<main[ >]/);
-      expect(html).toContain("Activity Trail");
-      expect(html).toContain("Invited Member");
-      expect(html).toContain("ada-actor");
-      expect(html).not.toContain("Loading audit events");
-    });
+        expect(selectCallCount).toBe(3);
+        expect(html).toContain("Organization Audit Logs");
+        expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+        expect(html).not.toMatch(/<main[ >]/);
+        expect(html).toContain("Activity Trail");
+        expect(html).toContain("Invited Member");
+        expect(html).toContain("ada-actor");
+        expect(html).not.toContain("Loading audit events");
+        expect(html).toContain(` · ${AUDIT_LOG_PAGE_SIZE} events loaded`);
+        const nextButton = html.match(/<button[^>]*>Next<svg[^>]*>/)?.[0];
+        expect(nextButton).toBeDefined();
+        expect(nextButton?.includes('disabled=""')).toBe(!nextEnabled);
+      }
+    );
   });
 });

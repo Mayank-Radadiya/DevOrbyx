@@ -1,3 +1,4 @@
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { describe, expect, it, spyOn, afterEach } from "bun:test";
 import * as React from "react";
 import * as navigation from "next/navigation";
@@ -20,10 +21,13 @@ function mockPathname(pathname: string): void {
   activeSpies.push(spyOn(navigation, "usePathname").mockReturnValue(pathname));
 }
 
-function mockNavigation(pathname = "/dashboard/acme/repos/r1/chat"): void {
+function mockNavigation(
+  pathname = "/dashboard/acme/repos/r1/chat",
+  push: ReturnType<typeof navigation.useRouter>["push"] = () => {}
+): void {
   activeSpies.push(
     spyOn(navigation, "useRouter").mockReturnValue({
-      push: () => {},
+      push,
       refresh: () => {},
     } as unknown as ReturnType<typeof navigation.useRouter>)
   );
@@ -35,23 +39,12 @@ describe("Task: persistent chat history UI (sidebar + sessions)", () => {
     it("renders an enabled create button wired to the sessions endpoint", () => {
       mockNavigation();
       const html = renderToString(
-        React.createElement(NewChatButton, { orgId: "org-1", repoId: "repo-1" })
+        React.createElement(NewChatButton, { orgId: "org-1", slug: "acme", repoId: "repo-1" })
       );
 
       expect(html).toContain("<button");
       expect(html).toContain("New chat");
       expect(html).not.toContain('disabled=""');
-    });
-
-    it("creates a session then routes to it", async () => {
-      const fs = await import("node:fs");
-      const path = await import("node:path");
-      const src = fs.readFileSync(
-        path.join(import.meta.dir, "..", "src/components/repos/new-chat-button.tsx"),
-        "utf8"
-      );
-      expect(src).toContain("chat/sessions");
-      expect(src).toContain("router.push");
     });
   });
 
@@ -75,7 +68,7 @@ describe("Task: persistent chat history UI (sidebar + sessions)", () => {
     it("renders loading skeleton rows before sessions arrive", () => {
       mockNavigation();
       const html = renderToString(
-        React.createElement(SessionSidebar, { orgId: "org-1", repoId: "repo-1" })
+        React.createElement(SessionSidebar, { orgId: "org-1", slug: "acme", repoId: "repo-1" })
       );
 
       expect(html).toContain('data-testid="sessions-loading"');
@@ -85,7 +78,7 @@ describe("Task: persistent chat history UI (sidebar + sessions)", () => {
     it("renders the sidebar chrome with router hooks mocked", () => {
       mockNavigation("/dashboard/acme/repos/r1/chat/11111111-1111-1111-1111-111111111111");
       const html = renderToString(
-        React.createElement(SessionSidebar, { orgId: "org-1", repoId: "repo-1" })
+        React.createElement(SessionSidebar, { orgId: "org-1", slug: "acme", repoId: "repo-1" })
       );
 
       // Still loading during SSR (effects don't run); active-row highlighting
@@ -96,7 +89,7 @@ describe("Task: persistent chat history UI (sidebar + sessions)", () => {
     it("keeps chat history available in the mobile stack and desktop sidebar", () => {
       mockNavigation();
       const html = renderToString(
-        React.createElement(SessionSidebar, { orgId: "org-1", repoId: "repo-1" })
+        React.createElement(SessionSidebar, { orgId: "org-1", slug: "acme", repoId: "repo-1" })
       );
 
       expect(html).toContain('aria-label="Chat history"');
@@ -105,6 +98,65 @@ describe("Task: persistent chat history UI (sidebar + sessions)", () => {
       expect(html).toContain("motion-reduce:animate-none");
     });
   });
+
+  it.each(["/dashboard/acme/repos/repo-1/chat", "/dashboard/acme/repos/repo-1/chat/current"])(
+    "opens existing and new chats from %s",
+    async (pathname) => {
+      GlobalRegistrator.register({ url: `https://example.com${pathname}` });
+      const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+      const previous = environment.IS_REACT_ACT_ENVIRONMENT;
+      environment.IS_REACT_ACT_ENVIRONMENT = true;
+      const { createRoot } = await import("react-dom/client");
+      const host = document.body.appendChild(document.createElement("div"));
+      const root = createRoot(host);
+      const destinations: string[] = [];
+      mockNavigation(pathname, (href) => {
+        destinations.push(new URL(href, window.location.href).pathname);
+      });
+      const requests: Array<{ url: string; method: string }> = [];
+      const respond = async (input: RequestInfo | URL, init?: RequestInit) => {
+        const method = init?.method ?? "GET";
+        requests.push({ url: String(input), method });
+        return method === "POST"
+          ? Response.json({ session: { id: "created" } })
+          : Response.json({
+              sessions: [{ id: "saved", title: "Saved chat", updatedAt: new Date().toISOString() }],
+            });
+      };
+      const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+        Object.assign(respond, { preconnect: () => undefined })
+      );
+
+      try {
+        await React.act(async () => {
+          root.render(
+            React.createElement(SessionSidebar, { orgId: "org-1", slug: "acme", repoId: "repo-1" })
+          );
+        });
+        const href = host.querySelector("a")?.getAttribute("href");
+        const button = host.querySelector<HTMLButtonElement>('button[aria-label="Start new chat"]');
+        if (!href || !button) throw new Error("Missing chat controls");
+        await React.act(async () => button.click());
+
+        expect(requests).toEqual([
+          { url: "/api/orgs/org-1/repos/repo-1/chat/sessions", method: "GET" },
+          { url: "/api/orgs/org-1/repos/repo-1/chat/sessions", method: "POST" },
+        ]);
+        expect({
+          saved: new URL(href, window.location.href).pathname,
+          created: destinations,
+        }).toEqual({
+          saved: "/dashboard/acme/repos/repo-1/chat/saved",
+          created: ["/dashboard/acme/repos/repo-1/chat/created"],
+        });
+      } finally {
+        await React.act(async () => root.unmount());
+        fetchSpy.mockRestore();
+        environment.IS_REACT_ACT_ENVIRONMENT = previous;
+        await GlobalRegistrator.unregister();
+      }
+    }
+  );
 
   describe("Route modules", () => {
     it("exports a server layout that mounts the sidebar beside children", async () => {

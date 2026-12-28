@@ -17,13 +17,14 @@ import { formatRelativeTime } from "@/lib/utils/time";
 
 export interface SessionSidebarProps {
   orgId: string;
+  slug: string;
   repoId: string;
 }
 
 /**
  * Lists the caller's chat sessions in a compact stack or desktop sidebar.
  */
-export function SessionSidebar({ orgId, repoId }: SessionSidebarProps) {
+export function SessionSidebar({ orgId, slug, repoId }: SessionSidebarProps) {
   const pathname = usePathname();
   const [sessions, setSessions] = useState<ChatSession[] | null>(null);
   const [error, setError] = useState(false);
@@ -67,7 +68,7 @@ export function SessionSidebar({ orgId, repoId }: SessionSidebarProps) {
     >
       <div className="flex items-center justify-between gap-2 border-b border-border p-3">
         <h2 className="text-sm font-semibold text-foreground">Chats</h2>
-        <NewChatButton orgId={orgId} repoId={repoId} />
+        <NewChatButton slug={slug} orgId={orgId} repoId={repoId} />
       </div>
 
       <ScrollArea className="h-28 md:h-[max(24rem,calc(100dvh-14rem))]" scrollbarGutter>
@@ -114,7 +115,7 @@ export function SessionSidebar({ orgId, repoId }: SessionSidebarProps) {
                 )}
               >
                 <Link
-                  href={`./${session.id}`}
+                  href={`/dashboard/${slug}/repos/${repoId}/chat/${session.id}`}
                   aria-current={isActive ? "page" : undefined}
                   className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md px-2 py-2 outline-hidden focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
                 >

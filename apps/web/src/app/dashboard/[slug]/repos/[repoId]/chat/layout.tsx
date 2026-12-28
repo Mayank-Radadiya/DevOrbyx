@@ -29,7 +29,7 @@ export default async function ChatLayout({ children, params }: ChatLayoutProps) 
 
   return (
     <div className="flex min-w-0 flex-col bg-background md:flex-row">
-      <SessionSidebar orgId={org.id} repoId={repoId} />
+      <SessionSidebar orgId={org.id} slug={slug} repoId={repoId} />
       <div className="min-w-0 flex-1">{children}</div>
     </div>
   );

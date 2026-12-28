@@ -92,6 +92,7 @@ export async function AuditTrailSection({
       orgId={orgId}
       orgSlug={orgSlug}
       initialLogs={initialLogs}
+      initialHasMore={rawRows.length > AUDIT_LOG_PAGE_SIZE}
       canExport={canExport}
     />
   );
