@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
+import { describe, expect, it, mock, spyOn, beforeEach, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { GET as getAvailableRepos } from "../src/app/api/orgs/[orgId]/repos/available/route";
 import {
@@ -332,7 +332,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       }
     });
 
-    it("automatically reconciles and returns available repos when active GitHub App installation is discovered", async () => {
+    it("requires reconnection instead of guessing a replacement for a stale installation", async () => {
       let callCount = 0;
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
@@ -360,6 +360,9 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
         }),
       })) as any);
 
+      const updateSpy = spyOn(db, "update").mockImplementation((() => ({
+        set: () => ({ where: async () => [] }),
+      })) as never);
       const resolverSpy = spyOn(resolverModule, "resolveActiveInstallation").mockResolvedValue(
         "reconciled-inst-222"
       );
@@ -396,14 +399,16 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
           params: Promise.resolve({ orgId: testOrgId }),
         });
 
-        expect(res.status).toBe(200);
-        const data = await res.json();
-        expect(Array.isArray(data)).toBe(true);
-        expect(data.length).toBe(1);
-        expect(data[0].full_name).toBe("test-user/reconciled-repo");
-        expect(resolverSpy).toHaveBeenCalled();
+        expect(res.status).toBe(400);
+        expect(await res.json()).toMatchObject({
+          error: "GitHub App not connected to this organization",
+        });
+        expect(octokitSpy).toHaveBeenCalledTimes(1);
+        expect(octokitSpy).toHaveBeenCalledWith("stale-111");
+        expect(resolverSpy).not.toHaveBeenCalled();
       } finally {
         selectSpy.mockRestore();
+        updateSpy.mockRestore();
         resolverSpy.mockRestore();
         octokitSpy.mockRestore();
       }
@@ -478,7 +483,10 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       }
     });
 
-    it("Security Check: returns 403 Forbidden if client attempts to activate a repository not accessible to installation", async () => {
+    it.each([
+      ["repository absent from installation", 999999, "fixture/unknown"],
+      ["stale repository name", 111, "acme/previous-repo-name"],
+    ])("returns 403 for %s", async (_case, githubRepoId, fullName) => {
       let selectCount = 0;
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
@@ -503,13 +511,16 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
         },
       } as any);
 
+      const insertSpy = spyOn(db, "insert").mockImplementation(() => {
+        throw new Error("Activation must stop before persistence");
+      });
       try {
         const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({
-            github_repo_id: 999999, // Unauthorized repo ID
-            full_name: "victim/private-vault",
+            github_repo_id: githubRepoId,
+            full_name: fullName,
             default_branch: "main",
           }),
         });
@@ -519,11 +530,13 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
         });
 
         expect(res.status).toBe(403);
+        expect(insertSpy).not.toHaveBeenCalled();
         const data = await res.json();
         expect(data.error).toContain("Repository is not accessible");
       } finally {
         selectSpy.mockRestore();
         octokitSpy.mockRestore();
+        insertSpy.mockRestore();
       }
     });
 
@@ -607,7 +620,7 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       })) as any);
 
       const octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockReturnValue({
-        paginate: async () => [{ id: 987654, full_name: "acme/awesome-service" }],
+        paginate: async () => [{ id: 987654, full_name: "acme/awesome-service", private: true }],
         rest: {
           apps: {
             listReposAccessibleToInstallation: () => {},
@@ -629,12 +642,18 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
         updatedAt: new Date(),
       };
 
+      const persist = mock<(values: unknown) => void>();
+      const conflict = mock<(options: unknown) => void>();
       const insertSpy = spyOn(db, "insert").mockImplementation((() => ({
-        values: () => ({
-          onConflictDoUpdate: () => ({
-            returning: () => Promise.resolve([mockNewRepo]),
-          }),
-        }),
+        values: (values: unknown) => {
+          persist(values);
+          return {
+            onConflictDoUpdate: (options: unknown) => {
+              conflict(options);
+              return { returning: () => Promise.resolve([mockNewRepo]) };
+            },
+          };
+        },
       })) as any);
 
       try {
@@ -660,6 +679,13 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
         expect(data.githubRepoId).toBe("987654");
         expect(data.isActive).toBe(true);
         expect(data.ingestionStatus).toBe("pending");
+        expect([persist.mock.calls[0]?.[0], conflict.mock.calls[0]?.[0]]).toEqual([
+          expect.objectContaining({ isPrivate: true }),
+          expect.objectContaining({
+            set: expect.objectContaining({ isPrivate: true }),
+            setWhere: expect.anything(),
+          }),
+        ]);
       } finally {
         selectSpy.mockRestore();
         octokitSpy.mockRestore();

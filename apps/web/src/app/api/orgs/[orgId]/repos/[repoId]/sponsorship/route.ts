@@ -15,8 +15,7 @@ const sponsorshipSchema = z.object({
 
 /**
  * PATCH /api/orgs/[orgId]/repos/[repoId]/sponsorship — Task 169.
- * Maintainer+ only. Marks a repo as sponsored and links it to an org's
- * billing (defaults to the owning org = self-sponsored OSS).
+ * Maintainer+ only. Marks a repo as self-sponsored by its owning org.
  * Runs keep runs.orgId = owning org for governance; cost dashboards resolve
  * the billing org via getBillingOrgId (sponsor wins when set).
  */
@@ -36,23 +35,26 @@ export const PATCH = withRole("maintainer", async (req: NextRequest, { user, org
     );
   }
 
+  if (
+    parsed.data.isSponsored &&
+    parsed.data.sponsorOrgId !== undefined &&
+    parsed.data.sponsorOrgId !== orgId
+  ) {
+    return NextResponse.json({ error: "Only self-sponsorship is supported" }, { status: 403 });
+  }
+
+  const sponsorOrgId = parsed.data.isSponsored ? orgId : null;
   const [repo] = await db
-    .select({ id: repos.id })
-    .from(repos)
+    .update(repos)
+    .set({ isSponsored: parsed.data.isSponsored, sponsorOrgId })
     .where(and(eq(repos.id, rawRepo), eq(repos.orgId, orgId)))
-    .limit(1);
+    .returning({ id: repos.id });
   if (!repo) {
     return NextResponse.json(
       { error: "Repository not found in this organization" },
       { status: 404 }
     );
   }
-
-  const sponsorOrgId = parsed.data.isSponsored ? (parsed.data.sponsorOrgId ?? orgId) : null;
-  await db
-    .update(repos)
-    .set({ isSponsored: parsed.data.isSponsored, sponsorOrgId })
-    .where(eq(repos.id, rawRepo));
 
   await logAuditAction({
     orgId,

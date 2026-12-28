@@ -3,7 +3,6 @@ import { and, eq } from "drizzle-orm";
 import { db, orgs, repos } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { getInstallationOctokit } from "@/lib/github";
-import { resolveActiveInstallation } from "@/lib/github/installation-resolver";
 import type { AvailableRepo } from "@/lib/validations/repo";
 
 export const dynamic = "force-dynamic";
@@ -83,16 +82,14 @@ async function fetchAccessibleRepos(installationId: string): Promise<
  *
  * Protected with `withRole('maintainer')` (maintainers and owners).
  * Queries GitHub for all repositories accessible to the organization's GitHub App installation.
- * Automatically reconciles and recovers from stale (404) or missing installation IDs.
+ * Requires an existing installation binding. A missing or stale binding needs reconnection.
  */
-export const GET = withRole("maintainer", async (_req: NextRequest, { user, orgId }) => {
+export const GET = withRole("maintainer", async (_req: NextRequest, { orgId }) => {
   try {
-    // 1. Query organization to get current github_installation_id, slug, and name
+    // 1. Load this organization's installation binding.
     const [org] = await db
       .select({
         id: orgs.id,
-        slug: orgs.slug,
-        name: orgs.name,
         githubInstallationId: orgs.githubInstallationId,
       })
       .from(orgs)
@@ -103,26 +100,16 @@ export const GET = withRole("maintainer", async (_req: NextRequest, { user, orgI
       return NextResponse.json({ error: "Organization not found" }, { status: 404 });
     }
 
-    let installationId = org.githubInstallationId?.trim() || null;
-
-    // 2. If no installation ID is configured, attempt auto-reconciliation
-    if (!installationId) {
-      installationId = await resolveActiveInstallation({
-        orgId,
-        userId: user.id,
-        orgSlug: org.slug,
-        orgName: org.name,
-      });
-    }
-
-    if (!installationId) {
+    const storedInstallationId = org.githubInstallationId;
+    const installationId = storedInstallationId?.trim();
+    if (!storedInstallationId || !installationId) {
       return NextResponse.json(
         { error: "GitHub App not connected to this organization" },
         { status: 400 }
       );
     }
 
-    // 3. Fetch accessible repositories with auto-recovery if installation returns 404
+    // 2. Fetch repositories for the bound installation only.
     let accessibleRepos: Array<{
       id: number | string;
       full_name: string;
@@ -134,53 +121,35 @@ export const GET = withRole("maintainer", async (_req: NextRequest, { user, orgI
     } catch (fetchError: unknown) {
       const errStatus = (fetchError as { status?: number })?.status;
       if (errStatus === 404) {
-        // Stale installation ID: discover active replacement installation
-        const reconciledId = await resolveActiveInstallation({
-          orgId,
-          userId: user.id,
-          orgSlug: org.slug,
-          orgName: org.name,
-          excludeInstallationId: installationId,
-        });
-
-        if (reconciledId) {
-          installationId = reconciledId;
-          accessibleRepos = await fetchAccessibleRepos(reconciledId);
-        } else {
-          // If no active installation could be found, clear stale ID from database
-          try {
-            await db
-              .update(orgs)
-              .set({
-                githubInstallationId: null,
-                updatedAt: new Date(),
-              })
-              .where(eq(orgs.id, orgId));
-          } catch (dbErr) {
-            console.error("Failed to clear stale githubInstallationId from org:", dbErr);
-          }
-
-          return NextResponse.json(
-            {
-              error: "GitHub App not connected to this organization",
-              details: "GitHub App installation was not found or access was revoked",
-            },
-            { status: 400 }
-          );
+        // Preserve any replacement linked concurrently while GitHub was queried.
+        try {
+          await db
+            .update(orgs)
+            .set({ githubInstallationId: null, updatedAt: new Date() })
+            .where(and(eq(orgs.id, orgId), eq(orgs.githubInstallationId, storedInstallationId)));
+        } catch (error) {
+          console.error("Failed to clear stale GitHub App installation", error);
         }
-      } else {
-        throw fetchError;
+
+        return NextResponse.json(
+          {
+            error: "GitHub App not connected to this organization",
+            details: "GitHub App installation was not found or access was revoked",
+          },
+          { status: 400 }
+        );
       }
+      throw fetchError;
     }
 
-    // 4. Exclude repositories already activated for this organization (server-side filter)
+    // 3. Exclude repositories already activated for this organization (server-side filter)
     const activeRepoRows = await db
       .select({ githubRepoId: repos.githubRepoId })
       .from(repos)
       .where(and(eq(repos.orgId, orgId), eq(repos.isActive, true)));
     const activeRepoIds = new Set(activeRepoRows.map((row) => String(row.githubRepoId)));
 
-    // 5. Map to clean response format
+    // 4. Map to clean response format
     const availableRepos: AvailableRepo[] = accessibleRepos
       .filter((repo) => !activeRepoIds.has(String(repo.id)))
       .map((repo) => ({

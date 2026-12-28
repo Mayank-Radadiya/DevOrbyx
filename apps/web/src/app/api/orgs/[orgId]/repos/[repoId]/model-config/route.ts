@@ -29,6 +29,7 @@ function resolveTargetRepoId(raw: string | string[] | undefined): string | null 
   return isValidUuid(value) ? value : null;
 }
 
+/** Lists model choices for the organization’s repository. */
 export const GET = withRole("viewer", async (_req: NextRequest, { orgId, params }) => {
   const resolved = (await params) ?? {};
   const repoId = resolveTargetRepoId(resolved.repoId);
@@ -50,6 +51,7 @@ export const GET = withRole("viewer", async (_req: NextRequest, { orgId, params 
   return NextResponse.json({ success: true, configs: rows });
 });
 
+/** Updates model choices for the organization’s repository. */
 export const PUT = withRole("maintainer", async (req: NextRequest, { user, orgId, params }) => {
   const resolved = (await params) ?? {};
   const repoId = resolveTargetRepoId(resolved.repoId);
@@ -67,6 +69,19 @@ export const PUT = withRole("maintainer", async (req: NextRequest, { user, orgId
     return NextResponse.json(
       { error: `Unsupported model for provider ${provider}: ${modelName}` },
       { status: 400 }
+    );
+  }
+
+  const [repo] = await db
+    .select({ id: repos.id })
+    .from(repos)
+    .where(and(eq(repos.id, repoId), eq(repos.orgId, orgId)))
+    .limit(1);
+
+  if (!repo) {
+    return NextResponse.json(
+      { error: "Repository not found in this organization" },
+      { status: 404 }
     );
   }
 

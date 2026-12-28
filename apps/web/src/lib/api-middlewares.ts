@@ -78,12 +78,14 @@ export async function extractOrgId(params?: RouteParams): Promise<string | null>
       return null;
     }
 
-    const rawParam =
-      resolvedParams.orgId ||
-      resolvedParams.org_id ||
-      resolvedParams.organizationId ||
-      resolvedParams.id;
+    const explicitOrg =
+      resolvedParams.orgId ?? resolvedParams.org_id ?? resolvedParams.organizationId;
+    if (explicitOrg !== undefined) {
+      const candidate = Array.isArray(explicitOrg) ? explicitOrg[0] : explicitOrg;
+      return candidate && isValidUuid(candidate) ? candidate : null;
+    }
 
+    const rawParam = resolvedParams.id;
     const candidate = Array.isArray(rawParam) ? rawParam[0] : rawParam;
     if (candidate && isValidUuid(candidate)) {
       return candidate;
