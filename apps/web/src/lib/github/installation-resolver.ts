@@ -1,6 +1,7 @@
 import { db, orgs, orgMemberships, users } from "@/db";
 import { eq, and, or } from "drizzle-orm";
 import { getAppOctokit } from "@/lib/github";
+import { bindGitHubInstallation, GitHubInstallationConflict } from "./installation-binding";
 import type { Octokit } from "@octokit/rest";
 
 export interface ResolveInstallationOptions {
@@ -29,7 +30,7 @@ export interface ResolveInstallationOptions {
  * If a valid active installation is discovered:
  * - Updates `orgs.github_installation_id` in the database.
  * - Returns the discovered installation ID.
- * Otherwise returns null.
+ * Returns null if none is found and throws if the discovered installation belongs to another org.
  */
 export async function resolveActiveInstallation(
   options: ResolveInstallationOptions
@@ -126,14 +127,10 @@ export async function resolveActiveInstallation(
           !instData.suspended_at &&
           String(instData.id) !== excludeInstallationId
         ) {
-          const instId = String(instData.id);
-          await db
-            .update(orgs)
-            .set({ githubInstallationId: instId, updatedAt: new Date() })
-            .where(eq(orgs.id, orgId));
-          return instId;
+          return await bindGitHubInstallation(orgId, String(instData.id));
         }
       } catch (err: unknown) {
+        if (err instanceof GitHubInstallationConflict) throw err;
         const status = (err as { status?: number })?.status;
         if (status !== 404) {
           console.warn(`[installation-resolver] getUserInstallation error for ${username}:`, err);
@@ -156,14 +153,10 @@ export async function resolveActiveInstallation(
           !instData.suspended_at &&
           String(instData.id) !== excludeInstallationId
         ) {
-          const instId = String(instData.id);
-          await db
-            .update(orgs)
-            .set({ githubInstallationId: instId, updatedAt: new Date() })
-            .where(eq(orgs.id, orgId));
-          return instId;
+          return await bindGitHubInstallation(orgId, String(instData.id));
         }
       } catch (err: unknown) {
+        if (err instanceof GitHubInstallationConflict) throw err;
         const status = (err as { status?: number })?.status;
         if (status !== 404) {
           console.warn(`[installation-resolver] getOrgInstallation error for ${orgName}:`, err);
@@ -187,12 +180,7 @@ export async function resolveActiveInstallation(
         const isOrgMatch = Array.from(candidateOrgNames).some((o) => o.toLowerCase() === login);
 
         if (isUserMatch || isOrgMatch) {
-          const instId = String(inst.id);
-          await db
-            .update(orgs)
-            .set({ githubInstallationId: instId, updatedAt: new Date() })
-            .where(eq(orgs.id, orgId));
-          return instId;
+          return await bindGitHubInstallation(orgId, String(inst.id));
         }
       }
 
@@ -201,18 +189,14 @@ export async function resolveActiveInstallation(
         installations.length === 1 &&
         (candidateUsernames.size > 0 || candidateOrgNames.size > 0)
       ) {
-        const singleInst = installations[0];
-        const instId = String(singleInst.id);
-        await db
-          .update(orgs)
-          .set({ githubInstallationId: instId, updatedAt: new Date() })
-          .where(eq(orgs.id, orgId));
-        return instId;
+        return await bindGitHubInstallation(orgId, String(installations[0].id));
       }
     } catch (listErr: unknown) {
+      if (listErr instanceof GitHubInstallationConflict) throw listErr;
       console.warn("[installation-resolver] listInstallations error:", listErr);
     }
   } catch (error) {
+    if (error instanceof GitHubInstallationConflict) throw error;
     console.error("[installation-resolver] Unexpected reconciliation error:", error);
   }
 

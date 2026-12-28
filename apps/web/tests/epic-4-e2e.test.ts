@@ -16,6 +16,7 @@ import * as githubLib from "../src/lib/github";
 import * as pushModule from "../src/lib/webhooks/push";
 import * as issuesModule from "../src/lib/webhooks/issues";
 import * as installationModule from "../src/lib/webhooks/installation";
+import { mockUnclaimedInstallationTransaction } from "./helpers/github-database";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -102,6 +103,7 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
   let selectSpy: ReturnType<typeof spyOn>;
   let insertSpy: ReturnType<typeof spyOn>;
   let updateSpy: ReturnType<typeof spyOn>;
+  let transaction: ReturnType<typeof mockUnclaimedInstallationTransaction>;
   let authoritySpy: ReturnType<typeof spyOn<typeof authority, "canManageGitHubInstallation">>;
   let octokitSpy: ReturnType<typeof spyOn>;
   let reindexSpy: ReturnType<typeof spyOn>;
@@ -110,6 +112,7 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
   let repoCleanupSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
+    transaction = mockUnclaimedInstallationTransaction();
     process.env.GITHUB_APP_WEBHOOK_SECRET = testSecret;
 
     // Reset simulated DB state
@@ -302,6 +305,7 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
   });
 
   afterEach(() => {
+    transaction.mockRestore();
     process.env.GITHUB_APP_WEBHOOK_SECRET = originalSecret;
     getSessionSpy.mockRestore();
     selectSpy.mockRestore();

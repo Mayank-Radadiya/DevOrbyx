@@ -5,6 +5,7 @@ import { auth } from "../src/lib/auth";
 import * as authority from "../src/lib/github/installation-authority";
 import { db } from "../src/db";
 import * as syncModule from "../src/lib/github/sync";
+import { mockUnclaimedInstallationTransaction } from "./helpers/github-database";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -44,9 +45,11 @@ describe("Task 169: Automated GitHub App Onboarding Setup Callback (/api/github/
   let selectSpy: ReturnType<typeof spyOn>;
   let updateSpy: ReturnType<typeof spyOn>;
   let syncSpy: ReturnType<typeof spyOn>;
+  let transaction: ReturnType<typeof mockUnclaimedInstallationTransaction>;
 
   beforeEach(() => {
     authoritySpy = spyOn(authority, "canManageGitHubInstallation").mockResolvedValue(true);
+    transaction = mockUnclaimedInstallationTransaction();
     // Default mocks
     selectSpy = spyOn(db, "select").mockImplementation((() => {
       const chain: any = {
@@ -92,6 +95,7 @@ describe("Task 169: Automated GitHub App Onboarding Setup Callback (/api/github/
 
   afterEach(() => {
     authoritySpy.mockRestore();
+    transaction.mockRestore();
     selectSpy?.mockRestore();
     updateSpy?.mockRestore();
     syncSpy?.mockRestore();

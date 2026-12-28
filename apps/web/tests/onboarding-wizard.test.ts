@@ -8,6 +8,7 @@ import { db } from "../src/db";
 import * as syncModule from "../src/lib/github/sync";
 import { createOrgSchema, slugify } from "../src/lib/validations/org";
 import { PLANS } from "../src/lib/billing/plans";
+import { mockUnclaimedInstallationTransaction } from "./helpers/github-database";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -61,9 +62,11 @@ describe("Task 170: Self-Serve Onboarding Wizard", () => {
     let syncSpy: ReturnType<typeof spyOn>;
     let authoritySpy: ReturnType<typeof spyOn<typeof authority, "canManageGitHubInstallation">>;
     let getSessionSpy: ReturnType<typeof spyOn>;
+    let transaction: ReturnType<typeof mockUnclaimedInstallationTransaction>;
 
     beforeEach(() => {
       authoritySpy = spyOn(authority, "canManageGitHubInstallation").mockResolvedValue(true);
+      transaction = mockUnclaimedInstallationTransaction();
       getSessionSpy = spyOn(authApi, "getSession").mockResolvedValue({
         user: { id: testUserId, email: "owner@wizard.co" },
         session: { id: "sess_wizard_1" },
@@ -98,6 +101,7 @@ describe("Task 170: Self-Serve Onboarding Wizard", () => {
 
     afterEach(() => {
       authoritySpy.mockRestore();
+      transaction.mockRestore();
       getSessionSpy?.mockRestore();
       selectSpy?.mockRestore();
       updateSpy?.mockRestore();

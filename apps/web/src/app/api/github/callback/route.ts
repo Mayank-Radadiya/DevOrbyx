@@ -3,7 +3,13 @@ import { eq } from "drizzle-orm";
 import { db, orgs, orgMemberships, orgUsage } from "@/db";
 import { getServerSession } from "@/lib/auth-utils";
 import { canManageGitHubInstallation } from "@/lib/github/installation-authority";
+import {
+  bindGitHubInstallation,
+  GitHubInstallationConflict,
+  withGitHubInstallationBinding,
+} from "@/lib/github/installation-binding";
 import { createForbiddenResponse } from "@/lib/api-middlewares";
+import { toErrorResponse } from "@/lib/exceptions";
 import {
   getUserOrgRole,
   hasRequiredRole,
@@ -115,14 +121,9 @@ export async function GET(req: NextRequest): Promise<Response> {
 
     // Update org with installation_id (re-installations cleanly overwrite previous ID)
     try {
-      await db
-        .update(orgs)
-        .set({
-          githubInstallationId: String(rawInstallationId),
-          updatedAt: new Date(),
-        })
-        .where(eq(orgs.id, orgId));
-    } catch {
+      await bindGitHubInstallation(orgId, rawInstallationId);
+    } catch (error) {
+      if (error instanceof GitHubInstallationConflict) return toErrorResponse(error, req);
       return NextResponse.json(
         { error: "Failed to update organization installation ID" },
         { status: 500 }
@@ -149,7 +150,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   const baseSlug = slugify(username) || "devorbit-org";
 
   try {
-    const newOrg = await db.transaction(async (tx) => {
+    const newOrg = await withGitHubInstallationBinding(rawInstallationId, null, async (tx) => {
       // Find candidate slug or generate unique suffix
       let uniqueSlug = baseSlug;
       const [existing] = await tx
@@ -168,7 +169,7 @@ export async function GET(req: NextRequest): Promise<Response> {
         .values({
           name: orgName,
           slug: uniqueSlug,
-          githubInstallationId: String(rawInstallationId),
+          githubInstallationId: rawInstallationId,
         })
         .returning();
 
@@ -197,6 +198,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     // Prompt the owner to name their freshly provisioned organization before continuing
     return NextResponse.redirect(new URL(`/dashboard/${newOrg.slug}/welcome`, req.url));
   } catch (error) {
+    if (error instanceof GitHubInstallationConflict) return toErrorResponse(error, req);
     console.error("[GitHub callback] Marketplace provisioning failed", error);
     return NextResponse.json(
       {

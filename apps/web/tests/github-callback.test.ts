@@ -4,6 +4,7 @@ import { GET as githubCallbackGet } from "../src/app/api/github/callback/route";
 import { auth } from "../src/lib/auth";
 import * as authority from "../src/lib/github/installation-authority";
 import { db } from "../src/db";
+import { mockUnclaimedInstallationTransaction } from "./helpers/github-database";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -216,6 +217,14 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
   });
 
   describe("Logic Branch A: DevOrbit UI Install (state parameter present)", () => {
+    let transaction: ReturnType<typeof mockUnclaimedInstallationTransaction>;
+
+    beforeEach(() => {
+      transaction = mockUnclaimedInstallationTransaction();
+    });
+
+    afterEach(() => transaction.mockRestore());
+
     it("returns 403 Forbidden if state parameter is not a valid UUID", async () => {
       const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
         user: mockAuthUser,
@@ -613,13 +622,14 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
       });
 
       let insertedOrg: unknown = null;
+      let lookups = 0;
 
       const mockTx: MockDbClient = {
         select: () =>
           ({
             from: () => ({
               where: () => ({
-                limit: async () => [{ id: "existing-org-id" }], // Slug collision exists
+                limit: async () => (++lookups === 1 ? [] : [{ id: "existing-org-id" }]),
               }),
             }),
           }) as unknown as MockDbChain,

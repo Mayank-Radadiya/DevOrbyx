@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { resolveActiveInstallation } from "../src/lib/github/installation-resolver";
 import * as githubLib from "../src/lib/github";
 import { db } from "../src/db";
+import { mockUnclaimedInstallationTransaction } from "./helpers/github-database";
 
 const testOrgId = "b1111111-1111-1111-1111-111111111111";
 const testUserId = "a1111111-1111-1111-1111-111111111111";
@@ -10,10 +11,12 @@ describe("GitHub App Installation Resolver (installation-resolver.ts)", () => {
   let selectSpy: ReturnType<typeof spyOn>;
   let updateSpy: ReturnType<typeof spyOn>;
   let appOctokitSpy: ReturnType<typeof spyOn>;
+  let transaction: ReturnType<typeof mockUnclaimedInstallationTransaction>;
   let updatedValues: any = null;
 
   beforeEach(() => {
     updatedValues = null;
+    transaction = mockUnclaimedInstallationTransaction();
     updateSpy = spyOn(db, "update").mockImplementation((() => ({
       set: (vals: any) => {
         updatedValues = vals;
@@ -25,6 +28,7 @@ describe("GitHub App Installation Resolver (installation-resolver.ts)", () => {
   });
 
   afterEach(() => {
+    transaction.mockRestore();
     updateSpy?.mockRestore();
     selectSpy?.mockRestore();
     appOctokitSpy?.mockRestore();
