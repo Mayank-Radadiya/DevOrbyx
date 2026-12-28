@@ -1,8 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
-import { db, issues, repos, runs, users } from "@/db";
+import { db, issues, orgMemberships, repos, runs, users } from "@/db";
 import { getServerSession } from "@/lib/auth-utils";
 import { isValidUuid } from "@/lib/rbac";
+import { createForbiddenResponse } from "@/lib/api-middlewares";
+import { enforceOrgIpAllowlist } from "@/lib/ip-allowlist";
 import { startRunWorkflow, TERMINAL_RUN_STATUS_LIST, WorkflowIdReusePolicy } from "@/lib/temporal";
 import { logAuditAction } from "@/lib/audit-logger";
 import { checkMultiRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
@@ -55,6 +57,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ iss
   // Fail closed: private/inactive repos look identical to missing issues.
   if (!row || row.isPrivate || !row.isActive) {
     return NextResponse.json({ error: "Issue not found" }, { status: 404 });
+  }
+
+  // Use the current membership so a newly joined member is subject to the org's network policy.
+  try {
+    const [membership] = await db
+      .select({ membershipId: orgMemberships.id })
+      .from(orgMemberships)
+      .where(and(eq(orgMemberships.orgId, row.orgId), eq(orgMemberships.userId, session.user.id)))
+      .limit(1);
+    if (membership) {
+      const denial = await enforceOrgIpAllowlist(req, row.orgId);
+      if (denial) return denial;
+    }
+  } catch (error) {
+    console.error("[Claim API] Failed to evaluate organization membership", error);
+    return createForbiddenResponse("Forbidden: Authorization evaluation failed");
   }
 
   // Pre-flight: one active run per issue (mirrors Task 155 plan-route guard).

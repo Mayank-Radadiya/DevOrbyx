@@ -59,7 +59,7 @@ function createSelectMock(userRole: string | null, repoRecord: any = mockActiveR
       return {
         from: () => ({
           where: () => ({
-            limit: () => Promise.resolve(userRole ? [{ role: userRole }] : []),
+            limit: () => Promise.resolve(userRole ? [{ orgId: testOrgId, role: userRole }] : []),
           }),
         }),
       };

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, repos } from "@/db";
 import { requireUser, createUnauthorizedResponse } from "@/lib/auth-utils";
 import { createForbiddenResponse, type RouteParams } from "@/lib/api-middlewares";
+import { enforceOrgIpAllowlist } from "@/lib/ip-allowlist";
 import { getUserOrgRole, hasRequiredRole, isValidUuid } from "@/lib/rbac";
 import { POST as chatPost } from "@/app/api/orgs/[orgId]/repos/[repoId]/chat/route";
 
@@ -55,6 +56,9 @@ export async function POST(
   if (!hasRequiredRole(userRole, "contributor")) {
     return createForbiddenResponse("Forbidden: Insufficient permissions");
   }
+
+  const denial = await enforceOrgIpAllowlist(req, repo.orgId);
+  if (denial) return denial;
 
   // 5. Delegate execution to primary chat route handler
   return chatPost(req, {

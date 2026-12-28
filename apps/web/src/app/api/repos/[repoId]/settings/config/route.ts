@@ -3,7 +3,8 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, repos } from "@/db";
 import { requireUser, createUnauthorizedResponse } from "@/lib/auth-utils";
-import { createForbiddenResponse } from "@/lib/api-middlewares";
+import { createForbiddenResponse, type RouteParams } from "@/lib/api-middlewares";
+import { enforceOrgIpAllowlist } from "@/lib/ip-allowlist";
 import { getUserOrgRole, hasRequiredRole, isValidUuid } from "@/lib/rbac";
 import { logAuditAction } from "@/lib/audit-logger";
 import { createConfigPullRequest, type PartialDevOrbitConfig } from "@/lib/github/config-pr";
@@ -110,12 +111,12 @@ function normalizeConfigPayload(
  *
  * Security:
  * - Requires authentication (401 if missing).
- * - Enforces Maintainer+ role in the repository's organization (403 if unauthorized).
+ * - Requires organization membership and a Maintainer+ role.
  * - Validates payload against Zod schema (400 if malformed).
  */
 export async function POST(
   req: NextRequest,
-  routeProps?: { params?: Promise<{ repoId?: string | string[]; orgId?: string }> }
+  routeProps?: { params?: RouteParams }
 ): Promise<Response> {
   // 1. Session Authentication Check
   let user;
@@ -155,6 +156,9 @@ export async function POST(
   if (!hasRequiredRole(userRole, "maintainer")) {
     return createForbiddenResponse("Forbidden: Maintainer permission required");
   }
+
+  const denial = await enforceOrgIpAllowlist(req, repo.orgId);
+  if (denial) return denial;
 
   // 5. Parse and validate payload
   let body: unknown;

@@ -1,7 +1,7 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, repos, orgs } from "@/db";
-import { withRole } from "@/lib/api-middlewares";
+import { withResourceRole } from "@/lib/api-middlewares";
 import { isValidUuid } from "@/lib/rbac";
 import { startRepositoryIngestionWorkflow } from "@/lib/temporal";
 
@@ -78,9 +78,9 @@ export async function dispatchRepoIngestion({
  *
  * Ingestion Trigger API (Task 172).
  * Triggers initial repository clone, chunking, and embedding ingestion.
- * Protected by withRole('maintainer') which allows owners and maintainers.
+ * Requires Maintainer+ access on the owning organization's network.
  */
-export const POST = withRole("maintainer", async (_req: NextRequest, { user, orgId, params }) => {
+export const POST = withResourceRole("maintainer", async (_req, { user, orgId, params }) => {
   const resolvedParams = params ? await Promise.resolve(params) : {};
   const rawRepoId = resolvedParams?.repoId;
   const repoId = Array.isArray(rawRepoId) ? rawRepoId[0] : rawRepoId;

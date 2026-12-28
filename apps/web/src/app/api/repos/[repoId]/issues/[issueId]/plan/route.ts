@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, repos } from "@/db";
 import { requireUser, createUnauthorizedResponse } from "@/lib/auth-utils";
 import { createForbiddenResponse } from "@/lib/api-middlewares";
+import { enforceOrgIpAllowlist } from "@/lib/ip-allowlist";
 import { getUserOrgRole, hasRequiredRole, isValidUuid } from "@/lib/rbac";
 import { POST as planPost } from "@/app/api/orgs/[orgId]/repos/[repoId]/issues/[issueId]/plan/route";
 
@@ -55,6 +56,9 @@ export async function POST(
   if (!hasRequiredRole(userRole, "contributor")) {
     return createForbiddenResponse("Forbidden: Insufficient permissions");
   }
+
+  const denial = await enforceOrgIpAllowlist(req, repo.orgId);
+  if (denial) return denial;
 
   return planPost(req, {
     params: Promise.resolve({ orgId: repo.orgId, repoId: repo.id, issueId }),

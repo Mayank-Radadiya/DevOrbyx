@@ -59,6 +59,10 @@ export function createForbiddenResponse(
   return NextResponse.json({ error: message }, { status: 403 });
 }
 
+function getExplicitOrgParam(params: Awaited<RouteParams>) {
+  return params?.orgId ?? params?.org_id ?? params?.organizationId;
+}
+
 /**
  * Safely extracts and validates an organization UUID from route parameters.
  *
@@ -78,8 +82,7 @@ export async function extractOrgId(params?: RouteParams): Promise<string | null>
       return null;
     }
 
-    const explicitOrg =
-      resolvedParams.orgId ?? resolvedParams.org_id ?? resolvedParams.organizationId;
+    const explicitOrg = getExplicitOrgParam(resolvedParams);
     if (explicitOrg !== undefined) {
       // An explicit org is the authorization boundary. Invalid values must fail closed here.
       const candidate = Array.isArray(explicitOrg) ? explicitOrg[0] : explicitOrg;
@@ -152,6 +155,19 @@ export async function extractOrgId(params?: RouteParams): Promise<string | null>
  * @param handler - Core API route handler function
  */
 export function withRole(requiredRole: OrgRole, handler: RoleProtectedHandler) {
+  return authorizeRole(requiredRole, handler, false);
+}
+
+/** Authorizes resource aliases and enforces their owning org's IP allowlist. */
+export function withResourceRole(requiredRole: OrgRole, handler: RoleProtectedHandler) {
+  return authorizeRole(requiredRole, handler, true);
+}
+
+function authorizeRole(
+  requiredRole: OrgRole,
+  handler: RoleProtectedHandler,
+  resourceScoped: boolean
+) {
   return async (req: NextRequest, routeProps?: { params?: RouteParams }): Promise<Response> => {
     // 1. Session Authentication Check
     let sessionData;
@@ -177,8 +193,24 @@ export function withRole(requiredRole: OrgRole, handler: RoleProtectedHandler) {
       return createForbiddenResponse("Forbidden: Malformed request parameters");
     }
 
-    const orgId = await extractOrgId(resolvedParams);
+    // A handler can also be mounted under an explicit org path, where the proxy checks its IP policy.
+    // Preserve that path's org boundary, including rejection of malformed org params.
+    const isResourceAlias = resourceScoped && getExplicitOrgParam(resolvedParams) === undefined;
+    let orgParams = resolvedParams;
+    let resourceNotFound: string | undefined;
+    if (isResourceAlias) {
+      const runId = resolvedParams?.runId || resolvedParams?.run_id;
+      const repoId = resolvedParams?.repoId || resolvedParams?.repo_id;
+      const rawId = runId || repoId;
+      if (isValidUuid(Array.isArray(rawId) ? rawId[0] : rawId)) {
+        resourceNotFound = runId ? "Run not found" : "Repository not found in organization";
+      }
+      orgParams = runId ? { runId } : { repoId };
+    }
+
+    const orgId = await extractOrgId(orgParams);
     if (!orgId) {
+      if (resourceNotFound) return NextResponse.json({ error: resourceNotFound }, { status: 404 });
       return createForbiddenResponse("Forbidden: Missing or invalid organization context");
     }
 
@@ -190,8 +222,17 @@ export function withRole(requiredRole: OrgRole, handler: RoleProtectedHandler) {
       return createForbiddenResponse("Forbidden: Authorization evaluation failed");
     }
 
+    if (!userRole && resourceNotFound) {
+      return NextResponse.json({ error: resourceNotFound }, { status: 404 });
+    }
     if (!userRole || !hasRequiredRole(userRole, requiredRole)) {
       return createForbiddenResponse("Forbidden: Insufficient permissions");
+    }
+
+    if (isResourceAlias) {
+      const { enforceOrgIpAllowlist } = await import("./ip-allowlist");
+      const denial = await enforceOrgIpAllowlist(req, orgId);
+      if (denial) return denial;
     }
 
     // 4. Authorized Route Execution (safely mapped and sanitized on unhandled error)

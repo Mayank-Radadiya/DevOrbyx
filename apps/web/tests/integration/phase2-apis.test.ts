@@ -760,7 +760,10 @@ describe("Phase 2: public claim flow + sponsored budgets", () => {
   function mockClaimDb(opts: { isPrivate: boolean; activeRun: unknown | null }) {
     const updates: Array<{ table: unknown; values: unknown }> = [];
     let calls = 0;
-    trackSpy(spyOn(db, "select")).mockImplementation((() => {
+    trackSpy(spyOn(db, "select")).mockImplementation(((fields?: Record<string, unknown>) => {
+      if (fields?.membershipId) {
+        return { from: () => ({ where: () => ({ limit: async () => [] }) }) };
+      }
       calls++;
       if (calls === 1) {
         return {

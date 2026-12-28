@@ -6,6 +6,7 @@ import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
 import * as configPrModule from "../src/lib/github/config-pr";
 import * as auditLoggerModule from "../src/lib/audit-logger";
+import { useEmptyIpAllowlist } from "./setup/ip-allowlist";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -79,6 +80,8 @@ function createSelectMock(userRole: string | null, repoRecord: any = mockActiveR
 }
 
 describe("Config Update Route: POST /api/repos/[repoId]/settings/config (Task 141)", () => {
+  useEmptyIpAllowlist(testOrgId);
+
   let getSessionSpy: ReturnType<typeof spyOn>;
   let createPrSpy: ReturnType<typeof spyOn>;
   let auditSpy: ReturnType<typeof spyOn>;

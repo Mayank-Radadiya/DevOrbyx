@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, ciFailures, repos } from "@/db";
 import { requireUser, createUnauthorizedResponse } from "@/lib/auth-utils";
 import { createForbiddenResponse, type RouteParams } from "@/lib/api-middlewares";
+import { enforceOrgIpAllowlist } from "@/lib/ip-allowlist";
 import { getUserOrgRole, hasRequiredRole, isValidUuid } from "@/lib/rbac";
 import { checkMultiRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
 import { dispatchCiFix } from "@/lib/ci/ci-fix-service";
@@ -68,6 +69,9 @@ export async function POST(
       "Forbidden: Contributor permissions required to dispatch AI fixes"
     );
   }
+
+  const denial = await enforceOrgIpAllowlist(req, failureRow.orgId);
+  if (denial) return denial;
 
   // 5. Rate limiting (Task 150)
   if (req.headers.get("x-ratelimit-checked") !== "true") {

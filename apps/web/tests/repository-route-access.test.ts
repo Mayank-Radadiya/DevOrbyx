@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import type { SQL } from "drizzle-orm";
 import { PgDialect, QueryBuilder } from "drizzle-orm/pg-core";
 import * as schema from "@devorbyx/db/schema";
+import { extractClientIp } from "@/lib/rate-limit";
+import type { DispatchCiFixResult } from "@/lib/ci/ci-fix-service";
 
 const orgId = "b2222222-2222-2222-2222-222222222222";
 const otherOrgId = "e5555555-5555-5555-5555-555555555555";
@@ -10,9 +12,17 @@ const repoId = "c3333333-3333-3333-3333-333333333333";
 const issueId = "d4444444-4444-4444-4444-444444444444";
 const userId = "a1111111-1111-1111-1111-111111111111";
 const params = { orgId, repoId, issueId, id: issueId, taskId: issueId, sessionId: issueId };
+const allowedIp = "192.0.2.5";
+const blockedIp = "203.0.113.5";
+const repoRow = { id: repoId, repoId, orgId, isActive: true, isPrivate: false, repoActive: true };
+const readClientIp = extractClientIp;
 
 let signedIn = false;
 let memberOrgId = otherOrgId;
+let cachedMemberOrgId: string | undefined;
+let cidrs: string[] = [];
+let allowlistUnavailable = false;
+let membershipUnavailable = false;
 let lookupRows: unknown[] = [];
 let repoJoin: SQL | undefined;
 let assignmentCondition: SQL | undefined;
@@ -21,38 +31,54 @@ let assignment: string | null = null;
 let runPending = false;
 
 const limit = mock(async () => lookupRows);
-const select = mock(() => ({
-  from: () => ({
+const select = mock((_fields: Record<string, unknown>) => ({
+  from: (table: unknown) => ({
     innerJoin: (_table: unknown, on: SQL) => {
       repoJoin = on;
       return { where: () => ({ limit }) };
     },
-    where: (condition: SQL) => ({
-      limit,
-      orderBy: () => ({ limit }),
-      getSQL: () =>
-        new QueryBuilder()
-          .select({ id: schema.repos.id })
-          .from(schema.repos)
-          .where(condition)
-          .getSQL(),
-    }),
+    where: (condition: SQL) => {
+      if (table === schema.ipAllowlists && allowlistUnavailable) {
+        throw new Error("Allowlist read unavailable");
+      }
+      if (table === schema.orgMemberships) {
+        if (membershipUnavailable) throw new Error("Membership read unavailable");
+        const query = new PgDialect().sqlToQuery(condition);
+        const scopesToOwningOrg = query.params.includes(orgId);
+        return {
+          limit: async () =>
+            !scopesToOwningOrg || memberOrgId === orgId
+              ? [{ membershipId: "fixture-membership", orgId: memberOrgId, role: "maintainer" }]
+              : [],
+        };
+      }
+      return {
+        limit,
+        orderBy: () => ({ limit }),
+        getSQL: () =>
+          new QueryBuilder()
+            .select({ id: schema.repos.id })
+            .from(schema.repos)
+            .where(condition)
+            .getSQL(),
+      };
+    },
   }),
 }));
-const startRunWorkflow = mock(async () => {
-  throw new Error("Unexpected workflow dispatch");
-});
-const dispatchCiFix = mock(async () => {
-  throw new Error("Unexpected CI fix dispatch");
-});
+const startRunWorkflow = mock(async () => ({ workflowId: "fixture-workflow" }));
+const dispatchCiFix = mock(async (): Promise<DispatchCiFixResult> => ({
+  success: true,
+  runId: "fixture-run",
+}));
 
 mock.module("@/db", () => ({
   ...schema,
   db: {
     select,
-    update: () => ({
+    update: (table: unknown) => ({
       set: (values: { assigneeUserId: string | null }) => ({
         where: (condition: SQL) => {
+          if (table !== schema.issues) return Promise.resolve([]);
           if (values.assigneeUserId === null) {
             assignment = null;
             return Promise.resolve([]);
@@ -96,7 +122,13 @@ mock.module("@/lib/auth-utils", () => {
   };
 });
 mock.module("@/lib/redis-cache", () => ({
-  getCache: async () => [{ orgId: memberOrgId, role: "maintainer" }],
+  getCache: async (key: string) => {
+    if (key === `org:${orgId}:ips`) return allowlistUnavailable ? null : cidrs;
+    if (key === `user:${userId}:memberships` && cachedMemberOrgId) {
+      return [{ orgId: cachedMemberOrgId, role: "maintainer" }];
+    }
+    return null;
+  },
   invalidateCache: async () => {},
   setCache: async () => {},
 }));
@@ -109,15 +141,26 @@ mock.module("@/lib/temporal", () => ({
   startRepoIngestionWorkflow: startRunWorkflow,
   startRepositoryIngestionWorkflow: startRunWorkflow,
   startGenerateDocsWorkflow: startRunWorkflow,
+  signalRunWorkflow: async () => {
+    throw new Error("Unexpected workflow signal");
+  },
 }));
 mock.module("@/lib/audit-logger", () => ({ logAuditAction: async () => {} }));
 mock.module("@/lib/rate-limit", () => ({
+  extractClientIp: readClientIp,
   checkMultiRateLimit: async () => ({ allowed: true }),
   createRateLimitResponse: () => new Response(null, { status: 429 }),
 }));
 mock.module("@/lib/chat/rag", () => ({ fetchRagContext: async () => [] }));
 mock.module("@/lib/ai/vector-search", () => ({ findRelevantCode: async () => [] }));
 mock.module("@/lib/byok-client", () => ({ getByokKey: async () => undefined }));
+mock.module("@/lib/github/config-pr", () => ({
+  createConfigPullRequest: async () => ({
+    prNumber: 1,
+    branch: "fixture",
+    prUrl: "https://example.test/pr/1",
+  }),
+}));
 const incrementChatUsage = mock(async () => {});
 mock.module("@/lib/billing/usage", () => ({
   checkAndIncrementUsage: incrementChatUsage,
@@ -145,11 +188,17 @@ const { POST: ask } = await import("@/app/api/repos/[repoId]/ask/route");
 const { POST: generateDocs } = await import("@/app/api/repos/[repoId]/docs/generate/route");
 const { POST: ingest } = await import("@/app/api/repos/[repoId]/ingest/route");
 const { POST: aliasPlan } = await import("@/app/api/repos/[repoId]/issues/[issueId]/plan/route");
+const { GET: provenance } = await import("@/app/api/repos/[repoId]/provenance/route");
+const { POST: configure } = await import("@/app/api/repos/[repoId]/settings/config/route");
+const { POST: answer } = await import("@/app/api/runs/[runId]/answer/route");
+const { POST: resume } = await import("@/app/api/runs/[runId]/resume/route");
+const { POST: takeover } = await import("@/app/api/runs/[runId]/takeover/route");
 
-function request(method = "POST") {
-  return new NextRequest("http://localhost/fixture", {
+function request(method = "POST", ip = allowedIp, path = "/fixture?file=index.ts&line=1") {
+  return new NextRequest(`http://localhost${path}`, {
     method,
-    ...(method === "POST" ? { body: "{}", headers: { "content-type": "application/json" } } : {}),
+    headers: { "content-type": "application/json", "x-forwarded-for": ip },
+    ...(method === "POST" ? { body: "{}" } : {}),
   });
 }
 
@@ -170,23 +219,42 @@ const orgRoutes = [
 ] as const;
 
 const recordRoutes = [
-  ["POST", "CI fix", ciFix, 404],
-  ["POST", "repo ask", ask, 404],
-  ["POST", "repo docs", generateDocs, 403],
-  ["POST", "repo ingest", ingest, 403],
-  ["POST", "issue plan alias", aliasPlan, 404],
+  ["POST", `/api/ci-failures/${issueId}/fix`, ciFix, 201],
+  ["POST", `/api/repos/${repoId}/ask`, ask, 400],
+  ["POST", `/api/repos/${repoId}/docs/generate`, generateDocs, 202],
+  ["POST", `/api/repos/${repoId}/ingest`, ingest, 202],
+  ["POST", `/api/repos/${repoId}/issues/${issueId}/plan`, aliasPlan, 409],
+  ["POST", `/api/repos/${repoId}/settings/config`, configure, 201],
+  ["GET", `/api/repos/${repoId}/provenance?file=index.ts&line=1`, provenance, 422],
+  ["POST", `/api/runs/${issueId}/answer`, answer, 409],
+  ["POST", `/api/runs/${issueId}/resume`, resume, 409],
+  ["POST", `/api/runs/${issueId}/takeover`, takeover, 400],
 ] as const;
+
+function aliasContext(path: string) {
+  const routeParams: Record<string, string> = path.startsWith("/api/ci-failures/")
+    ? { id: issueId }
+    : path.startsWith("/api/runs/")
+      ? { runId: issueId }
+      : { repoId, issueId };
+  return { params: Promise.resolve(routeParams) };
+}
 
 beforeEach(() => {
   signedIn = false;
   memberOrgId = otherOrgId;
+  cachedMemberOrgId = undefined;
+  cidrs = [];
+  allowlistUnavailable = false;
+  membershipUnavailable = false;
   lookupRows = [];
   repoJoin = undefined;
   assignmentCondition = undefined;
   assignmentAvailable = false;
   assignment = null;
   runPending = false;
-  limit.mockClear();
+  limit.mockReset();
+  limit.mockImplementation(async () => lookupRows);
   select.mockClear();
   startRunWorkflow.mockClear();
   dispatchCiFix.mockClear();
@@ -194,7 +262,7 @@ beforeEach(() => {
 });
 
 describe("repository and issue route authorization", () => {
-  for (const [method, name, handler] of [...orgRoutes, ...recordRoutes]) {
+  for (const [method, name, handler] of orgRoutes) {
     it(`${method} ${name} requires sign-in before data access`, async () => {
       const res = await handler(request(method), { params: Promise.resolve(params) });
       expect(res.status).toBe(401);
@@ -207,18 +275,33 @@ describe("repository and issue route authorization", () => {
       signedIn = true;
       const res = await handler(request(method), { params: Promise.resolve(params) });
       expect(res.status).toBe(403);
-      expect(select).not.toHaveBeenCalled();
+      expect(select).toHaveBeenCalledTimes(1);
+      expect(select).toHaveBeenCalledWith({
+        orgId: schema.orgMemberships.orgId,
+        role: schema.orgMemberships.role,
+      });
     });
   }
 
-  for (const [method, name, handler, denialStatus] of recordRoutes) {
-    it(`${method} ${name} denies access to records outside the caller's org`, async () => {
+  for (const [method, path, handler] of recordRoutes) {
+    it(`${method} ${path} requires sign-in before data access`, async () => {
+      const res = await handler(request(method, blockedIp, path), aliasContext(path));
+      expect(res.status).toBe(401);
+      expect(select).not.toHaveBeenCalled();
+    });
+
+    it(`${method} ${path} conceals resource existence from non-members`, async () => {
       signedIn = true;
-      lookupRows = [{ id: repoId, orgId, isActive: true, repoActive: true }];
-      const res = await handler(request(method), {
-        params: Promise.resolve({ repoId, id: issueId, issueId }),
-      });
-      expect(res.status).toBe(denialStatus);
+      cidrs = ["192.0.2.0/24"];
+      const context = aliasContext(path);
+
+      const missing = await handler(request(method, blockedIp, path), context);
+      lookupRows = [repoRow];
+      const inaccessible = await handler(request(method, blockedIp, path), context);
+
+      expect(missing.status).toBe(404);
+      expect(inaccessible.status).toBe(404);
+      expect(await inaccessible.json()).toEqual(await missing.json());
       expect(startRunWorkflow).not.toHaveBeenCalled();
       expect(dispatchCiFix).not.toHaveBeenCalled();
     });
@@ -275,7 +358,7 @@ describe("repository and issue route authorization", () => {
 
   it("limits claim conflict responses to a generic message", async () => {
     signedIn = true;
-    limit.mockResolvedValueOnce([{ isPrivate: false, isActive: true }]);
+    limit.mockResolvedValueOnce([repoRow]);
     limit.mockResolvedValueOnce([{ id: "fixture-run", status: "executing" }]);
 
     const res = await claim(request(), { params: Promise.resolve(params) });
@@ -288,7 +371,7 @@ describe("repository and issue route authorization", () => {
 
   it("requires the assignment update to match an open, unassigned issue", async () => {
     signedIn = true;
-    limit.mockResolvedValueOnce([{ isPrivate: false, isActive: true }]);
+    limit.mockResolvedValueOnce([repoRow]);
     limit.mockResolvedValueOnce([]);
     limit.mockResolvedValueOnce([{ githubUsername: "contributor" }]);
 
@@ -307,7 +390,7 @@ describe("repository and issue route authorization", () => {
   it("releases the issue assignment when a new run fails to start", async () => {
     signedIn = true;
     assignmentAvailable = true;
-    limit.mockResolvedValueOnce([{ isPrivate: false, isActive: true }]);
+    limit.mockResolvedValueOnce([repoRow]);
     limit.mockResolvedValueOnce([]);
     limit.mockResolvedValueOnce([{ githubUsername: "contributor" }]);
     startRunWorkflow.mockRejectedValueOnce(new Error("Workflow service unavailable"));
@@ -317,5 +400,78 @@ describe("repository and issue route authorization", () => {
     );
     expect(runPending).toBe(false);
     expect(assignment).toBeNull();
+  });
+});
+
+describe("organization IP allowlists on API aliases", () => {
+  beforeEach(() => {
+    signedIn = true;
+    memberOrgId = orgId;
+    cidrs = ["192.0.2.0/24"];
+    lookupRows = [repoRow];
+  });
+
+  for (const [method, path, handler, allowedStatus] of recordRoutes) {
+    it(`${method} ${path} denies a member outside the allowlist`, async () => {
+      const res = await handler(request(method, blockedIp, path), aliasContext(path));
+
+      expect(res.status).toBe(403);
+      expect(startRunWorkflow).not.toHaveBeenCalled();
+      expect(dispatchCiFix).not.toHaveBeenCalled();
+    });
+
+    it(`${method} ${path} accepts a member IP inside the allowlist`, async () => {
+      const res = await handler(request(method, allowedIp, path), aliasContext(path));
+
+      expect(res.status).toBe(allowedStatus);
+    });
+  }
+
+  it("fails closed when the organization's allowlist cannot be read", async () => {
+    allowlistUnavailable = true;
+    const res = await ask(request(), { params: Promise.resolve({ repoId }) });
+    expect(res.status).toBe(403);
+  });
+
+  describe("public issue claims", () => {
+    beforeEach(() => {
+      assignmentAvailable = true;
+      limit.mockResolvedValueOnce([repoRow]);
+      limit.mockResolvedValueOnce([]);
+      limit.mockResolvedValueOnce([{ githubUsername: "contributor" }]);
+    });
+
+    for (const [actor, actorOrgId, ip, status] of [
+      ["external contributor", otherOrgId, blockedIp, 201],
+      ["org member with an allowed IP", orgId, allowedIp, 201],
+      ["org member with a blocked IP", orgId, blockedIp, 403],
+    ] as const) {
+      it(`returns ${status} for an ${actor}`, async () => {
+        memberOrgId = actorOrgId;
+        const res = await claim(request("POST", ip, `/api/claim/${issueId}`), {
+          params: Promise.resolve(params),
+        });
+        expect(res.status).toBe(status);
+        expect(assignment).toBe(status === 201 ? userId : null);
+      });
+    }
+
+    it("denies the claim if the actor's membership cannot be determined", async () => {
+      membershipUnavailable = true;
+      const res = await claim(request("POST", blockedIp, `/api/claim/${issueId}`), {
+        params: Promise.resolve(params),
+      });
+      expect(res.status).toBe(403);
+      expect(assignment).toBeNull();
+    });
+
+    it("enforces the allowlist even when the cached memberships predate the actor joining", async () => {
+      cachedMemberOrgId = otherOrgId;
+      const res = await claim(request("POST", blockedIp, `/api/claim/${issueId}`), {
+        params: Promise.resolve(params),
+      });
+      expect(res.status).toBe(403);
+      expect(assignment).toBeNull();
+    });
   });
 });

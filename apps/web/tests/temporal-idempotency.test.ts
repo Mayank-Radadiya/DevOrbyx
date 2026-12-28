@@ -11,6 +11,7 @@ import {
 } from "../src/lib/temporal";
 import * as auditLoggerModule from "../src/lib/audit-logger";
 import * as rateLimitModule from "../src/lib/rate-limit";
+import { useEmptyIpAllowlist } from "./setup/ip-allowlist";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -92,6 +93,8 @@ class MockTemporalCluster {
 }
 
 describe("Task 155: Temporal Workflow Idempotency Guards", () => {
+  useEmptyIpAllowlist(testOrgId);
+
   const activeSpies: Array<ReturnType<typeof spyOn>> = [];
   let runsStore: StoredRun[] = [];
   let temporalCluster: MockTemporalCluster;
