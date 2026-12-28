@@ -2,7 +2,9 @@ name: E2E
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, v2.0.0]
+  push:
+    branches: [main, v2.0.0]
 
 jobs:
   e2e:
@@ -12,12 +14,15 @@ jobs:
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/devorbyx_e2e
+      DATABASE_READ_URL: postgresql://postgres:postgres@localhost:5432/devorbyx_e2e
+      E2E_DB_NAME: devorbyx_e2e
       AUTH_SECRET: ci-e2e-auth-secret-0123456789abcdef
       BETTER_AUTH_SECRET: ci-e2e-better-auth-secret-0123456789abcdef
       BETTER_AUTH_URL: http://localhost:3000
       NEXT_PUBLIC_APP_URL: http://localhost:3000
       DISABLE_REDIS_CACHE: "true"
       JACKSON_DB_ENGINE: mem
+      VAULT_ADDR: http://127.0.0.1:8200
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -46,10 +51,14 @@ jobs:
         run: bun run --filter=@devorbyx/db db:migrate
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium firefox webkit
+        run: bunx playwright install --with-deps chromium firefox webkit
+
+      # Playwright reads this file before applying the job's test environment.
+      - name: Prepare Playwright environment file
+        run: ": > .env.test"
 
       - name: Run E2E tests
-        run: npx playwright test
+        run: bunx playwright test
 
       - uses: actions/upload-artifact@v4
         if: failure()
