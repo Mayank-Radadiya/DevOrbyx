@@ -69,6 +69,7 @@ export const auth = betterAuth({
     github: {
       clientId: process.env.GITHUB_CLIENT_ID || "",
       clientSecret: process.env.GITHUB_CLIENT_SECRET || "",
+      scope: ["read:org"],
       mapProfileToUser: async (profile) => {
         // GitHub users can hide public emails; fallback to verified/noreply format
         const email =

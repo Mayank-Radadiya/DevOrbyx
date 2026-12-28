@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db, orgs, slackInstallations } from "@/db";
 import { verifySlackState } from "@/lib/slack/state";
 import { exchangeCodeForToken } from "@/lib/slack/client";
 import { encrypt } from "@/lib/encryption";
+import { checkPermission } from "@/lib/rbac";
 import { logAuditAction } from "@/lib/audit-logger";
 
 export const dynamic = "force-dynamic";
@@ -34,6 +35,10 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
   const { orgId, userId } = claims;
 
+  if (!(await checkPermission(userId, orgId, "owner"))) {
+    return NextResponse.json({ error: "Forbidden: Organization owner required" }, { status: 403 });
+  }
+
   // 2. Exchange code for bot token.
   let oauth: { accessToken: string; teamId: string; teamName: string; botUserId: string };
   try {
@@ -47,26 +52,40 @@ export async function GET(req: NextRequest): Promise<Response> {
   const botTokenEncrypted = encrypt(oauth.accessToken);
 
   try {
-    await db
-      .insert(slackInstallations)
-      .values({
-        orgId,
-        teamId: oauth.teamId,
-        teamName: oauth.teamName,
-        botUserId: oauth.botUserId,
-        botTokenEncrypted,
-        updatedAt: new Date(),
-      })
-      .onConflictDoUpdate({
-        target: slackInstallations.orgId,
-        set: {
+    const saved = await db.transaction(async (tx) => {
+      // Commands and events identify their tenant by workspace. Serialize claims to that key.
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtext(${`slack-workspace:${oauth.teamId}`}))`
+      );
+      const bindings = await tx
+        .select({ orgId: slackInstallations.orgId })
+        .from(slackInstallations)
+        .where(eq(slackInstallations.teamId, oauth.teamId));
+      if (bindings.some((binding) => binding.orgId !== orgId)) return false;
+      await tx
+        .insert(slackInstallations)
+        .values({
+          orgId,
           teamId: oauth.teamId,
           teamName: oauth.teamName,
           botUserId: oauth.botUserId,
           botTokenEncrypted,
           updatedAt: new Date(),
-        },
-      });
+        })
+        .onConflictDoUpdate({
+          target: slackInstallations.orgId,
+          set: {
+            teamId: oauth.teamId,
+            teamName: oauth.teamName,
+            botUserId: oauth.botUserId,
+            botTokenEncrypted,
+            updatedAt: new Date(),
+          },
+        });
+      return true;
+    });
+    if (!saved)
+      return NextResponse.json({ error: "Slack workspace is already connected" }, { status: 409 });
 
     await logAuditAction({
       orgId,

@@ -192,6 +192,17 @@ export async function handleDiscordInteraction(
     interaction.member?.user?.username ?? interaction.user?.username ?? "unknown";
   if (!discordUserId) return ephemeral("Could not identify you.");
 
+  const member = await resolveDiscordUser(discordUserId);
+  if (!member) return ephemeral("Link your Discord account to DevOrbit first.");
+  const [membership] = await db
+    .select({ role: orgMemberships.role })
+    .from(orgMemberships)
+    .where(and(eq(orgMemberships.orgId, action.orgId), eq(orgMemberships.userId, member.userId)))
+    .limit(1);
+  if (!membership || !hasRequiredRole(membership.role, "maintainer")) {
+    return ephemeral("Not authorized: Maintainer role required.");
+  }
+
   const [row] = await db
     .select({
       id: runs.id,
@@ -212,17 +223,6 @@ export async function handleDiscordInteraction(
         components: [],
       },
     };
-  }
-
-  const member = await resolveDiscordUser(discordUserId);
-  if (!member) return ephemeral("Link your Discord account to DevOrbit first.");
-  const [membership] = await db
-    .select({ role: orgMemberships.role })
-    .from(orgMemberships)
-    .where(and(eq(orgMemberships.orgId, row.orgId), eq(orgMemberships.userId, member.userId)))
-    .limit(1);
-  if (!membership || !hasRequiredRole(membership.role, "maintainer")) {
-    return ephemeral("Not authorized: Maintainer role required.");
   }
 
   try {

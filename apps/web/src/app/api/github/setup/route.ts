@@ -2,7 +2,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, orgs, orgMemberships } from "@/db";
 import { getServerSession, createUnauthorizedResponse } from "@/lib/auth-utils";
+import { canManageGitHubInstallation } from "@/lib/github/installation-authority";
+import {
+  bindGitHubInstallation,
+  GitHubInstallationConflict,
+} from "@/lib/github/installation-binding";
 import { createForbiddenResponse } from "@/lib/api-middlewares";
+import { toErrorResponse } from "@/lib/exceptions";
 import { getUserOrgRole, isValidUuid } from "@/lib/rbac";
 import { syncRepositories } from "@/lib/github/sync";
 import { dispatchRepoIngestion } from "@/app/api/repos/[repoId]/ingest/route";
@@ -21,7 +27,7 @@ export const dynamic = "force-dynamic";
  *    If unauthenticated, rejects with 401 Unauthorized immediately.
  * 2. Validates incoming installation_id.
  * 3. Resolves user's target organization and enforces strict Owner role authorization.
- * 4. Overwrites orgs.github_installation_id with the new installation ID.
+ * 4. Links the installation to the target org, rejecting an existing cross-org binding.
  * 5. Calls repository synchronization utility (syncRepositories) to fetch and upsert
  *    authorized repositories into the DevOrbit database.
  * 6. Redirects user to /dashboard/[orgSlug]/settings/github?sync=success,
@@ -102,16 +108,15 @@ export async function GET(req: NextRequest): Promise<Response> {
     targetOrg = ownedOrgs[0];
   }
 
+  if (!(await canManageGitHubInstallation(userId, rawInstallationId))) {
+    return createForbiddenResponse("Forbidden: GitHub installation administrator required");
+  }
+
   // 4. Update the organization record with the active github_installation_id
   try {
-    await db
-      .update(orgs)
-      .set({
-        githubInstallationId: rawInstallationId,
-        updatedAt: new Date(),
-      })
-      .where(eq(orgs.id, targetOrg.id));
+    await bindGitHubInstallation(targetOrg.id, rawInstallationId);
   } catch (dbError) {
+    if (dbError instanceof GitHubInstallationConflict) return toErrorResponse(dbError, req);
     console.error("[GitHub Setup] Failed to update org githubInstallationId:", dbError);
     return NextResponse.json(
       { error: "Internal Server Error: Failed to update organization record" },

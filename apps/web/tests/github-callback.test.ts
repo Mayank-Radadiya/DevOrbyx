@@ -1,8 +1,10 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { GET as githubCallbackGet } from "../src/app/api/github/callback/route";
 import { auth } from "../src/lib/auth";
+import * as authority from "../src/lib/github/installation-authority";
 import { db } from "../src/db";
+import { mockUnclaimedInstallationTransaction } from "./helpers/github-database";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -55,6 +57,14 @@ const mockAuthSession = {
   userAgent: "GitHub-Callback-Tester/1.0",
 };
 
+let authoritySpy: ReturnType<typeof spyOn<typeof authority, "canManageGitHubInstallation">>;
+
+beforeEach(() => {
+  authoritySpy = spyOn(authority, "canManageGitHubInstallation").mockResolvedValue(true);
+});
+
+afterEach(() => authoritySpy.mockRestore());
+
 describe("Task 44: GitHub App Installation Callback Handler (/api/github/callback)", () => {
   describe("Authentication Enforcement", () => {
     it("redirects unauthenticated caller to /sign-in preserving callbackUrl", async () => {
@@ -74,6 +84,86 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
         getSessionSpy.mockRestore();
       }
     });
+  });
+
+  it("requires GitHub installation authority before changing an org binding", async () => {
+    authoritySpy.mockResolvedValue(false);
+    const session = spyOn(authApi, "getSession").mockResolvedValueOnce({
+      user: mockAuthUser,
+      session: mockAuthSession,
+    });
+    const select = spyOn(dbMock, "select").mockImplementation(() => {
+      const chain = {
+        from: () => chain,
+        where: () => chain,
+        limit: async () => [{ id: testOrgId, orgId: testOrgId, role: "owner", slug: "acme-corp" }],
+      };
+      return chain as unknown as MockDbChain;
+    });
+    const update = spyOn(dbMock, "update").mockImplementation(() => {
+      const chain = { set: () => chain, where: async () => [] };
+      return chain as unknown as MockDbChain;
+    });
+    try {
+      const res = await githubCallbackGet(
+        new NextRequest(
+          `http://localhost/api/github/callback?installation_id=${testInstallationId}&state=${testOrgId}`
+        )
+      );
+      expect(res.status).toBe(403);
+      expect(update).not.toHaveBeenCalled();
+    } finally {
+      session.mockRestore();
+      select.mockRestore();
+      update.mockRestore();
+    }
+  });
+
+  it("requires GitHub installation authority before Marketplace provisioning", async () => {
+    authoritySpy.mockResolvedValue(false);
+    const session = spyOn(authApi, "getSession").mockResolvedValueOnce({
+      user: mockAuthUser,
+      session: mockAuthSession,
+    });
+    const transaction = spyOn(dbMock, "transaction").mockRejectedValue(
+      new Error("Unexpected transaction")
+    );
+    try {
+      const response = await githubCallbackGet(
+        new NextRequest(
+          `http://localhost/api/github/callback?installation_id=${testInstallationId}`
+        )
+      );
+      expect(response.status).toBe(403);
+      expect(transaction).not.toHaveBeenCalled();
+    } finally {
+      transaction.mockRestore();
+      session.mockRestore();
+    }
+  });
+
+  it("omits another org's slug from the cancellation redirect", async () => {
+    const session = spyOn(authApi, "getSession").mockResolvedValueOnce({
+      user: mockAuthUser,
+      session: mockAuthSession,
+    });
+    const select = spyOn(dbMock, "select").mockImplementation(
+      () =>
+        ({
+          from: () => ({ where: () => ({ limit: async () => [{ slug: "private-org" }] }) }),
+        }) as unknown as MockDbChain
+    );
+    try {
+      const response = await githubCallbackGet(
+        new NextRequest(`http://localhost/api/github/callback?state=${testOrgId}`)
+      );
+      expect(response.headers.get("location")).toBe(
+        "http://localhost/dashboard?error=installation_cancelled"
+      );
+    } finally {
+      select.mockRestore();
+      session.mockRestore();
+    }
   });
 
   describe("Missing or Cancelled Installation ID Handling", () => {
@@ -101,12 +191,12 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
         session: mockAuthSession,
       });
 
-      const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(
+      const selectSpy = spyOn(dbMock, "select").mockImplementation(
         () =>
           ({
             from: () => ({
               where: () => ({
-                limit: async () => [{ slug: "acme-corp" }],
+                limit: async () => [{ orgId: testOrgId, role: "owner", slug: "acme-corp" }],
               }),
             }),
           }) as unknown as MockDbChain
@@ -127,6 +217,14 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
   });
 
   describe("Logic Branch A: DevOrbit UI Install (state parameter present)", () => {
+    let transaction: ReturnType<typeof mockUnclaimedInstallationTransaction>;
+
+    beforeEach(() => {
+      transaction = mockUnclaimedInstallationTransaction();
+    });
+
+    afterEach(() => transaction.mockRestore());
+
     it("returns 403 Forbidden if state parameter is not a valid UUID", async () => {
       const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
         user: mockAuthUser,
@@ -524,13 +622,14 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
       });
 
       let insertedOrg: unknown = null;
+      let lookups = 0;
 
       const mockTx: MockDbClient = {
         select: () =>
           ({
             from: () => ({
               where: () => ({
-                limit: async () => [{ id: "existing-org-id" }], // Slug collision exists
+                limit: async () => (++lookups === 1 ? [] : [{ id: "existing-org-id" }]),
               }),
             }),
           }) as unknown as MockDbChain,

@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { db, repos } from "../src/db";
 import { syncRepositories } from "../src/lib/github/sync";
@@ -127,7 +128,8 @@ describe("Task 169: Repository Synchronization Utility (syncRepositories)", () =
   describe("Edge Cases: Partial Uninstalls & Re-installs", () => {
     it("safely configures onConflictDoUpdate targeting repos.githubRepoId", async () => {
       let conflictTargetCaptured: any = null;
-      let conflictSetCaptured: any = null;
+      let conflictSetCaptured: Record<string, unknown> | undefined;
+      let conflictGuard: unknown;
 
       insertSpy.mockRestore();
       insertSpy = spyOn(db, "insert").mockImplementation((() => {
@@ -136,6 +138,7 @@ describe("Task 169: Repository Synchronization Utility (syncRepositories)", () =
           onConflictDoUpdate: (config: any) => {
             conflictTargetCaptured = config.target;
             conflictSetCaptured = config.set;
+            conflictGuard = config.setWhere;
             return chain;
           },
           returning: async () => [
@@ -175,9 +178,11 @@ describe("Task 169: Repository Synchronization Utility (syncRepositories)", () =
 
       // Verify onConflictDoUpdate target matches repos.githubRepoId
       expect(conflictTargetCaptured).toBe(repos.githubRepoId);
-      expect(conflictSetCaptured.orgId).toBe(testOrgId);
-      expect(conflictSetCaptured.isActive).toBe(true);
-      expect(conflictSetCaptured.ingestionStatus).toBe("pending");
+      expect(conflictSetCaptured).not.toHaveProperty("orgId");
+      expect(conflictGuard).toEqual(eq(repos.orgId, testOrgId));
+      expect(conflictSetCaptured?.isActive).toBe(true);
+      expect(conflictSetCaptured?.isPrivate).toBe(true);
+      expect(conflictSetCaptured?.ingestionStatus).toBe("pending");
     });
 
     it("uses defaultBranch 'main' when default_branch is missing or empty in GitHub API response", async () => {

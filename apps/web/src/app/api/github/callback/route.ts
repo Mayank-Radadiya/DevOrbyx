@@ -2,7 +2,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, orgs, orgMemberships, orgUsage } from "@/db";
 import { getServerSession } from "@/lib/auth-utils";
+import { canManageGitHubInstallation } from "@/lib/github/installation-authority";
+import {
+  bindGitHubInstallation,
+  GitHubInstallationConflict,
+  withGitHubInstallationBinding,
+} from "@/lib/github/installation-binding";
 import { createForbiddenResponse } from "@/lib/api-middlewares";
+import { toErrorResponse } from "@/lib/exceptions";
 import {
   getUserOrgRole,
   hasRequiredRole,
@@ -48,6 +55,10 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (!rawInstallationId) {
     if (rawState && isValidUuid(rawState)) {
       try {
+        const role = await getUserOrgRole(user.id, rawState);
+        if (!role || !hasRequiredRole(role, "maintainer")) {
+          return NextResponse.redirect(new URL("/dashboard?error=installation_cancelled", req.url));
+        }
         const [targetOrg] = await db
           .select({ slug: orgs.slug })
           .from(orgs)
@@ -104,16 +115,15 @@ export async function GET(req: NextRequest): Promise<Response> {
       return NextResponse.json({ error: "Organization not found" }, { status: 404 });
     }
 
+    if (!(await canManageGitHubInstallation(user.id, rawInstallationId))) {
+      return createForbiddenResponse("Forbidden: GitHub installation administrator required");
+    }
+
     // Update org with installation_id (re-installations cleanly overwrite previous ID)
     try {
-      await db
-        .update(orgs)
-        .set({
-          githubInstallationId: String(rawInstallationId),
-          updatedAt: new Date(),
-        })
-        .where(eq(orgs.id, orgId));
-    } catch {
+      await bindGitHubInstallation(orgId, rawInstallationId);
+    } catch (error) {
+      if (error instanceof GitHubInstallationConflict) return toErrorResponse(error, req);
       return NextResponse.json(
         { error: "Failed to update organization installation ID" },
         { status: 500 }
@@ -123,6 +133,10 @@ export async function GET(req: NextRequest): Promise<Response> {
     return NextResponse.redirect(
       new URL(`/dashboard/${targetOrg.slug}/repos/connect?tab=available`, req.url)
     );
+  }
+
+  if (!(await canManageGitHubInstallation(user.id, rawInstallationId))) {
+    return createForbiddenResponse("Forbidden: GitHub installation administrator required");
   }
 
   // 4. Logic Branch B: `state` is missing (Installed from GitHub Marketplace)
@@ -136,7 +150,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   const baseSlug = slugify(username) || "devorbit-org";
 
   try {
-    const newOrg = await db.transaction(async (tx) => {
+    const newOrg = await withGitHubInstallationBinding(rawInstallationId, null, async (tx) => {
       // Find candidate slug or generate unique suffix
       let uniqueSlug = baseSlug;
       const [existing] = await tx
@@ -155,7 +169,7 @@ export async function GET(req: NextRequest): Promise<Response> {
         .values({
           name: orgName,
           slug: uniqueSlug,
-          githubInstallationId: String(rawInstallationId),
+          githubInstallationId: rawInstallationId,
         })
         .returning();
 
@@ -183,12 +197,12 @@ export async function GET(req: NextRequest): Promise<Response> {
 
     // Prompt the owner to name their freshly provisioned organization before continuing
     return NextResponse.redirect(new URL(`/dashboard/${newOrg.slug}/welcome`, req.url));
-  } catch (error: unknown) {
-    const err = error as { message?: string };
+  } catch (error) {
+    if (error instanceof GitHubInstallationConflict) return toErrorResponse(error, req);
+    console.error("[GitHub callback] Marketplace provisioning failed", error);
     return NextResponse.json(
       {
         error: "Failed to provision organization from Marketplace installation",
-        details: err?.message,
       },
       { status: 500 }
     );
