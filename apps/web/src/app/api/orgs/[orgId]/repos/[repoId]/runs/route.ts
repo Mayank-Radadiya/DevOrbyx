@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { and, desc, eq, notInArray } from "drizzle-orm";
-import { db, repos, runs } from "@/db";
+import { db, issues, repos, runs } from "@/db";
 import { withRole, type RouteParams } from "@/lib/api-middlewares";
 import { isValidUuid } from "@/lib/rbac";
 import { startRunWorkflow, TERMINAL_RUN_STATUS_LIST, WorkflowIdReusePolicy } from "@/lib/temporal";
@@ -71,15 +71,27 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
       );
     }
 
-    // Task 155: pre-flight idempotency guard for issue-bound runs (mirrors plan route).
-    // Prevents duplicate concurrent workflows when two clients race run creation.
     const issueId = parsed.data.issueId ?? null;
     if (issueId) {
+      const [issue] = await db
+        .select({ id: issues.id })
+        .from(issues)
+        .where(and(eq(issues.id, issueId), eq(issues.repoId, targetRepoId)))
+        .limit(1);
+      if (!issue) {
+        return NextResponse.json({ error: "Issue not found in this repository" }, { status: 404 });
+      }
+
+      // Check for an active run within the authorized repository, including on legacy data.
       const [activeRun] = await db
         .select({ id: runs.id, status: runs.status })
         .from(runs)
         .where(
-          and(eq(runs.issueId, issueId), notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST]))
+          and(
+            eq(runs.issueId, issueId),
+            eq(runs.repoId, targetRepoId),
+            notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST])
+          )
         )
         .orderBy(desc(runs.createdAt))
         .limit(1);
@@ -101,7 +113,7 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
       .insert(runs)
       .values({
         repoId: targetRepoId,
-        issueId: parsed.data.issueId ?? null,
+        issueId,
         status: "queued",
         triggeredByUserId: user.id,
       })
@@ -115,7 +127,7 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
         orgId,
         title: parsed.data.title,
         body: parsed.data.body,
-        issueId: parsed.data.issueId ?? undefined,
+        issueId: issueId ?? undefined,
         workflowId: issueId ? `run-issue-${issueId}` : undefined,
         workflowIdReusePolicy: WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
         triggeredByUserId: user.id,
@@ -132,12 +144,16 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
         terr?.message?.includes("WorkflowExecutionAlreadyStartedError") ||
         terr?.message?.includes("already started");
 
-      if (isAlreadyStarted) {
+      if (isAlreadyStarted && issueId) {
         const [inProgressRun] = await db
           .select({ id: runs.id, status: runs.status })
           .from(runs)
           .where(
-            and(eq(runs.issueId, issueId!), notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST]))
+            and(
+              eq(runs.issueId, issueId),
+              eq(runs.repoId, targetRepoId),
+              notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST])
+            )
           )
           .orderBy(desc(runs.createdAt))
           .limit(1);
@@ -205,7 +221,7 @@ export const GET = withRole("viewer", async (_req: NextRequest, { orgId, params 
       .select({
         id: runs.id,
         status: runs.status,
-        issueId: runs.issueId,
+        issueId: issues.id,
         modelName: runs.modelName,
         totalCost: runs.totalCost,
         branchName: runs.branchName,
@@ -216,6 +232,7 @@ export const GET = withRole("viewer", async (_req: NextRequest, { orgId, params 
         updatedAt: runs.updatedAt,
       })
       .from(runs)
+      .leftJoin(issues, and(eq(issues.id, runs.issueId), eq(issues.repoId, runs.repoId)))
       .where(eq(runs.repoId, targetRepoId))
       .orderBy(desc(runs.createdAt))
       .limit(MAX_RUNS);

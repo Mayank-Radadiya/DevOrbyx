@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { db, orgMemberships, users } from "@/db";
+import { db, orgMemberships, repos, runs, users } from "@/db";
 import { verifyInternalApiSecret } from "@/lib/internal-auth";
 import { generateMagicLinkToken } from "@/lib/auth/magic-links";
 import { sendApprovalMagicLinkEmail } from "@/lib/email";
@@ -51,6 +51,18 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     parsed.data;
 
   try {
+    // Bind the worker's recipient organization to the run before handling plan details.
+    const [run] = await db
+      .select({ id: runs.id })
+      .from(runs)
+      .innerJoin(repos, eq(runs.repoId, repos.id))
+      .where(and(eq(runs.id, runId), eq(repos.orgId, orgId)))
+      .limit(1);
+
+    if (!run) {
+      return NextResponse.json({ error: "Run not found in this organization" }, { status: 404 });
+    }
+
     // 3. Resolve all Owners and Maintainers with configured email addresses
     const maintainers = await db
       .select({

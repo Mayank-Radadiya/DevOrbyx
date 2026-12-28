@@ -269,16 +269,17 @@ describe("Task 178: Instant-Submit Approval & Rejection Flows", () => {
   it("POST /api/internal/email/approval gracefully skips when no maintainers have emails", async () => {
     process.env.INTERNAL_API_SECRET = "test-internal-secret-123";
 
-    const dbMock = db as any;
-    const origSelect = dbMock.select;
+    const { runs } = await import("@/db");
+    const origSelect = db.select;
 
-    dbMock.select = () => ({
-      from: () => ({
+    db.select = (() => ({
+      from: (table: unknown) => ({
         innerJoin: () => ({
-          where: async () => [],
+          where: () =>
+            table === runs ? { limit: async () => [{ id: RUN_ID }] } : Promise.resolve([]),
         }),
       }),
-    });
+    })) as unknown as typeof db.select;
 
     try {
       const req = new NextRequest("http://localhost:3000/api/internal/email/approval", {
@@ -302,7 +303,7 @@ describe("Task 178: Instant-Submit Approval & Rejection Flows", () => {
       expect(data.status).toBe("skipped");
       expect(data.reason).toBe("no_maintainers_with_email");
     } finally {
-      dbMock.select = origSelect;
+      db.select = origSelect;
     }
   });
 });
