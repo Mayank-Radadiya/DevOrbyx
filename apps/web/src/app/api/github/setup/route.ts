@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, orgs, orgMemberships } from "@/db";
 import { getServerSession, createUnauthorizedResponse } from "@/lib/auth-utils";
+import { canManageGitHubInstallation } from "@/lib/github/installation-authority";
 import { createForbiddenResponse } from "@/lib/api-middlewares";
 import { getUserOrgRole, isValidUuid } from "@/lib/rbac";
 import { syncRepositories } from "@/lib/github/sync";
@@ -100,6 +101,10 @@ export async function GET(req: NextRequest): Promise<Response> {
     }
 
     targetOrg = ownedOrgs[0];
+  }
+
+  if (!(await canManageGitHubInstallation(userId, rawInstallationId))) {
+    return createForbiddenResponse("Forbidden: GitHub installation administrator required");
   }
 
   // 4. Update the organization record with the active github_installation_id

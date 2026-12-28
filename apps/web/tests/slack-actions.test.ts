@@ -209,13 +209,12 @@ describe("Task 166: POST /api/slack/actions", () => {
     );
   });
 
-  it("unmapped clicker gets 403 with buttons stripped, no signal (Task 176)", async () => {
+  it("unmapped clicker cannot signal or edit the approval message", async () => {
     memberState.member = null;
     const res = await POST(signedRequest(buildPayload("approve_gate_a")));
     expect(res.status).toBe(403);
     expect(signalState.calls).toHaveLength(0);
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(fetchCalls[0])).toContain("Not authorized");
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("contributor clicker gets 403, no signal (Task 176)", async () => {

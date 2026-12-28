@@ -164,7 +164,7 @@ describe("Task 179: Slack Events Webhook (/api/webhooks/slack/events)", () => {
 
     expect(res.status).toBe(200);
     const data = await res.json();
-    expect(data.challenge).toBe("3eZbrAqImPVSmqlOKJwEDnjZL7bvMbx5gwCwuUqXDi6VD3ur4Az3");
+    expect(data).toEqual({ challenge: "3eZbrAqImPVSmqlOKJwEDnjZL7bvMbx5gwCwuUqXDi6VD3ur4Az3" });
     expect(insertedRecords.length).toBe(0);
   });
 
@@ -382,8 +382,29 @@ describe("Task 179: Slack Events Webhook (/api/webhooks/slack/events)", () => {
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.ignored).toBe(true);
-    expect(data.reason).toBe("unmapped_sender");
+    expect(data.reason).toBe("insufficient_permissions");
     expect(insertedRecords.length).toBe(0);
+  });
+
+  it("requires the sender identity lookup even when an event includes profile metadata", async () => {
+    const fetchStub = trackedSpyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ ok: false })
+    );
+    const response = await handleSlackEvents(
+      createSignedRequest("http://localhost/api/webhooks/slack/events", {
+        type: "event_callback",
+        team_id: mockTeamId,
+        event: {
+          type: "app_mention",
+          user: "U_UNMAPPED",
+          user_profile: { email: knownUser.email },
+          text: "Intake test",
+        },
+      })
+    );
+    expect(response.status).toBe(200);
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+    expect(insertedRecords).toHaveLength(0);
   });
 
   it("Route Alias: /api/slack/events functions identically", async () => {

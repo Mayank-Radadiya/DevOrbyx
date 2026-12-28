@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { Octokit } from "@octokit/rest";
 import { db, repos, type Repo } from "@/db";
 import { getInstallationAccessToken } from "@/lib/github";
@@ -129,6 +130,8 @@ export async function syncRepositories(
         ? repo.default_branch.trim()
         : "main";
 
+    const isPrivate = repo.private !== false;
+
     const [upserted] = await db
       .insert(repos)
       .values({
@@ -137,16 +140,18 @@ export async function syncRepositories(
         fullName,
         defaultBranch,
         isActive: true,
+        isPrivate,
         ingestionStatus: "pending",
         updatedAt: new Date(),
       })
       .onConflictDoUpdate({
         target: repos.githubRepoId,
+        setWhere: eq(repos.orgId, orgId),
         set: {
-          orgId,
           fullName,
           defaultBranch,
           isActive: true,
+          isPrivate,
           ingestionStatus: "pending",
           updatedAt: new Date(),
         },

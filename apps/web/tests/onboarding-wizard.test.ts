@@ -1,3 +1,4 @@
+import * as authority from "../src/lib/github/installation-authority";
 import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { GET as githubSetupGet } from "../src/app/api/github/setup/route";
@@ -58,9 +59,11 @@ describe("Task 170: Self-Serve Onboarding Wizard", () => {
     let selectSpy: ReturnType<typeof spyOn>;
     let updateSpy: ReturnType<typeof spyOn>;
     let syncSpy: ReturnType<typeof spyOn>;
+    let authoritySpy: ReturnType<typeof spyOn<typeof authority, "canManageGitHubInstallation">>;
     let getSessionSpy: ReturnType<typeof spyOn>;
 
     beforeEach(() => {
+      authoritySpy = spyOn(authority, "canManageGitHubInstallation").mockResolvedValue(true);
       getSessionSpy = spyOn(authApi, "getSession").mockResolvedValue({
         user: { id: testUserId, email: "owner@wizard.co" },
         session: { id: "sess_wizard_1" },
@@ -94,6 +97,7 @@ describe("Task 170: Self-Serve Onboarding Wizard", () => {
     });
 
     afterEach(() => {
+      authoritySpy.mockRestore();
       getSessionSpy?.mockRestore();
       selectSpy?.mockRestore();
       updateSpy?.mockRestore();

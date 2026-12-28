@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { GET as githubSetupGet } from "../src/app/api/github/setup/route";
 import { auth } from "../src/lib/auth";
+import * as authority from "../src/lib/github/installation-authority";
 import { db } from "../src/db";
 import * as syncModule from "../src/lib/github/sync";
 
@@ -39,11 +40,13 @@ const mockAuthSession = {
 };
 
 describe("Task 169: Automated GitHub App Onboarding Setup Callback (/api/github/setup)", () => {
+  let authoritySpy: ReturnType<typeof spyOn<typeof authority, "canManageGitHubInstallation">>;
   let selectSpy: ReturnType<typeof spyOn>;
   let updateSpy: ReturnType<typeof spyOn>;
   let syncSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
+    authoritySpy = spyOn(authority, "canManageGitHubInstallation").mockResolvedValue(true);
     // Default mocks
     selectSpy = spyOn(db, "select").mockImplementation((() => {
       const chain: any = {
@@ -88,9 +91,30 @@ describe("Task 169: Automated GitHub App Onboarding Setup Callback (/api/github/
   });
 
   afterEach(() => {
+    authoritySpy.mockRestore();
     selectSpy?.mockRestore();
     updateSpy?.mockRestore();
     syncSpy?.mockRestore();
+  });
+
+  it("requires GitHub installation authority before updating or syncing", async () => {
+    authoritySpy.mockResolvedValue(false);
+    const session = spyOn(authApi, "getSession").mockResolvedValueOnce({
+      user: mockAuthUser,
+      session: mockAuthSession,
+    });
+    try {
+      const res = await githubSetupGet(
+        new NextRequest(
+          `http://localhost/api/github/setup?installation_id=${testInstallationId}&orgId=${testOrgId}`
+        )
+      );
+      expect(res.status).toBe(403);
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(syncSpy).not.toHaveBeenCalled();
+    } finally {
+      session.mockRestore();
+    }
   });
 
   describe("Security & Cross-Tenant Hijacking Prevention", () => {

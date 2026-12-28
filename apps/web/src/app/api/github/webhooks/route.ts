@@ -36,26 +36,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const event = req.headers.get("x-github-event") || "unknown";
   const rawDeliveryHeader = req.headers.get("x-github-delivery");
 
-  // Fast Deduplication Check (Task 154):
-  // If x-github-delivery header is present, check Redis before body parsing or processing
-  if (rawDeliveryHeader && rawDeliveryHeader.trim() && rawDeliveryHeader.trim() !== "none") {
-    const isDuplicate = await isWebhookDeliveryProcessed(rawDeliveryHeader.trim());
-    if (isDuplicate) {
-      console.log(
-        `[GitHub Webhook Skipped] duplicate delivery=${rawDeliveryHeader.trim()} event=${event}`
-      );
-      return NextResponse.json(
-        {
-          received: true,
-          event,
-          status: "duplicate",
-          deliveryId: rawDeliveryHeader.trim(),
-        },
-        { status: 200 }
-      );
-    }
-  }
-
   // 1. Signature header check
   if (!signature) {
     console.warn(
@@ -81,28 +61,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     );
   }
 
-  // Fallback Deduplication Check (Task 154):
-  // When x-github-delivery header is missing, derive key from SHA-256 hash of payload body
   const deliveryId = deriveWebhookDeliveryId(rawDeliveryHeader, rawBody);
-  if (!rawDeliveryHeader || rawDeliveryHeader.trim() === "none" || !rawDeliveryHeader.trim()) {
-    const isDuplicate = await isWebhookDeliveryProcessed(deliveryId);
-    if (isDuplicate) {
-      console.log(
-        `[GitHub Webhook Skipped] duplicate fallback delivery=${deliveryId} event=${event}`
-      );
-      return NextResponse.json(
-        {
-          received: true,
-          event,
-          status: "duplicate",
-          deliveryId,
-        },
-        { status: 200 }
-      );
-    }
-  }
-
-  console.log(`[GitHub Webhook Inbound] event=${event} delivery=${deliveryId}`);
 
   // 3. Retrieve webhook secret and verify HMAC-SHA256 signature
   let webhookSecret: string;
@@ -127,6 +86,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       { error: "Unauthorized: Invalid webhook cryptographic signature" },
       { status: 401 }
     );
+  }
+
+  if (await isWebhookDeliveryProcessed(deliveryId)) {
+    return NextResponse.json({ received: true, event, status: "duplicate", deliveryId });
   }
 
   console.log(`[GitHub Webhook Accepted] event=${event} delivery=${deliveryId}`);

@@ -1,7 +1,8 @@
 import { and, desc, eq } from "drizzle-orm";
 import { db, agentEventLogs, issues, repos, runs } from "@/db";
 import { cancelRunWorkflow } from "@/lib/temporal";
-import { isValidUuid } from "@/lib/rbac";
+import { hasRequiredRole, isValidUuid, type OrgRole } from "@/lib/rbac";
+import { resolveSlackUserToMember } from "./user-mapping";
 import { truncateBlockText, type SlackBlock } from "./blocks";
 
 /** Ephemeral message shown when a run id is invalid or outside the caller's org. */
@@ -11,6 +12,7 @@ export interface SlackCommandContext {
   /** DevOrbit org resolved from the Slack team_id (never trust the raw team). */
   orgId: string;
   teamId: string;
+  botTokenEncrypted: string;
   command: string;
   text: string;
   responseUrl: string;
@@ -43,10 +45,10 @@ export async function routeSlackCommand(ctx: SlackCommandContext): Promise<Slack
   switch (sub?.toLowerCase()) {
     case "status":
       if (!arg) return statusUsage();
-      return handleStatus(ctx.orgId, arg);
+      return withRunAccess(ctx, arg, "viewer", handleStatus);
     case "cancel":
       if (!arg) return cancelUsage();
-      return handleCancel(ctx.orgId, arg);
+      return withRunAccess(ctx, arg, "maintainer", handleCancel);
     case "help":
     case "":
     case undefined:
@@ -56,9 +58,23 @@ export async function routeSlackCommand(ctx: SlackCommandContext): Promise<Slack
   }
 }
 
-async function handleStatus(orgId: string, runId: string): Promise<SlackCommandResponse> {
-  if (!isValidUuid(runId)) return ephemeralText(RUN_NOT_FOUND_TEXT);
+async function withRunAccess(
+  ctx: SlackCommandContext,
+  runId: string,
+  role: OrgRole,
+  handler: (orgId: string, runId: string) => Promise<SlackCommandResponse>
+): Promise<SlackCommandResponse> {
+  if (!isValidUuid(runId) || !ctx.userId) return ephemeralText(RUN_NOT_FOUND_TEXT);
+  const member = await resolveSlackUserToMember({
+    orgId: ctx.orgId,
+    botTokenEncrypted: ctx.botTokenEncrypted,
+    slackUserId: ctx.userId,
+  });
+  if (!member || !hasRequiredRole(member.role, role)) return ephemeralText(RUN_NOT_FOUND_TEXT);
+  return handler(ctx.orgId, runId);
+}
 
+async function handleStatus(orgId: string, runId: string): Promise<SlackCommandResponse> {
   const [row] = await db
     .select({
       id: runs.id,
@@ -95,8 +111,6 @@ async function handleStatus(orgId: string, runId: string): Promise<SlackCommandR
 }
 
 async function handleCancel(orgId: string, runId: string): Promise<SlackCommandResponse> {
-  if (!isValidUuid(runId)) return ephemeralText(RUN_NOT_FOUND_TEXT);
-
   // Ownership gate happens BEFORE any Temporal signal is dispatched.
   const [row] = await db
     .select({ id: runs.id })

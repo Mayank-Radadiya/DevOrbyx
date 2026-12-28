@@ -1,3 +1,4 @@
+import * as authority from "../src/lib/github/installation-authority";
 import { describe, expect, it, beforeEach, afterEach, spyOn } from "bun:test";
 import crypto from "node:crypto";
 import { NextRequest } from "next/server";
@@ -101,6 +102,7 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
   let selectSpy: ReturnType<typeof spyOn>;
   let insertSpy: ReturnType<typeof spyOn>;
   let updateSpy: ReturnType<typeof spyOn>;
+  let authoritySpy: ReturnType<typeof spyOn<typeof authority, "canManageGitHubInstallation">>;
   let octokitSpy: ReturnType<typeof spyOn>;
   let reindexSpy: ReturnType<typeof spyOn>;
   let triageSpy: ReturnType<typeof spyOn>;
@@ -274,6 +276,7 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
       }),
     })) as any);
 
+    authoritySpy = spyOn(authority, "canManageGitHubInstallation").mockResolvedValue(true);
     octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockReturnValue({
       paginate: async () => [
         {
@@ -305,6 +308,7 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
     insertSpy.mockRestore();
     updateSpy.mockRestore();
     octokitSpy.mockRestore();
+    authoritySpy.mockRestore();
     reindexSpy.mockRestore();
     triageSpy.mockRestore();
     disconnectCleanupSpy.mockRestore();
