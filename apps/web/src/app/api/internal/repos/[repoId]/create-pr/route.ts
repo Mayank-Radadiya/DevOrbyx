@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import { db, orgs, repos, runs, users } from "@/db";
 import { getInstallationOctokit } from "@/lib/github";
 import { verifyInternalApiSecret } from "@/lib/internal-auth";
@@ -16,13 +17,13 @@ function buildCoAuthoredTrailer(approver: { githubId: string; githubUsername: st
   return `Co-authored-by: ${displayName} <${email}>`;
 }
 
-interface CreatePrBody {
-  runId?: string;
-  branchName?: string;
-  title?: string;
-  body?: string;
-  files?: Array<{ path: string; content: string }>;
-}
+const createPrSchema = z.object({
+  runId: z.string().uuid(),
+  branchName: z.string().min(1),
+  title: z.string().min(1),
+  body: z.string().optional(),
+  files: z.array(z.object({ path: z.string().min(1), content: z.string() })).optional(),
+});
 
 /**
  * Task 99 — internal PR creation endpoint (X-Internal-Secret gated).
@@ -34,27 +35,13 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let body: CreatePrBody;
-  try {
-    body = (await req.json()) as CreatePrBody;
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  const repoId = z.string().uuid().safeParse(new URL(req.url).pathname.split("/")[4]);
+  const parsed = createPrSchema.safeParse(await req.json().catch(() => null));
+  if (!repoId.success || !parsed.success) {
+    return NextResponse.json({ error: "Invalid repository or PR payload" }, { status: 400 });
   }
-
-  const url = new URL(req.url);
-  // /api/internal/repos/[repoId]/create-pr → index 4 is the repoId
-  const repoIdParam = url.pathname.split("/")[4];
+  const body = parsed.data;
   const files = body.files ?? [];
-
-  if (!repoIdParam) {
-    return NextResponse.json({ error: "Missing repo id" }, { status: 400 });
-  }
-  if (!body.runId || !body.branchName || !body.title) {
-    return NextResponse.json(
-      { error: "runId, branchName and title are required" },
-      { status: 400 }
-    );
-  }
 
   const [row] = await db
     .select({
@@ -62,14 +49,19 @@ export async function POST(req: Request) {
       defaultBranch: repos.defaultBranch,
       fullName: repos.fullName,
       installationId: orgs.githubInstallationId,
+      runBranch: runs.branchName,
+      githubId: users.githubId,
+      githubUsername: users.githubUsername,
     })
     .from(repos)
     .innerJoin(orgs, eq(repos.orgId, orgs.id))
-    .where(eq(repos.id, repoIdParam))
+    .innerJoin(runs, eq(runs.repoId, repos.id))
+    .leftJoin(users, eq(users.id, runs.approvedByUserId))
+    .where(and(eq(runs.id, body.runId), eq(runs.repoId, repoId.data)))
     .limit(1);
 
   if (!row) {
-    return NextResponse.json({ error: "Repo not found" }, { status: 404 });
+    return NextResponse.json({ error: "Run not found for this repository" }, { status: 404 });
   }
   if (!row.installationId) {
     return NextResponse.json({
@@ -83,16 +75,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ skipped: true, reason: "repo not synced to GitHub" });
   }
 
-  const [approver] = await db
-    .select({
-      githubId: users.githubId,
-      githubUsername: users.githubUsername,
-    })
-    .from(runs)
-    .innerJoin(users, eq(users.id, runs.approvedByUserId))
-    .where(eq(runs.id, body.runId))
-    .limit(1);
-  const coAuthoredTrailer = approver ? buildCoAuthoredTrailer(approver) : null;
+  // Older runs without a stored branch use the same fallback as run_publish.py.
+  const runBranch = row.runBranch || `devorbit/run-${body.runId.slice(0, 8)}`;
+  if (body.branchName !== runBranch || runBranch === row.defaultBranch) {
+    return NextResponse.json({ error: "Branch does not belong to the run" }, { status: 409 });
+  }
+  const coAuthoredTrailer =
+    row.githubId && row.githubUsername
+      ? buildCoAuthoredTrailer({ githubId: row.githubId, githubUsername: row.githubUsername })
+      : null;
 
   try {
     const octokit = getInstallationOctokit(row.installationId);
@@ -168,7 +159,7 @@ export async function POST(req: Request) {
       await db
         .update(runs)
         .set({ prUrl: pr.data.html_url, prNumber: pr.data.number })
-        .where(eq(runs.id, body.runId));
+        .where(and(eq(runs.id, body.runId), eq(runs.repoId, repoId.data)));
       await octokit.issues.createComment({
         owner,
         repo: name,
@@ -179,7 +170,7 @@ export async function POST(req: Request) {
       await db
         .update(runs)
         .set({ prUrl: pr.data.html_url, prNumber: pr.data.number })
-        .where(eq(runs.id, body.runId));
+        .where(and(eq(runs.id, body.runId), eq(runs.repoId, repoId.data)));
     }
 
     // Task 99: tag every agent PR with the `devorbit` label (create it when

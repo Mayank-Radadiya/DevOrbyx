@@ -1,46 +1,40 @@
 "use server";
 
-import { eq } from "drizzle-orm";
-import { db, orgMemberships } from "@/db";
-import { getServerSession } from "@/lib/auth";
+import { z } from "zod";
+import { requireSuperAdmin } from "@/lib/auth-utils";
 import { setFeatureFlag, setOrgFeatureOverride } from "@/lib/features";
 
-/**
- * Server actions backing the internal Feature Preview admin UI.
- * Both re-verify the caller is an owner of at least one organization —
- * the same gate as the page render (defense in depth).
- */
+const featureToggle = z.object({
+  featureKey: z.string().trim().min(1).max(64),
+  isEnabled: z.boolean(),
+});
+const orgFeatureToggle = featureToggle.extend({ orgId: z.string().uuid() });
 
-async function requireOwnerSession(): Promise<string | null> {
-  const session = await getServerSession();
-  if (!session?.user?.id) return null;
-  const memberships = await db
-    .select({ role: orgMemberships.role })
-    .from(orgMemberships)
-    .where(eq(orgMemberships.userId, session.user.id));
-  if (!memberships.some((m) => m.role === "owner")) return null;
-  return session.user.id;
-}
-
+/** Updates the platform-wide default for a feature as a super admin. */
 export async function toggleFeatureFlag(
   featureKey: string,
   isEnabled: boolean
 ): Promise<{ ok: boolean }> {
-  if (!(await requireOwnerSession())) {
-    return { ok: false };
-  }
-  await setFeatureFlag(featureKey, isEnabled);
+  const session = await requireSuperAdmin().catch(() => null);
+  if (!session) return { ok: false };
+
+  const toggle = featureToggle.safeParse({ featureKey, isEnabled });
+  if (!toggle.success) return { ok: false };
+  await setFeatureFlag(toggle.data.featureKey, toggle.data.isEnabled);
   return { ok: true };
 }
 
+/** Updates a single organization's feature override as a super admin. */
 export async function toggleOrgFeatureOverride(
   featureKey: string,
   orgId: string,
   isEnabled: boolean
 ): Promise<{ ok: boolean }> {
-  if (!(await requireOwnerSession())) {
-    return { ok: false };
-  }
-  await setOrgFeatureOverride(featureKey, orgId, isEnabled);
+  const session = await requireSuperAdmin().catch(() => null);
+  if (!session) return { ok: false };
+
+  const toggle = orgFeatureToggle.safeParse({ featureKey, orgId, isEnabled });
+  if (!toggle.success) return { ok: false };
+  await setOrgFeatureOverride(toggle.data.featureKey, toggle.data.orgId, toggle.data.isEnabled);
   return { ok: true };
 }
