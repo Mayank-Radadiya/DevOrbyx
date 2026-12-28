@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { and, eq } from "drizzle-orm";
-import { db, repos } from "@/db";
-import { withRole } from "@/lib/api-middlewares";
+import { and, eq, isNull } from "drizzle-orm";
+import { db, orgMemberships, orgs, repos } from "@/db";
+import { createForbiddenResponse, withRole } from "@/lib/api-middlewares";
 import { isValidUuid } from "@/lib/rbac";
 import { logAuditAction } from "@/lib/audit-logger";
 import { z } from "zod";
@@ -14,8 +14,8 @@ const sponsorshipSchema = z.object({
 });
 
 /**
- * PATCH /api/orgs/[orgId]/repos/[repoId]/sponsorship — Task 169.
- * Maintainer+ only. Marks a repo as self-sponsored by its owning org.
+ * Updates sponsorship for repo-org maintainers and owners.
+ * External sponsorship also requires ownership of the active paying org.
  * Runs keep runs.orgId = owning org for governance; cost dashboards resolve
  * the billing org via getBillingOrgId (sponsor wins when set).
  */
@@ -35,15 +35,33 @@ export const PATCH = withRole("maintainer", async (req: NextRequest, { user, org
     );
   }
 
-  if (
-    parsed.data.isSponsored &&
-    parsed.data.sponsorOrgId !== undefined &&
-    parsed.data.sponsorOrgId !== orgId
-  ) {
-    return NextResponse.json({ error: "Only self-sponsorship is supported" }, { status: 403 });
+  const sponsorOrgId = parsed.data.isSponsored
+    ? (parsed.data.sponsorOrgId ?? orgId).toLowerCase()
+    : null;
+
+  if (sponsorOrgId && sponsorOrgId !== orgId.toLowerCase()) {
+    // Check ownership on the primary so billing changes see current membership and org status.
+    const [payingOrg] = await db
+      .select({ id: orgs.id })
+      .from(orgMemberships)
+      .innerJoin(orgs, eq(orgMemberships.orgId, orgs.id))
+      .where(
+        and(
+          eq(orgMemberships.userId, user.id),
+          eq(orgMemberships.orgId, sponsorOrgId),
+          eq(orgMemberships.role, "owner"),
+          isNull(orgs.deletedAt)
+        )
+      )
+      .limit(1);
+
+    if (!payingOrg) {
+      return createForbiddenResponse(
+        "External sponsorship requires ownership of the paying organization"
+      );
+    }
   }
 
-  const sponsorOrgId = parsed.data.isSponsored ? orgId : null;
   const [repo] = await db
     .update(repos)
     .set({ isSponsored: parsed.data.isSponsored, sponsorOrgId })

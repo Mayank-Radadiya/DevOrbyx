@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn, mock } from "bun:test";
 import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
-import { db, orgApiKeys, orgMemberships, orgs, repos } from "@/db";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { db, orgApiKeys, orgMemberships, orgs, repos, type OrgRole } from "@/db";
 import { auth } from "@/lib/auth";
 import * as cache from "@/lib/redis-cache";
 import * as gitops from "@/lib/github/config-pr";
@@ -34,6 +36,9 @@ const authApi = auth.api as unknown as { getSession: () => Promise<unknown> };
 const session = { user: { id: userId }, session: { userId } };
 const params = { params: Promise.resolve({ orgId, repoId, zoneId }) };
 const records = new Map<unknown, unknown[]>();
+const pgDialect = new PgDialect();
+let sponsorshipMemberships: { orgId: string; userId: string; role: OrgRole }[];
+let sponsorshipOrgs: { id: string; deletedAt: Date | null }[];
 const repoRead = mock(() => records.get(repos) ?? []);
 const insert = mock(() => {
   throw new Error("Unexpected insert");
@@ -66,8 +71,26 @@ function signIn(...organizations: string[]) {
   );
 }
 
+function stubSponsorshipWrite() {
+  const set = mock((_values: { isSponsored: boolean; sponsorOrgId: string | null }) => ({
+    where: (condition: SQL) => ({
+      returning: async () => {
+        expect(pgDialect.sqlToQuery(condition)).toMatchObject({
+          sql: '("repos"."id" = $1 and "repos"."org_id" = $2)',
+          params: [repoId, orgId],
+        });
+        return [{ id: repoId }];
+      },
+    }),
+  }));
+  spyOn(db, "update").mockImplementation((() => ({ set })) as never);
+  return set;
+}
+
 beforeEach(() => {
   records.clear();
+  sponsorshipMemberships = [];
+  sponsorshipOrgs = [];
   repoRead.mockClear();
   insert.mockClear();
   update.mockClear();
@@ -80,6 +103,30 @@ beforeEach(() => {
     from: (table: unknown) => ({
       where: () => ({
         limit: async () => (table === repos ? repoRead() : (records.get(table) ?? [])),
+      }),
+      innerJoin: (joinedTable: unknown, joinCondition: SQL) => ({
+        where: (condition: SQL) => ({
+          limit: async () => {
+            expect(table).toBe(orgMemberships);
+            expect(joinedTable).toBe(orgs);
+            expect(pgDialect.sqlToQuery(joinCondition).sql).toBe(
+              '"org_memberships"."org_id" = "orgs"."id"'
+            );
+            const { sql, params: values } = pgDialect.sqlToQuery(condition);
+            expect(sql).toContain('"orgs"."deleted_at" is null');
+            expect(sql).toContain('"org_memberships"."user_id" = $1');
+            expect(sql).toContain('"org_memberships"."org_id" = $2');
+            expect(sql).toContain('"org_memberships"."role" = $3');
+            const [actor, payingOrg, role] = values;
+            return sponsorshipMemberships.filter(
+              (membership) =>
+                membership.userId === actor &&
+                membership.orgId === payingOrg &&
+                membership.role === role &&
+                sponsorshipOrgs.some((org) => org.id === membership.orgId && org.deletedAt === null)
+            );
+          },
+        }),
       }),
     }),
   })) as never);
@@ -211,6 +258,7 @@ describe("Repository API access boundaries", () => {
   it("requires sponsor authorization before changing billing on a repository", async () => {
     signIn(orgId);
     records.set(repos, [{ id: repoId, orgId }]);
+    sponsorshipOrgs = [{ id: otherOrgId, deletedAt: null }];
 
     const res = await sponsor(
       request("PATCH", { isSponsored: true, sponsorOrgId: otherOrgId }),
@@ -219,6 +267,84 @@ describe("Repository API access boundaries", () => {
     expect(res.status).toBe(403);
     expect(update).not.toHaveBeenCalled();
   });
+
+  it("allows a repo maintainer who owns the active paying organization to set external sponsorship", async () => {
+    signIn(orgId);
+    sponsorshipMemberships = [{ orgId: otherOrgId, userId, role: "owner" }];
+    sponsorshipOrgs = [{ id: otherOrgId, deletedAt: null }];
+    const set = stubSponsorshipWrite();
+
+    const res = await sponsor(
+      request("PATCH", { isSponsored: true, sponsorOrgId: otherOrgId }),
+      params
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      success: true,
+      isSponsored: true,
+      sponsorOrgId: otherOrgId,
+    });
+    expect(set).toHaveBeenCalledWith({ isSponsored: true, sponsorOrgId: otherOrgId });
+  });
+
+  it.each(["maintainer", "contributor", "viewer"] as const)(
+    "rejects sponsorship by a paying organization %s",
+    async (role) => {
+      signIn(orgId, otherOrgId);
+      sponsorshipMemberships = [{ orgId: otherOrgId, userId, role }];
+      sponsorshipOrgs = [{ id: otherOrgId, deletedAt: null }];
+
+      const res = await sponsor(
+        request("PATCH", { isSponsored: true, sponsorOrgId: otherOrgId }),
+        params
+      );
+
+      expect(res.status).toBe(403);
+      expect(update).not.toHaveBeenCalled();
+    }
+  );
+
+  it("rejects sponsorship even by the owner of a soft-deleted paying organization", async () => {
+    signIn(orgId);
+    sponsorshipMemberships = [{ orgId: otherOrgId, userId, role: "owner" }];
+    sponsorshipOrgs = [{ id: otherOrgId, deletedAt: new Date("2026-01-01") }];
+
+    const res = await sponsor(
+      request("PATCH", { isSponsored: true, sponsorOrgId: otherOrgId }),
+      params
+    );
+
+    expect(res.status).toBe(403);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("requires repository organization maintainer access even for the paying owner", async () => {
+    signIn(otherOrgId);
+    sponsorshipMemberships = [{ orgId: otherOrgId, userId, role: "owner" }];
+    sponsorshipOrgs = [{ id: otherOrgId, deletedAt: null }];
+
+    const res = await sponsor(
+      request("PATCH", { isSponsored: true, sponsorOrgId: otherOrgId }),
+      params
+    );
+
+    expect(res.status).toBe(403);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, orgId])(
+    "allows repository organization maintainers to self-sponsor with sponsorOrgId %s",
+    async (sponsorOrgId) => {
+      signIn(orgId);
+      const set = stubSponsorshipWrite();
+
+      const res = await sponsor(request("PATCH", { isSponsored: true, sponsorOrgId }), params);
+
+      expect(res.status).toBe(200);
+      expect(set).toHaveBeenCalledWith({ isSponsored: true, sponsorOrgId: orgId });
+    }
+  );
 
   it("requires an explicit GitHub installation binding for repository discovery", async () => {
     signIn(orgId);

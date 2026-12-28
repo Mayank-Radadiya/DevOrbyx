@@ -81,6 +81,7 @@ export async function extractOrgId(params?: RouteParams): Promise<string | null>
     const explicitOrg =
       resolvedParams.orgId ?? resolvedParams.org_id ?? resolvedParams.organizationId;
     if (explicitOrg !== undefined) {
+      // An explicit org is the authorization boundary. Invalid values must fail closed here.
       const candidate = Array.isArray(explicitOrg) ? explicitOrg[0] : explicitOrg;
       return candidate && isValidUuid(candidate) ? candidate : null;
     }
