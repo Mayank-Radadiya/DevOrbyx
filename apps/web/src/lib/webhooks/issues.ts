@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { repos, issues } from "@/db";
 import { eq, and } from "drizzle-orm";
+import { dispatchSolvabilityScore } from "./solvability";
 
 export interface GitHubLabel {
   id?: number;
@@ -332,28 +333,6 @@ export async function handleIssuesEvent(
     };
   }
 
-  // 8. Enqueue AI Triage strictly on genuinely new 'opened' action (prevent duplicate triage on redelivery)
-  // Tasks 163-164: solvability rescore on edit is debounced (same hash or <5min skips
-  // the LLM call). Bulk scoring skips already-scored unchanged rows the same way.
-  if (payload.action === "edited" && savedIssue?.id) {
-    try {
-      const { solvabilityHash, shouldRescoreSolvability } = await import("../solvability");
-      const [row] = await db
-        .select({ aiSolvability: issues.aiSolvability })
-        .from(issues)
-        .where(and(eq(issues.repoId, repo.id), eq(issues.githubIssueNumber, githubIssueNumber)))
-        .limit(1);
-      const hash = solvabilityHash(title, body);
-      const existing = (row?.aiSolvability ?? null) as Parameters<
-        typeof shouldRescoreSolvability
-      >[0];
-      if (!shouldRescoreSolvability(existing, hash)) {
-        console.log(`Solvability rescore debounced for issue #${githubIssueNumber}.`);
-      }
-    } catch (err) {
-      console.error("[Solvability] debounce check failed open:", err);
-    }
-  }
   // Task 180: Defer automated triage if the issue is an AI-drafted intake issue (devorbit-intake label)
   let triageEnqueued = false;
   const isDraftIntake = labels.some((l) => l.toLowerCase() === "devorbit-intake");
@@ -415,6 +394,21 @@ export async function handleIssuesEvent(
           error
         );
       }
+    }
+  }
+
+  if (
+    process.env.AI_SOLVABILITY_SCORING_ENABLED === "true" &&
+    savedIssue &&
+    state === "open" &&
+    !isDraftIntake &&
+    repo.aiIssueTriageEnabled &&
+    (payload.action === "opened" || payload.action === "edited")
+  ) {
+    try {
+      await dispatchSolvabilityScore(savedIssue, repo.orgId, payload.action);
+    } catch (error) {
+      console.error(`[Solvability] Scoring failed for issue ${savedIssue.id}:`, error);
     }
   }
 

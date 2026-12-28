@@ -1,11 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, desc, eq, ilike } from "drizzle-orm";
 import { Compass } from "lucide-react";
-import { db, issues, repos } from "@/db";
 import { Badge } from "@/components/ui/badge";
-import { parseSolvability } from "@/lib/solvability";
-import { matchesRepoSearch } from "@/lib/claim";
+import { listExploreRepos } from "@/lib/explore-repos";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +12,6 @@ export const metadata: Metadata = {
     "Discover public repositories with AI-solvable issues. No sign-in required to browse.",
 };
 
-const PAGE_SIZE = 50;
-
 /**
  * Task 166 — Public repo discovery. No auth required to view.
  * Only active, non-private repos are listed (opt-in boundary: isPrivate=false).
@@ -25,51 +20,9 @@ const PAGE_SIZE = 50;
 export default async function ExplorePage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; difficulty?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { q = "", difficulty = "all" } = await searchParams;
-  const query = q.slice(0, 100);
-
-  const repoRows = await db
-    .select({
-      id: repos.id,
-      fullName: repos.fullName,
-      isSponsored: repos.isSponsored,
-    })
-    .from(repos)
-    .where(
-      and(
-        eq(repos.isActive, true),
-        eq(repos.isPrivate, false),
-        query ? ilike(repos.fullName, `%${query.replace(/[%_\\]/g, "")}%`) : undefined
-      )
-    )
-    .orderBy(desc(repos.updatedAt))
-    .limit(PAGE_SIZE);
-
-  // Per-repo open-issue counts + difficulty breakdown from ai_solvability JSONB.
-  const cards = await Promise.all(
-    repoRows.map(async (repo) => {
-      const openIssues = await db
-        .select({ aiSolvability: issues.aiSolvability })
-        .from(issues)
-        .where(and(eq(issues.repoId, repo.id), eq(issues.state, "open")))
-        .limit(500);
-      const breakdown = { high: 0, medium: 0, low: 0, unscored: 0 };
-      for (const row of openIssues) {
-        const parsed = parseSolvability(row.aiSolvability);
-        if (!parsed) breakdown.unscored += 1;
-        else breakdown[parsed.score] += 1;
-      }
-      const solvable = breakdown.high + breakdown.medium + breakdown.low;
-      return { ...repo, openCount: openIssues.length, solvable, breakdown };
-    })
-  );
-
-  const visible = cards.filter(
-    (c) =>
-      (difficulty === "high" ? c.breakdown.high > 0 : true) && matchesRepoSearch(c.fullName, query)
-  );
+  const { query, difficulty, cards, nextCursor } = await listExploreRepos(await searchParams);
 
   return (
     <div className="min-h-screen bg-background p-4 sm:p-8">
@@ -109,7 +62,7 @@ export default async function ExplorePage({
         </form>
 
         <div className="grid gap-4 sm:grid-cols-2" data-testid="explore-grid">
-          {visible.map((repo) => (
+          {cards.map((repo) => (
             <Link
               key={repo.id}
               href={`/explore/${repo.id}`}
@@ -129,7 +82,16 @@ export default async function ExplorePage({
           ))}
         </div>
 
-        {visible.length === 0 ? (
+        {nextCursor ? (
+          <Link
+            href={{ pathname: "/explore", query: { q: query, difficulty, cursor: nextCursor } }}
+            className="inline-block rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            Next page
+          </Link>
+        ) : null}
+
+        {cards.length === 0 ? (
           <p className="text-muted-foreground text-sm" data-testid="explore-empty">
             No public repos match. Try a different search.
           </p>
