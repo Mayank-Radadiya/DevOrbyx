@@ -1,24 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Activity, DollarSign, GitPullRequest, ShieldAlert, TrendingUp } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { RepoStatusBadge } from "@/components/repos/repo-status-badge";
-import { RunStatusBadge } from "@/components/runs/run-status-badge";
-
-interface MetricsSummary {
-  totalRuns?: number;
-  prsOpened?: number;
-  spendThisMonth?: number;
-  totalPrReviews?: number;
-  approvedPrs?: number;
-  overallAiApprovalRate?: number;
-  totalGuardrailViolations?: number;
-  criticalViolations?: number;
-}
+import { getRunStatusMeta } from "@/lib/runs/status-meta";
+import { cn } from "@/lib/utils";
+import {
+  OrgOverviewMetrics,
+  OverviewMetricsSkeleton,
+  type MetricsSummary,
+} from "@/components/dashboard/org-overview-metrics";
 
 interface MetricsPayload {
   summary?: MetricsSummary;
@@ -50,6 +46,53 @@ export interface RecentRun {
   issueTitle: string | null;
 }
 
+const rowLink =
+  "flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+const rowLabel = "min-w-0 flex-[1_1_12rem] wrap-anywhere";
+const rowBadge = "h-auto min-h-6 max-w-full px-2 py-1 text-start whitespace-normal sm:h-auto";
+const repoStatusTones: Partial<Record<string, string>> = {
+  ready: "border-success text-success dark:text-success",
+  completed: "border-success text-success dark:text-success",
+  partial_success: "border-warning text-warning dark:text-warning",
+  failed: "border-danger text-danger dark:text-danger",
+  error: "border-danger text-danger dark:text-danger",
+};
+
+function OverviewList({
+  title,
+  testId,
+  children,
+}: {
+  title: string;
+  testId: string;
+  children: ReactNode;
+}) {
+  return (
+    <Card render={<section />} className="min-w-0 bg-background">
+      <h2 className="border-b border-border px-4 py-3 text-base font-semibold">{title}</h2>
+      <ul className="divide-y divide-border" data-testid={testId}>
+        {children}
+      </ul>
+    </Card>
+  );
+}
+
+function OverviewRepoStatus({ status }: { status: string }) {
+  // Keep the shared badge's ingestion labels and selectors with overview tokens.
+  return (
+    <RepoStatusBadge
+      status={status}
+      ingestingOnPending
+      className={cn(
+        rowBadge,
+        "animate-none border-input bg-surface font-sans text-xs text-foreground dark:text-foreground [&>svg]:text-current motion-reduce:[&>svg]:animate-none",
+        repoStatusTones[status]
+      )}
+    />
+  );
+}
+
+/** Displays workspace metrics, activated repositories and recent runs. */
 export function OrgOverviewView({
   orgId,
   slug,
@@ -90,162 +133,96 @@ export function OrgOverviewView({
     };
   }, [orgId]);
 
-  const stats = [
-    {
-      label: "Total runs",
-      value: (summary?.totalRuns ?? 0).toLocaleString(),
-      icon: Activity,
-      testid: "stat-total-runs",
-    },
-    {
-      label: "PRs opened",
-      value: (summary?.prsOpened ?? 0).toLocaleString(),
-      icon: GitPullRequest,
-      testid: "stat-prs-opened",
-    },
-    {
-      label: "Spend this month",
-      value: `$${(summary?.spendThisMonth ?? 0).toFixed(4)}`,
-      icon: DollarSign,
-      testid: "stat-spend-month",
-    },
-    {
-      label: "PR reviews (30d)",
-      value: summary?.totalPrReviews ?? 0,
-      icon: GitPullRequest,
-      testid: "stat-total-reviews",
-    },
-    {
-      label: "AI approval rate",
-      value: `${summary?.overallAiApprovalRate ?? 0}%`,
-      icon: TrendingUp,
-      testid: "stat-approval-rate",
-    },
-    {
-      label: "Critical violations",
-      value: summary?.criticalViolations ?? 0,
-      icon: ShieldAlert,
-      testid: "stat-critical-violations",
-    },
-  ];
-
   const hasMetricsData =
     summary !== null && ((summary.totalPrReviews ?? 0) > 0 || (repos?.length ?? 0) > 0);
 
   return (
-    <div className="space-y-6">
+    <div className="grid min-w-0 gap-6 lg:gap-8">
       {error ? (
-        <p className="text-sm text-muted-foreground" data-testid="overview-error">
-          {error}
-        </p>
+        <Alert variant="destructive" data-testid="overview-error">
+          <AlertDescription>
+            <p className="font-medium">{error}</p>
+            <p>Reload the page to try again.</p>
+          </AlertDescription>
+        </Alert>
       ) : summary === null || repos === null ? (
-        <div className="grid gap-4 sm:grid-cols-3" data-testid="overview-loading">
-          <Skeleton className="h-28" />
-          <Skeleton className="h-28" />
-          <Skeleton className="h-28" />
-        </div>
+        <OverviewMetricsSkeleton />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-3" data-testid="overview-stats">
-          {stats.map(({ label, value, icon: Icon, testid }) => (
-            <Card key={testid}>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
-                <Icon className="size-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <p className="font-mono text-2xl font-bold" data-testid={testid}>
-                  {value}
-                </p>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
-
-      {hasMetricsData && repos && repos.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Most active repositories</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2" data-testid="overview-top-repos">
-            {repos.map((r) => (
-              <Link
-                key={r.repoId}
-                href={`/dashboard/${slug}/repos/${r.repoId}`}
-                className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-2 transition-colors hover:bg-accent"
-              >
-                <span className="truncate font-mono text-sm">{r.fullName ?? r.repoName}</span>
-                <Badge variant="outline" className="font-mono">
-                  {(r.totalPrReviews ?? 0).toLocaleString()} reviews
-                </Badge>
-              </Link>
-            ))}
-          </CardContent>
-        </Card>
+        <OrgOverviewMetrics summary={summary} />
       )}
 
       {activatedRepos.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Activated repositories</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2" data-testid="overview-activated-repos">
-            {activatedRepos.map((r) => (
-              <Link
-                key={r.id}
-                href={`/dashboard/${slug}/repos/${r.id}`}
-                className="flex items-center justify-between rounded-lg border border-border/60 px-3 py-2 transition-colors hover:bg-accent"
-              >
-                <span className="truncate font-mono text-sm">{r.fullName}</span>
-                <RepoStatusBadge status={r.ingestionStatus} ingestingOnPending={true} />
+        <OverviewList title="Activated repositories" testId="overview-activated-repos">
+          {activatedRepos.map((r) => (
+            <li key={r.id}>
+              <Link href={`/dashboard/${slug}/repos/${r.id}`} className={rowLink}>
+                <span className={rowLabel}>{r.fullName}</span>
+                <OverviewRepoStatus status={r.ingestionStatus} />
               </Link>
-            ))}
-          </CardContent>
-        </Card>
+            </li>
+          ))}
+        </OverviewList>
       )}
 
       {recentRuns.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Recent runs</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2" data-testid="overview-recent-runs">
-            {recentRuns.map((r) => {
-              const href = `/dashboard/${slug}/repos/${r.repoId}/runs/${r.id}`;
-              return (
+        <OverviewList title="Recent runs" testId="overview-recent-runs">
+          {recentRuns.map((r) => {
+            const { label, variant } = getRunStatusMeta(r.status);
+            return (
+              <li key={r.id}>
                 <Link
-                  key={r.id}
-                  href={href}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2 transition-colors hover:bg-accent"
+                  href={`/dashboard/${slug}/repos/${r.repoId}/runs/${r.id}`}
+                  className={rowLink}
                 >
-                  <span className="min-w-0 flex-1 truncate text-sm">
+                  <span className={rowLabel}>
                     {r.issueTitle || "Run"}
-                    <span className="ml-2 font-mono text-xs text-muted-foreground">
+                    <time
+                      dateTime={r.createdAt}
+                      className="block text-xs text-muted-foreground tabular-nums"
+                    >
                       {new Date(r.createdAt).toLocaleString()}
-                    </span>
+                    </time>
                   </span>
-                  <RunStatusBadge status={r.status} />
+                  <Badge
+                    variant={variant === "destructive" ? "error" : "outline"}
+                    size="sm"
+                    className={rowBadge}
+                  >
+                    {label}
+                  </Badge>
                 </Link>
-              );
-            })}
-          </CardContent>
-        </Card>
+              </li>
+            );
+          })}
+        </OverviewList>
+      )}
+
+      {hasMetricsData && repos && repos.length > 0 && (
+        <OverviewList title="Most active repositories" testId="overview-top-repos">
+          {repos.map((r) => (
+            <li key={r.repoId}>
+              <Link href={`/dashboard/${slug}/repos/${r.repoId}`} className={rowLink}>
+                <span className={rowLabel}>{r.fullName ?? r.repoName}</span>
+                <Badge variant="outline" size="sm" className={cn(rowBadge, "tabular-nums")}>
+                  {(r.totalPrReviews ?? 0).toLocaleString()} reviews
+                </Badge>
+              </Link>
+            </li>
+          ))}
+        </OverviewList>
       )}
 
       {!hasMetricsData && activatedRepos.length === 0 && (
         <Card>
-          <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
-            <p className="text-sm font-medium">No activity yet</p>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              Connect a repository and run DevOrbyx to see review and guardrail metrics here.
-            </p>
-            <Link
-              href={`/dashboard/${slug}/repos/connect`}
-              className="mt-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90"
-            >
-              Connect a repository
-            </Link>
-          </CardContent>
+          <EmptyState
+            title="No activity yet"
+            description="Connect a repository and run DevOrbyx to see review and guardrail metrics here."
+            action={
+              <Button render={<Link href={`/dashboard/${slug}/repos/connect`} />}>
+                Connect a repository
+              </Button>
+            }
+          />
         </Card>
       )}
     </div>
