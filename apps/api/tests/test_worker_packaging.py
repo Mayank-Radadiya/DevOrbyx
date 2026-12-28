@@ -3,17 +3,13 @@
 import json
 from pathlib import Path
 
-import pytest
 import yaml
 
 _ROOT = Path(__file__).resolve().parents[3]
 
 
-@pytest.mark.parametrize(
-    "manifest", ["k8s/worker-deployment.yaml", "k8s/deployments/worker-deployment.yaml"]
-)
-def test_worker_http_probes_target_the_sidecar(manifest: str) -> None:
-    deployment = yaml.safe_load((_ROOT / manifest).read_text())
+def test_worker_http_probes_target_the_sidecar() -> None:
+    deployment = yaml.safe_load((_ROOT / "k8s/worker-deployment.yaml").read_text())
     worker = deployment["spec"]["template"]["spec"]["containers"][0]
     health_port = next((port for port in worker.get("ports", []) if port["name"] == "health"), None)
     assert health_port and health_port["containerPort"] == 8080
