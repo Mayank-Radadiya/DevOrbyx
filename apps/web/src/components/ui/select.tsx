@@ -1,58 +1,33 @@
 "use client";
-// beui.dev/components/motion/select
 
 import { Check, ChevronDown } from "lucide-react";
-import { motion, type Transition, useReducedMotion, type Variants } from "motion/react";
 import {
   createContext,
+  type AriaAttributes,
+  type KeyboardEvent,
   type ReactNode,
   useCallback,
   useContext,
   useEffect,
   useId,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
-import { EASE_OUT } from "@/lib/ease";
 import { cn } from "@/lib/utils";
 
-const INSTANT_TRANSITION: Transition = { duration: 0 };
-
-// Spring with bounce powers the unfold/separation; per-property timings in the
-// content choreograph it (see SelectContent). Mirrors bouncy-accordion's feel.
-const CHEVRON_TRANSITION: Transition = {
-  type: "spring",
-  duration: 0.4,
-  bounce: 0.3,
-};
-
-const LIST_VARIANTS: Variants = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.035, delayChildren: 0.05 } },
-};
-const ITEM_VARIANTS: Variants = {
-  hidden: { opacity: 0, y: -6, filter: "blur(3px)" },
-  show: { opacity: 1, y: 0, filter: "blur(0px)" },
-};
-
-type Placement = "bottom" | "top";
-
 interface SelectContextValue {
-  value: string | undefined;
-  open: boolean;
-  setOpen: (open: boolean) => void;
-  select: (value: string) => void;
-  register: (value: string, label: string) => void;
-  unregister: (value: string) => void;
-  labelFor: (value: string | undefined) => string | undefined;
-  reduce: boolean;
+  value?: string;
+  label?: string;
+  disabled: boolean;
   triggerId: string;
   listId: string;
-  disabled: boolean;
-  placement: Placement;
-  setPlacement: (p: Placement) => void;
+  open: boolean;
+  activeId?: string;
+  show: (key?: string) => void;
+  close: () => void;
+  select: (value: string) => void;
+  setLabel: (label: string | undefined) => void;
 }
 
 const SelectContext = createContext<SelectContextValue | null>(null);
@@ -72,6 +47,7 @@ export interface SelectProps {
   children: ReactNode;
 }
 
+/** A select-only combobox with controlled or local selection and a separate active option. */
 export function Select({
   value,
   defaultValue,
@@ -80,138 +56,164 @@ export function Select({
   className,
   children,
 }: SelectProps) {
-  const reduce = useReducedMotion() ?? false;
-  const baseId = useId();
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
+  const triggerId = useId();
+  const listId = useId();
+  const root = useRef<HTMLDivElement>(null);
   const [internal, setInternal] = useState(defaultValue);
-  const [labels, setLabels] = useState<Map<string, string>>(new Map());
-  const [placement, setPlacement] = useState<Placement>("bottom");
+  const current = value ?? internal;
+  const [label, setLabel] = useState<string>();
+  const [expanded, setExpanded] = useState(false);
+  const open = expanded && !disabled;
+  const [activeId, setActiveId] = useState<string>();
+  const search = useRef({ text: "", time: 0 });
 
-  const controlled = value !== undefined;
-  const current = controlled ? value : internal;
-
-  const select = useCallback(
-    (next: string) => {
-      if (!controlled) setInternal(next);
-      onValueChange?.(next);
-      setOpen(false);
-    },
-    [controlled, onValueChange]
-  );
-
-  const register = useCallback((v: string, label: string) => {
-    setLabels((m) => (m.get(v) === label ? m : new Map(m).set(v, label)));
-  }, []);
-  const unregister = useCallback((v: string) => {
-    setLabels((m) => {
-      if (!m.has(v)) return m;
-      const next = new Map(m);
-      next.delete(v);
-      return next;
-    });
+  const close = useCallback(() => {
+    setExpanded(false);
+    setActiveId(undefined);
+    search.current.text = "";
   }, []);
 
-  // close on outside pointer / escape
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    const onPointer = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    if (!expanded) return;
+    if (disabled) return close();
+    const onPointer = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) close();
     };
-    window.addEventListener("keydown", onKey);
     window.addEventListener("pointerdown", onPointer);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pointerdown", onPointer);
-    };
-  }, [open]);
+    return () => window.removeEventListener("pointerdown", onPointer);
+  }, [close, disabled, expanded]);
 
-  const ctx = useMemo<SelectContextValue>(
-    () => ({
-      value: current,
-      open,
-      setOpen,
-      select,
-      register,
-      unregister,
-      labelFor: (v) => (v === undefined ? undefined : labels.get(v)),
-      reduce,
-      triggerId: `${baseId}-trigger`,
-      listId: `${baseId}-list`,
-      disabled,
-      placement,
-      setPlacement,
-    }),
-    [current, open, select, register, unregister, labels, reduce, baseId, disabled, placement]
-  );
+  function select(next: string) {
+    if (disabled) return;
+    if (value === undefined) setInternal(next);
+    close();
+    document.getElementById(triggerId)?.focus();
+    onValueChange?.(next);
+  }
+
+  // DOM order includes grouped options and stays correct after filtering or reordering.
+  function show(key?: string) {
+    const options = Array.from(
+      root.current?.querySelectorAll<HTMLButtonElement>('[role="option"]:not([disabled])') ?? []
+    );
+    const index = options.findIndex((option) =>
+      open ? option.id === activeId : option.dataset.value === current
+    );
+    const last = options.length - 1;
+    let next = Math.max(0, index);
+    if (key?.length !== 1) search.current.text = "";
+    if (key === "Home") next = 0;
+    else if (key === "End") next = last;
+    else if (key === "ArrowDown" && open) next = Math.min(last, index + 1);
+    else if (key === "ArrowUp" && open) next = Math.max(0, index - 1);
+    else if (key === "ArrowUp" && index < 0) next = last;
+    else if (key?.length === 1 && key !== " ") {
+      const now = Date.now();
+      const prefix = now - search.current.time < 600 ? search.current.text : "";
+      const text = prefix + key.toLowerCase();
+      search.current = { text, time: now };
+      const match = options.findIndex((option) =>
+        option.textContent?.trim().toLowerCase().startsWith(text)
+      );
+      if (match < 0) return;
+      next = match;
+    }
+    setActiveId(options[next]?.id);
+    setExpanded(true);
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (disabled || event.nativeEvent.isComposing || event.ctrlKey || event.metaKey || event.altKey)
+      return;
+    const { key } = event;
+    if (key === "Escape" && open) {
+      event.stopPropagation();
+      close();
+      document.getElementById(triggerId)?.focus();
+    } else if (key === "Enter" || key === " ") {
+      if (!open) show();
+      else if (activeId) document.getElementById(activeId)?.click();
+    } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(key) || key.length === 1) {
+      show(key);
+    } else return;
+    event.preventDefault();
+  }
 
   return (
-    <SelectContext.Provider value={ctx}>
-      <div ref={rootRef} className={cn("relative", className)}>
+    <SelectContext.Provider
+      value={{
+        value: current,
+        label,
+        setLabel,
+        open,
+        show,
+        close,
+        select,
+        activeId,
+        triggerId,
+        listId,
+        disabled,
+      }}
+    >
+      <div
+        ref={root}
+        className={cn("relative", className)}
+        onKeyDown={onKeyDown}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) close();
+        }}
+      >
         {children}
       </div>
     </SelectContext.Provider>
   );
 }
 
-export interface SelectTriggerProps {
+export interface SelectTriggerProps extends AriaAttributes {
   className?: string;
   children: ReactNode;
+  "data-testid"?: string;
 }
 
-export function SelectTrigger({ className, children }: SelectTriggerProps) {
+/** Keeps DOM focus on the trigger while exposing the highlighted option to assistive technology. */
+export function SelectTrigger({ className, children, ...props }: SelectTriggerProps) {
   const ctx = useSelectContext("SelectTrigger");
-  const isTop = ctx.placement === "top";
-  // edge facing the panel flattens then rounds; the far edge stays rounded.
-  // All four corners are specified so none gets stranded when placement flips.
-  const kf = ctx.open ? [0, 0, 12] : [12, 0, 12];
-  const kfT: Transition = ctx.reduce
-    ? { duration: 0 }
-    : ctx.open
-      ? { duration: 0.6, times: [0, 0.4, 1], ease: EASE_OUT }
-      : { duration: 0.42, times: [0, 0.5, 1], ease: EASE_OUT };
   return (
-    <motion.button
+    <button
+      {...props}
       type="button"
+      role="combobox"
       id={ctx.triggerId}
       disabled={ctx.disabled}
       aria-haspopup="listbox"
       aria-expanded={ctx.open}
       aria-controls={ctx.listId}
-      onClick={() => ctx.setOpen(!ctx.open)}
-      // Gooey: the edge facing the panel snaps flat (panel attached) then rounds
-      // back once the panel pulls away — the two pinch apart.
-      initial={false}
-      animate={{
-        borderTopLeftRadius: isTop ? kf : 12,
-        borderTopRightRadius: isTop ? kf : 12,
-        borderBottomLeftRadius: isTop ? 12 : kf,
-        borderBottomRightRadius: isTop ? 12 : kf,
-      }}
-      transition={{
-        borderTopLeftRadius: isTop ? kfT : INSTANT_TRANSITION,
-        borderTopRightRadius: isTop ? kfT : INSTANT_TRANSITION,
-        borderBottomLeftRadius: isTop ? INSTANT_TRANSITION : kfT,
-        borderBottomRightRadius: isTop ? INSTANT_TRANSITION : kfT,
+      aria-activedescendant={ctx.open ? ctx.activeId : undefined}
+      aria-labelledby={
+        props["aria-labelledby"] ?? (props["aria-label"] ? undefined : ctx.triggerId + "-value")
+      }
+      onClick={(event) => {
+        event.currentTarget.focus();
+        if (ctx.open) ctx.close();
+        else ctx.show();
       }}
       className={cn(
-        "relative z-10 flex w-full items-center justify-between gap-2 rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none transition-colors",
-        "hover:border-(--color-border-strong) focus-visible:ring-2 focus-visible:ring-foreground/20",
-        "disabled:pointer-events-none disabled:opacity-50",
+        "relative z-10 flex w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground outline-hidden",
+        "hover:border-foreground aria-invalid:border-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:text-muted-foreground",
         className
       )}
     >
-      {children}
-      <motion.span
+      <span id={ctx.triggerId + "-value"} className="truncate">
+        {children}
+      </span>
+      <ChevronDown
         aria-hidden
-        animate={{ rotate: ctx.open ? 180 : 0 }}
-        transition={ctx.reduce ? { duration: 0 } : CHEVRON_TRANSITION}
-        className="text-muted-foreground"
-      >
-        <ChevronDown className="h-4 w-4" />
-      </motion.span>
-    </motion.button>
+        className={cn(
+          "size-4 shrink-0 text-muted-foreground transition-transform duration-(--duration-menu)",
+          ctx.open && "rotate-180"
+        )}
+      />
+    </button>
   );
 }
 
@@ -220,11 +222,11 @@ export interface SelectValueProps {
   className?: string;
 }
 
+/** Shows the selected item's label or the caller's placeholder. */
 export function SelectValue({ placeholder, className }: SelectValueProps) {
-  const ctx = useSelectContext("SelectValue");
-  const label = ctx.labelFor(ctx.value);
+  const { label } = useSelectContext("SelectValue");
   return (
-    <span className={cn(label ? "text-foreground" : "text-muted-foreground", className)}>
+    <span className={cn("truncate", !label && "text-muted-foreground", className)}>
       {label ?? placeholder ?? "Select"}
     </span>
   );
@@ -235,117 +237,48 @@ export interface SelectContentProps {
   children: ReactNode;
 }
 
+/** Keeps option labels mounted while the closed popup is inert and hidden. */
 export function SelectContent({ className, children }: SelectContentProps) {
-  const ctx = useSelectContext("SelectContent");
-  const innerRef = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState(0);
-  const open = ctx.open;
-  const { setPlacement } = ctx;
-
+  const { open, activeId, listId, triggerId } = useSelectContext("SelectContent");
+  const list = useRef<HTMLDivElement>(null);
+  const [above, setAbove] = useState(false);
   useLayoutEffect(() => {
-    const node = innerRef.current;
-    if (!node) return;
-    const measure = () => setHeight(node.offsetHeight);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  });
-
-  // On open, flip upward when there isn't room below and there's more above.
-  useLayoutEffect(() => {
-    if (!open) return;
-    const trigger = document.getElementById(ctx.triggerId);
-    const node = innerRef.current;
-    if (!trigger || !node) return;
+    const trigger = document.getElementById(triggerId);
+    if (!open || !trigger || !list.current) return;
     const rect = trigger.getBoundingClientRect();
-    const h = node.offsetHeight;
     const below = window.innerHeight - rect.bottom;
-    const above = rect.top;
-    setPlacement(below < h + 16 && above > below ? "top" : "bottom");
-  }, [open, ctx.triggerId, setPlacement]);
+    setAbove(below < list.current.offsetHeight + 16 && rect.top > below);
+  }, [open, triggerId]);
 
-  // Specify EVERY corner + both margins each render. The near edge (facing the
-  // trigger) animates flat->round and the gap opens on that side; the far edge
-  // stays rounded and its margin pinned to 0. Setting all of them avoids a
-  // stranded square corner when the placement flips between opens.
-  const isTop = ctx.placement === "top";
-  const nearGap = open ? 8 : 0;
-  const nearRadius = open ? 12 : 0;
+  useLayoutEffect(() => {
+    const popup = list.current;
+    const option = activeId && document.getElementById(activeId);
+    if (!open || !popup || !option) return;
+    // Scroll only the list, never a surrounding dialog or the document.
+    const bounds = popup.getBoundingClientRect();
+    const item = option.getBoundingClientRect();
+    if (item.top < bounds.top) popup.scrollTop += item.top - bounds.top;
+    else if (item.bottom > bounds.bottom) popup.scrollTop += item.bottom - bounds.bottom;
+  }, [activeId, open, above]);
 
-  const gapT: Transition = open
-    ? { type: "spring", duration: 0.6, bounce: 0.5, delay: 0.12 }
-    : { type: "spring", duration: 0.3, bounce: 0.1 };
-  const radiusT: Transition = open
-    ? { duration: 0.3, ease: EASE_OUT, delay: 0.14 }
-    : { duration: 0.16, ease: EASE_OUT };
-
-  // Items stay mounted (open just animates the panel) so each item's label
-  // registration persists — otherwise the trigger would fall back to the
-  // placeholder the moment the panel closes.
   return (
-    <motion.div
-      id={ctx.listId}
+    <div
+      ref={list}
+      id={listId}
       role="listbox"
-      aria-labelledby={ctx.triggerId}
+      aria-labelledby={triggerId}
       aria-hidden={!open}
       inert={!open}
-      initial={false}
-      animate={
-        ctx.reduce
-          ? { opacity: open ? 1 : 0, height: open ? height : 0 }
-          : {
-              opacity: open ? 1 : 0,
-              height: open ? height : 0,
-              // gap opens on the side facing the trigger
-              marginTop: isTop ? 0 : nearGap,
-              marginBottom: isTop ? nearGap : 0,
-              // near corners go flat->round; far corners stay rounded
-              borderTopLeftRadius: isTop ? 12 : nearRadius,
-              borderTopRightRadius: isTop ? 12 : nearRadius,
-              borderBottomLeftRadius: isTop ? nearRadius : 12,
-              borderBottomRightRadius: isTop ? nearRadius : 12,
-            }
-      }
-      transition={
-        ctx.reduce
-          ? { duration: 0.12 }
-          : {
-              opacity: open ? { duration: 0.18 } : { duration: 0.16, delay: 0.12 },
-              height: open
-                ? { type: "spring", duration: 0.42, bounce: 0.14 }
-                : { duration: 0.26, ease: EASE_OUT, delay: 0.14 },
-              marginTop: isTop ? INSTANT_TRANSITION : gapT,
-              marginBottom: isTop ? gapT : INSTANT_TRANSITION,
-              borderTopLeftRadius: isTop ? INSTANT_TRANSITION : radiusT,
-              borderTopRightRadius: isTop ? INSTANT_TRANSITION : radiusT,
-              borderBottomLeftRadius: isTop ? radiusT : INSTANT_TRANSITION,
-              borderBottomRightRadius: isTop ? radiusT : INSTANT_TRANSITION,
-            }
-      }
-      style={{
-        transformOrigin: isTop ? "bottom" : "top",
-        overflow: "hidden",
-        pointerEvents: open ? "auto" : "none",
-      }}
-      // flush against the trigger, then separates into its own rounded pill;
-      // sits above or below depending on available space
+      hidden={!open}
       className={cn(
-        "absolute left-0 right-0 z-20 rounded-xl border border-border bg-background shadow-lg",
-        isTop ? "bottom-full" : "top-full",
+        "absolute inset-x-0 z-20 max-h-64 overflow-y-auto rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-floating transition-opacity duration-(--duration-menu)",
+        above ? "bottom-full mb-2" : "top-full mt-2",
+        "starting:opacity-0 ease-(--ease-enter)",
         className
       )}
     >
-      <motion.div
-        ref={innerRef}
-        variants={ctx.reduce ? undefined : LIST_VARIANTS}
-        initial={false}
-        animate={open ? "show" : "hidden"}
-        className="p-1"
-      >
-        {children}
-      </motion.div>
-    </motion.div>
+      {children}
+    </div>
   );
 }
 
@@ -354,38 +287,49 @@ export interface SelectItemProps {
   disabled?: boolean;
   className?: string;
   children: ReactNode;
+  "data-testid"?: string;
 }
 
-export function SelectItem({ value, disabled = false, className, children }: SelectItemProps) {
-  const ctx = useSelectContext("SelectItem");
-  const selected = ctx.value === value;
+/** A selectable option that stays outside the document tab order. */
+export function SelectItem({
+  value,
+  disabled = false,
+  className,
+  children,
+  ...props
+}: SelectItemProps) {
+  const { value: current, activeId, select, setLabel } = useSelectContext("SelectItem");
+  const id = useId();
+  const selected = current === value;
   const label = typeof children === "string" ? children : value;
-
   useLayoutEffect(() => {
-    ctx.register(value, label);
-    return () => ctx.unregister(value);
-  }, [ctx.register, ctx.unregister, value, label]);
+    if (!selected) return;
+    setLabel(label);
+    return () => setLabel(undefined);
+  }, [selected, label, setLabel]);
 
   return (
-    <motion.li variants={ctx.reduce ? undefined : ITEM_VARIANTS}>
-      <button
-        type="button"
-        role="option"
-        aria-selected={selected}
-        disabled={disabled}
-        onClick={() => ctx.select(value)}
-        className={cn(
-          "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm outline-none transition-colors",
-          selected
-            ? "bg-muted text-foreground"
-            : "text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:bg-muted",
-          "disabled:pointer-events-none disabled:opacity-50",
-          className
-        )}
-      >
-        {children}
-        {selected ? <Check className="h-3.5 w-3.5 shrink-0" /> : null}
-      </button>
-    </motion.li>
+    <button
+      {...props}
+      id={id}
+      type="button"
+      role="option"
+      tabIndex={-1}
+      data-value={value}
+      aria-selected={selected}
+      aria-disabled={disabled}
+      disabled={disabled}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => select(value)}
+      className={cn(
+        "flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground hover:bg-muted disabled:text-muted-foreground",
+        selected && "font-medium",
+        activeId === id && "bg-primary text-primary-foreground hover:bg-primary",
+        className
+      )}
+    >
+      {children}
+      {selected && <Check aria-hidden className="size-4 shrink-0" />}
+    </button>
   );
 }

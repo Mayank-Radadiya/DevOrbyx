@@ -6,63 +6,34 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  --background: oklch(0.994 0 0);
-  --foreground: oklch(0.2178 0 0);
-  --card: oklch(0.9761 0 0);
-  --card-foreground: oklch(0.2178 0 0);
-  --popover: oklch(0.994 0 0);
-  --popover-foreground: oklch(0.2178 0 0);
-  --primary: oklch(0.7441 0.1311 264.2789);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(95.4% 0.00637 255.746);
-  --secondary-foreground: oklch(1 0 0);
-  --muted: oklch(0.9551 0 0);
-  --muted-foreground: oklch(0.5555 0 0);
-  --accent: oklch(0.9508 0.0091 258.3359);
-  --accent-foreground: oklch(0.2086 0.0085 264.373);
-  --destructive: oklch(0.7206 0.1739 22.4366);
-  --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.9219 0 0);
-  --input: oklch(0.9219 0 0);
-  --ring: oklch(0.6315 0.1974 263.2789);
+  --bg: #ffffff;
+  --surface: #f6f7f9;
+  --border: #e3e6eb;
+  --border-control: #868e9c;
+  --text: #161a22;
+  --text-muted: #586173;
+  --accent: #3451d1;
+  --on-accent: #ffffff;
+  --success: #0f7a55;
+  --warning: #8f5400;
+  --danger: #c22f45;
+  --elevation: 0 4px 16px rgb(15 18 23 / 14%);
+  --spacing: 0.25rem;
+  --radius: 6px;
+  --radius-control: var(--radius);
+  --radius-panel: 10px;
+  --radius-dialog: 14px;
+  --duration-press: 120ms;
+  --duration-menu: 160ms;
+  --duration-dialog: 220ms;
+  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --tracking-normal: -0.015em;
   --chart-1: oklch(0.6315 0.1974 263.2789);
   --chart-2: oklch(0.8456 0.1904 160.301);
   --chart-3: oklch(0.828 0.0874 254.5171);
   --chart-4: oklch(0.8213 0.1581 75.4272);
   --chart-5: oklch(0.7457 0.1488 296.34);
-  --sidebar: oklch(0.9761 0 0);
-  --sidebar-foreground: oklch(0.3715 0 0);
-  --sidebar-primary: oklch(0.6315 0.1974 263.2789);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.9551 0 0);
-  --sidebar-accent-foreground: oklch(0.2178 0 0);
-  --sidebar-border: oklch(0.9219 0 0);
-  --sidebar-ring: oklch(0.6315 0.1974 263.2789);
-  --font-serif: "Instrument Serif", Georgia, serif;
-  --font-mono: JetBrains Mono, ui-monospace, monospace;
-  --radius: 0.375rem;
-  --shadow-x: 0px;
-  --shadow-y: 2px;
-  --shadow-blur: 4px;
-  --shadow-spread: 0.5px;
-  --shadow-opacity: 0.23;
-  --shadow-color: #000000;
-  --shadow-2xs: 0px 2px 4px 0.5px hsl(0 0% 0% / 0.12);
-  --shadow-xs: 0px 2px 4px 0.5px hsl(0 0% 0% / 0.12);
-  --shadow-sm: 0px 2px 4px 0.5px hsl(0 0% 0% / 0.23), 0px 1px 2px -0.5px hsl(0 0% 0% / 0.23);
-  --shadow: 0px 2px 4px 0.5px hsl(0 0% 0% / 0.23), 0px 1px 2px -0.5px hsl(0 0% 0% / 0.23);
-  --shadow-md: 0px 2px 4px 0.5px hsl(0 0% 0% / 0.23), 0px 2px 4px -0.5px hsl(0 0% 0% / 0.23);
-  --shadow-lg: 0px 2px 4px 0.5px hsl(0 0% 0% / 0.23), 0px 4px 6px -0.5px hsl(0 0% 0% / 0.23);
-  --shadow-xl: 0px 2px 4px 0.5px hsl(0 0% 0% / 0.23), 0px 8px 10px -0.5px hsl(0 0% 0% / 0.23);
-  --shadow-2xl: 0px 2px 4px 0.5px hsl(0 0% 0% / 0.58);
-  --tracking-normal: -0.015em;
-  --spacing: 0.25rem;
-  --info: var(--color-blue-500);
-  --info-foreground: var(--color-blue-700);
-  --success: var(--color-emerald-500);
-  --success-foreground: var(--color-emerald-700);
-  --warning: var(--color-amber-500);
-  --warning-foreground: var(--color-amber-700);
 
   /* --- Landing page ("Instrument dark") ---
      The hero owns the visual language; these tokens name it so the sections
@@ -96,69 +67,65 @@
   /* Same curve as EASE_OUT in lib/ease.ts. Linear-bezier utilities read weak
      against a tight type scale, so CSS transitions use this instead. */
   --ease-out-cubic: cubic-bezier(0.16, 1, 0.3, 1);
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
 }
 
 .dark {
-  --background: oklch(0.1448 0 0);
-  --foreground: oklch(0.9702 0 0);
-  --card: oklch(0.1591 0 0);
-  --card-foreground: oklch(0.9702 0 0);
-  --popover: oklch(0.1448 0 0);
-  --popover-foreground: oklch(0.9702 0 0);
-  --primary: oklch(0.6315 0.1974 263.2789);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(29.399% 0.01304 272.934);
-  --secondary-foreground: oklch(1 0 0);
-  --muted: oklch(0.2178 0 0);
-  --muted-foreground: oklch(0.7155 0 0);
-  --accent: oklch(0.2947 0.0072 285.9511);
-  --accent-foreground: oklch(1 0 0);
-  --destructive: oklch(0.4793 0.1913 28.6277);
-  --destructive-foreground: oklch(0.9702 0 0);
-  --border: oklch(0.2686 0 0);
-  --input: oklch(0.2686 0 0);
-  --ring: oklch(0.6315 0.1974 263.2789);
-  --chart-1: oklch(0.6315 0.1974 263.2789);
-  --chart-2: oklch(0.8456 0.1904 160.301);
-  --chart-3: oklch(0.828 0.0874 254.5171);
-  --chart-4: oklch(0.8213 0.1581 75.4272);
-  --chart-5: oklch(0.7457 0.1488 296.34);
-  --sidebar: oklch(0.1448 0 0);
-  --sidebar-foreground: oklch(0.9702 0 0);
-  --sidebar-primary: oklch(0.6315 0.1974 263.2789);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.3036 0.0107 285.7447);
-  --sidebar-accent-foreground: oklch(1 0 0);
-  --sidebar-border: oklch(0.2686 0 0);
-  --sidebar-ring: oklch(0.6315 0.1974 263.2789);
-  --font-serif: "Instrument Serif", Georgia, serif;
-  --font-mono: JetBrains Mono, ui-monospace, monospace;
-  --radius: 0.375rem;
-  --shadow-x: 0px;
-  --shadow-y: 4px;
-  --shadow-blur: 8px;
-  --shadow-spread: 0.5px;
-  --shadow-opacity: 0.23;
-  --shadow-color: #000000;
-  --shadow-2xs: 0px 4px 8px 0.5px hsl(0 0% 0% / 0.12);
-  --shadow-xs: 0px 4px 8px 0.5px hsl(0 0% 0% / 0.12);
-  --shadow-sm: 0px 4px 8px 0.5px hsl(0 0% 0% / 0.23), 0px 1px 2px -0.5px hsl(0 0% 0% / 0.23);
-  --shadow: 0px 4px 8px 0.5px hsl(0 0% 0% / 0.23), 0px 1px 2px -0.5px hsl(0 0% 0% / 0.23);
-  --shadow-md: 0px 4px 8px 0.5px hsl(0 0% 0% / 0.23), 0px 2px 4px -0.5px hsl(0 0% 0% / 0.23);
-  --shadow-lg: 0px 4px 8px 0.5px hsl(0 0% 0% / 0.23), 0px 4px 6px -0.5px hsl(0 0% 0% / 0.23);
-  --shadow-xl: 0px 4px 8px 0.5px hsl(0 0% 0% / 0.23), 0px 8px 10px -0.5px hsl(0 0% 0% / 0.23);
-  --shadow-2xl: 0px 4px 8px 0.5px hsl(0 0% 0% / 0.58);
-  --info: var(--color-blue-500);
-  --info-foreground: var(--color-blue-400);
-  --success: var(--color-emerald-500);
-  --success-foreground: var(--color-emerald-400);
-  --warning: var(--color-amber-500);
-  --warning-foreground: var(--color-amber-400);
+  --bg: #0f1217;
+  --surface: #171b23;
+  --border: #2a303c;
+  --border-control: #697283;
+  --text: #e9ecf2;
+  --text-muted: #9aa4b5;
+  --accent: #8b9dff;
+  --on-accent: #0f1217;
+  --success: #4cc38a;
+  --warning: #e5a84b;
+  --danger: #f2778a;
+  --elevation: 0 6px 24px rgb(0 0 0 / 36%);
+}
+
+/* Resolve aliases at each theme boundary, including a nested dark surface. */
+:root,
+.dark {
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--surface);
+  --card-foreground: var(--text);
+  --popover: var(--bg);
+  --popover-foreground: var(--text);
+  --primary: var(--accent);
+  --primary-foreground: var(--on-accent);
+  --secondary: var(--surface);
+  --secondary-foreground: var(--text);
+  --muted: var(--surface);
+  --muted-foreground: var(--text-muted);
+  --accent-foreground: var(--on-accent);
+  --destructive: var(--danger);
+  --destructive-foreground: var(--bg);
+  --success-foreground: var(--bg);
+  --warning-foreground: var(--bg);
+  --info: var(--surface);
+  --info-foreground: var(--text);
+  --input: var(--border-control);
+  --ring: var(--accent);
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--text);
+  --sidebar-primary: var(--accent);
+  --sidebar-primary-foreground: var(--on-accent);
+  --sidebar-accent: var(--bg);
+  --sidebar-accent-foreground: var(--text);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--accent);
 }
 
 @theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-border-control: var(--border-control);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -171,8 +138,10 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
+  /* Existing hover:bg-accent callers inherit normal or muted text. Keep that
+     utility neutral. Use bg-primary text-primary-foreground for solid accent. */
+  --color-accent: var(--surface);
+  --color-accent-foreground: var(--text);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
@@ -201,9 +170,9 @@
   --color-signal-red: var(--signal-red);
   --color-signal-indigo: var(--signal-indigo);
 
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-mono);
-  --font-serif: var(--font-serif);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-serif: var(--font-instrument-serif), Georgia, serif;
 
   /* Type ramp for the landing page. Every step below the hero was previously an
      ad-hoc text-[Npx]; these replace ~20 of them. Each step equals a size
@@ -215,23 +184,19 @@
   --text-lede: 1.0625rem; /* 17px — section ledes */
   --text-title: clamp(2.25rem, 4.6vw, 4rem); /* section h2 */
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-
-  --shadow-2xs: var(--shadow-2xs);
-  --shadow-xs: var(--shadow-xs);
-  --shadow-sm: var(--shadow-sm);
-  --shadow: var(--shadow);
-  --shadow-md: var(--shadow-md);
-  --shadow-lg: var(--shadow-lg);
-  --shadow-xl: var(--shadow-xl);
-  --shadow-2xl: var(--shadow-2xl);
+  --text-ui: 0.875rem;
+  --text-display: 2rem;
+  --radius-sm: var(--radius-control);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-control);
+  --radius-xl: var(--radius-panel);
+  --radius-2xl: var(--radius-dialog);
+  --shadow-floating: var(--elevation);
+  --default-transition-duration: var(--duration-press);
+  --default-transition-timing-function: var(--ease-enter);
 
   --tracking-tighter: calc(var(--tracking-normal) - 0.05em);
   --tracking-tight: calc(var(--tracking-normal) - 0.025em);
-  --tracking-normal: var(--tracking-normal);
   --tracking-wide: calc(var(--tracking-normal) + 0.025em);
   --tracking-wider: calc(var(--tracking-normal) + 0.05em);
   --tracking-widest: calc(var(--tracking-normal) + 0.1em);
@@ -242,17 +207,23 @@
   --color-success: var(--success);
   --color-info-foreground: var(--info-foreground);
   --color-info: var(--info);
-  --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  table {
+    font-variant-numeric: tabular-nums;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground text-ui;
     letter-spacing: var(--tracking-normal);
   }
   html {
@@ -512,6 +483,8 @@
   *,
   *::before,
   *::after {
+    animation-delay: 0s !important;
+    transition-delay: 0s !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

@@ -1,23 +1,23 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import "./globals.css";
-import { Geist, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { Geist, Instrument_Serif, Geist_Mono } from "next/font/google";
 import { cn } from "@/lib/utils";
 import Provider from "@/provider/provider";
 import { CommandMenu } from "@/components/layout/command-menu";
 import { CookieBanner } from "@/components/compliance/cookie-banner";
 import { AnalyticsProvider } from "@/components/analytics/analytics-provider";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 const instrumentSerif = Instrument_Serif({
   weight: "400",
   style: ["normal", "italic"],
   subsets: ["latin"],
-  variable: "--font-serif",
+  variable: "--font-instrument-serif",
 });
-const jetbrainsMono = JetBrains_Mono({
+const geistMono = Geist_Mono({
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--font-geist-mono",
 });
 
 const baseUrl =
@@ -95,6 +95,7 @@ export const metadata: Metadata = {
   },
 };
 
+/** Applies self-hosted interface and code fonts to every route. */
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
@@ -104,7 +105,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         "font-sans",
         geist.variable,
         instrumentSerif.variable,
-        jetbrainsMono.variable
+        geistMono.variable
       )}
       suppressHydrationWarning
     >
