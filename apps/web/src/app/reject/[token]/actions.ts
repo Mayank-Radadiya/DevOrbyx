@@ -157,11 +157,10 @@ export async function rejectRunAction(
       reason: finalReason,
     };
   } catch (error: unknown) {
-    const err = error as { message?: string };
     console.error("[MagicLink Rejection] Unexpected error during rejection:", error);
     return {
       status: "error",
-      message: err?.message || "An unexpected error occurred while processing rejection.",
+      message: "An unexpected error occurred while processing rejection.",
     };
   }
 }

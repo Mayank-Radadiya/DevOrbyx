@@ -779,7 +779,7 @@ git merge origin/main  # resolve conflicts, then git push`}
         </Button>
       )}
 
-      {testFailed && ACTIVE_ROLES.has(userRole) && (
+      {testFailed && DECIDER_ROLES.has(userRole) && (
         <Button onClick={() => void retryTests()} disabled={busy !== null}>
           {busy === "retry" ? (
             <Loader2 className="size-4 animate-spin" />

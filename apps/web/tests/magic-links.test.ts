@@ -1,4 +1,5 @@
-import { describe, expect, it, beforeEach } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import * as rbac from "@/lib/rbac";
 import {
   generateMagicLinkToken,
   verifyMagicLinkToken,
@@ -11,6 +12,7 @@ import {
 } from "@/lib/auth/magic-links";
 
 describe("Task 178: Magic Links Token Lifecycle & Security", () => {
+  const originalSecret = process.env.MAGIC_LINK_SECRET;
   const mockParams = {
     runId: "11111111-1111-1111-1111-111111111111",
     orgId: "22222222-2222-2222-2222-222222222222",
@@ -19,7 +21,15 @@ describe("Task 178: Magic Links Token Lifecycle & Security", () => {
   };
 
   beforeEach(() => {
+    process.env.MAGIC_LINK_SECRET = crypto.randomUUID();
+    spyOn(rbac, "getUserOrgRole").mockResolvedValue("maintainer");
     resetMagicLinkStoreForTesting();
+  });
+
+  afterEach(() => {
+    if (originalSecret === undefined) delete process.env.MAGIC_LINK_SECRET;
+    else process.env.MAGIC_LINK_SECRET = originalSecret;
+    spyOn(rbac, "getUserOrgRole").mockRestore();
   });
 
   it("The Magic Link Lifecycle Test: creates a signed approval token, validates signature, marks as used, and rejects on second presentation", async () => {
