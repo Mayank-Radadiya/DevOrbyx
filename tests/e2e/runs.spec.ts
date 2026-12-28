@@ -83,7 +83,7 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
 
   test("renders work plan, pre-run cost estimation, and approval controls for awaiting_approval run", async ({
     page,
-  }) => {
+  }, testInfo) => {
     await page.goto(`/dashboard/billing-org/repos/${REPO_ID}/runs/${RUN_AWAITING_ID}`);
 
     // Status badge is Awaiting approval
@@ -111,6 +111,10 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
 
     // Steering textarea
     await expect(page.getByPlaceholder(/Skip the database migration/i)).toBeVisible();
+    await testInfo.attach("run-review-approval", {
+      body: await page.screenshot({ animations: "disabled" }),
+      contentType: "image/png",
+    });
   });
 
   test("renders live activity feed and context snapshots for active run", async ({ page }) => {
