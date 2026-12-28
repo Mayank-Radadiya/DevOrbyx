@@ -4,6 +4,13 @@ export const ORG_ROLES = ["owner", "maintainer", "contributor", "viewer"] as con
 export type OrgRole = (typeof ORG_ROLES)[number];
 export const orgRoleZodSchema = z.enum(ORG_ROLES);
 
+const ORG_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const ORG_SLUG_FORMAT_ERROR =
+  "Slug must contain only lowercase alphanumeric characters and single hyphens (e.g. 'my-org')";
+
+/** Validates an existing organization slug without normalizing the route identifier. */
+export const orgSlugSchema = z.string().max(255).regex(ORG_SLUG_PATTERN, ORG_SLUG_FORMAT_ERROR);
+
 /**
  * Zod validation schema for organization creation.
  * Enforces URL-safe kebab-case slug formatting.
@@ -20,10 +27,7 @@ export const createOrgSchema = z.object({
     .toLowerCase()
     .min(2, "Slug must be at least 2 characters")
     .max(64, "Slug must not exceed 64 characters")
-    .regex(
-      /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-      "Slug must contain only lowercase alphanumeric characters and single hyphens (e.g. 'my-org')"
-    ),
+    .regex(ORG_SLUG_PATTERN, ORG_SLUG_FORMAT_ERROR),
 });
 
 export type CreateOrgInput = z.infer<typeof createOrgSchema>;

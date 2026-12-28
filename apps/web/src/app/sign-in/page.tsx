@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { signIn } from "@/lib/auth-client";
+import { getSelfServePlanId } from "@/lib/billing/plans";
 import { getLocalRedirectPath } from "@/lib/utils/url";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
@@ -36,9 +37,29 @@ function GitHubIcon({ className }: { className?: string }) {
 
 type AuthStatus = "idle" | "loading" | "success" | "error";
 
+function getSignInCallbackUrl(value: string | null, requestedPlan: string | null): string {
+  const path = getLocalRedirectPath(value) ?? "/dashboard";
+  const callback = new URL(path, "https://redirect.invalid");
+  const existingPlan = callback.searchParams.get("plan");
+  const plan = getSelfServePlanId(requestedPlan) ?? getSelfServePlanId(existingPlan);
+
+  if (!plan && existingPlan === null) return path;
+
+  if (plan) {
+    callback.searchParams.set("plan", plan);
+  } else {
+    callback.searchParams.delete("plan");
+  }
+
+  return callback.pathname + callback.search + callback.hash;
+}
+
 function SignInContent() {
   const searchParams = useSearchParams();
-  const callbackUrl = getLocalRedirectPath(searchParams.get("callbackUrl")) ?? "/dashboard";
+  const callbackUrl = getSignInCallbackUrl(
+    searchParams.get("callbackUrl"),
+    searchParams.get("plan")
+  );
   const urlError = searchParams.get("error");
   const reducedMotion = useReducedMotion();
 

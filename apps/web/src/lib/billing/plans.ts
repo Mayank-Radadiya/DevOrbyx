@@ -56,6 +56,7 @@ export interface PlanPricing {
   readonly id: PlanTier;
   readonly name: string;
   readonly description: string;
+  readonly selfServe: boolean;
   /** Display price in USD per month. null = free forever. */
   readonly monthlyPrice: number | null;
   readonly stripePriceIds: readonly string[];
@@ -66,6 +67,7 @@ export const PLANS: readonly PlanPricing[] = [
   {
     id: "free",
     name: "Free",
+    selfServe: true,
     description: "For individuals and small projects getting started.",
     monthlyPrice: null,
     stripePriceIds: [],
@@ -79,6 +81,7 @@ export const PLANS: readonly PlanPricing[] = [
   {
     id: "pro",
     name: "Pro",
+    selfServe: true,
     description: "For growing teams that need more capacity and deeper reviews.",
     monthlyPrice: 20,
     stripePriceIds: ["price_pro_monthly", "price_pro_yearly"],
@@ -93,6 +96,7 @@ export const PLANS: readonly PlanPricing[] = [
   {
     id: "enterprise",
     name: "Enterprise",
+    selfServe: false,
     description: "For organizations that need SSO, audit streaming, and dedicated support.",
     monthlyPrice: null,
     stripePriceIds: [],
@@ -106,6 +110,11 @@ export const PLANS: readonly PlanPricing[] = [
     ],
   },
 ];
+
+/** Returns the canonical ID for a plan users can select through self-serve sign-in. */
+export function getSelfServePlanId(value: string | null): PlanTier | undefined {
+  return PLANS.find((plan) => plan.selfServe && plan.id === value)?.id;
+}
 
 /** Server-side guard: only known Stripe Price IDs may reach checkout.sessions.create. */
 export function isKnownPriceId(priceId: string): boolean {

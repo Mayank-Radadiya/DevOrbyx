@@ -6,7 +6,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getMaintenanceMode } from "@/lib/maintenance";
-import { getServices, STATUS_LABELS, type ServiceStatus } from "@/lib/service-status";
+import {
+  getServices,
+  SERVICE_STATUS_SOURCE_LABEL,
+  STATUS_LABELS,
+  type ServiceStatus,
+} from "@/lib/service-status";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +32,6 @@ const STATUS_BADGE_VARIANT: Record<ServiceStatus, "success" | "warning" | "info"
 export default async function StatusPage() {
   const maintenanceMode = await getMaintenanceMode();
   const services = getServices(maintenanceMode);
-  const allOperational = services.every((s) => s.status === "operational");
 
   // External status provider (BetterStack/Statuspage) if configured; otherwise static text.
   const statusPageUrl = process.env.NEXT_PUBLIC_STATUS_PAGE_URL?.trim();
@@ -37,8 +41,7 @@ export default async function StatusPage() {
       <div className="space-y-1">
         <h1 className="text-3xl font-semibold tracking-tight">System Status</h1>
         <p className="text-muted-foreground text-sm">
-          Current health of DevOrbit services. Updated by our team during incidents and scheduled
-          maintenance.
+          Service availability and scheduled maintenance for DevOrbit.
         </p>
       </div>
 
@@ -56,7 +59,7 @@ export default async function StatusPage() {
           <CheckCircle2 className="size-4" />
           <AlertTitle>All systems operational</AlertTitle>
           <AlertDescription>
-            All core services are healthy and responding normally.
+            All core services are marked operational in the manual baseline.
           </AlertDescription>
         </Alert>
       )}
@@ -64,9 +67,7 @@ export default async function StatusPage() {
       <Card>
         <CardHeader>
           <CardTitle>Services</CardTitle>
-          <CardDescription>
-            {allOperational ? "No reported issues." : "Some services are currently affected."}
-          </CardDescription>
+          <CardDescription>{SERVICE_STATUS_SOURCE_LABEL}</CardDescription>
         </CardHeader>
         <CardContent className="divide-y">
           {services.map((service) => (
@@ -93,7 +94,7 @@ export default async function StatusPage() {
 
       <div className="flex items-center justify-between gap-4">
         <p className="text-muted-foreground text-xs">
-          Last reviewed by the DevOrbit team. Status updates are posted here.
+          The DevOrbit team posts status updates here.
         </p>
         {statusPageUrl ? (
           <Button

@@ -40,9 +40,8 @@ describe("landing hero", () => {
     // in SSR output. Assert the punctuation device too.
     expect(html).toMatch(/not-italic">\.<\/span>/);
     expect(html).toContain("Start building");
-    expect(html).toContain("Watch the governance loop");
     expect(html).toContain('href="/sign-in"');
-    expect(html).toContain('href="/developers"');
+    expect(html).toMatch(/<a\b[^>]*href="\/developers\/api"[^>]*>Watch the governance loop/);
   });
 });
 

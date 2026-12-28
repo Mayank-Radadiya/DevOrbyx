@@ -3,6 +3,13 @@ import * as React from "react";
 import { renderToString } from "react-dom/server";
 
 describe("hero backdrop motion gate", () => {
+  it("links the developer CTA to the API reference", async () => {
+    const { Hero } = await import("../src/components/landing/hero");
+    const html = renderToString(React.createElement(Hero));
+
+    expect(html).toMatch(/<a\b[^>]*href="\/developers\/api"[^>]*>Watch the governance loop/);
+  });
+
   it("wires the pause hook onto the hero section", async () => {
     const { Hero } = await import("../src/components/landing/hero");
     const html = renderToString(React.createElement(Hero));
