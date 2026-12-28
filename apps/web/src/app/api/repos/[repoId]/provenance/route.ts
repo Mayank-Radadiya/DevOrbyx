@@ -89,7 +89,8 @@ export async function GET(
     .where(eq(repos.id, repoId))
     .limit(1);
 
-  if (!repo || !repo.isActive || !(await getUserOrgRole(user.id, repo.orgId))) {
+  // Use the same response for missing, inactive, and inaccessible repositories.
+  if (!repo?.isActive || !(await getUserOrgRole(user.id, repo.orgId))) {
     return NextResponse.json({ error: "Repository not found or inactive" }, { status: 404 });
   }
 

@@ -290,6 +290,39 @@ describe("Task 131: Software Composition Analysis (SCA) Dashboard & Actions", ()
   });
 
   describe("Server Action: updateVulnerabilityStatus", () => {
+    it("conceals organizations outside the caller’s memberships", async () => {
+      trackedSpyOn(authApi, "getSession").mockResolvedValue({ user: { id: testUserId } });
+      const select = trackedSpyOn(dbMock, "select");
+      const rows = (result: unknown[]) =>
+        ({
+          from: () => ({ where: () => ({ limit: async () => result }) }),
+        }) as unknown as MockDbChain;
+      select
+        .mockReturnValueOnce(rows([{ id: testOrgId }]))
+        .mockReturnValueOnce(rows([]))
+        .mockReturnValueOnce(rows([]));
+      const update = trackedSpyOn(db, "update").mockImplementation(() => {
+        throw new Error("An unauthorized action must not mutate vulnerabilities");
+      });
+
+      const denied = await updateVulnerabilityStatus(
+        testVulnId,
+        "ignored",
+        "foreign-org",
+        testRepoId
+      );
+      const missing = await updateVulnerabilityStatus(
+        testVulnId,
+        "ignored",
+        "missing-org",
+        testRepoId
+      );
+
+      expect(denied.ok).toBe(false);
+      expect(missing).toEqual(denied);
+      expect(update).not.toHaveBeenCalled();
+    });
+
     it("rejects unauthenticated requests", async () => {
       trackedSpyOn(authApi, "getSession").mockResolvedValue(null);
 

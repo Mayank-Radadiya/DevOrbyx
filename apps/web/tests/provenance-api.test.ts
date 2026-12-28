@@ -165,6 +165,7 @@ describe("Task 187: Code Provenance API (GET /api/repos/[repoId]/provenance)", (
   function setupDbMocks(options?: {
     repo?: any;
     org?: any;
+    memberships?: rbacLib.UserMembership[];
     embeddings?: any[];
     customRules?: any[];
   }) {
@@ -180,6 +181,16 @@ describe("Task 187: Code Provenance API (GET /api/repos/[repoId]/provenance)", (
           from: () => ({
             where: () => ({
               limit: () => Promise.resolve(repoRecord ? [repoRecord] : []),
+            }),
+          }),
+        };
+      }
+
+      if (fields?.role) {
+        return {
+          from: () => ({
+            where: () => ({
+              limit: async () => options?.memberships ?? [],
             }),
           }),
         };
@@ -404,6 +415,25 @@ describe("Task 187: Code Provenance API (GET /api/repos/[repoId]/provenance)", (
       expect(getUserOrgRoleSpy).toHaveBeenCalledWith(testUserId, testOrgId);
 
       selectSpy.mockRestore();
+    });
+
+    it("conceals repositories outside the caller's organization", async () => {
+      getUserOrgRoleSpy.mockRestore();
+      const selectSpy = setupDbMocks({
+        memberships: [{ orgId: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", role: "owner" }],
+      });
+
+      const req = new NextRequest(
+        `http://localhost:3000/api/repos/${testRepoId}/provenance?file=src/auth.ts&line=1`
+      );
+      const res = await provenanceGet(req, {
+        params: Promise.resolve({ repoId: testRepoId }),
+      });
+
+      selectSpy.mockRestore();
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "Repository not found or inactive" });
+      expect(getInstallationOctokitSpy).not.toHaveBeenCalled();
     });
   });
 

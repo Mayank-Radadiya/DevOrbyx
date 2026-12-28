@@ -34,11 +34,16 @@ export async function updateVulnerabilityStatus(
     return { ok: false, error: "Unauthorized: Please sign in." };
   }
 
+  const forbidden = {
+    ok: false,
+    error: "Forbidden: You do not have permission to update vulnerabilities.",
+  };
+
   // 1. Resolve organization
   const [org] = await db.select({ id: orgs.id }).from(orgs).where(eq(orgs.slug, orgSlug)).limit(1);
 
   if (!org) {
-    return { ok: false, error: "Organization not found." };
+    return forbidden;
   }
 
   // 2. Check membership and permissions
@@ -49,7 +54,7 @@ export async function updateVulnerabilityStatus(
     .limit(1);
 
   if (!membership || !hasRequiredRole(membership.role as OrgRole, "contributor")) {
-    return { ok: false, error: "Forbidden: You do not have permission to update vulnerabilities." };
+    return forbidden;
   }
 
   // 3. Verify repository belongs to organization

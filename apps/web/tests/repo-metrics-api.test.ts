@@ -77,29 +77,37 @@ function makeMetricRow(overrides: Record<string, unknown> = {}) {
 
 /**
  * Select call order for this route:
- *   1. Role lookup via getUserMemberships -> [{ orgId, role }]
+ *   1. Live role lookup via getUserOrgRole -> [{ orgId, role }]
  *   2. Tenancy check on repos       -> [{ id }] or []
  *   3. repoMetrics range query      -> rows
  */
 function stubSelectQueries(opts: {
   role?: string | null;
+  membershipOrgId?: string;
+  inferredOrgId?: string;
   repoExists?: boolean;
   rows?: unknown[];
   onWhere?: (condition: unknown) => void;
   onOrderBy?: (order: unknown) => void;
 }) {
-  let selectCallCount = 0;
+  let selectCallCount = opts.inferredOrgId ? -1 : 0;
   const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
     selectCallCount++;
+    if (selectCallCount === 0) {
+      return {
+        from: () => ({
+          where: () => ({ limit: async () => [{ orgId: opts.inferredOrgId }] }),
+        }),
+      } as unknown as MockDbChain;
+    }
+
     if (selectCallCount === 1) {
-      // Role lookup via getUserMemberships. Chain-tolerant: the thenable
-      // resolves whether the caller awaits it directly at `.where()` or
-      // terminates the chain with `.limit(n)`.
-      const memberships = opts.role ? [{ orgId: testOrgId, role: opts.role }] : [];
+      const memberships = opts.role
+        ? [{ orgId: opts.membershipOrgId ?? testOrgId, role: opts.role }]
+        : [];
       return {
         from: () => ({
           where: () => ({
-            then: (resolve: (value: unknown[]) => void) => resolve(memberships),
             limit: async () => memberships,
           }),
         }),
@@ -143,6 +151,28 @@ describe("Task 102/104: Repo Metrics API (/api/orgs/[orgId]/repos/[repoId]/metri
   });
 
   describe("Authentication & RBAC Permissions", () => {
+    it("returns 403 for an owner of a different organization", async () => {
+      activeSpies.push(
+        spyOn(authApi, "getSession").mockResolvedValue({
+          user: mockAuthUser,
+          session: mockAuthSession,
+        })
+      );
+      stubSelectQueries({
+        role: "owner",
+        membershipOrgId: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+      });
+
+      const req = new NextRequest(
+        `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}/metrics`
+      );
+      const response = await getRepoMetrics(req, {
+        params: Promise.resolve({ orgId: testOrgId, repoId: testRepoId }),
+      });
+
+      expect(response.status).toBe(403);
+    });
+
     it("returns 401 Unauthorized if caller is unauthenticated", async () => {
       activeSpies.push(spyOn(authApi, "getSession").mockResolvedValue(null as never));
 
@@ -183,6 +213,52 @@ describe("Task 102/104: Repo Metrics API (/api/orgs/[orgId]/repos/[repoId]/metri
   });
 
   describe("Tenancy Isolation", () => {
+    it("returns 403 for a malformed organization parameter before querying the database", async () => {
+      activeSpies.push(
+        spyOn(authApi, "getSession").mockResolvedValue({
+          user: mockAuthUser,
+          session: mockAuthSession,
+        })
+      );
+      const select = spyOn(dbMock, "select").mockImplementation(() => {
+        throw new Error("Malformed organization parameters must not trigger a lookup");
+      });
+      activeSpies.push(select);
+
+      const req = new NextRequest(
+        `http://localhost:3000/api/orgs/invalid-org/repos/${testRepoId}/metrics`
+      );
+      const response = await getRepoMetrics(req, {
+        params: Promise.resolve({ orgId: "invalid-org", repoId: testRepoId }),
+      });
+
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        error: "Forbidden: Missing or invalid organization context",
+      });
+      expect(select).not.toHaveBeenCalled();
+    });
+
+    it("returns 400 when the route has no explicit organization parameter", async () => {
+      activeSpies.push(
+        spyOn(authApi, "getSession").mockResolvedValue({
+          user: mockAuthUser,
+          session: mockAuthSession,
+        })
+      );
+      stubSelectQueries({ inferredOrgId: testOrgId, role: "viewer", repoExists: true });
+
+      const req = new NextRequest(
+        `http://localhost:3000/api/orgs/${testOrgId}/repos/${testRepoId}/metrics`
+      );
+      const response = await getRepoMetrics(req, {
+        params: Promise.resolve({ repoId: testRepoId }),
+      });
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "Invalid organization ID format" });
+    });
+
     it("returns 404 when repo is missing or belongs to another organization", async () => {
       activeSpies.push(
         spyOn(authApi, "getSession").mockResolvedValue({
