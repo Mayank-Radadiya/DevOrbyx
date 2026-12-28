@@ -103,16 +103,16 @@ export function ProvenancePopoverContent({
     return (
       <div aria-busy="true" aria-live="polite" data-testid="provenance-loading">
         <p className="mb-2 text-xs text-muted-foreground">Loading provenance…</p>
-        <Skeleton className="mb-1.5 h-4 w-3/4" />
-        <Skeleton className="mb-1.5 h-4 w-1/2" />
-        <Skeleton className="h-12 w-full" />
+        <Skeleton className="mb-1.5 h-4 w-3/4 motion-reduce:animate-none" />
+        <Skeleton className="mb-1.5 h-4 w-1/2 motion-reduce:animate-none" />
+        <Skeleton className="h-12 w-full motion-reduce:animate-none" />
       </div>
     );
   }
 
   if (state.status === "error") {
     return (
-      <p data-testid="provenance-error" className="text-xs text-muted-foreground">
+      <p role="status" data-testid="provenance-error" className="text-sm text-danger">
         {PROVENANCE_UNAVAILABLE}
       </p>
     );
@@ -130,7 +130,7 @@ export function ProvenanceDetails({ data }: { data: ProvenanceResponse }): React
   const shortSha = data.commit.sha.slice(0, 7);
   const explanation = data.projectBrain.summary;
   return (
-    <div data-testid="provenance-details" className="space-y-2.5 text-xs">
+    <div data-testid="provenance-details" className="min-w-0 space-y-3 text-sm wrap-anywhere">
       <div>
         <p className="font-semibold text-foreground">
           {data.author.name}
@@ -140,8 +140,9 @@ export function ProvenanceDetails({ data }: { data: ProvenanceResponse }): React
             </span>
           ) : null}
         </p>
-        <p className="font-mono text-[11px] text-muted-foreground">
-          {shortSha} · {new Date(data.commit.committedDate).toLocaleString()}
+        <p className="text-xs text-muted-foreground tabular-nums">
+          <span className="font-mono">{shortSha}</span> ·{" "}
+          {new Date(data.commit.committedDate).toLocaleString()}
         </p>
       </div>
       {data.pullRequest || data.issue ? (
@@ -151,7 +152,7 @@ export function ProvenanceDetails({ data }: { data: ProvenanceResponse }): React
               href={data.prLink}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-primary underline underline-offset-2"
+              className="rounded-sm text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               PR #{data.pullRequest.number}: {data.pullRequest.title}
             </a>
@@ -161,14 +162,14 @@ export function ProvenanceDetails({ data }: { data: ProvenanceResponse }): React
               href={data.issueLink}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-primary underline underline-offset-2"
+              className="rounded-sm text-primary underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
               Issue #{data.issue.number}: {data.issue.title}
             </a>
           ) : null}
         </div>
       ) : null}
-      <div>
+      <div className="border-t border-border pt-3">
         <p className="mb-1 font-semibold text-foreground">Why this code exists</p>
         {explanation ? (
           <div className="text-muted-foreground">

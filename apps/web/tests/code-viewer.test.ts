@@ -71,6 +71,7 @@ describe("InteractiveViewer (Task 188)", () => {
       expect(html).toContain(`data-testid="code-line-${n}"`);
     }
     expect(html).toContain("verify(token");
+    expect(html).toContain("focus-visible:inset-ring-ring");
   });
 
   it("renders an empty state when there is no code", () => {
@@ -123,6 +124,7 @@ describe("Provenance popover rendering (Task 188)", () => {
     );
     expect(html).toContain("provenance-loading");
     expect(html).toContain("Loading provenance");
+    expect(html).toContain("motion-reduce:animate-none");
   });
 
   it("displays commit info, author, linked issue/PR, and the AI explanation", () => {
@@ -132,6 +134,8 @@ describe("Provenance popover rendering (Task 188)", () => {
     expect(html).toContain("Jane Doe");
     expect(html).toContain("janedoe");
     expect(html).toContain("e4f8b1c");
+    expect(html).toContain("tabular-nums");
+    expect(html).toContain("focus-visible:outline-ring");
     expect(html).toContain("https://github.com/acme/devorbit-engine/pull/42");
     expect(html).toContain("https://github.com/acme/devorbit-engine/issues/10");
     expect(html).toContain("enforce MFA on admin endpoints");

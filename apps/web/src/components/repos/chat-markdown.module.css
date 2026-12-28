@@ -1,0 +1,40 @@
+/* Keep highlight.js token markup and apply the chat palette to highlighted and plain fences. */
+.codeBlock > code,
+.codeBlock > :global(code.hljs) {
+  display: block;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.codeBlock > :global(code.hljs) :global([class*="hljs-"]) {
+  color: var(--text);
+}
+
+.codeBlock > :global(code.hljs) :global(.hljs-comment),
+.codeBlock > :global(code.hljs) :global(.hljs-quote) {
+  color: var(--text-muted);
+}
+
+.codeBlock > :global(code.hljs) :global(.hljs-string),
+.codeBlock > :global(code.hljs) :global(.hljs-addition) {
+  color: var(--success);
+  background: transparent;
+}
+
+.codeBlock > :global(code.hljs) :global(.hljs-number),
+.codeBlock > :global(code.hljs) :global(.hljs-literal) {
+  color: var(--warning);
+}
+
+.codeBlock > :global(code.hljs) :global(.hljs-deletion) {
+  color: var(--danger);
+  background: transparent;
+}
+
+.codeBlock > :global(code.hljs) :global(.hljs-keyword) {
+  font-weight: 600;
+}

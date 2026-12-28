@@ -1,9 +1,12 @@
-import { beforeAll, describe, expect, it } from "bun:test";
+import { afterEach, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import * as React from "react";
+import * as aiReact from "ai/react";
+import { readFileSync } from "node:fs";
 import { renderToString } from "react-dom/server";
 import Loadable from "next/dist/shared/lib/loadable.shared-runtime";
 import { ChatMarkdown } from "../src/components/repos/chat-markdown";
 import { MessageBubble } from "../src/components/chat/message-bubble";
+import { RepoChatView } from "../src/components/repos/repo-chat-view";
 
 const MARKDOWN_FIXTURE = [
   [
@@ -48,7 +51,7 @@ describe("ChatMarkdown (Task 67 / Task 112 markdown renderer)", () => {
 
   it("styles inline code snippets", () => {
     expect(html).toContain("<code");
-    expect(html).toContain("bg-muted");
+    expect(html).toContain("bg-surface");
     expect(html).toContain("src/lib/auth.ts");
   });
 
@@ -68,11 +71,21 @@ describe("ChatMarkdown (Task 67 / Task 112 markdown renderer)", () => {
     expect(copyButtons.length).toBe(1);
   });
 
+  it("keeps the parser and highlighter behind the dynamic import", () => {
+    const entry = readFileSync(
+      new URL("../src/components/repos/chat-markdown.tsx", import.meta.url),
+      "utf8"
+    );
+    expect(entry).toContain('import("./chat-markdown-renderer")');
+    expect(entry).not.toMatch(/from ["'](?:react-markdown|rehype-highlight)/);
+  });
+
   it("escapes arbitrary HTML instead of injecting it (XSS safety)", () => {
     const malicious = render('Hello <script>alert(1)</script><img src=x onerror="alert(1)"> world');
     expect(malicious).not.toContain("<script>");
     expect(malicious).not.toContain("<img");
     expect(malicious).toContain("Hello");
+    expect(render("[unsafe link](javascript:alert%281%29)")).not.toContain("javascript:");
   });
 });
 
@@ -140,6 +153,8 @@ describe("MessageBubble (Task 112 AI Chat UI Component)", () => {
     expect(html).toContain("Context:");
     expect(html).toContain("src/lib/auth.ts:1-25");
     expect(html).toContain("src/lib/rbac.ts:10-50");
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*>.*src\/lib\/auth\.ts:1-25/);
+    expect(html).toContain("tabular-nums");
     expect(html).toContain("94%");
     expect(html).toContain("88%");
   });
@@ -159,5 +174,79 @@ describe("MessageBubble (Task 112 AI Chat UI Component)", () => {
     );
 
     expect(html).toContain("Searching codebase &amp; formulating answer...");
+  });
+});
+
+describe("Repository chat states", () => {
+  afterEach(() => {
+    chatSpy?.mockRestore();
+  });
+
+  let chatSpy: ReturnType<typeof spyOn> | undefined;
+  function renderChat(overrides: Partial<ReturnType<typeof aiReact.useChat>> = {}) {
+    chatSpy = spyOn(aiReact, "useChat").mockReturnValue({
+      messages: [],
+      input: "",
+      isLoading: false,
+      ...overrides,
+    } as ReturnType<typeof aiReact.useChat>);
+    return renderToString(
+      React.createElement(RepoChatView, {
+        orgId: "org-1",
+        repoId: "repo-1",
+        repoFullName: "acme/widgets",
+        sessionId: "session-1",
+        initialMessages: [],
+      })
+    );
+  }
+
+  it("labels the idle composer and keeps the starter prompts available", () => {
+    const html = renderChat();
+    expect(html).toContain('data-slot="empty-state"');
+    expect(html).toContain("Where is the authentication logic implemented?");
+    const composerId = html.match(/<label for="([^"]+)"[^>]*>Message Project Brain<\/label>/)?.[1];
+    expect(composerId).toBeDefined();
+    expect(html.match(/<textarea[^>]+>/)?.[0]).toContain(`id="${composerId}"`);
+    expect(html.match(/<button[^>]+aria-label="Send message"[^>]*>/)?.[0]).toContain(
+      ' disabled=""'
+    );
+  });
+
+  it("keeps Send enabled when a message can be submitted", () => {
+    const html = renderChat({ input: "Hello" });
+    expect(html.match(/<button[^>]+aria-label="Send message"[^>]*>/)?.[0]).not.toContain(
+      ' disabled=""'
+    );
+  });
+
+  it("shows a reduced-motion loading shell and exposes Stop while streaming", () => {
+    const html = renderChat({ isLoading: true });
+    expect(html).toContain('aria-label="Booting Project Brain"');
+    expect(html).toContain("motion-reduce:animate-none");
+    expect(html).toContain('aria-label="Stop generating"');
+    expect(html.match(/<textarea[^>]+>/)?.[0]).toContain(' disabled=""');
+  });
+
+  it("announces errors and keeps the retry action available", () => {
+    const html = renderChat({ error: new Error("429") });
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("AI Service Overloaded");
+    expect(html).toContain("Retry Question");
+  });
+
+  it("renders a populated live log under a single page heading", () => {
+    const content = "# Response\n\nRepository context.";
+    const html = renderChat({
+      messages: [
+        { id: "answer", role: "assistant", content, parts: [{ type: "text", text: content }] },
+      ],
+    });
+    expect(html).toContain('role="log"');
+    expect(html).toContain('aria-live="polite"');
+    expect(html).toContain("Repository context.");
+    expect(html).toContain(">Response</h2>");
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<main\b/);
   });
 });
