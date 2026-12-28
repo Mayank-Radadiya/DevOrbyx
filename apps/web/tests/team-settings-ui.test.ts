@@ -14,6 +14,13 @@ import OrgTeamPage, { generateMetadata } from "../src/app/dashboard/[slug]/setti
 import { InviteMemberDialog, InviteRoleSelect } from "../src/components/orgs/invite-member-dialog";
 import { PendingInvitesList } from "../src/components/team/pending-invites-list";
 
+import {
+  clickInviteControl,
+  mountInviteUi,
+  spyOnInviteFetch,
+  submitInvite,
+} from "./helpers/invite-ui";
+
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
 };
@@ -141,11 +148,11 @@ describe("Task 69: Team Members & Invitations UI", () => {
     });
 
     it("formats days remaining", () => {
-      expect(formatExpiry(new Date(Date.now() + 10 * DAY_MS))).toBe("Expires in 10d");
+      expect(formatExpiry(new Date(Date.now() + 10.5 * DAY_MS))).toBe("Expires in 10d");
     });
 
     it("formats hours remaining", () => {
-      expect(formatExpiry(new Date(Date.now() + 6 * 60 * 60 * 1000))).toBe("Expires in 6h");
+      expect(formatExpiry(new Date(Date.now() + 6.5 * 60 * 60 * 1000))).toBe("Expires in 6h");
     });
   });
 
@@ -183,7 +190,6 @@ describe("Task 69: Team Members & Invitations UI", () => {
         React.createElement(InviteMemberDialog, {
           orgId: testOrgId,
           currentUserRole: "viewer",
-          mode: "email",
         })
       );
       expect(html).not.toContain("Invite Member");
@@ -194,7 +200,6 @@ describe("Task 69: Team Members & Invitations UI", () => {
         React.createElement(InviteMemberDialog, {
           orgId: testOrgId,
           currentUserRole: "contributor",
-          mode: "email",
         })
       );
       expect(html).not.toContain("Invite Member");
@@ -206,7 +211,6 @@ describe("Task 69: Team Members & Invitations UI", () => {
           React.createElement(InviteMemberDialog, {
             orgId: testOrgId,
             currentUserRole: role,
-            mode: "email",
           })
         );
         expect(html).toContain("Invite Member");
@@ -215,6 +219,110 @@ describe("Task 69: Team Members & Invitations UI", () => {
   });
 
   describe("PendingInvitesList", () => {
+    it("upserts sends and resends by normalized email", async () => {
+      const created = makeInvite({ id: "invite-new", email: "newbie@example.com", role: "viewer" });
+      const request = spyOnInviteFetch(async () => Response.json(created, { status: 201 }));
+      activeSpies.push(request);
+      const { host, cleanup } = await mountInviteUi(
+        React.createElement(PendingInvitesList, {
+          orgId: testOrgId,
+          currentUserRole: "owner",
+          initialInvites: [
+            makeInvite({
+              email: "Newbie@Example.COM",
+              role: "viewer",
+              expiresAt: new Date(Date.now() - DAY_MS),
+              isExpired: true,
+            }),
+          ],
+        })
+      );
+      try {
+        await clickInviteControl('[data-testid="resend-button-Newbie@Example.COM"]');
+        const rows = () => host.querySelectorAll('[data-testid="pending-invite-row"]');
+        expect(rows()).toHaveLength(1);
+        expect(rows()[0]?.getAttribute("data-invite-email")).toBe("newbie@example.com");
+        expect(rows()[0]?.textContent).not.toContain("Expired");
+
+        await submitInvite("Newbie@Example.COM");
+        expect(rows()).toHaveLength(1);
+        expect(rows()[0]?.textContent).toContain("newbie@example.com");
+        expect(request.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
+          [`/api/orgs/${testOrgId}/invites`, "POST"],
+          [`/api/orgs/${testOrgId}/invites`, "POST"],
+        ]);
+      } finally {
+        await cleanup();
+      }
+    });
+
+    it("adds a newly invited email to the pending list", async () => {
+      const request = spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json(makeInvite(), { status: 201 })
+      );
+      activeSpies.push(request);
+      const { host, cleanup } = await mountInviteUi(
+        React.createElement(PendingInvitesList, {
+          orgId: testOrgId,
+          currentUserRole: "owner",
+          initialInvites: [],
+        })
+      );
+      try {
+        await submitInvite("newbie@example.com");
+        const rows = host.querySelectorAll('[data-testid="pending-invite-row"]');
+        expect(rows).toHaveLength(1);
+        expect(rows[0]?.textContent).toContain("newbie@example.com");
+      } finally {
+        await cleanup();
+      }
+    });
+
+    it.each([
+      [
+        409,
+        { error: "User is already a member of this organization" },
+        "#invite-email-error",
+        "User is already a member of this organization",
+      ],
+      [
+        409,
+        { error: "An invitation already exists for this email" },
+        "#invite-email-error",
+        "An invitation already exists for this email",
+      ],
+      [
+        400,
+        {
+          error: "Validation failed",
+          details: { role: ["Role must be one of: owner, maintainer, contributor, viewer"] },
+        },
+        "#invite-role-error",
+        "Role must be one of: owner, maintainer, contributor, viewer",
+      ],
+    ] as const)(
+      "shows the invitation error for status %i",
+      async (status, body, selector, message) => {
+        activeSpies.push(
+          spyOn(globalThis, "fetch").mockResolvedValue(Response.json(body, { status }))
+        );
+        const { host, cleanup } = await mountInviteUi(
+          React.createElement(PendingInvitesList, {
+            orgId: testOrgId,
+            currentUserRole: "maintainer",
+            initialInvites: [],
+          })
+        );
+        try {
+          await submitInvite("newbie@example.com");
+          expect(document.querySelector(selector)?.textContent).toBe(message);
+          expect(host.querySelectorAll('[data-testid="pending-invite-row"]')).toHaveLength(0);
+        } finally {
+          await cleanup();
+        }
+      }
+    );
+
     it("renders pending invites with expiry labels and revoke actions", () => {
       const html = renderToString(
         React.createElement(PendingInvitesList, {
@@ -407,6 +515,7 @@ describe("Task 69: Team Members & Invitations UI", () => {
       expect(html).toContain("octo-maintainer");
       expect(html).toContain("maintainer@example.com");
       expect(html).toContain("pending@example.com");
+      expect(html.match(/data-testid="invite-member-button"/g)).toHaveLength(1);
       expect(html).toContain("Revoke");
       expect(html).toContain("Invite Member");
     });

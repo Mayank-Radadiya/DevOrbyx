@@ -2,17 +2,15 @@ import { describe, expect, it, spyOn, afterEach } from "bun:test";
 import * as navigation from "next/navigation";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
-import {
-  inviteMemberSchema,
-  updateMemberRoleSchema,
-  type MemberWithUser,
-} from "../src/lib/validations/org";
+import { updateMemberRoleSchema, type MemberWithUser } from "../src/lib/validations/org";
 import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
 import OrgSettingsPage, { generateMetadata } from "../src/app/dashboard/[slug]/settings/page";
 import { MembersTable } from "../src/components/orgs/members-table";
 import { InviteMemberDialog } from "../src/components/orgs/invite-member-dialog";
 import { GitHubIntegrationCard } from "../src/components/orgs/github-integration-card";
+
+import { mountInviteUi, spyOnInviteFetch, submitInvite } from "./helpers/invite-ui";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -86,38 +84,60 @@ describe("Task 40: Org Settings & Members Management UI", () => {
     activeSpies = [];
   });
 
-  describe("Validation Schemas (inviteMemberSchema & updateMemberRoleSchema)", () => {
-    it("accepts valid invite member inputs", () => {
-      const result = inviteMemberSchema.safeParse({
-        github_username: "octocat",
-        role: "maintainer",
-      });
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.data.github_username).toBe("octocat");
-        expect(result.data.role).toBe("maintainer");
+  it("invites from the members table by email without adding an active member", async () => {
+    activeSpies.push(
+      spyOn(navigation, "useRouter").mockReturnValue({
+        push: () => {},
+        refresh: () => {},
+      } as unknown as ReturnType<typeof navigation.useRouter>)
+    );
+    const request = spyOnInviteFetch(async (url) => {
+      if (url !== `/api/orgs/${testOrgId}/invites`) {
+        return Response.json({ error: "Direct member creation is retired" }, { status: 410 });
       }
+      return Response.json(
+        {
+          id: "invite-1",
+          email: "guest@example.com",
+          role: "viewer",
+          expiresAt: "2099-01-01T00:00:00Z",
+        },
+        { status: 201 }
+      );
     });
+    activeSpies.push(request);
 
-    it("rejects empty github_username in inviteMemberSchema", () => {
-      const result = inviteMemberSchema.safeParse({
-        github_username: "   ",
-        role: "contributor",
-      });
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.error.flatten().fieldErrors.github_username).toBeDefined();
-      }
-    });
+    const { host, cleanup } = await mountInviteUi(
+      React.createElement(MembersTable, {
+        orgId: testOrgId,
+        orgSlug: "acme-corp",
+        currentUserId: testUserId,
+        currentUserRole: "owner",
+        initialMembers: mockMembersList,
+      })
+    );
+    try {
+      await submitInvite("Guest@Example.com");
 
-    it("rejects invalid role in inviteMemberSchema", () => {
-      const result = inviteMemberSchema.safeParse({
-        github_username: "octocat",
-        role: "admin",
-      });
-      expect(result.success).toBe(false);
-    });
+      expect(request.mock.calls).toEqual([
+        [
+          `/api/orgs/${testOrgId}/invites`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: "guest@example.com", role: "viewer" }),
+          },
+        ],
+      ]);
+      const roster = host.querySelector("tbody");
+      expect(roster?.querySelectorAll("tr")).toHaveLength(mockMembersList.length);
+      expect(roster?.textContent).not.toContain("guest@example.com");
+    } finally {
+      await cleanup();
+    }
+  });
 
+  describe("updateMemberRoleSchema", () => {
     it("accepts all 4 valid roles in updateMemberRoleSchema", () => {
       expect(updateMemberRoleSchema.safeParse({ role: "owner" }).success).toBe(true);
       expect(updateMemberRoleSchema.safeParse({ role: "maintainer" }).success).toBe(true);

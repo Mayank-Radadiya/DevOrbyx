@@ -36,6 +36,12 @@ function toPendingInvite(data: Record<string, unknown>): PendingInvite {
   };
 }
 
+function upsertInvite(current: PendingInvite[], invite: PendingInvite): PendingInvite[] {
+  const email = invite.email.trim().toLowerCase();
+  return [...current.filter((item) => item.email.trim().toLowerCase() !== email), invite];
+}
+
+/** Shows pending invitations and updates the list after invite, resend, or revoke. */
 export function PendingInvitesList({
   orgId,
   currentUserRole,
@@ -46,9 +52,9 @@ export function PendingInvitesList({
 
   const canManage = currentUserRole === "owner" || currentUserRole === "maintainer";
 
-  const handleRevoke = async (inviteId: string) => {
+  const handleRevoke = async (invite: PendingInvite) => {
+    const inviteId = invite.id;
     setBusyId(inviteId);
-    const previous = invites;
     // Optimistic removal; restored on failure.
     setInvites((current) => current.filter((i) => i.id !== inviteId));
 
@@ -66,7 +72,12 @@ export function PendingInvitesList({
         type: "success",
       });
     } catch (error) {
-      setInvites(previous);
+      const email = invite.email.trim().toLowerCase();
+      setInvites((current) =>
+        current.some((item) => item.email.trim().toLowerCase() === email)
+          ? current
+          : [...current, invite]
+      );
       toastManager.add({
         title: "Failed to revoke",
         description: error instanceof Error ? error.message : "Network error. Please try again.",
@@ -87,12 +98,12 @@ export function PendingInvitesList({
         body: JSON.stringify({ email: invite.email, role: invite.role }),
       });
       const data = await response.json();
-      if (!response.ok) {
+      if (response.status !== 201) {
         throw new Error(data?.error || "Failed to resend invitation.");
       }
 
       const refreshed = toPendingInvite(data);
-      setInvites((current) => current.map((i) => (i.email === refreshed.email ? refreshed : i)));
+      setInvites((current) => upsertInvite(current, refreshed));
       toastManager.add({
         title: "Invitation resent",
         description: `A fresh invitation email was sent to ${invite.email}.`,
@@ -116,8 +127,7 @@ export function PendingInvitesList({
           <InviteMemberDialog
             orgId={orgId}
             currentUserRole={currentUserRole}
-            mode="email"
-            onCreated={(invite) => setInvites((current) => [...current, invite])}
+            onCreated={(invite) => setInvites((current) => upsertInvite(current, invite))}
           />
         </div>
       )}
@@ -192,7 +202,7 @@ export function PendingInvitesList({
                             size="sm"
                             loading={busyId === invite.id}
                             disabled={busyId !== null}
-                            onClick={() => void handleRevoke(invite.id)}
+                            onClick={() => void handleRevoke(invite)}
                             data-testid={`revoke-button-${invite.email}`}
                           >
                             Revoke
