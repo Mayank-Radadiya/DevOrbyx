@@ -5,7 +5,12 @@ import { getServerSession } from "@/lib/auth-utils";
 import { isValidUuid } from "@/lib/rbac";
 import { createForbiddenResponse } from "@/lib/api-middlewares";
 import { enforceOrgIpAllowlist } from "@/lib/ip-allowlist";
-import { startRunWorkflow, TERMINAL_RUN_STATUS_LIST, WorkflowIdReusePolicy } from "@/lib/temporal";
+import {
+  RunWorkflowNotDispatchedError,
+  startRunWorkflow,
+  TERMINAL_RUN_STATUS_LIST,
+  WorkflowIdReusePolicy,
+} from "@/lib/temporal";
 import { logAuditAction } from "@/lib/audit-logger";
 import { checkMultiRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
 
@@ -128,8 +133,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ iss
   // Governance lives in the owning org; billing attribution (Task 169) is
   // resolved read-side via getBillingOrgId — runs.orgId stays the owning org
   // so every existing org-scoped API path keeps working.
-  let runId: string | undefined;
-  let workflowId: string;
+  let runId: string;
   try {
     const [run] = await db
       .insert(runs)
@@ -142,7 +146,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ iss
       })
       .returning({ id: runs.id });
     runId = run.id;
+  } catch {
+    // The insert may have committed before the database connection failed.
+    console.error("[Claim API] Could not confirm queued run creation", { issueId });
+    return NextResponse.json(
+      { error: "Could not confirm queued run creation. The issue remains claimed." },
+      { status: 500 }
+    );
+  }
 
+  const requestedWorkflowId = `run-issue-${issueId}`;
+  const claimContext = { issueId, runId, workflowId: requestedWorkflowId };
+  let workflowId: string;
+  try {
     const handle = await startRunWorkflow({
       runId,
       repoId: row.repoId,
@@ -150,17 +166,38 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ iss
       title: row.issueTitle,
       body: row.issueBody ?? "",
       issueId,
-      workflowId: `run-issue-${issueId}`,
+      workflowId: requestedWorkflowId,
       workflowIdReusePolicy: WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE,
       triggeredByUserId: session.user.id,
     });
     workflowId = handle.workflowId;
-  } catch (temporalErr: unknown) {
-    try {
-      if (runId) {
-        await db.delete(runs).where(eq(runs.id, runId));
+  } catch (error) {
+    // A dispatched RPC can succeed in Temporal even if the client receives an error.
+    if (!(error instanceof RunWorkflowNotDispatchedError)) {
+      if (error instanceof Error && error.name === "WorkflowExecutionAlreadyStartedError") {
+        console.error("[Claim API] Workflow already exists for claim", claimContext);
+        return NextResponse.json(
+          { error: "A workflow execution already exists for this issue" },
+          { status: 409 }
+        );
       }
-      // Release only the assignment this call made.
+      console.error("[Claim API] Could not confirm workflow start", claimContext);
+      return NextResponse.json(
+        { error: "Could not confirm workflow start. The issue remains claimed." },
+        { status: 503 }
+      );
+    }
+
+    try {
+      const [deletedRun] = await db
+        .delete(runs)
+        .where(and(eq(runs.id, runId), eq(runs.status, "queued")))
+        .returning({ id: runs.id });
+      if (!deletedRun) {
+        throw new Error("Queued run deletion was not confirmed");
+      }
+
+      // Release only the assignment this call made, after confirming deletion.
       await db
         .update(issues)
         .set({ assigneeUserId: null, assigneeGithubUsername: null })
@@ -171,21 +208,31 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ iss
             eq(issues.assigneeGithubUsername, githubUsername)
           )
         );
-    } catch (cleanupError) {
-      console.error("[Claim API] Failed to clean up an incomplete claim", cleanupError);
+    } catch {
+      console.error("[Claim API] Failed to roll back an undispatched workflow", claimContext);
+      return NextResponse.json({ error: "Could not roll back the claim safely." }, { status: 500 });
     }
-    const terr = temporalErr as { name?: string; message?: string };
-    if (terr?.message?.includes("already started") || terr?.name?.includes("AlreadyStarted")) {
-      return NextResponse.json(
-        { error: "A workflow execution is already active for this issue" },
-        { status: 409 }
-      );
-    }
-    throw temporalErr;
+    console.error("[Claim API] Workflow could not be dispatched", claimContext);
+    return NextResponse.json({ error: "Could not start the claim workflow." }, { status: 503 });
   }
 
   // A started workflow owns the claim even if persisting its handle fails.
-  await db.update(runs).set({ temporalWorkflowId: workflowId }).where(eq(runs.id, runId));
+  try {
+    const [updatedRun] = await db
+      .update(runs)
+      .set({ temporalWorkflowId: workflowId })
+      .where(eq(runs.id, runId))
+      .returning({ id: runs.id });
+    if (!updatedRun) {
+      throw new Error("Started workflow persistence was not confirmed");
+    }
+  } catch {
+    console.error("[Claim API] Could not persist started workflow", claimContext);
+    return NextResponse.json(
+      { error: "The workflow started, but its reference could not be saved." },
+      { status: 500 }
+    );
+  }
 
   await logAuditAction({
     orgId: row.orgId,

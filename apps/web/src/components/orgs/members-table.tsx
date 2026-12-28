@@ -37,14 +37,17 @@ interface MembersTableProps {
   currentUserId: string;
   currentUserRole: OrgRole;
   initialMembers: MemberWithUser[];
+  showInvite?: boolean;
 }
 
+/** Displays the active roster and its member-management controls. */
 export function MembersTable({
   orgId,
   orgSlug,
   currentUserId,
   currentUserRole,
   initialMembers,
+  showInvite = true,
 }: MembersTableProps) {
   const router = useRouter();
   const [members, setMembers] = useState<MemberWithUser[]>(initialMembers);
@@ -305,19 +308,9 @@ export function MembersTable({
           />
         </div>
 
-        {canManageMembers && (
+        {showInvite && canManageMembers && (
           <div className="flex shrink-0 items-center gap-2">
-            <InviteMemberDialog
-              orgId={orgId}
-              currentUserRole={currentUserRole}
-              onMemberAdded={(newMember) => {
-                setMembers((prev) => {
-                  const exists = prev.some((m) => m.userId === newMember.userId);
-                  if (exists) return prev;
-                  return [newMember, ...prev];
-                });
-              }}
-            />
+            <InviteMemberDialog orgId={orgId} currentUserRole={currentUserRole} />
           </div>
         )}
       </div>

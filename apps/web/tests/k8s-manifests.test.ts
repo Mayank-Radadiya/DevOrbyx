@@ -110,12 +110,16 @@ describe("Kubernetes Infrastructure Manifests (Task 188)", () => {
       expect(vaultInit).toBeDefined();
     });
 
-    it("defines liveness and readiness probes", () => {
+    it("defines HTTP liveness and readiness probes on the worker health port", () => {
       const container = workerDeploy.spec.template.spec.containers.find(
-        (c: any) => c.name === "devorbit-worker"
+        (c: { name: string }) => c.name === "devorbit-worker"
       );
-      expect(container.livenessProbe.exec).toBeDefined();
-      expect(container.readinessProbe.exec).toBeDefined();
+      const healthPort = container.ports.find((port: { name: string }) => port.name === "health");
+      expect(healthPort?.containerPort).toBe(8080);
+      expect(container.livenessProbe.httpGet).toEqual({ path: "/health/live", port: "health" });
+      expect(container.livenessProbe).not.toHaveProperty("exec");
+      expect(container.readinessProbe.httpGet).toEqual({ path: "/health/ready", port: "health" });
+      expect(container.readinessProbe).not.toHaveProperty("exec");
     });
   });
 

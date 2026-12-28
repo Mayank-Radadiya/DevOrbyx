@@ -5,6 +5,7 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, readDb, users, orgs, orgMemberships, repos, intakeRecords } from "@/db";
 import { hasRequiredRole } from "@/lib/rbac";
 import { extractIntakeContext } from "@/lib/intake/extractor";
+import { isInboundEmailIntakeEnabled } from "@/lib/intake/email-feature";
 import { verifyIntakeEmailToken } from "@/lib/intake/email-token";
 
 export const dynamic = "force-dynamic";
@@ -51,6 +52,10 @@ function isRateLimited(key: string): boolean {
  * Verifies a Resend delivery and creates a pending intake for the authorized contributor.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  if (!isInboundEmailIntakeEnabled()) {
+    return NextResponse.json({ error: "Email intake is disabled" }, { status: 503 });
+  }
+
   const webhookSecret = process.env.RESEND_WEBHOOK_SECRET?.trim();
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const id = req.headers.get("svix-id");

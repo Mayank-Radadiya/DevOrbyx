@@ -49,20 +49,6 @@ export const updateOrgSchema = z.object({
 export type UpdateOrgInput = z.infer<typeof updateOrgSchema>;
 
 /**
- * Zod validation schema for inviting/adding an organization member via UI form.
- */
-export const inviteMemberSchema = z.object({
-  github_username: z
-    .string()
-    .trim()
-    .min(1, "GitHub username or email is required")
-    .max(255, "Identifier is too long"),
-  role: orgRoleZodSchema,
-});
-
-export type InviteMemberInput = z.infer<typeof inviteMemberSchema>;
-
-/**
  * Zod validation schema for updating a member's role.
  */
 export const updateMemberRoleSchema = z.object({
