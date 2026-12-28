@@ -139,7 +139,10 @@ describe("Task 116: SSO Settings UI", () => {
 
     expect(html).toContain('data-testid="sso-upgrade-paywall"');
     expect(html).toContain("Upgrade Required");
-    expect(html).toContain("/dashboard/acme-corp/settings/billing");
+    expect(html).toMatch(
+      /<a[^>]*data-testid="upgrade-billing-link"[^>]*href="\/dashboard\/acme-corp\/settings\/billing"/
+    );
+    expect(html).toContain("Upgrade to Enterprise");
     expect(html).not.toContain('data-testid="sso-configuration"');
   });
 
@@ -176,8 +179,28 @@ describe("Task 116: SSO Settings UI", () => {
     expect(html).toContain('data-testid="sso-configuration"');
     expect(html).toContain("/api/auth/sso/callback");
     expect(html).toContain("https://sso.boxyhq.com");
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<main\b/);
     expect(html).toContain("acme.com");
     expect(html).not.toContain('data-testid="sso-upgrade-paywall"');
+  });
+
+  it("renders the empty connections state and named protocol and metadata controls", () => {
+    const html = renderToString(
+      React.createElement(SSOConfiguration, {
+        orgId: testOrgId,
+        orgSlug: "acme-corp",
+        initialConnections: [],
+        spConfig: { acsUrl: "/callback", entityId: "/entity", baseUrl: "/" },
+      })
+    );
+
+    expect(html).toContain("No SSO connections yet");
+    expect(html).toContain('id="sso-provider-label"');
+    expect(html).toMatch(/<button[^>]*aria-labelledby="sso-provider-label"[^>]*>/);
+    expect(html).toContain('for="sso-tenant"');
+    expect(html).toContain('aria-describedby="sso-metadata-help"');
+    expect(html).toContain('aria-label="Copy ACS URL"');
   });
 
   it("SSOConfiguration renders connection rows with provider and status badges", () => {

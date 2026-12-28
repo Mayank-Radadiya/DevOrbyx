@@ -6,6 +6,7 @@ import { Building2, ChevronLeft, Lock, Settings, ShieldCheck } from "lucide-reac
 import { db, ipAllowlists, orgs, orgMemberships, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { IpAllowlistManager, type IpAllowlistRule } from "./ip-allowlist-manager";
 
@@ -101,46 +102,52 @@ export default async function SecuritySettingsPage({ params }: SecuritySettingsP
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-5xl space-y-6">
+    <div className="min-w-0 px-4 py-6 sm:px-6 sm:py-8">
+      <div className="mx-auto w-full min-w-0 max-w-5xl space-y-6">
         {/* Page Header */}
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2.5 text-muted-foreground text-sm">
-            <span className="flex items-center gap-1.5 hover:text-foreground transition-colors">
+        <div className="flex flex-col gap-2 border-b border-border pb-5">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex flex-wrap items-center gap-2.5 text-sm text-muted-foreground"
+          >
+            <span className="flex min-w-0 items-center gap-1.5 wrap-anywhere">
               <Building2 className="size-4" />
               <span>{org.name}</span>
             </span>
-            <span>/</span>
+            <span aria-hidden="true">/</span>
             <Link
               href={`/dashboard/${org.slug}/settings`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
+              className="flex items-center gap-1.5 hover:text-foreground focus-visible:rounded-(--radius-control) focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-(--duration-press) motion-reduce:transition-none"
             >
               <Settings className="size-4" />
               <span>Settings</span>
             </Link>
-            <span>/</span>
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
+            <span aria-hidden="true">/</span>
+            <span
+              aria-current="page"
+              className="flex items-center gap-1.5 font-medium text-foreground"
+            >
               <ShieldCheck className="size-4" />
               <span>Network Security</span>
             </span>
-          </div>
+          </nav>
 
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+              <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight text-foreground">
                 <span>IP Allowlisting</span>
                 <Badge variant="secondary" className="font-mono text-xs font-normal">
                   {org.slug}
                 </Badge>
               </h1>
-              <p className="text-muted-foreground text-sm">
+              <p className="max-w-prose text-sm text-muted-foreground">
                 Restrict {org.name} dashboard and API access to trusted corporate networks.
               </p>
             </div>
 
             <Link
               href={`/dashboard/${org.slug}/settings`}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground focus-visible:rounded-(--radius-control) focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-(--duration-press) motion-reduce:transition-none"
             >
               <ChevronLeft className="size-3.5" />
               <span>Back to Organization Settings</span>
@@ -151,11 +158,13 @@ export default async function SecuritySettingsPage({ params }: SecuritySettingsP
         {isEnterprise ? (
           <IpAllowlistManager orgId={org.id} initialRules={initialRules} />
         ) : (
-          <Card className="border-border/80 shadow-sm">
+          <Card className="border-border">
             <CardHeader className="pb-4">
               <div className="flex items-center gap-2">
                 <Lock className="text-muted-foreground size-5" />
-                <CardTitle className="text-lg font-semibold">Enterprise Feature</CardTitle>
+                <CardTitle className="text-lg font-semibold">
+                  <h2>Enterprise Feature</h2>
+                </CardTitle>
               </div>
               <CardDescription>
                 IP allowlisting restricts your entire organization to specific network ranges.
@@ -163,13 +172,13 @@ export default async function SecuritySettingsPage({ params }: SecuritySettingsP
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Link
-                href={`/dashboard/${org.slug}/settings/billing`}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-all hover:bg-primary/90 shadow-xs"
+              <Button
+                render={<Link href={`/dashboard/${org.slug}/settings/billing`} />}
+                className="w-full sm:w-auto"
               >
                 <span>View Plans</span>
                 <span aria-hidden="true">&rarr;</span>
-              </Link>
+              </Button>
             </CardContent>
           </Card>
         )}

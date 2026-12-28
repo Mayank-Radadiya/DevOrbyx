@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import * as navigation from "next/navigation";
 import React from "react";
@@ -5,6 +6,15 @@ import { renderToString } from "react-dom/server";
 import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
 import SecurityInsightsPage, { generateMetadata } from "../src/app/dashboard/[slug]/security/page";
+import { IpAllowlistManager } from "../src/app/dashboard/[slug]/settings/security/ip-allowlist-manager";
+import SecurityLoading from "../src/app/dashboard/[slug]/settings/security/loading";
+import SecurityError from "../src/app/dashboard/[slug]/settings/security/error";
+import RulesLoading from "../src/app/dashboard/[slug]/settings/security/rules/loading";
+import RulesError from "../src/app/dashboard/[slug]/settings/security/rules/error";
+import SsoLoading from "../src/app/dashboard/[slug]/settings/sso/loading";
+import SsoError from "../src/app/dashboard/[slug]/settings/sso/error";
+import ScimLoading from "../src/app/dashboard/[slug]/settings/scim/loading";
+import ScimError from "../src/app/dashboard/[slug]/settings/scim/error";
 import { SecurityStatsCards } from "../src/components/security/stats-cards";
 import { ViolationTable } from "../src/components/security/violation-table";
 import { ViolationDetailContent } from "../src/components/security/violation-detail-sheet";
@@ -544,5 +554,97 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
       expect(html).toContain("DROP TABLE users");
       expect(html).toContain("View Pull Request on GitHub");
     });
+  });
+});
+
+describe("Security settings rendering", () => {
+  it("renders a labeled allowlist form and empty state", () => {
+    const html = renderToString(
+      React.createElement(IpAllowlistManager, { orgId: testOrgId, initialRules: [] })
+    );
+    expect(html).toContain('for="cidr-block"');
+    expect(html).toContain('id="cidr-block"');
+    expect(html).toContain('for="cidr-description"');
+    expect(html).toContain("No allowed networks yet");
+  });
+
+  it("renders configured CIDR blocks with named delete controls", () => {
+    const html = renderToString(
+      React.createElement(IpAllowlistManager, {
+        orgId: testOrgId,
+        initialRules: [
+          {
+            id: "rule-1",
+            cidrBlock: "192.0.2.0/24",
+            description: "Office network",
+            createdAt: "2026-08-20T10:00:00Z",
+          },
+        ],
+      })
+    );
+    expect(html).toContain("Office network");
+    expect(html).toContain('aria-label="Delete 192.0.2.0/24"');
+  });
+
+  it.each([
+    ["IP Allowlisting", SecurityLoading, SecurityError],
+    ["Custom Policy Engine &amp; Rules", RulesLoading, RulesError],
+    ["Single Sign-On (SAML / OIDC)", SsoLoading, SsoError],
+    ["SCIM 2.0 Directory Sync", ScimLoading, ScimError],
+  ] as const)(
+    "renders loading and recoverable error states for %s",
+    (title, Loading, ErrorState) => {
+      const loading = renderToString(React.createElement(Loading));
+      expect(loading).toContain('role="status"');
+      expect(loading).toContain('data-slot="skeleton"');
+      expect(loading).toContain("motion-reduce:animate-none");
+
+      const error = renderToString(React.createElement(ErrorState, { retry: () => {} }));
+      expect(error).toContain('role="alert"');
+      expect(error).toContain(">Retry<");
+      for (const html of [loading, error]) {
+        expect(html).toContain(title);
+        expect(html.match(/<h1\b/g)).toHaveLength(1);
+        expect(html).not.toMatch(/<main\b/);
+      }
+    }
+  );
+});
+
+function luminance(hex: string) {
+  const channels = [0, 2, 4].map((offset) => {
+    const srgb = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  });
+
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+describe("Security settings theme contrast", () => {
+  const globals = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+
+  it.each([":root", ".dark"])("%s meets text, control and focus contrast targets", (selector) => {
+    const theme = globals.split(`${selector} {`)[1].split("}")[0];
+    const colors = new Map(
+      Array.from(theme.matchAll(/--([\w-]+): #([a-f\d]{6});/gi), ([, name, hex]) => [name, hex])
+    );
+
+    const luminanceOf = (token: string) => {
+      const hex = colors.get(token);
+      if (!hex) throw new Error(`Missing ${token} in ${selector}`);
+      return luminance(hex);
+    };
+    const contrast = (foreground: string, background: string) => {
+      const first = luminanceOf(foreground);
+      const second = luminanceOf(background);
+      return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+    };
+    for (const background of ["bg", "surface"]) {
+      for (const text of ["text", "text-muted", "accent", "danger", "success", "warning"]) {
+        expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrast("border-control", background)).toBeGreaterThanOrEqual(3);
+    }
+    expect(contrast("on-accent", "accent")).toBeGreaterThanOrEqual(4.5);
   });
 });

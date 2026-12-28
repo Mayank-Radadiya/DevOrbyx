@@ -94,42 +94,44 @@ export default async function CustomRulesSettingsPage({ params }: CustomRulesSet
   ).length;
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8 space-y-6">
+    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       {/* Breadcrumb Navigation */}
       <nav
         aria-label="Breadcrumb"
-        className="flex items-center gap-1.5 text-xs text-muted-foreground"
+        className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
       >
         <Link
           href={`/dashboard/${slug}`}
-          className="flex items-center gap-1 hover:text-foreground transition-colors"
+          className="flex items-center gap-1 hover:text-foreground focus-visible:rounded-(--radius-control) focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-(--duration-press) motion-reduce:transition-none"
         >
           <Building2 className="size-3.5" />
           {org.name}
         </Link>
-        <ChevronRight className="size-3 text-muted-foreground/60" />
+        <ChevronRight className="size-3 text-muted-foreground" />
         <Link
           href={`/dashboard/${slug}/settings`}
-          className="flex items-center gap-1 hover:text-foreground transition-colors"
+          className="flex items-center gap-1 hover:text-foreground focus-visible:rounded-(--radius-control) focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-(--duration-press) motion-reduce:transition-none"
         >
           <Settings className="size-3.5" />
           Settings
         </Link>
-        <ChevronRight className="size-3 text-muted-foreground/60" />
+        <ChevronRight className="size-3 text-muted-foreground" />
         <Link
           href={`/dashboard/${slug}/settings/security`}
-          className="hover:text-foreground transition-colors"
+          className="hover:text-foreground focus-visible:rounded-(--radius-control) focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-(--duration-press) motion-reduce:transition-none"
         >
           Security
         </Link>
-        <ChevronRight className="size-3 text-muted-foreground/60" />
-        <span className="font-medium text-foreground">Custom Rules</span>
+        <ChevronRight className="size-3 text-muted-foreground" />
+        <span className="font-medium text-foreground" aria-current="page">
+          Custom Rules
+        </span>
       </nav>
 
       {/* Header */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+          <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight text-foreground">
             <Code2 className="size-6 text-primary" />
             Custom Policy Engine & Rules
           </h1>
@@ -141,25 +143,25 @@ export default async function CustomRulesSettingsPage({ params }: CustomRulesSet
       </div>
 
       {/* Summary Stat Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="rounded-(--radius-panel) border border-border bg-card p-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">Total Rules</span>
+            <span className="text-sm font-medium text-muted-foreground">Total Rules</span>
             <Shield className="size-4 text-primary" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold tracking-tight">{totalRules}</span>
+            <span className="text-2xl font-semibold tabular-nums tracking-tight">{totalRules}</span>
             <span className="text-xs text-muted-foreground">configured</span>
           </div>
         </div>
 
-        <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
+        <div className="rounded-(--radius-panel) border border-border bg-card p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">Active Enforcement</span>
-            <CheckCircle2 className="size-4 text-emerald-500" />
+            <CheckCircle2 className="size-4 text-success" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
+            <span className="text-2xl font-semibold tabular-nums tracking-tight text-success">
               {activeRules}
             </span>
             <span className="text-xs text-muted-foreground">
@@ -168,13 +170,13 @@ export default async function CustomRulesSettingsPage({ params }: CustomRulesSet
           </div>
         </div>
 
-        <div className="rounded-xl border border-border/80 bg-card p-4 shadow-xs">
+        <div className="rounded-(--radius-panel) border border-border bg-card p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">Critical & High</span>
-            <ShieldAlert className="size-4 text-red-500" />
+            <ShieldAlert className="size-4 text-danger" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl font-bold tracking-tight text-red-600 dark:text-red-400">
+            <span className="text-2xl font-semibold tabular-nums tracking-tight text-danger">
               {criticalHighRules}
             </span>
             <span className="text-xs text-muted-foreground">high impact policies</span>
@@ -184,6 +186,6 @@ export default async function CustomRulesSettingsPage({ params }: CustomRulesSet
 
       {/* Custom Rules Management Table */}
       <CustomRulesTable initialRules={initialRules} orgSlug={slug} canManage={canManage} />
-    </main>
+    </div>
   );
 }

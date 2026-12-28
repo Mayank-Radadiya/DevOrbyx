@@ -176,6 +176,20 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
       expect(low).toContain("Low");
     });
 
+    it("offers a creation action in the empty state for managers only", () => {
+      for (const canManage of [true, false]) {
+        const html = renderToString(
+          React.createElement(CustomRulesTable, {
+            initialRules: [],
+            orgSlug: "acme-corp",
+            canManage,
+          })
+        );
+        expect(html).toContain("No custom policy rules found");
+        expect(html.includes("Create First Rule")).toBe(canManage);
+      }
+    });
+
     it("renders custom rules table with names, globs, and patterns", () => {
       const html = renderToString(
         React.createElement(CustomRulesTable, {
@@ -187,6 +201,10 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
 
       expect(html).toContain("Ban MD5 Hashing");
       expect(html).toContain("Ban Insecure Eval");
+      expect(html).toContain('aria-label="Search rules"');
+      expect(html).toContain('aria-label="Filter by severity"');
+      expect(html).toContain('aria-label="Enable Ban MD5 Hashing"');
+      expect(html).toContain('aria-label="Scrollable custom security rules table"');
       expect(html).toContain("*.py");
       expect(html).toContain("src/**/*.js");
       expect(html).toContain("Critical");
@@ -270,6 +288,8 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
         expect(err.message).toBe("NO_ERROR");
       }
 
+      expect(html).not.toMatch(/<main\b/);
+      expect(html.match(/<h1\b/g)).toHaveLength(1);
       expect(html).toContain("Custom Policy Engine");
       expect(html).toContain("Total Rules");
       expect(html).toContain("Active Enforcement");
