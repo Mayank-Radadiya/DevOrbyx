@@ -6,8 +6,9 @@ import {
 } from "../src/app/api/orgs/[orgId]/settings/api-keys/route";
 import { DELETE as revokeKeyDelete } from "../src/app/api/orgs/[orgId]/settings/api-keys/[keyId]/route";
 import { hashApiKey } from "../src/lib/api-auth";
+import * as auditLogger from "../src/lib/audit-logger";
 import { auth } from "../src/lib/auth";
-import { db } from "@/db";
+import { db, type orgApiKeys } from "@/db";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -90,15 +91,13 @@ describe("Task 128: Organization API Key Management API", () => {
 
   it("POST creates a key and returns the raw key exactly once with only the hash stored", async () => {
     const roleSpy = spyOnRoleAndList("maintainer");
-    let capturedInsertValues: any = null;
+    const auditSpy = spyOn(auditLogger, "logAuditAction").mockResolvedValue({ success: true });
+    const inserts: (typeof orgApiKeys.$inferInsert)[] = [];
 
     const insertSpy = spyOn(db, "insert").mockImplementation((() => ({
-      values: (vals: any) => ({
+      values: (vals: typeof orgApiKeys.$inferInsert) => ({
         returning: async () => {
-          // Capture only the org_api_keys insert (audit-log inserts lack keyHash)
-          if (vals && vals.keyHash) {
-            capturedInsertValues = vals;
-          }
+          inserts.push(vals);
           return [{ id: testKeyId, ...vals, createdAt: new Date() }];
         },
       }),
@@ -124,14 +123,29 @@ describe("Task 128: Organization API Key Management API", () => {
       expect(data.key).toMatch(/^do_org_[0-9a-f]{64}$/);
 
       // Only the irreversible hash is persisted
+      expect(inserts).toHaveLength(1);
+      const [capturedInsertValues] = inserts;
       expect(capturedInsertValues.keyHash).toBe(hashApiKey(data.key));
       expect(capturedInsertValues.keyHash).not.toBe(data.key);
       expect(capturedInsertValues.orgId).toBe(testOrgId);
       expect(capturedInsertValues.createdBy).toBe(testUserId);
       expect(capturedInsertValues.scopes).toEqual(["read:guardrails"]);
+      expect(auditSpy).toHaveBeenCalledWith({
+        orgId: testOrgId,
+        actorId: testUserId,
+        action: "api_key.created",
+        targetType: "api_key",
+        targetId: testKeyId,
+        metadata: {
+          name: "Reporting Script",
+          scopes: ["read:guardrails"],
+          prefix: data.prefix,
+        },
+      });
     } finally {
       roleSpy.mockRestore();
       insertSpy.mockRestore();
+      auditSpy.mockRestore();
     }
   });
 
@@ -202,6 +216,7 @@ describe("Task 128: Organization API Key Management API", () => {
 
   it("DELETE revokes a key owned by the org", async () => {
     const roleSpy = spyOnRoleAndList("maintainer");
+    const auditSpy = spyOn(auditLogger, "logAuditAction").mockResolvedValue({ success: true });
 
     const deleteSpy = spyOn(db, "delete").mockImplementation((() => ({
       where: () => ({
@@ -222,9 +237,17 @@ describe("Task 128: Organization API Key Management API", () => {
       expect(res.status).toBe(200);
       const data = await res.json();
       expect(data.success).toBe(true);
+      expect(auditSpy).toHaveBeenCalledWith({
+        orgId: testOrgId,
+        actorId: testUserId,
+        action: "api_key.revoked",
+        targetType: "api_key",
+        targetId: testKeyId,
+      });
     } finally {
       roleSpy.mockRestore();
       deleteSpy.mockRestore();
+      auditSpy.mockRestore();
     }
   });
 

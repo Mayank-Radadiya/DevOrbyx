@@ -1,87 +1,41 @@
 "use client";
 
-import { useMemo } from "react";
-import {
-  ResponsiveContainer,
-  AreaChart,
-  Area,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from "recharts";
+import dynamic from "next/dynamic";
 import { LifeBuoy, Rocket, Clock, AlertTriangle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatMinutesHuman } from "./dora-kpis";
 import type { DoraTimeSeriesPoint } from "@/lib/dora";
+import { ChartLoading } from "@/components/ui/chart-loading";
+
+const RecoveryTimePlot = dynamic(
+  () => import("./dora-chart-plots").then((module) => module.RecoveryTimePlot),
+  {
+    loading: ChartLoading,
+    ssr: false,
+  }
+);
+const ChangeFailurePlot = dynamic(
+  () => import("./dora-chart-plots").then((module) => module.ChangeFailurePlot),
+  {
+    loading: ChartLoading,
+    ssr: false,
+  }
+);
+const LeadTimePlot = dynamic(
+  () => import("./dora-chart-plots").then((module) => module.LeadTimePlot),
+  {
+    loading: ChartLoading,
+    ssr: false,
+  }
+);
 
 export interface DoraChartsProps {
   timeSeries: DoraTimeSeriesPoint[];
   isLoading?: boolean;
 }
 
-function formatDayLabel(isoDate: string): string {
-  try {
-    const parts = isoDate.split("-");
-    if (parts.length === 3) {
-      const d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
-      return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-    }
-    return isoDate;
-  } catch {
-    return isoDate;
-  }
-}
-
-function formatDayTooltip(isoDate: string): string {
-  try {
-    const parts = isoDate.split("-");
-    if (parts.length === 3) {
-      const d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
-      return d.toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-        timeZone: "UTC",
-      });
-    }
-    return isoDate;
-  } catch {
-    return isoDate;
-  }
-}
-
+/** Displays DORA chart cards with their existing loading and empty states. */
 export function DoraCharts({ timeSeries = [], isLoading = false }: DoraChartsProps) {
   const hasData = timeSeries.length > 0;
-
-  // Compute MTTR max for sensible Y-axis scaling
-  const maxMttr = useMemo(() => {
-    let max = 60;
-    for (const p of timeSeries) {
-      if (p.meanTimeToRecoveryMinutes > max) max = p.meanTimeToRecoveryMinutes;
-    }
-    return Math.ceil(max * 1.15);
-  }, [timeSeries]);
-
-  const maxLeadTime = useMemo(() => {
-    let max = 60;
-    for (const p of timeSeries) {
-      if (p.medianLeadTimeMinutes !== null && p.medianLeadTimeMinutes > max) {
-        max = p.medianLeadTimeMinutes;
-      }
-    }
-    return Math.ceil(max * 1.15);
-  }, [timeSeries]);
-
-  const maxDeployments = useMemo(() => {
-    let max = 5;
-    for (const p of timeSeries) {
-      if (p.deployments > max) max = p.deployments;
-    }
-    return Math.ceil(max * 1.2);
-  }, [timeSeries]);
 
   return (
     <div className="space-y-6" data-testid="dora-charts">
@@ -125,64 +79,7 @@ export function DoraCharts({ timeSeries = [], isLoading = false }: DoraChartsPro
               </div>
             ) : (
               <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart
-                    data={timeSeries}
-                    margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-                  >
-                    <defs>
-                      <linearGradient id="mttrGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#ef4444" stopOpacity={0.4} />
-                        <stop offset="95%" stopColor="#ef4444" stopOpacity={0.0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      className="stroke-border/40"
-                      vertical={false}
-                    />
-                    <XAxis
-                      dataKey="date"
-                      tickFormatter={formatDayLabel}
-                      tick={{ fontSize: 11 }}
-                      className="fill-muted-foreground"
-                      tickLine={false}
-                      axisLine={false}
-                      minTickGap={24}
-                    />
-                    <YAxis
-                      domain={[0, maxMttr]}
-                      tick={{ fontSize: 11 }}
-                      className="fill-muted-foreground"
-                      tickLine={false}
-                      axisLine={false}
-                      tickFormatter={(v: number) => (v >= 60 ? `${Math.round(v / 60)}h` : `${v}m`)}
-                    />
-                    <Tooltip
-                      labelFormatter={(label) => formatDayTooltip(String(label))}
-                      formatter={(value, name) => {
-                        if (name === "meanTimeToRecoveryMinutes") {
-                          return [formatMinutesHuman(Number(value)), "MTTR"];
-                        }
-                        return [value, "Resolved Incidents"];
-                      }}
-                      contentStyle={{
-                        background: "hsl(var(--card))",
-                        border: "1px solid hsl(var(--border))",
-                        borderRadius: 8,
-                        fontSize: 12,
-                      }}
-                    />
-                    <Area
-                      type="monotone"
-                      dataKey="meanTimeToRecoveryMinutes"
-                      stroke="#ef4444"
-                      strokeWidth={2}
-                      fill="url(#mttrGradient)"
-                      activeDot={{ r: 4 }}
-                    />
-                  </AreaChart>
-                </ResponsiveContainer>
+                <RecoveryTimePlot timeSeries={timeSeries} />
               </div>
             )}
           </CardContent>
@@ -227,60 +124,7 @@ export function DoraCharts({ timeSeries = [], isLoading = false }: DoraChartsPro
               </div>
             ) : (
               <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={timeSeries} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      className="stroke-border/40"
-                      vertical={false}
-                    />
-                    <XAxis
-                      dataKey="date"
-                      tickFormatter={formatDayLabel}
-                      tick={{ fontSize: 11 }}
-                      className="fill-muted-foreground"
-                      tickLine={false}
-                      axisLine={false}
-                      minTickGap={24}
-                    />
-                    <YAxis
-                      domain={[0, maxDeployments]}
-                      allowDecimals={false}
-                      tick={{ fontSize: 11 }}
-                      className="fill-muted-foreground"
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <Tooltip
-                      labelFormatter={(label) => formatDayTooltip(String(label))}
-                      formatter={(value, name) => {
-                        if (name === "deployments") return [value, "Total Deployments"];
-                        if (name === "failedDeployments") return [value, "Failed Deployments"];
-                        if (name === "changeFailureRate")
-                          return [`${Number(value).toFixed(1)}%`, "CFR"];
-                        return [value, name];
-                      }}
-                      contentStyle={{
-                        background: "hsl(var(--card))",
-                        border: "1px solid hsl(var(--border))",
-                        borderRadius: 8,
-                        fontSize: 12,
-                      }}
-                    />
-                    <Bar
-                      dataKey="deployments"
-                      fill="#3b82f6"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={28}
-                    />
-                    <Bar
-                      dataKey="failedDeployments"
-                      fill="#f43f5e"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={28}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
+                <ChangeFailurePlot timeSeries={timeSeries} />
               </div>
             )}
           </CardContent>
@@ -320,48 +164,7 @@ export function DoraCharts({ timeSeries = [], isLoading = false }: DoraChartsPro
               </div>
             ) : (
               <div className="h-64 w-full">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={timeSeries} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      className="stroke-border/40"
-                      vertical={false}
-                    />
-                    <XAxis
-                      dataKey="date"
-                      tickFormatter={formatDayLabel}
-                      tick={{ fontSize: 11 }}
-                      className="fill-muted-foreground"
-                      tickLine={false}
-                      axisLine={false}
-                      minTickGap={24}
-                    />
-                    <YAxis
-                      domain={[0, maxLeadTime]}
-                      tick={{ fontSize: 11 }}
-                      className="fill-muted-foreground"
-                      tickLine={false}
-                      axisLine={false}
-                      tickFormatter={(v: number) => (v >= 60 ? `${Math.round(v / 60)}h` : `${v}m`)}
-                    />
-                    <Tooltip
-                      labelFormatter={(label) => formatDayTooltip(String(label))}
-                      formatter={(value) => [formatMinutesHuman(Number(value)), "Median Lead Time"]}
-                      contentStyle={{
-                        background: "hsl(var(--card))",
-                        border: "1px solid hsl(var(--border))",
-                        borderRadius: 8,
-                        fontSize: 12,
-                      }}
-                    />
-                    <Bar
-                      dataKey="medianLeadTimeMinutes"
-                      fill="#10b981"
-                      radius={[4, 4, 0, 0]}
-                      maxBarSize={32}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
+                <LeadTimePlot timeSeries={timeSeries} />
               </div>
             )}
           </CardContent>
