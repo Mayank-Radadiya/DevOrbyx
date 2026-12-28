@@ -152,8 +152,9 @@ test_file="$scripts_dir/tests/test_secret_scripts.sh"
 temp_dir=$(mktemp -d)
 trap 'rm -rf -- "$temp_dir"' EXIT
 mkdir "$temp_dir/bin" "$temp_dir/home"
-for utility in bash cat cut date dirname du find grep gzip jq mkdir sed xargs; do
-  ln -s "$(command -v "$utility")" "$temp_dir/bin/$utility"
+# GNU xargs resolves its default echo command through this restricted PATH.
+for utility in bash cat cut date dirname du echo find grep gzip jq mkdir sed xargs; do
+  ln -s "$(type -P "$utility")" "$temp_dir/bin/$utility"
 done
 for utility in curl doppler pg_dump sleep; do
   ln -s "$test_file" "$temp_dir/bin/$utility"
