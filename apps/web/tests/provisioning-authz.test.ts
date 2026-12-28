@@ -66,6 +66,9 @@ const db = drizzle(async (sql, params) => {
       ],
     };
   }
+  if (sql.startsWith('select "org_id", "role" from "org_memberships"')) {
+    return { rows: [] };
+  }
   if (sql.startsWith("select") && sql.includes('from "orgs"')) {
     if (deletedOrg && sql.includes('"orgs"."deleted_at" is null')) return { rows: [] };
     const id = params.includes(otherOrgId) ? otherOrgId : orgId;
@@ -228,10 +231,16 @@ test.each(sessionRoutes)(
   "%s %s checks session and tenant before querying data",
   async (_route, method, handler) => {
     expect((await handler(request(method), orgContext)).status).toBe(401);
+    expect(queries).toEqual([]);
     getSession.mockResolvedValue(session);
     getCache.mockResolvedValue([{ orgId: otherOrgId, role: "owner" }]);
     expect((await handler(request(method), orgContext)).status).toBe(403);
-    expect(queries).toEqual([]);
+    expect(queries).toEqual([
+      {
+        sql: expect.stringMatching(/^select "org_id", "role" from "org_memberships" where /),
+        params: [userId, orgId, 1],
+      },
+    ]);
   }
 );
 
