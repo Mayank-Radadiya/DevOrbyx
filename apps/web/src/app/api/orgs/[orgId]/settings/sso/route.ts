@@ -6,6 +6,7 @@ import {
   createConnection,
   createConnectionSchema,
   getSpConfig,
+  isSsoDomainApprovedForOrg,
   listConnections,
 } from "@/lib/sso/connections";
 
@@ -83,6 +84,15 @@ export const POST = withRole("owner", async (req: NextRequest, { orgId }) => {
       return NextResponse.json(
         { error: "Validation failed", details: parsed.error.flatten().fieldErrors },
         { status: 400 }
+      );
+    }
+
+    if (!isSsoDomainApprovedForOrg(parsed.data.tenant, orgId)) {
+      return NextResponse.json(
+        {
+          error: "This email domain must be verified for your organization before configuring SSO.",
+        },
+        { status: 403 }
       );
     }
 

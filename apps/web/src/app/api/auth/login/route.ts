@@ -4,16 +4,8 @@ import { rateLimit } from "@/lib/rate-limit";
 export const dynamic = "force-dynamic";
 
 /**
- * Authentication Login Endpoint
- *
- * POST /api/auth/login
- * Handles credential-based login attempts.
- * Protected by strict auth-tier rate limiting (5 req/min per IP)
- * to prevent brute-force attacks.
- *
- * - 401 Unauthorized: When credentials are bad, invalid, or missing
- * - 429 Too Many Requests: When rate limit exceeded
- * - 200 OK: When valid credentials provided
+ * Legacy login endpoint. Live sign-in uses GitHub OAuth or organization SSO.
+ * Keep a rate-limited refusal for clients that still submit credentials here.
  */
 export async function POST(req: NextRequest) {
   // Defense-in-depth: if not already checked by middleware proxy, check rate limit directly
@@ -41,48 +33,13 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  try {
-    const body = await req.json().catch(() => ({}));
-    const { email, password } = (body || {}) as { email?: string; password?: string };
-
-    // Standard credential check (supports testing valid login vs brute force attack)
-    if (
-      email &&
-      password &&
-      email.trim().toLowerCase() === "demo@devorbit.io" &&
-      password === "ValidPassword123!"
-    ) {
-      return NextResponse.json(
-        {
-          status: "success",
-          message: "Authenticated successfully",
-          user: {
-            email: "demo@devorbit.io",
-            name: "Demo User",
-          },
-        },
-        { status: 200 }
-      );
-    }
-
-    return NextResponse.json(
-      {
-        error: "Unauthorized",
-        message: "Invalid email or password",
-      },
-      { status: 401 }
-    );
-  } catch {
-    return NextResponse.json(
-      {
-        error: "Unauthorized",
-        message: "Invalid credentials",
-      },
-      { status: 401 }
-    );
-  }
+  return NextResponse.json(
+    { error: "Unauthorized", message: "Invalid email or password" },
+    { status: 401 }
+  );
 }
 
+/** Returns the legacy login refusal for GET requests. */
 export async function GET(req: NextRequest) {
   // Defense-in-depth rate limiting
   if (!req.headers.get("x-ratelimit-checked")) {
@@ -112,7 +69,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json(
     {
       error: "Unauthorized",
-      message: "Please submit credentials via POST to login",
+      message: "Sign in with GitHub or your organization’s identity provider",
     },
     { status: 401 }
   );

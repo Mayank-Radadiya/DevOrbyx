@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { db, orgInvites, orgMemberships, orgs } from "@/db";
 import { logAuditAction } from "@/lib/audit-logger";
 import { requireUser, UnauthorizedError } from "@/lib/auth";
@@ -27,6 +27,12 @@ export async function POST(req: NextRequest, routeProps: RouteParams) {
   try {
     // 1. Require authenticated user
     const { user } = await requireUser(req);
+    if (!user.emailVerified) {
+      return NextResponse.json(
+        { error: "Verify your email before accepting an invitation" },
+        { status: 403 }
+      );
+    }
 
     // 2. Resolve token parameter
     const resolvedParams = await Promise.resolve(routeProps.params);
@@ -71,16 +77,15 @@ export async function POST(req: NextRequest, routeProps: RouteParams) {
         };
       }
 
-      // Step D: Retrieve Organization Details
+      // Keep the org active until the invitation and membership changes commit.
       const [org] = await tx
         .select({
           id: orgs.id,
-          name: orgs.name,
           slug: orgs.slug,
         })
         .from(orgs)
-        .where(eq(orgs.id, invite.orgId))
-        .limit(1);
+        .where(and(eq(orgs.id, invite.orgId), isNull(orgs.deletedAt)))
+        .for("share");
 
       if (!org) {
         return {
@@ -89,27 +94,41 @@ export async function POST(req: NextRequest, routeProps: RouteParams) {
         };
       }
 
+      // A prior revoke or concurrent accept must win before any membership write.
+      const [claimedInvite] = await tx
+        .delete(orgInvites)
+        .where(
+          and(
+            eq(orgInvites.token, token),
+            eq(orgInvites.orgId, org.id),
+            eq(orgInvites.email, invite.email),
+            gt(orgInvites.expiresAt, sql`clock_timestamp()`)
+          )
+        )
+        .returning({ role: orgInvites.role });
+
+      if (!claimedInvite) {
+        return { error: "Invitation not found or already accepted", status: 404 };
+      }
+
       // Step E: Insert into orgMemberships (handling existing membership gracefully)
       await tx
         .insert(orgMemberships)
         .values({
           orgId: invite.orgId,
           userId: user.id,
-          role: invite.role,
+          role: claimedInvite.role,
         })
         .onConflictDoNothing({
           target: [orgMemberships.orgId, orgMemberships.userId],
         });
-
-      // Step F: Consume (hard delete) the invitation
-      await tx.delete(orgInvites).where(eq(orgInvites.token, token));
 
       return {
         success: true,
         message: "Invitation accepted successfully",
         slug: org.slug,
         orgId: org.id,
-        role: invite.role,
+        role: claimedInvite.role,
         status: 200,
       };
     });
@@ -142,7 +161,7 @@ export async function POST(req: NextRequest, routeProps: RouteParams) {
       return NextResponse.json({ error: error.message }, { status: 401 });
     }
 
-    const message = error instanceof Error ? error.message : "Failed to accept invitation";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[invites/accept] processing failed", error);
+    return NextResponse.json({ error: "Failed to accept invitation" }, { status: 500 });
   }
 }

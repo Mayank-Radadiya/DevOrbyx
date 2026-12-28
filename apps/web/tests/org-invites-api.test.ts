@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { NextRequest } from "next/server";
 import {
   POST as createInvitePost,
@@ -6,7 +6,7 @@ import {
 } from "../src/app/api/orgs/[orgId]/invites/route";
 import { DELETE as revokeInviteDelete } from "../src/app/api/orgs/[orgId]/invites/[inviteId]/route";
 import { auth } from "../src/lib/auth";
-import { db } from "../src/db";
+import { db, readDb } from "../src/db";
 import * as emailModule from "../src/lib/email";
 
 type MockAuthApi = {
@@ -60,6 +60,16 @@ const mockAuthSession = {
 };
 
 describe("Task 68: Team Invitation and Role Management API", () => {
+  let auditDestinationsSpy: ReturnType<typeof spyOn>;
+
+  beforeEach(() => {
+    auditDestinationsSpy = spyOn(readDb, "select").mockImplementation((() => ({
+      from: () => ({ where: async () => [] }),
+    })) as never);
+  });
+
+  afterEach(() => auditDestinationsSpy.mockRestore());
+
   describe("POST /api/orgs/[orgId]/invites", () => {
     it("returns 401 Unauthorized if caller is unauthenticated", async () => {
       const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/invites`, {

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, orgs, orgMemberships, orgUsage, users } from "@/db";
 import { withAuth } from "@/lib/auth";
 import { createOrgSchema } from "@/lib/validations/org";
@@ -115,7 +115,7 @@ export const GET = withAuth(async (_req: NextRequest, { user }) => {
       })
       .from(orgMemberships)
       .innerJoin(orgs, eq(orgMemberships.orgId, orgs.id))
-      .where(eq(orgMemberships.userId, user.id));
+      .where(and(eq(orgMemberships.userId, user.id), isNull(orgs.deletedAt)));
 
     return NextResponse.json(userOrgs, { status: 200 });
   } catch {

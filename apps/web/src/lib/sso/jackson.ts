@@ -2,6 +2,15 @@ import controllers, { type SAMLJackson } from "@boxyhq/saml-jackson";
 
 const PRODUCT = "devorbit";
 
+// The SAML callback is a cross-site POST. SameSite=None requires Secure.
+export const SSO_VERIFIER_COOKIE = "__Host-devorbit-sso-verifier";
+export const SSO_VERIFIER_COOKIE_OPTIONS = {
+  path: "/",
+  httpOnly: true,
+  secure: true,
+  sameSite: "none",
+} as const;
+
 let cached: Promise<SAMLJackson> | null = null;
 
 export const getSsoProduct = () => PRODUCT;

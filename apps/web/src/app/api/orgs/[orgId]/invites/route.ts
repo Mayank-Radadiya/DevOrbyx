@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { db, orgInvites, orgMemberships, orgs, users } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
@@ -62,7 +62,7 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
   const { email, role } = parseResult.data;
 
   // Privilege Escalation Defense: Maintainers cannot invite someone with the owner role
-  if (userRole === "maintainer" && role === "owner") {
+  if (role === "owner" && userRole !== "owner") {
     return NextResponse.json(
       { error: "Forbidden: Maintainers cannot assign the owner role" },
       { status: 403 }
@@ -74,7 +74,7 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
     const [org] = await db
       .select({ id: orgs.id, name: orgs.name })
       .from(orgs)
-      .where(eq(orgs.id, orgId))
+      .where(and(eq(orgs.id, orgId), isNull(orgs.deletedAt)))
       .limit(1);
 
     if (!org) {
@@ -112,6 +112,8 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
       })
       .onConflictDoUpdate({
         target: [orgInvites.orgId, orgInvites.email],
+        // Check the existing invitation atomically when handling a conflict.
+        setWhere: userRole === "owner" ? undefined : ne(orgInvites.role, "owner"),
         set: {
           token,
           role,
@@ -120,6 +122,13 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
         },
       })
       .returning();
+
+    if (!invite) {
+      return NextResponse.json(
+        { error: "Forbidden: Only owners can replace owner invitations" },
+        { status: 403 }
+      );
+    }
 
     // 5. Trigger invitation email
     await sendInviteEmail(email, org.name, token);
@@ -159,10 +168,10 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
  * GET /api/orgs/[orgId]/invites
  * Protected with `withRole('maintainer')` (accessible to maintainers and owners).
  *
- * Lists all pending invitations for the specified organization with tenant isolation.
+ * Lists pending invitations visible to the caller. Only owners can view owner invitations.
  * Computes derived boolean `is_expired` based on current time vs `expires_at`.
  */
-export const GET = withRole("maintainer", async (_req: NextRequest, { orgId }) => {
+export const GET = withRole("maintainer", async (_req: NextRequest, { orgId, userRole }) => {
   try {
     const invites = await db
       .select({
@@ -175,7 +184,12 @@ export const GET = withRole("maintainer", async (_req: NextRequest, { orgId }) =
         createdAt: orgInvites.createdAt,
       })
       .from(orgInvites)
-      .where(eq(orgInvites.orgId, orgId));
+      .where(
+        and(
+          eq(orgInvites.orgId, orgId),
+          userRole === "owner" ? undefined : ne(orgInvites.role, "owner")
+        )
+      );
 
     const now = new Date();
     const responseData = invites.map((invite) => ({

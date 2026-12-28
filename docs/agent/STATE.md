@@ -38,3 +38,7 @@ After Codex limit resets at `2026-12-28T14:53:55Z` (20:23 IST), dispatch in para
 1. `P0-02`: Format `docs/superpowers/plans/2026-09-28-landing-redesign.md` and add/resolve missing `langchain-text-splitters` in `apps/api/pyproject.toml` + `uv.lock` (check first if repo intends `langchain-text-splitters` or an in-repo splitter). -> **turns ALL 6 CI jobs green!**
 2. `P0-03`: Fix `pr.yml`/`e2e.yml` triggers for `v2.0.0`, fix `secrets.*`-in-`if:` errors in `gke-deploy.yml`/`production-deploy.yml`, and make all deploy workflows manual-only (`workflow_dispatch`).
 3. Then P0 security fixes (`P0-11`..`P0-16`, `P0-05`..`P0-10`), each with a failing-before-fix test.
+
+## Phase 4/5 UI follow-up
+
+- PR #54 retires direct member creation. `apps/web/src/components/orgs/invite-member-dialog.tsx:176` posts to `/api/orgs/[orgId]/members` in direct mode. `apps/web/src/components/orgs/members-table.tsx:310` uses that default. Switch the members table to the email invitation flow used by `apps/web/src/components/team/pending-invites-list.tsx:116`.

@@ -141,8 +141,7 @@ export async function extractOrgId(params?: RouteParams): Promise<string | null>
  * Execution flow:
  * 1. Authenticates session via `requireUser(req)` -> returns 401 if unauthenticated.
  * 2. Extracts and validates `orgId` from route context -> returns 403 if missing / malformed.
- * 3. Resolves role via `getUserOrgRole(user.id, orgId)` (Redis-cached
- *    memberships, 5-min TTL, invalidated on mutations) -> returns 403 if unauthorized.
+ * 3. Reads the current role in an active organization -> returns 403 if unauthorized.
  * 4. Verifies role meets or exceeds `requiredRole` in hierarchy -> returns 403 if unauthorized.
  * 5. Passes verified `{ user, session, orgId, userRole, params }` to the inner handler.
  *
@@ -150,7 +149,7 @@ export async function extractOrgId(params?: RouteParams): Promise<string | null>
  * @param handler - Core API route handler function
  */
 export function withRole(requiredRole: OrgRole, handler: RoleProtectedHandler) {
-  return async (req: NextRequest, routeProps?: any): Promise<Response> => {
+  return async (req: NextRequest, routeProps?: { params?: RouteParams }): Promise<Response> => {
     // 1. Session Authentication Check
     let sessionData;
     try {

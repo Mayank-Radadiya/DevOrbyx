@@ -12,7 +12,7 @@ import { POST as activateRepoPost } from "../src/app/api/orgs/[orgId]/repos/rout
 import { POST as createGuardrailPost } from "../src/app/api/orgs/[orgId]/guardrails/route";
 import { POST as stripeWebhookPost } from "../src/app/api/webhooks/stripe/route";
 import { auth } from "../src/lib/auth";
-import { db } from "../src/db";
+import { db, orgs } from "../src/db";
 import { getStripeClient } from "../src/lib/stripe";
 import * as githubModule from "../src/lib/github";
 
@@ -40,6 +40,7 @@ type MockDbClient = {
   insert: (table?: unknown) => MockDbChain;
   update: (table?: unknown) => MockDbChain;
   delete: (table?: unknown) => MockDbChain;
+  transaction: <T>(cb: (tx: MockDbClient) => Promise<T>) => Promise<T>;
 };
 const dbMock = db as unknown as MockDbClient;
 
@@ -430,7 +431,7 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
       let selectCount = 0;
       trackSpy(spyOn(dbMock, "select")).mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           // Caller role
           return {
             from: () => ({
@@ -473,7 +474,22 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
         }),
       } as unknown as MockDbChain);
 
-      let auditValues: any = null;
+      trackSpy(spyOn(dbMock, "transaction")).mockImplementation(async (run) =>
+        run({
+          ...dbMock,
+          update: (table) => dbMock.update(table),
+          select: (fields) => {
+            if ((fields as { id?: unknown } | undefined)?.id === orgs.id) {
+              return {
+                from: () => ({ where: () => ({ for: async () => [{ id: testOrgId }] }) }),
+              } as unknown as MockDbChain;
+            }
+            return dbMock.select(fields);
+          },
+        })
+      );
+
+      let auditValues: Record<string, unknown> | null = null;
       trackSpy(spyOn(dbMock, "insert")).mockReturnValue({
         values: (vals: unknown) => {
           auditValues = vals as Record<string, unknown>;
@@ -497,14 +513,14 @@ describe("Task 79: Organization Audit Logs Schema & API Suite", () => {
       });
 
       expect(res.status).toBe(200);
-      const logged = auditValues as Record<string, unknown>;
+      const logged = auditValues as Record<string, unknown> | null;
       expect(logged).not.toBeNull();
-      expect(logged.orgId).toBe(testOrgId);
-      expect(logged.actorId).toBe(testCallerUserId);
-      expect(logged.action).toBe("member.role_updated");
-      expect(logged.targetType).toBe("user");
-      expect(logged.targetId).toBe(testTargetUserId);
-      expect(logged.metadata).toEqual({
+      expect(logged?.orgId).toBe(testOrgId);
+      expect(logged?.actorId).toBe(testCallerUserId);
+      expect(logged?.action).toBe("member.role_updated");
+      expect(logged?.targetType).toBe("user");
+      expect(logged?.targetId).toBe(testTargetUserId);
+      expect(logged?.metadata).toEqual({
         previousRole: "contributor",
         newRole: "maintainer",
       });
