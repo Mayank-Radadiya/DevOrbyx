@@ -78,6 +78,7 @@ export const users = pgTable(
       .default(sql`gen_random_uuid()`),
     githubId: varchar("github_id", { length: 255 }).notNull().unique(),
     githubUsername: varchar("github_username", { length: 255 }).notNull(),
+    displayName: varchar("display_name", { length: 100 }),
     email: varchar("email", { length: 255 }),
     avatarUrl: varchar("avatar_url", { length: 1024 }),
     emailVerified: boolean("email_verified").default(false).notNull(),

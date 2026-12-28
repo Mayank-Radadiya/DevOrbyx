@@ -24,6 +24,8 @@ export const auth = betterAuth({
       generateId: () => crypto.randomUUID(),
     },
   },
+  // Profile changes go through the app route because auth's name maps to the GitHub login.
+  disabledPaths: ["/update-user"],
   user: {
     fields: {
       name: "githubUsername",
@@ -36,19 +38,28 @@ export const auth = betterAuth({
         required: true,
       },
       isSuperAdmin: {
+        input: false,
         type: "boolean",
         required: false,
         defaultValue: false,
       },
+      deletedAt: {
+        type: "date",
+        required: false,
+        input: false,
+      },
       tosAcceptedAt: {
+        input: false,
         type: "date",
         required: false,
       },
       privacyAcceptedAt: {
+        input: false,
         type: "date",
         required: false,
       },
       legalDocumentVersion: {
+        input: false,
         type: "string",
         required: false,
       },

@@ -1,10 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { db, users } from "@/db";
 import { withAuth } from "@/lib/auth";
 import { getCurrentLegalVersion } from "@/lib/legal";
 
 export const dynamic = "force-dynamic";
+
+const consentSchema = z.object({
+  tosAccepted: z.literal(true),
+  privacyAccepted: z.literal(true),
+});
 
 /**
  * POST /api/users/me/consent
@@ -13,18 +19,8 @@ export const dynamic = "force-dynamic";
  * for the authenticated user.
  */
 export const POST = withAuth(async (req: NextRequest, { user }) => {
-  let body: { tosAccepted?: boolean; privacyAccepted?: boolean } = {};
-  try {
-    const json = await req.json();
-    if (typeof json === "object" && json !== null) {
-      body = json;
-    }
-  } catch {
-    // Body is optional for standard consent submission
-  }
-
-  // If explicit flags are provided in the payload, verify both are accepted
-  if (body.tosAccepted === false || body.privacyAccepted === false) {
+  const body: unknown = await req.json().catch(() => null);
+  if (!consentSchema.safeParse(body).success) {
     return NextResponse.json(
       { error: "Both Terms of Service and Privacy Policy must be accepted" },
       { status: 400 }

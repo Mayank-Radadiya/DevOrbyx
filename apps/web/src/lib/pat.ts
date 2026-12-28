@@ -145,7 +145,7 @@ export async function verifyPersonalAccessToken(
       .where(eq(users.id, tokenRecord.userId))
       .limit(1);
 
-    if (!userRecord) {
+    if (!userRecord || userRecord.deletedAt) {
       return null;
     }
 

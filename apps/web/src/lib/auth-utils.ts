@@ -151,7 +151,7 @@ export async function getServerSession(
       headers: reqHeaders,
     });
 
-    if (!session || !session.user || !session.user.id) {
+    if (!session?.user?.id || session.user.deletedAt) {
       return null;
     }
 

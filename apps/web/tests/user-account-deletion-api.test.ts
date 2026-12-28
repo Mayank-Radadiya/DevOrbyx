@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { auth } from "../src/lib/auth";
 import { db } from "@/db";
+import { setCacheRedisClientForTesting } from "@/lib/redis-cache";
 import * as temporalModule from "../src/lib/temporal";
 
 process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "sk_test_mock_key_for_tests";
@@ -52,6 +53,12 @@ describe("DELETE /api/user/account (GDPR Account Deletion)", () => {
       session: mockAuthSession,
     });
 
+    setCacheRedisClientForTesting({
+      get: async () => null,
+      set: async () => undefined,
+      del: async () => undefined,
+      scan: async () => ["0", []],
+    });
     const stripe = getStripeClient();
     stripeCustomersListSpy = spyOn(stripe.customers, "list").mockResolvedValue({
       data: [{ id: "cus_mock_user_123" }],
@@ -74,6 +81,7 @@ describe("DELETE /api/user/account (GDPR Account Deletion)", () => {
     stripeCustomersListSpy.mockRestore();
     stripeSubsListSpy.mockRestore();
     stripeSubsCancelSpy.mockRestore();
+    setCacheRedisClientForTesting(null);
   });
 
   it("returns 401 Unauthorized when unauthenticated", async () => {
@@ -100,7 +108,7 @@ describe("DELETE /api/user/account (GDPR Account Deletion)", () => {
                     orgId: orgAId,
                     orgName: "Org A (Sole Owner)",
                     orgSlug: "org-a",
-                    stripeSubscriptionId: null,
+                    stripeSubscriptionId: "sub_mock_active_1",
                   },
                 ]),
             }),
@@ -111,7 +119,9 @@ describe("DELETE /api/user/account (GDPR Account Deletion)", () => {
       if (fields && fields.count) {
         return {
           from: () => ({
-            where: () => Promise.resolve([{ count: 1 }]),
+            innerJoin: () => ({
+              where: () => Promise.resolve([{ count: 1 }]),
+            }),
           }),
         };
       }
@@ -156,7 +166,7 @@ describe("DELETE /api/user/account (GDPR Account Deletion)", () => {
                     orgId: orgAId,
                     orgName: "Org A (Co-Owned)",
                     orgSlug: "org-a",
-                    stripeSubscriptionId: null,
+                    stripeSubscriptionId: "sub_mock_active_1",
                   },
                 ]),
             }),
@@ -166,7 +176,9 @@ describe("DELETE /api/user/account (GDPR Account Deletion)", () => {
       if (fields && fields.count) {
         return {
           from: () => ({
-            where: () => Promise.resolve([{ count: 2 }]),
+            innerJoin: () => ({
+              where: () => Promise.resolve([{ count: 2 }]),
+            }),
           }),
         };
       }
@@ -204,9 +216,7 @@ describe("DELETE /api/user/account (GDPR Account Deletion)", () => {
       // Direct row delete is gone — the purge workflow owns deletion.
       expect(deleteCalled).toBe(false);
 
-      // Verify active Stripe subscriptions were cancelled
-      expect(cancelledSubs).toContain("sub_mock_active_1");
-      expect(cancelledSubs).toContain("sub_mock_active_2");
+      expect(cancelledSubs).toEqual(["sub_mock_active_1"]);
 
       // Verify cookies are wiped
       const cookieHeader = res.headers.get("set-cookie") || "";
