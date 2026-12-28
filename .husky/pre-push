@@ -1,12 +1,14 @@
 #!/usr/bin/env sh
-
-echo "🚀 [pre-push] Quick pre-push checks..."
-
-# Safety check
-if [ ! -d "node_modules" ]; then
-  echo "⚠️  [pre-push] node_modules not found. Please run 'bun install' first."
+# Enforce branch protection rules (no pushes to main, no force-push/delete of v2.0.0).
+# Preserves stdin containing "<local_ref> <local_sha> <remote_ref> <remote_sha>".
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+if [ -x "$REPO_ROOT/scripts/agent/git-hooks/pre-push" ]; then
+  "$REPO_ROOT/scripts/agent/git-hooks/pre-push" "$@" || exit $?
+else
+  echo "blocked: missing executable scripts/agent/git-hooks/pre-push" >&2
   exit 1
 fi
 
-echo "✅ [pre-push] Pre-push checks completed! (Full 400+ test suite and production build will run in GitHub Actions CI)."
-
+if [ ! -d "$REPO_ROOT/node_modules" ]; then
+  echo "warning: [pre-push] node_modules not found; run 'bun install' before local checks." >&2
+fi

@@ -41,10 +41,15 @@ task/
 automation/
 
 # local config for agents / AI tools (not project code)
-.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/review-pr/
+!.agents/skills/verify-light/
+!.agents/skills/ui-quality/
 .claude/
 CLAUDE.md
-AGENTS.md
+# AGENTS.md is tracked for worker rules (v2.0.0 agent kit)
 
 # graphify
 graphify-out/
