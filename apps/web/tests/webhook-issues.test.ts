@@ -8,6 +8,9 @@ import {
 } from "../src/lib/webhooks/issues";
 import * as issuesModule from "../src/lib/webhooks/issues";
 import { processWebhookAsync } from "../src/lib/webhook-router";
+import { mockUnavailableTemporal } from "./setup/unavailable-temporal";
+
+mockUnavailableTemporal();
 
 describe("Task 51: GitHub Issues Webhook Handler & State Synchronization Suite", () => {
   const mockRepoId = "c1111111-1111-1111-1111-111111111111";

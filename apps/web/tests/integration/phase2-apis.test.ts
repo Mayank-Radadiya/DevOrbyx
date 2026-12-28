@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, afterEach, spyOn } from "bun:test";
+import { describe, expect, it, afterEach, spyOn } from "bun:test";
 import { NextRequest } from "next/server";
 import { auth } from "../../src/lib/auth";
 import {
@@ -11,8 +11,7 @@ import {
   prNegotiationQueue,
   SYSTEM_ACTOR_EMAIL,
 } from "../../src/db";
-import { resetRateLimitStore } from "../../src/lib/rate-limit";
-import { installRedisMocks, resetRedisMocks } from "../setup/redis-mock";
+import { mockRedisForRouteTests } from "../setup/redis-mock";
 import * as temporalModule from "../../src/lib/temporal";
 import * as auditModule from "../../src/lib/audit-logger";
 import * as githubModule from "../../src/lib/github";
@@ -106,18 +105,12 @@ const mockRepo = {
   isActive: true,
 };
 
-beforeEach(() => {
-  resetRateLimitStore();
-  resetRedisMocks();
-  installRedisMocks();
-});
+mockRedisForRouteTests();
 
 afterEach(() => {
   while (activeSpies.length > 0) {
     activeSpies.pop()?.mockRestore();
   }
-  resetRedisMocks();
-  resetRateLimitStore();
 });
 
 describe("Phase 2: ChatOps approval routes to Temporal signal", () => {

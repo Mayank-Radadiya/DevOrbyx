@@ -1,49 +1,22 @@
 /**
  * Shared in-memory Redis mocks for Phase 1b integration tests (Task 158).
  *
- * Covers both Redis-backed subsystems without live network:
- * - Rate limiting (`@/lib/rate-limit`): needs `{ status, connect, eval }`.
- * - Webhook dedup (`@/lib/webhook-dedup`): needs `{ status, connect, get, set, del }`.
- *
- * Usage:
- *   import { installRedisMocks, resetRedisMocks } from "../setup/redis-mock";
- *   beforeEach(() => { resetRedisMocks(); installRedisMocks(); });
- *   afterEach(() => { resetRedisMocks(); });
+ * Uses the in-memory rate limiter and simulates Redis SET NX for webhook dedup.
  */
 
-import { setRedisClientForTesting as setRateLimitRedis } from "@/lib/rate-limit";
+import { afterEach, beforeEach } from "bun:test";
+import { resetRateLimitStore, setRedisClientForTesting } from "@/lib/rate-limit";
 import { setWebhookDedupRedisClientForTesting as setDedupRedis } from "@/lib/webhook-dedup";
 
 type Store = Map<string, { value: string; expiresAt: number | null }>;
-
-function createStore(): Store {
-  return new Map();
-}
-
-const rateLimitStore: Store = createStore();
-const dedupStore: Store = createStore();
 
 function isExpired(entry: { expiresAt: number | null }): boolean {
   return entry.expiresAt !== null && Date.now() > entry.expiresAt;
 }
 
-/** In-memory stand-in for the rate-limit Redis client (atomic eval). */
-export function createMockRateLimitRedis() {
-  return {
-    status: "ready",
-    connect: async () => {},
-    eval: async (...args: unknown[]): Promise<[number, number, number, number, number]> => {
-      // Mirror checkInMemoryMulti semantics loosely: always allow with full bucket.
-      // Tests needing 429s use resetRateLimitStore() + real in-memory path instead.
-      void args;
-      return [1, 59, 0, Math.ceil(Date.now() / 1000) + 60, 0];
-    },
-    __store: rateLimitStore,
-  };
-}
-
 /** In-memory stand-in for the webhook-dedup Redis client (SET NX semantics). */
-export function createMockDedupRedis() {
+function createMockDedupRedis() {
+  const dedupStore: Store = new Map();
   return {
     status: "ready",
     connect: async () => {},
@@ -83,17 +56,21 @@ export function createMockDedupRedis() {
   };
 }
 
-/** Install both mocks (rate-limit intentionally left null -> in-memory path). */
-export function installRedisMocks(): void {
-  // Rate limiting: use the real in-memory token bucket (deterministic, no eval mock).
-  setRateLimitRedis(null);
-  setDedupRedis(createMockDedupRedis() as never);
-}
+/** Keeps route integration tests off the Redis network while exercising both stores. */
+export function mockRedisForRouteTests(): void {
+  const previous = process.env.DISABLE_REDIS_RATE_LIMIT;
 
-/** Clear stores + detach mock clients. */
-export function resetRedisMocks(): void {
-  rateLimitStore.clear();
-  dedupStore.clear();
-  setRateLimitRedis(null);
-  setDedupRedis(null);
+  beforeEach(() => {
+    process.env.DISABLE_REDIS_RATE_LIMIT = "true";
+    setRedisClientForTesting(null);
+    resetRateLimitStore();
+    setDedupRedis(createMockDedupRedis());
+  });
+
+  afterEach(() => {
+    if (previous === undefined) delete process.env.DISABLE_REDIS_RATE_LIMIT;
+    else process.env.DISABLE_REDIS_RATE_LIMIT = previous;
+    resetRateLimitStore();
+    setDedupRedis(null);
+  });
 }

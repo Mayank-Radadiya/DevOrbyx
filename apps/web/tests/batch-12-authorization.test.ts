@@ -115,14 +115,14 @@ function request(path: string, method: string, body?: object, headers?: HeadersI
 
 describe("Run handler authorization", () => {
   const handlers = [
-    ["GET repository runs", listRuns, repoPath, "GET", repoParams],
-    ["POST repository runs", createRun, repoPath, "POST", repoParams],
-    ["POST answer", answer, `/api/runs/${runId}/answer`, "POST", { runId }],
-    ["POST resume", resume, `/api/runs/${runId}/resume`, "POST", { runId }],
-    ["POST takeover", takeover, `/api/runs/${runId}/takeover`, "POST", { runId }],
+    ["GET repository runs", listRuns, repoPath, "GET", repoParams, 403],
+    ["POST repository runs", createRun, repoPath, "POST", repoParams, 403],
+    ["POST answer", answer, `/api/runs/${runId}/answer`, "POST", { runId }, 404],
+    ["POST resume", resume, `/api/runs/${runId}/resume`, "POST", { runId }, 404],
+    ["POST takeover", takeover, `/api/runs/${runId}/takeover`, "POST", { runId }, 404],
   ] as const;
 
-  for (const [label, handler, path, method, params] of handlers) {
+  for (const [label, handler, path, method, params, crossOrgStatus] of handlers) {
     test(`${label} rejects signed-out callers before querying records`, async () => {
       const response = await handler(request(path, method), { params: Promise.resolve(params) });
       expect(response.status).toBe(401);
@@ -132,7 +132,7 @@ describe("Run handler authorization", () => {
     test(`${label} rejects members of another organization`, async () => {
       signIn(otherOrgId);
       const response = await handler(request(path, method), { params: Promise.resolve(params) });
-      expect(response.status).toBe(403);
+      expect(response.status).toBe(crossOrgStatus);
       expect(start).not.toHaveBeenCalled();
       expect(signal).not.toHaveBeenCalled();
     });
