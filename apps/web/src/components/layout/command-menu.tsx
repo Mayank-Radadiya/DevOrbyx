@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/command";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { handleApiError } from "@/lib/utils/error-handler";
+import { useSession } from "@/lib/auth-client";
 
 export interface CommandOrg {
   id: string;
@@ -82,6 +82,9 @@ export function openCommandMenu(): void {
  * Background hook for fetching user organizations and repositories gracefully.
  */
 export function useCommandMenuData(initialOrgs?: CommandOrg[], initialRepos?: CommandRepo[]) {
+  const { data: session, isPending } = useSession();
+  const isAuthenticated = Boolean(session?.user);
+
   const [orgs, setOrgs] = React.useState<CommandOrg[]>(initialOrgs ?? []);
   const [repos, setRepos] = React.useState<CommandRepo[]>(initialRepos ?? []);
   const [isLoading, setIsLoading] = React.useState<boolean>(false);
@@ -90,15 +93,32 @@ export function useCommandMenuData(initialOrgs?: CommandOrg[], initialRepos?: Co
   );
 
   const fetchData = React.useCallback(async () => {
+    // Only authenticated users have organizations and repositories
+    if (!isAuthenticated) {
+      setOrgs([]);
+      setRepos([]);
+      setIsLoading(false);
+      return;
+    }
+
     setIsLoading(true);
     try {
       const orgsRes = await fetch("/api/orgs", {
         headers: { "Content-Type": "application/json" },
       });
 
+      // 401 Unauthorized or 403 Forbidden: user has no active session or org permissions.
+      // Silently fail closed without interrupting the user with an error toast.
+      if (orgsRes.status === 401 || orgsRes.status === 403) {
+        setIsLoading(false);
+        setOrgs([]);
+        setRepos([]);
+        setHasFetched(true);
+        return;
+      }
+
       if (!orgsRes.ok) {
         setIsLoading(false);
-        void handleApiError("Couldn't load your organizations", orgsRes);
         return;
       }
 
@@ -150,19 +170,21 @@ export function useCommandMenuData(initialOrgs?: CommandOrg[], initialRepos?: Co
       setRepos(combinedRepos);
       setHasFetched(true);
     } catch {
-      // Gracefully fail closed without breaking the UI, but surface the failure
-      void handleApiError("Couldn't load your organizations");
+      // Gracefully fail closed without breaking the UI or showing intrusive toasts
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isAuthenticated]);
 
   React.useEffect(() => {
-    // Only auto-fetch if no initial mock data was provided
-    if (!initialOrgs && !initialRepos) {
+    // Only auto-fetch if authenticated and no initial mock data was provided
+    if (isAuthenticated && !isPending && !initialOrgs && !initialRepos) {
       fetchData();
+    } else if (!isAuthenticated && !isPending && !initialOrgs && !initialRepos) {
+      setOrgs([]);
+      setRepos([]);
     }
-  }, [fetchData, initialOrgs, initialRepos]);
+  }, [fetchData, isAuthenticated, isPending, initialOrgs, initialRepos]);
 
   return {
     orgs,

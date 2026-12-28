@@ -61,7 +61,7 @@ export function Nav() {
           {/* Orbital mark — differentiation anchor */}
           <span className="relative flex size-6 items-center justify-center">
             <span className="absolute inset-0 rounded-full bg-gradient-to-br from-indigo-400 via-white/20 to-amber-400 opacity-80 transition-transform duration-500 group-hover:rotate-90" />
-            <span className="absolute inset-[3px] rounded-full bg-[#0d0b0f]" />
+            <span className="absolute inset-[3px] rounded-full bg-ink" />
             <span className="relative size-1.5 rounded-full bg-amber-400 shadow-[0_0_12px_2px_rgba(251,191,36,0.7)]" />
           </span>
           <span className="text-[17px] font-semibold tracking-tight text-white">
@@ -80,7 +80,7 @@ export function Nav() {
             >
               <Link
                 href={l.href}
-                className="rounded-full px-4 py-2 text-[14px] font-medium text-white/65 transition-all duration-200 hover:bg-white/8 hover:text-white"
+                className="rounded-full px-4 py-2 text-[14px] font-medium text-white/65 transition-all duration-200 hover:bg-white/8 hover:text-white focus-visible:ring-2 focus-visible:ring-amber-200 focus-visible:ring-offset-2 focus-visible:ring-offset-ink focus-visible:outline-none"
               >
                 {l.label}
               </Link>
@@ -92,14 +92,14 @@ export function Nav() {
           {/* Ignition CTA — molten amber, ties to orbital mark + beam cluster */}
           <Link
             href="/sign-in"
-            className="group/cta relative inline-flex h-10 items-center gap-2.5 overflow-hidden rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-500 pr-1.5 pl-5 text-[14px] font-semibold text-[#1a1005] shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_4px_24px_-6px_rgba(245,158,11,0.8)] transition-all duration-300 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_4px_36px_-4px_rgba(245,158,11,1)] focus-visible:ring-2 focus-visible:ring-amber-200 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d0b0f] focus-visible:outline-none"
+            className="group/cta relative inline-flex h-10 items-center gap-2.5 overflow-hidden rounded-full bg-gradient-to-b from-amber-200 via-amber-400 to-amber-500 pr-1.5 pl-5 text-[14px] font-semibold text-[#1a1005] shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_4px_24px_-6px_rgba(245,158,11,0.8)] transition-all duration-300 hover:shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_4px_36px_-4px_rgba(245,158,11,1)] focus-visible:ring-2 focus-visible:ring-amber-200 focus-visible:ring-offset-2 focus-visible:ring-offset-ink focus-visible:outline-none"
           >
             <span
               aria-hidden
               className="hero-shimmer pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover/cta:opacity-100"
             />
             <span className="relative">Start building</span>
-            <span className="relative flex size-7 items-center justify-center overflow-hidden rounded-full bg-[#0d0b0f] text-amber-300">
+            <span className="relative flex size-7 items-center justify-center overflow-hidden rounded-full bg-ink text-amber-300">
               <ArrowUpRight className="size-4 transition-transform duration-300 group-hover/cta:translate-x-px group-hover/cta:-translate-y-px group-hover/cta:rotate-45" />
             </span>
           </Link>

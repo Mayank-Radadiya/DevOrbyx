@@ -547,6 +547,34 @@
       "when": 1788980000000,
       "tag": "0077_run_status_conflict_handoff",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1788990000000,
+      "tag": "0078_pr_preview_env",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1788991000000,
+      "tag": "0079_ai_solvability",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1788992000000,
+      "tag": "0080_repo_sponsorship",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1788993000000,
+      "tag": "0081_pr_negotiation",
+      "breakpoints": true
     }
   ]
 }

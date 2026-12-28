@@ -12,6 +12,11 @@ import {
   type GitHubPullRequestReviewPayload,
 } from "./webhooks/pull_request_review";
 import {
+  handleIssueCommentEvent,
+  handlePullRequestReviewCommentEvent,
+} from "./webhooks/pr_comments";
+import { sweepNegotiationQueue } from "./pr_negotiation";
+import {
   handleDeploymentStatusEvent,
   type GitHubDeploymentStatusPayload,
 } from "./webhooks/deployment_status";
@@ -55,6 +60,23 @@ export async function processWebhookAsync(
     case "pull_request":
       // Task 63: PR review workflow dispatch
       await handlePullRequestEvent(payload as unknown as GitHubPullRequestPayload);
+      // Tasks 160-162: teardown preview on merge AND close-without-merge (both paths).
+      try {
+        const pr = payload as unknown as {
+          action?: string;
+          pull_request?: { merged?: boolean; head?: { ref?: string } };
+          repository?: { full_name?: string };
+        };
+        if (pr.action === "closed") {
+          const { teardownPreviewByBranch } = await import("./preview-teardown");
+          await teardownPreviewByBranch(
+            pr.pull_request?.head?.ref,
+            pr.pull_request?.merged ? "merged" : "closed"
+          );
+        }
+      } catch (err) {
+        console.error("[Preview] teardown on PR close failed:", err);
+      }
       // Task 133: DORA lead-time capture for merged pull requests
       await recordMergedPRLeadTime(payload as unknown as GitHubPullRequestPayload);
       // Task 135: code quality size/churn capture for merged pull requests
@@ -70,6 +92,39 @@ export async function processWebhookAsync(
       // Task 135: review turnaround capture
       await handlePullRequestReviewEvent(payload as unknown as GitHubPullRequestReviewPayload);
       break;
+    case "pull_request_review_comment":
+      // Tasks 170-172: queue inline review feedback on DevOrbit PRs, drain inline.
+      await handlePullRequestReviewCommentEvent(payload);
+      try {
+        await sweepNegotiationQueue(5);
+      } catch (err) {
+        console.error("[PR Negotiation] inline sweep failed, cron retries:", err);
+      }
+      break;
+    case "issue_comment": {
+      // Task 173: /devorbit approve|reject commands win over negotiation —
+      // a command is an explicit control action, never review feedback.
+      try {
+        const { handleDevorbitCommentCommand } = await import("./github/commands");
+        const cmd = await handleDevorbitCommentCommand(payload);
+        if (cmd.handled) {
+          console.log(
+            `[ChatOps] /devorbit command ${cmd.status}${cmd.reason ? `: ${cmd.reason}` : ""}${deliveryInfo}`
+          );
+          break;
+        }
+      } catch (err) {
+        console.error("[ChatOps] command handling failed, falling through:", err);
+      }
+      // Tasks 170-172: PR-scoped comments only; issue chatter stays on triage path.
+      await handleIssueCommentEvent(payload);
+      try {
+        await sweepNegotiationQueue(5);
+      } catch (err) {
+        console.error("[PR Negotiation] inline sweep failed, cron retries:", err);
+      }
+      break;
+    }
     case "deployment_status":
       // Task 133: DORA production deployment frequency capture
       await handleDeploymentStatusEvent(payload as unknown as GitHubDeploymentStatusPayload);

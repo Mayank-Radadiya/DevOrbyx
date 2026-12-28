@@ -98,6 +98,7 @@ export default async function RepoIssuesPage({ params, searchParams }: RepoIssue
     authorGithubUsername: row.authorGithubUsername,
     labels: row.labels,
     aiTriage: row.aiTriage,
+    aiSolvability: row.aiSolvability,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   }));

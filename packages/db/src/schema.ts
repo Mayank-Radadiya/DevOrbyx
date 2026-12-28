@@ -217,6 +217,9 @@ export const repos = pgTable(
     defaultBranch: varchar("default_branch", { length: 255 }).notNull(),
     isActive: boolean("is_active").default(true).notNull(),
     isPrivate: boolean("is_private").default(false).notNull(),
+    // Tasks 166/169: public discovery opts in via isPrivate=false; sponsors cover compute.
+    isSponsored: boolean("is_sponsored").default(false).notNull(),
+    sponsorOrgId: uuid("sponsor_org_id").references(() => orgs.id, { onDelete: "set null" }),
     aiIssueTriageEnabled: boolean("ai_issue_triage_enabled").default(true).notNull(),
     aiPrReviewEnabled: boolean("ai_pr_review_enabled").default(true).notNull(),
     ingestionStatus: repoIngestionStatusEnum("ingestion_status").default("pending").notNull(),
@@ -226,7 +229,7 @@ export const repos = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
-  (t) => [index("repos_org_id_idx").on(t.orgId)]
+  (t) => [index("repos_org_id_idx").on(t.orgId), index("repos_sponsored_idx").on(t.isSponsored)]
 );
 
 export type RepoIngestionStatus = (typeof repoIngestionStatusEnum.enumValues)[number];
@@ -271,6 +274,13 @@ export const issues = pgTable(
       .default(sql`'[]'::jsonb`)
       .notNull(),
     aiTriage: jsonb("ai_triage").$type<IssueTriageResult>(),
+    // Tasks 163-164: AI-solvability score {score enum, reasoning, content_hash, scored_at}. NULL = unscored.
+    aiSolvability: jsonb("ai_solvability").$type<{
+      score: "high" | "medium" | "low";
+      reasoning: string;
+      content_hash: string;
+      scored_at: string;
+    }>(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
   },
@@ -358,6 +368,42 @@ export const pullRequests = pgTable(
 
 export type PullRequest = InferSelectModel<typeof pullRequests>;
 export type NewPullRequest = InferInsertModel<typeof pullRequests>;
+
+/**
+ * PR Negotiation Queue table (Tasks 170-171) — Human review comments on
+ * DevOrbit-created PRs awaiting AI processing. Webhook handler enqueues;
+ * sweep cron / inline worker drains. Dedupe via comment_github_id unique.
+ */
+export const prNegotiationQueue = pgTable(
+  "pr_negotiation_queue",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    repoId: uuid("repo_id")
+      .notNull()
+      .references(() => repos.id, { onDelete: "cascade" }),
+    prNumber: integer("pr_number").notNull(),
+    commentGithubId: varchar("comment_github_id", { length: 64 }).notNull().unique(),
+    commentBody: text("comment_body").notNull(),
+    commentAuthor: varchar("comment_author", { length: 255 }).notNull(),
+    commentUrl: text("comment_url"),
+    status: varchar("status", { length: 32 }).default("queued").notNull(),
+    runId: uuid("run_id").references(() => runs.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("pr_negotiation_queue_repo_id_status_idx").on(t.repoId, t.status),
+    index("pr_negotiation_queue_status_created_at_idx").on(t.status, t.createdAt),
+  ]
+);
+
+export type PrNegotiationQueueRow = InferSelectModel<typeof prNegotiationQueue>;
+export type NewPrNegotiationQueueRow = InferInsertModel<typeof prNegotiationQueue>;
 
 /**
  * Repository Metrics table — Daily rollup aggregations of AI pull-request reviews,
@@ -632,6 +678,10 @@ export const runs = pgTable(
     prNumber: integer("pr_number"),
     branchName: text("branch_name"),
     sandboxId: text("sandbox_id"),
+    // Tasks 160-162: live PR preview env (isolated, never prod secrets).
+    previewUrl: text("preview_url"),
+    previewStatus: text("preview_status").default("none").notNull(),
+    previewCreatedAt: timestamp("preview_created_at", { withTimezone: true, mode: "date" }),
     modelName: varchar("model_name", { length: 64 }).default("unassigned").notNull(),
     totalCost: numeric("total_cost", { precision: 10, scale: 6 }).default("0.000000").notNull(),
     // Task 163: BYOK runs bypass LiteLLM metering — flag so cost dashboards ignore them.
@@ -913,7 +963,15 @@ export type NewByokKey = InferInsertModel<typeof byokKeys>;
 /**
  * Chunk Type ENUM — Classification of tokenized codebase and knowledge artifacts for RAG search.
  */
-export const chunkTypeEnum = pgEnum("chunk_type", ["code", "issue", "pr", "commit", "doc"]);
+export const chunkTypeEnum = pgEnum("chunk_type", [
+  "code",
+  "issue",
+  "pr",
+  "commit",
+  "doc",
+  // Task 172: reviewer standing rules extracted from PR comments.
+  "standing_rule",
+]);
 
 /**
  * Embeddings table — Vector embeddings repository for the persistent "Project Brain"

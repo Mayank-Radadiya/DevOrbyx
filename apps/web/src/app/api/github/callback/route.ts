@@ -120,7 +120,9 @@ export async function GET(req: NextRequest): Promise<Response> {
       );
     }
 
-    return NextResponse.redirect(new URL(`/dashboard/${targetOrg.slug}/repos/connect`, req.url));
+    return NextResponse.redirect(
+      new URL(`/dashboard/${targetOrg.slug}/repos/connect?tab=available`, req.url)
+    );
   }
 
   // 4. Logic Branch B: `state` is missing (Installed from GitHub Marketplace)

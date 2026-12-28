@@ -151,6 +151,7 @@ jobs:
       PROD_API_URL: ${{ secrets.PROD_API_URL }}
       PROD_SSE_URL: ${{ secrets.PROD_SSE_URL }}
       PROD_LITELLM_URL: ${{ secrets.PROD_LITELLM_URL }}
+      PROD_WORKER_URL: ${{ secrets.PROD_WORKER_URL }}
     steps:
       - name: Probe service health endpoints
         run: |
@@ -178,4 +179,6 @@ jobs:
           probe "sse-relay" "$PROD_SSE_URL/health"
           # LiteLLM is a third-party image: native liveliness endpoint.
           probe "litellm" "$PROD_LITELLM_URL/health/liveliness"
+          # Temporal worker sidecar (Task 152: worker_health on $WORKER_HEALTH_PORT/health).
+          probe "worker" "$PROD_WORKER_URL/health"
           exit $fail

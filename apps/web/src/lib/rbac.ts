@@ -17,6 +17,25 @@ export const ROLE_HIERARCHY: Record<OrgRole, number> = {
 } as const;
 
 /**
+ * Task 36 permission matrix: Owner (all), Maintainer (approve+dispatch+configure),
+ * Contributor (propose runs), Viewer (read-only). Hierarchy implies lower rights.
+ */
+export const ROLE_ACTIONS = {
+  approve: "maintainer",
+  dispatch: "maintainer",
+  configure: "maintainer",
+  propose: "contributor",
+  read: "viewer",
+} as const satisfies Record<string, OrgRole>;
+
+export type OrgAction = keyof typeof ROLE_ACTIONS;
+
+/** True if user's role covers the named action per Task 36 matrix. */
+export function canPerformAction(currentRole: OrgRole, action: OrgAction): boolean {
+  return hasRequiredRole(currentRole, ROLE_ACTIONS[action]);
+}
+
+/**
  * Hexadecimal 8-4-4-4-12 UUID regular expression validator to prevent
  * malformed inputs from reaching the PostgreSQL driver query builder.
  */

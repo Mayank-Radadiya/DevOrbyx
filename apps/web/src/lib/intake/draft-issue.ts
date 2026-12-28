@@ -3,8 +3,9 @@ import { db, readDb, intakeRecords, repos, orgs, issues, type IntakeRecord } fro
 import { getInstallationOctokit } from "@/lib/github";
 import { createNotification } from "@/lib/notifications";
 import { startIssueTriageWorkflow } from "@/lib/temporal";
+import { DEVORBIT_INTAKE_LABEL } from "@/lib/github/ai-labels";
 
-export const DEVORBIT_INTAKE_LABEL = "devorbit-intake";
+export { DEVORBIT_INTAKE_LABEL };
 
 export interface CreateDraftIssueParams {
   intakeRecordId: string;

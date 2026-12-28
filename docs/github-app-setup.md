@@ -115,6 +115,20 @@ Under **Subscribe to events**, select the following **6 events**:
    - Select **Only on this account** (Private) for dedicated internal single-tenant deployments.
 2. Click **Create GitHub App**.
 
+### Step 2.7: App ID, Slug & Installation URL (findability record)
+
+Record these where the team can find them — they must not live only in one engineer's head:
+
+1. **App ID**: on the App settings page under **General** → **About** (numeric, e.g. `123456`). Save as `GITHUB_APP_ID`.
+2. **App slug**: the URL-friendly name in the App settings URL (`https://github.com/settings/apps/<app-slug>`). Save as `NEXT_PUBLIC_GITHUB_APP_SLUG` — the Connect GitHub button builds its link from it.
+3. **Installation URL** (org-scoped install entry point used by the Connect GitHub button):
+
+   ```text
+   https://github.com/apps/<app-slug>/installations/new?state=<orgId>
+   ```
+
+   `state` carries the DevOrbit org UUID so `/api/github/callback` can link the installation to the right org (the callback verifies the installer's Maintainer+ membership before linking). Marketplace-direct installs arrive with no `state`; the callback provisions a new org instead.
+
 ---
 
 ## 3. Generating and Securing Cryptographic Private Keys

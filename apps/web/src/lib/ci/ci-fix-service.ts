@@ -5,6 +5,7 @@ import { getInstallationOctokit } from "@/lib/github";
 import { startRunWorkflow } from "@/lib/temporal";
 import { logAuditAction } from "@/lib/audit-logger";
 import { truncateCiLogs } from "./log-truncation";
+import { CI_SYNTHETIC_LABELS } from "@/lib/github/ai-labels";
 
 export interface ExtractCiLogsOptions {
   octokit: Octokit;
@@ -413,7 +414,7 @@ export async function dispatchCiFix({
       body,
       state: "open",
       authorGithubUsername: "devorbit-bot",
-      labels: ["ci-failure", "synthetic"],
+      labels: [...CI_SYNTHETIC_LABELS],
     })
     .returning({ id: issues.id });
 

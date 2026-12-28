@@ -92,6 +92,10 @@ describe("Task 75: Plan Enforcement & Integration Suite", () => {
               };
             }
             if (selectCount === 3) {
+              // Foreign repo cross-org check
+              return { limit: () => Promise.resolve([]) };
+            }
+            if (selectCount === 4) {
               // Existing repo check (not active yet)
               return { limit: () => Promise.resolve([]) };
             }
@@ -156,6 +160,11 @@ describe("Task 75: Plan Enforcement & Integration Suite", () => {
               };
             }
             if (selectCount === 3) {
+              // Foreign repo cross-org check
+              return { limit: () => Promise.resolve([]) };
+            }
+            if (selectCount === 4) {
+              // Existing repo check
               return { limit: () => Promise.resolve([]) };
             }
             // Active repos list: 1 active repo (1 < 100)

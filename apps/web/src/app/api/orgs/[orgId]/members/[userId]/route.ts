@@ -1,20 +1,18 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
-import { db, orgMemberships, type OrgRole } from "@/db";
+import { db, orgMemberships, orgRoleZodSchema, type OrgRole } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
 import { isValidUuid, invalidateUserMembershipsCache } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 
-const ORG_ROLES = ["owner", "maintainer", "contributor", "viewer"] as const;
-
 /**
  * Zod validation schema for updating a member's role.
  */
 const updateMemberRoleSchema = z.object({
-  role: z.enum(ORG_ROLES),
+  role: orgRoleZodSchema,
 });
 
 /**

@@ -8,6 +8,7 @@ import {
   GitBranch,
   GitFork,
   Search,
+  ArrowRight,
   ArrowUpRight,
   Trash2,
   Radio,
@@ -81,8 +82,9 @@ function GitHubIcon({ className }: { className?: string }) {
 const REQUIRED_PERMISSIONS = [
   {
     name: "Repository Contents",
-    level: "Read-only",
-    purpose: "Constructs AST symbol trees, dependency graphs, and multi-file semantic maps.",
+    level: "Read & Write",
+    purpose:
+      "Reads code for analysis and pushes branches/commits for automated AI fixes (matches the GitHub App's registered Contents scope).",
     icon: FileCode2,
   },
   {
@@ -213,21 +215,23 @@ export function RepoConnectView({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const reducedMotion = useReducedMotion();
 
+  const [currentInstallationId, setCurrentInstallationId] = useState<string | null>(
+    githubInstallationId && githubInstallationId.trim().length > 0
+      ? githubInstallationId.trim()
+      : null
+  );
   const [availableRepos, setAvailableRepos] = useState<AvailableRepo[]>([]);
   const [activeRepos, setActiveRepos] = useState<Repo[]>([]);
   const [isLoadingAvailable, setIsLoadingAvailable] = useState<boolean>(
-    Boolean(githubInstallationId && githubInstallationId.trim().length > 0 && canManage)
+    Boolean(currentInstallationId && canManage)
   );
-  const [isLoadingActive, setIsLoadingActive] = useState<boolean>(
-    Boolean(githubInstallationId && githubInstallationId.trim().length > 0)
-  );
+  const [isLoadingActive, setIsLoadingActive] = useState<boolean>(Boolean(currentInstallationId));
   const [availableError, setAvailableError] = useState<string | null>(null);
-  const [isAppNotConnected, setIsAppNotConnected] = useState<boolean>(
-    !githubInstallationId || githubInstallationId.trim().length === 0
-  );
+  const [isAppNotConnected, setIsAppNotConnected] = useState<boolean>(!currentInstallationId);
 
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [activeTab, setActiveTab] = useState<RepositoryTab>("active");
+  const [hasAutoSwitchedTab, setHasAutoSwitchedTab] = useState<boolean>(false);
   const [activatingRepoId, setActivatingRepoId] = useState<number | string | null>(null);
   const [deactivatingRepo, setDeactivatingRepo] = useState<Repo | null>(null);
   const [isDeactivating, setIsDeactivating] = useState<boolean>(false);
@@ -235,6 +239,36 @@ export function RepoConnectView({
   const [showPermissions, setShowPermissions] = useState<boolean>(false);
   const [isConnecting, setIsConnecting] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<boolean>(false);
+
+  // Sync prop changes into currentInstallationId
+  useEffect(() => {
+    if (githubInstallationId && githubInstallationId.trim().length > 0) {
+      setCurrentInstallationId(githubInstallationId.trim());
+      setIsAppNotConnected(false);
+    } else if (githubInstallationId === null) {
+      setCurrentInstallationId(null);
+      setIsAppNotConnected(true);
+    }
+  }, [githubInstallationId]);
+
+  // Support ?tab=available in URL search params (e.g. after OAuth / installation callback redirect)
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("tab") === "available") {
+        setActiveTab("available");
+        setHasAutoSwitchedTab(true);
+      }
+    }
+  }, []);
+
+  // When available repos load, if active repos count is 0 and available repos exist, switch to available tab once
+  useEffect(() => {
+    if (!hasAutoSwitchedTab && activeRepos.length === 0 && availableRepos.length > 0) {
+      setActiveTab("available");
+      setHasAutoSwitchedTab(true);
+    }
+  }, [hasAutoSwitchedTab, activeRepos.length, availableRepos.length]);
 
   // ── Keyboard shortcut: "/" or "Cmd+K" to focus search ─────────────────────
   useEffect(() => {
@@ -257,6 +291,28 @@ export function RepoConnectView({
 
   // ── Data Fetching ──────────────────────────────────────────────────────────
 
+  const refreshOrgStatus = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/orgs/${orgId}`, {
+        method: "GET",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (res.ok) {
+        const orgData = await res.json();
+        const instId = orgData.githubInstallationId?.trim() || null;
+        setCurrentInstallationId(instId);
+        setIsAppNotConnected(!instId);
+        if (instId) {
+          setIsConnecting(false);
+        }
+        return instId;
+      }
+    } catch (err) {
+      console.error("Failed to check organization status:", err);
+    }
+    return currentInstallationId;
+  }, [orgId, currentInstallationId]);
+
   const fetchActiveRepos = useCallback(
     async (isSilent = false) => {
       if (!isSilent) setIsLoadingActive(true);
@@ -269,6 +325,10 @@ export function RepoConnectView({
           const data: Repo[] = await res.json();
           setActiveRepos(data);
           setLastSyncedAt(new Date());
+          if (data.length > 0) {
+            setIsAppNotConnected(false);
+            setIsConnecting(false);
+          }
         }
       } catch (err) {
         console.error("Failed to fetch active repositories:", err);
@@ -280,15 +340,10 @@ export function RepoConnectView({
   );
 
   const fetchAvailableRepos = useCallback(
-    async (isSilent = false) => {
+    async (isSilent = false, _overrideInstallationId?: string | null) => {
       if (!isSilent) setIsLoadingAvailable(true);
       setAvailableError(null);
 
-      if (!githubInstallationId || githubInstallationId.trim().length === 0) {
-        setIsAppNotConnected(true);
-        setIsLoadingAvailable(false);
-        return;
-      }
       if (!canManage) {
         setIsLoadingAvailable(false);
         return;
@@ -300,11 +355,18 @@ export function RepoConnectView({
           headers: { "Content-Type": "application/json" },
         });
 
-        if (res.status === 400) {
+        if (res.status === 400 || res.status === 404) {
           const body = await res.json().catch(() => ({}));
-          if (body.error && String(body.error).toLowerCase().includes("github app not connected")) {
+          const errText = String(body.error || body.details || "").toLowerCase();
+          if (
+            errText.includes("github app not connected") ||
+            errText.includes("not found") ||
+            errText.includes("revoked")
+          ) {
             setIsAppNotConnected(true);
+            setCurrentInstallationId(null);
             setAvailableRepos([]);
+            setIsConnecting(false);
             return;
           }
         }
@@ -313,20 +375,34 @@ export function RepoConnectView({
           const data: AvailableRepo[] = await res.json();
           setAvailableRepos(data);
           setIsAppNotConnected(false);
+          setAvailableError(null);
+          setIsConnecting(false);
+          // Sync org status to pick up any reconciled installation ID
+          void refreshOrgStatus();
         } else {
           const errorData = await res.json().catch(() => ({}));
           setAvailableError(
             errorData.error || "Failed to load available repositories from GitHub."
           );
+          setIsConnecting(false);
         }
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : "Network error fetching repositories";
         setAvailableError(message);
+        setIsConnecting(false);
       } finally {
         if (!isSilent) setIsLoadingAvailable(false);
       }
     },
-    [orgId, githubInstallationId, canManage]
+    [orgId, canManage, refreshOrgStatus]
+  );
+
+  const refreshAll = useCallback(
+    async (isSilent = false) => {
+      const freshInstId = await refreshOrgStatus();
+      await Promise.all([fetchActiveRepos(isSilent), fetchAvailableRepos(isSilent, freshInstId)]);
+    },
+    [refreshOrgStatus, fetchActiveRepos, fetchAvailableRepos]
   );
 
   useEffect(() => {
@@ -334,12 +410,50 @@ export function RepoConnectView({
     fetchAvailableRepos(false);
   }, [fetchActiveRepos, fetchAvailableRepos]);
 
+  // Telemetry heartbeat and auto-polling
   useEffect(() => {
     const interval = setInterval(() => {
       fetchActiveRepos(true);
+      if (
+        activeTab === "available" ||
+        activeRepos.length === 0 ||
+        isConnecting ||
+        isAppNotConnected
+      ) {
+        fetchAvailableRepos(true);
+        if (isConnecting || isAppNotConnected) {
+          void refreshOrgStatus();
+        }
+      }
     }, pollingIntervalMs);
     return () => clearInterval(interval);
-  }, [fetchActiveRepos, pollingIntervalMs]);
+  }, [
+    fetchActiveRepos,
+    fetchAvailableRepos,
+    refreshOrgStatus,
+    activeTab,
+    activeRepos.length,
+    isConnecting,
+    isAppNotConnected,
+    pollingIntervalMs,
+  ]);
+
+  // Window focus and visibility change auto-refresh (e.g. returning from GitHub App install tab)
+  useEffect(() => {
+    const handleFocusOrVisibility = () => {
+      if (document.visibilityState === "visible") {
+        setIsConnecting(false);
+        void refreshAll(true);
+      }
+    };
+
+    window.addEventListener("focus", handleFocusOrVisibility);
+    document.addEventListener("visibilitychange", handleFocusOrVisibility);
+    return () => {
+      window.removeEventListener("focus", handleFocusOrVisibility);
+      document.removeEventListener("visibilitychange", handleFocusOrVisibility);
+    };
+  }, [refreshAll]);
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
@@ -426,15 +540,25 @@ export function RepoConnectView({
   };
 
   const handleCopyInstallationId = () => {
-    if (!githubInstallationId) return;
-    navigator.clipboard.writeText(githubInstallationId);
+    const instId = currentInstallationId || githubInstallationId;
+    if (!instId) return;
+    navigator.clipboard.writeText(instId);
     setCopiedId(true);
     toastManager.add({
       title: "Copied to clipboard",
-      description: `Installation ID ${githubInstallationId} copied.`,
+      description: `Installation ID ${instId} copied.`,
       type: "success",
     });
     setTimeout(() => setCopiedId(false), 2000);
+  };
+
+  const handleConnectClick = () => {
+    if (githubAppSlug) {
+      setIsConnecting(true);
+      setTimeout(() => {
+        setIsConnecting(false);
+      }, 30000);
+    }
   };
 
   // ── Computed Values ────────────────────────────────────────────────────────
@@ -475,11 +599,13 @@ export function RepoConnectView({
     );
   }, [unactivatedAvailableRepos, searchQuery]);
 
-  const connectGitHubUrl = githubAppSlug
-    ? `https://github.com/apps/${githubAppSlug}/installations/new?state=${orgId}`
-    : `/dashboard/${orgSlug}/settings`;
+  const isConnected = !isAppNotConnected && Boolean(currentInstallationId || githubInstallationId);
 
-  const isConnected = !isAppNotConnected && Boolean(githubInstallationId);
+  const connectGitHubUrl = githubAppSlug
+    ? isConnected && (currentInstallationId || githubInstallationId)
+      ? `https://github.com/settings/installations/${currentInstallationId || githubInstallationId}`
+      : `https://github.com/apps/${githubAppSlug}/installations/new?state=${orgId}`
+    : `/dashboard/${orgSlug}/settings`;
   const activeCount = activeRepos.length;
   const indexingCount = activeRepos.filter((r) => r.ingestionStatus === "indexing").length;
   const readyCount = activeRepos.filter((r) => r.ingestionStatus === "ready").length;
@@ -586,8 +712,7 @@ export function RepoConnectView({
             <button
               type="button"
               onClick={() => {
-                fetchActiveRepos(false);
-                fetchAvailableRepos(false);
+                void refreshAll(false);
               }}
               disabled={isLoadingActive || isLoadingAvailable}
               title="Refresh repository telemetry"
@@ -681,7 +806,7 @@ export function RepoConnectView({
                   )}
 
                   {/* Copyable Installation ID Chip */}
-                  {isConnected && githubInstallationId && (
+                  {isConnected && (currentInstallationId || githubInstallationId) && (
                     <button
                       type="button"
                       onClick={handleCopyInstallationId}
@@ -693,7 +818,7 @@ export function RepoConnectView({
                       ) : (
                         <Copy className="size-2.5 text-zinc-400 group-hover:text-zinc-600 dark:group-hover:text-zinc-300 transition-colors" />
                       )}
-                      <span>ID: {githubInstallationId}</span>
+                      <span>{`ID: ${currentInstallationId || githubInstallationId}`}</span>
                     </button>
                   )}
                 </div>
@@ -713,9 +838,7 @@ export function RepoConnectView({
                   href={connectGitHubUrl}
                   target={githubAppSlug ? "_blank" : "_self"}
                   rel={githubAppSlug ? "noopener noreferrer" : undefined}
-                  onClick={() => {
-                    if (githubAppSlug) setIsConnecting(true);
-                  }}
+                  onClick={handleConnectClick}
                   className="group relative flex h-10 items-center gap-2 overflow-hidden rounded-xl bg-zinc-900 px-4 text-xs font-semibold text-white shadow-xs transition-all duration-150 hover:bg-zinc-800 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 active:scale-[0.985] dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
                   data-testid="connect-github-cta"
                 >
@@ -777,9 +900,7 @@ export function RepoConnectView({
                 href={connectGitHubUrl}
                 target={githubAppSlug ? "_blank" : "_self"}
                 rel={githubAppSlug ? "noopener noreferrer" : undefined}
-                onClick={() => {
-                  if (githubAppSlug) setIsConnecting(true);
-                }}
+                onClick={handleConnectClick}
                 className="sm:hidden group relative flex h-9 w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-zinc-900 px-4 text-xs font-semibold text-white shadow-xs transition-all hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
                 data-testid="connect-github-cta-mobile"
               >
@@ -1021,6 +1142,8 @@ export function RepoConnectView({
                 orgSlug={orgSlug}
                 onDisconnect={setDeactivatingRepo}
                 searchQuery={searchQuery}
+                availableCount={unactivatedAvailableRepos.length}
+                onSwitchToAvailable={() => setActiveTab("available")}
               />
             ) : (
               <AvailableReposTable
@@ -1033,6 +1156,8 @@ export function RepoConnectView({
                 searchQuery={searchQuery}
                 onActivate={handleActivateRepo}
                 onRetry={() => fetchAvailableRepos(false)}
+                activeCount={activeRepos.length}
+                connectGitHubUrl={connectGitHubUrl}
               />
             )}
           </div>
@@ -1126,7 +1251,7 @@ export function RepoConnectView({
 // Sub-component: Active Repos Table
 // ─────────────────────────────────────────────────────────────────────────────
 
-interface ActiveReposTableProps {
+export interface ActiveReposTableProps {
   repos: Repo[];
   isLoading: boolean;
   isConnected: boolean;
@@ -1134,9 +1259,11 @@ interface ActiveReposTableProps {
   orgSlug: string;
   onDisconnect: (repo: Repo) => void;
   searchQuery: string;
+  availableCount?: number;
+  onSwitchToAvailable?: () => void;
 }
 
-function ActiveReposTable({
+export function ActiveReposTable({
   repos,
   isLoading,
   isConnected,
@@ -1144,6 +1271,8 @@ function ActiveReposTable({
   orgSlug,
   onDisconnect,
   searchQuery,
+  availableCount,
+  onSwitchToAvailable,
 }: ActiveReposTableProps) {
   if (isLoading) {
     return (
@@ -1184,6 +1313,21 @@ function ActiveReposTable({
             ? "Switch to the Available tab to activate your first repository for multi-agent ingestion."
             : "Grant access to your repositories to enable autonomous AST indexing and code triage."}
         </p>
+        {isConnected && (availableCount ?? 0) > 0 && onSwitchToAvailable && (
+          <div className="mt-4 flex justify-center">
+            <Button
+              size="sm"
+              variant="default"
+              onClick={onSwitchToAvailable}
+              className="gap-1.5 rounded-xl font-medium"
+              data-testid="switch-to-available-btn"
+            >
+              <GitFork className="size-3.5" />
+              <span>{`View Available Repositories (${availableCount})`}</span>
+              <ArrowRight className="size-3.5" />
+            </Button>
+          </div>
+        )}
       </div>
     );
   }
@@ -1272,7 +1416,7 @@ function ActiveReposTable({
 // Sub-component: Available Repos Table
 // ─────────────────────────────────────────────────────────────────────────────
 
-interface AvailableReposTableProps {
+export interface AvailableReposTableProps {
   repos: AvailableRepo[];
   isLoading: boolean;
   canManage: boolean;
@@ -1282,9 +1426,11 @@ interface AvailableReposTableProps {
   searchQuery: string;
   onActivate: (repo: AvailableRepo) => void;
   onRetry: () => void;
+  activeCount?: number;
+  connectGitHubUrl?: string;
 }
 
-function AvailableReposTable({
+export function AvailableReposTable({
   repos,
   isLoading,
   canManage,
@@ -1294,6 +1440,8 @@ function AvailableReposTable({
   searchQuery,
   onActivate,
   onRetry,
+  activeCount,
+  connectGitHubUrl,
 }: AvailableReposTableProps) {
   if (!canManage) {
     return (
@@ -1336,6 +1484,36 @@ function AvailableReposTable({
   }
 
   if (unactivatedCount === 0) {
+    if ((activeCount ?? 0) === 0) {
+      return (
+        <div className="py-16 text-center" data-testid="no-repos-found-notice">
+          <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400">
+            <AlertCircle className="size-6" />
+          </div>
+          <p className="font-sans text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+            No repositories found
+          </p>
+          <p className="mt-1 font-sans text-xs text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto leading-relaxed">
+            Ensure your GitHub App installation has been granted access to repositories in your
+            GitHub settings.
+          </p>
+          {connectGitHubUrl && (
+            <div className="mt-4 flex justify-center">
+              <a
+                href={connectGitHubUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 hover:text-blue-500 dark:text-blue-400"
+              >
+                <span>Configure in GitHub</span>
+                <ArrowUpRight className="size-3" />
+              </a>
+            </div>
+          )}
+        </div>
+      );
+    }
+
     return (
       <div className="py-16 text-center" data-testid="all-activated-notice">
         <div className="mx-auto mb-3 flex size-12 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 shadow-[0_0_20px_rgba(16,185,129,0.15)]">

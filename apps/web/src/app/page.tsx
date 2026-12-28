@@ -2,23 +2,28 @@ import type { Metadata } from "next";
 import { Hero } from "@/components/landing/hero";
 import { Nav } from "@/components/landing/nav";
 import { Footer } from "@/components/landing/footer";
-import { Features } from "@/components/landing/features";
-import { HowItWorks } from "@/components/landing/how-it-works";
-import { PricingTeaser } from "@/components/landing/pricing-teaser";
-import { Faq } from "@/components/landing/faq";
-import { FinalCta } from "@/components/landing/final-cta";
+import { CredibilityBar } from "@/components/landing/credibility-bar";
+import { ProblemFraming } from "@/components/landing/problem-framing";
+import { CoreMechanics } from "@/components/landing/core-mechanics";
+import { GovernanceLoop } from "@/components/landing/governance-loop";
+import { PolicyShowcase } from "@/components/landing/policy-showcase";
+import { Differentiation } from "@/components/landing/differentiation-v2";
+import { SocialProof } from "@/components/landing/social-proof";
+import { PricingSection } from "@/components/landing/pricing-section";
+import { FaqSection } from "@/components/landing/faq-section";
+import { FinalCtaSection } from "@/components/landing/final-cta-section";
 
 export const dynamic = "force-static";
 export const revalidate = 3600;
 
 export const metadata: Metadata = {
-  title: "DevOrbyx — Ship Software with Agents, Kept on Rails",
+  title: "DevOrbyx — AI Agents Write Code. Your Team Writes the Rules.",
   description:
-    "Deterministic AI reviews, human-in-the-loop gates, BYOK, and ephemeral sandboxes — one platform for AI coding agents to do real engineering work.",
+    "Define who can dispatch agents, what code they can touch, and what they can spend — the governance and trust layer for AI coding agents.",
   openGraph: {
-    title: "DevOrbyx — Ship Software with Agents, Kept on Rails",
+    title: "DevOrbyx — AI Agents Write Code. Your Team Writes the Rules.",
     description:
-      "Deterministic AI reviews, human-in-the-loop gates, BYOK, and ephemeral sandboxes.",
+      "Define who can dispatch agents, what code they can touch, and what they can spend.",
     type: "website",
     siteName: "DevOrbyx",
     images: [
@@ -26,15 +31,15 @@ export const metadata: Metadata = {
         url: "/images/hero-beams.jpg",
         width: 1200,
         height: 630,
-        alt: "DevOrbyx — Ship Software with Agents, Kept on Rails",
+        alt: "DevOrbyx — AI Agents Write Code. Your Team Writes the Rules.",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "DevOrbyx — Ship Software with Agents, Kept on Rails",
+    title: "DevOrbyx — AI Agents Write Code. Your Team Writes the Rules.",
     description:
-      "Deterministic AI reviews, human-in-the-loop gates, BYOK, and ephemeral sandboxes.",
+      "Define who can dispatch agents, what code they can touch, and what they can spend.",
     images: ["/images/hero-beams.jpg"],
   },
 };
@@ -43,13 +48,18 @@ export default function HomePage() {
   return (
     <>
       <Nav />
-      <main className="bg-[#0d0b0f] text-white">
+      <main className="bg-ink text-white selection:bg-emerald-500/30">
         <Hero />
-        <Features />
-        <HowItWorks />
-        <PricingTeaser />
-        <Faq />
-        <FinalCta />
+        <CredibilityBar />
+        <ProblemFraming />
+        <CoreMechanics />
+        <GovernanceLoop />
+        <PolicyShowcase />
+        <Differentiation />
+        <SocialProof />
+        <PricingSection />
+        <FaqSection />
+        <FinalCtaSection />
       </main>
       <Footer />
     </>

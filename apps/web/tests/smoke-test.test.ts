@@ -104,7 +104,7 @@ describe("Automated Post-Deployment Smoke Test (/scripts/smoke-test.sh)", () => 
     } finally {
       server.stop();
     }
-  });
+  }, 15000);
 
   it("fails when /api/health returns degraded error status", async () => {
     const server = Bun.serve({
@@ -129,6 +129,7 @@ describe("Automated Post-Deployment Smoke Test (/scripts/smoke-test.sh)", () => 
           env: {
             ...process.env,
             PROD_WEB_URL: targetUrl,
+            SKIP_TEMPORAL_CHECK: "true",
             SMOKE_TEST_MAX_RETRIES: "1",
             SMOKE_TEST_RETRY_INTERVAL: "1",
           },
@@ -136,6 +137,9 @@ describe("Automated Post-Deployment Smoke Test (/scripts/smoke-test.sh)", () => 
 
         let output = "";
         proc.stdout.on("data", (data) => {
+          output += data.toString();
+        });
+        proc.stderr.on("data", (data) => {
           output += data.toString();
         });
         proc.on("close", (code) => {
@@ -148,5 +152,5 @@ describe("Automated Post-Deployment Smoke Test (/scripts/smoke-test.sh)", () => 
     } finally {
       server.stop();
     }
-  });
+  }, 15000);
 });

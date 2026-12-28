@@ -1,4 +1,4 @@
-import { SignJWT, jwtVerify } from "jose";
+import { SignJWT } from "jose";
 
 const TOKEN_TTL_SECONDS = 300;
 
@@ -21,18 +21,6 @@ export async function signRunEventsToken(claims: SseTokenClaims): Promise<string
     .setIssuedAt()
     .setExpirationTime(`${TOKEN_TTL_SECONDS}s`)
     .sign(secretKey());
-}
-
-export async function verifyRunEventsToken(token: string): Promise<SseTokenClaims | null> {
-  try {
-    const { payload } = await jwtVerify(token, secretKey());
-    if (typeof payload.runId !== "string" || typeof payload.orgId !== "string") {
-      return null;
-    }
-    return { runId: payload.runId, orgId: payload.orgId };
-  } catch {
-    return null;
-  }
 }
 
 export function relayEventsUrl(relayBase: string, runId: string, token: string): string {

@@ -98,6 +98,7 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
       branchName: runs.branchName,
       prUrl: runs.prUrl,
       prNumber: runs.prNumber,
+      previewUrl: runs.previewUrl,
       preflightReview: runs.preflightReview,
     })
     .from(runs)

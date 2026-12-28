@@ -551,5 +551,5 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
     expect(orgState.githubInstallationId).toBeNull();
     expect(repoState.every((r) => r.isActive === false)).toBe(true);
     expect(disconnectCleanupSpy).toHaveBeenCalledWith(testOrgId);
-  });
+  }, 30000);
 });

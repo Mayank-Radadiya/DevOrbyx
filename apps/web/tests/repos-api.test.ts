@@ -13,6 +13,7 @@ import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
 import * as githubLib from "../src/lib/github";
 import * as installationModule from "../src/lib/webhooks/installation";
+import * as resolverModule from "../src/lib/github/installation-resolver";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -143,19 +144,23 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       let callCount = 0;
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
-          where: () => ({
-            limit: () => {
-              callCount++;
-              if (callCount === 1) {
-                return Promise.resolve([{ orgId: testOrgId, role: "owner" }]);
-              }
-              if (callCount === 2) {
-                return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
-              }
-              // Third select: already-activated repos (none active in this scenario)
-              return Promise.resolve([]);
-            },
-          }),
+          // where() itself is awaitable: the available route issues this
+          // query with no trailing .limit().
+          where: () => {
+            callCount++;
+            let rows: Array<Record<string, unknown>>;
+            if (callCount === 1) {
+              rows = [{ orgId: testOrgId, role: "owner" }];
+            } else if (callCount === 2) {
+              rows = [{ id: testOrgId, githubInstallationId: "12345678" }];
+            } else {
+              // Third select: already-activated repos (none active here)
+              rows = [];
+            }
+            const chain: any = Promise.resolve(rows);
+            chain.limit = () => Promise.resolve(rows);
+            return chain;
+          },
         }),
       })) as any);
 
@@ -211,19 +216,23 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       let callCount = 0;
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
         from: () => ({
-          where: () => ({
-            limit: () => {
-              callCount++;
-              if (callCount === 1) {
-                return Promise.resolve([{ orgId: testOrgId, role: "owner" }]);
-              }
-              if (callCount === 2) {
-                return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
-              }
+          // where() itself is awaitable: the available route issues this
+          // query with no trailing .limit().
+          where: () => {
+            callCount++;
+            let rows: Array<Record<string, unknown>>;
+            if (callCount === 1) {
+              rows = [{ orgId: testOrgId, role: "owner" }];
+            } else if (callCount === 2) {
+              rows = [{ id: testOrgId, githubInstallationId: "12345678" }];
+            } else {
               // Third select: repos already activated for this org
-              return Promise.resolve([{ githubRepoId: "101" }]);
-            },
-          }),
+              rows = [{ githubRepoId: "101" }];
+            }
+            const chain: any = Promise.resolve(rows);
+            chain.limit = () => Promise.resolve(rows);
+            return chain;
+          },
         }),
       })) as any);
 
@@ -260,6 +269,142 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
         expect(data[0].full_name).toBe("acme/api-service");
       } finally {
         selectSpy.mockRestore();
+        octokitSpy.mockRestore();
+      }
+    });
+
+    it("clears stale installation ID and returns 400 when GitHub returns 404 Not Found", async () => {
+      let callCount = 0;
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => {
+            callCount++;
+            let rows: Array<Record<string, unknown>>;
+            if (callCount === 1) {
+              rows = [{ orgId: testOrgId, role: "owner" }];
+            } else {
+              rows = [{ id: testOrgId, githubInstallationId: "stale-installation-999" }];
+            }
+            const chain: any = Promise.resolve(rows);
+            chain.limit = () => Promise.resolve(rows);
+            return chain;
+          },
+        }),
+      })) as any);
+
+      let updatedValues: any = null;
+      const updateSpy = spyOn(db, "update").mockImplementation((() => ({
+        set: (vals: any) => {
+          updatedValues = vals;
+          return {
+            where: () => Promise.resolve([]),
+          };
+        },
+      })) as any);
+
+      const octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockReturnValue({
+        paginate: async () => {
+          const err: any = new Error("Not Found");
+          err.status = 404;
+          throw err;
+        },
+        rest: {
+          apps: {
+            listReposAccessibleToInstallation: () => {},
+          },
+        },
+      } as any);
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos/available`);
+        const res = await getAvailableRepos(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+
+        expect(res.status).toBe(400);
+        const data = await res.json();
+        expect(data.error).toContain("GitHub App not connected");
+        expect(updatedValues?.githubInstallationId).toBeNull();
+      } finally {
+        selectSpy.mockRestore();
+        updateSpy.mockRestore();
+        octokitSpy.mockRestore();
+      }
+    });
+
+    it("automatically reconciles and returns available repos when active GitHub App installation is discovered", async () => {
+      let callCount = 0;
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => {
+            callCount++;
+            let rows: Array<Record<string, unknown>>;
+            if (callCount === 1) {
+              rows = [{ orgId: testOrgId, role: "owner" }];
+            } else if (callCount === 2) {
+              rows = [
+                {
+                  id: testOrgId,
+                  slug: "test-slug",
+                  name: "Test Org",
+                  githubInstallationId: "stale-111",
+                },
+              ];
+            } else {
+              rows = [];
+            }
+            const chain: any = Promise.resolve(rows);
+            chain.limit = () => Promise.resolve(rows);
+            return chain;
+          },
+        }),
+      })) as any);
+
+      const resolverSpy = spyOn(resolverModule, "resolveActiveInstallation").mockResolvedValue(
+        "reconciled-inst-222"
+      );
+
+      const octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockImplementation(((
+        instId: string | number
+      ) => {
+        return {
+          paginate: async () => {
+            if (String(instId) === "stale-111") {
+              const err: any = new Error("Not Found");
+              err.status = 404;
+              throw err;
+            }
+            return [
+              {
+                id: 501,
+                full_name: "test-user/reconciled-repo",
+                default_branch: "main",
+              },
+            ];
+          },
+          rest: {
+            apps: {
+              listReposAccessibleToInstallation: () => {},
+            },
+          },
+        } as any;
+      }) as any);
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos/available`);
+        const res = await getAvailableRepos(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(Array.isArray(data)).toBe(true);
+        expect(data.length).toBe(1);
+        expect(data[0].full_name).toBe("test-user/reconciled-repo");
+        expect(resolverSpy).toHaveBeenCalled();
+      } finally {
+        selectSpy.mockRestore();
+        resolverSpy.mockRestore();
         octokitSpy.mockRestore();
       }
     });
@@ -382,6 +527,64 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
       }
     });
 
+    it("Cross-Org Guard: returns 409 Conflict if repo is already connected to another org", async () => {
+      let selectCount = 0;
+      const selectSpy = spyOn(db, "select").mockImplementation((() => ({
+        from: () => ({
+          where: () => ({
+            limit: () => {
+              selectCount++;
+              if (selectCount === 1) {
+                return Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]);
+              }
+              if (selectCount === 2) {
+                return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
+              }
+              // A different org already owns this github_repo_id
+              return Promise.resolve([{ id: "other-repo-row", orgId: testOtherOrgId }]);
+            },
+          }),
+        }),
+      })) as any);
+
+      const octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockReturnValue({
+        paginate: async () => [{ id: 987654, full_name: "acme/awesome-service" }],
+        rest: {
+          apps: {
+            listReposAccessibleToInstallation: () => {},
+          },
+        },
+      } as any);
+
+      const insertSpy = spyOn(db, "insert").mockImplementation((() => {
+        throw new Error("insert must not run on cross-org conflict");
+      }) as any);
+
+      try {
+        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/repos`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            github_repo_id: 987654,
+            full_name: "acme/awesome-service",
+            default_branch: "main",
+          }),
+        });
+
+        const res = await activateRepoPost(req, {
+          params: Promise.resolve({ orgId: testOrgId }),
+        });
+
+        expect(res.status).toBe(409);
+        const data = await res.json();
+        expect(data.error).toContain("different organization");
+      } finally {
+        selectSpy.mockRestore();
+        octokitSpy.mockRestore();
+        insertSpy.mockRestore();
+      }
+    });
+
     it("successfully activates a verified repository with ingestion_status 'pending'", async () => {
       let selectCount = 0;
       const selectSpy = spyOn(db, "select").mockImplementation((() => ({
@@ -392,7 +595,12 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
               if (selectCount === 1) {
                 return Promise.resolve([{ orgId: testOrgId, role: "maintainer" }]);
               }
-              return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
+              if (selectCount === 2) {
+                return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
+              }
+              // Cross-org guard (select 3) + existing-repo lookup (select 4):
+              // no other org owns this github_repo_id, no existing row.
+              return Promise.resolve([]);
             },
           }),
         }),
@@ -469,7 +677,12 @@ describe("Task 47: Repository Listing, Activation, and Deactivation API Suite", 
               if (selectCount === 1) {
                 return Promise.resolve([{ orgId: testOrgId, role: "owner" }]);
               }
-              return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
+              if (selectCount === 2) {
+                return Promise.resolve([{ id: testOrgId, githubInstallationId: "12345678" }]);
+              }
+              // Cross-org guard (select 3) + existing-repo lookup (select 4):
+              // no other org owns this github_repo_id, no existing row.
+              return Promise.resolve([]);
             },
           }),
         }),

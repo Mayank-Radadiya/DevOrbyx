@@ -67,6 +67,8 @@ interface CachedTokenEntry {
 
 const octokitClientCache = new Map<number, CachedOctokitEntry>();
 const installationTokenCache = new Map<number, CachedTokenEntry>();
+let cachedAppClient: Octokit | null = null;
+let cachedAppClientAppId: string | null = null;
 
 /**
  * Clears the in-memory Octokit and token caches.
@@ -75,6 +77,34 @@ const installationTokenCache = new Map<number, CachedTokenEntry>();
 export function clearInstallationOctokitCache(): void {
   octokitClientCache.clear();
   installationTokenCache.clear();
+  cachedAppClient = null;
+  cachedAppClientAppId = null;
+}
+
+/**
+ * Generates an authenticated Octokit client instance scoped to the GitHub App itself (JWT auth).
+ * Uses native createAppAuth strategy with appId and privateKey without an installationId.
+ * Ephemeral scope & zero disk I/O.
+ */
+export function getAppOctokit(): Octokit {
+  const appId = getGitHubAppId();
+  const privateKey = getGitHubAppPrivateKey();
+
+  if (cachedAppClient && cachedAppClientAppId === appId) {
+    return cachedAppClient;
+  }
+
+  const client = new Octokit({
+    authStrategy: createAppAuth,
+    auth: {
+      appId,
+      privateKey,
+    },
+  });
+
+  cachedAppClient = client;
+  cachedAppClientAppId = appId;
+  return client;
 }
 
 /**

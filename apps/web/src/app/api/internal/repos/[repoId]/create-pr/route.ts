@@ -161,6 +161,27 @@ export async function POST(req: Request) {
       base: row.defaultBranch,
     });
 
+    // Tasks 160-161: provision isolated preview, persist URL, surface in PR comment.
+    try {
+      const { provisionPreview } = await import("@/lib/preview");
+      const { url } = await provisionPreview(body.runId, body.branchName);
+      await db
+        .update(runs)
+        .set({ prUrl: pr.data.html_url, prNumber: pr.data.number })
+        .where(eq(runs.id, body.runId));
+      await octokit.issues.createComment({
+        owner,
+        repo: name,
+        issue_number: pr.data.number,
+        body: `Preview: [click to test](${url})\n\nLive branch \`${body.branchName}\` — isolated preview, no prod secrets.`,
+      });
+    } catch {
+      await db
+        .update(runs)
+        .set({ prUrl: pr.data.html_url, prNumber: pr.data.number })
+        .where(eq(runs.id, body.runId));
+    }
+
     // Task 99: tag every agent PR with the `devorbit` label (create it when
     // the repo does not have it yet).
     try {

@@ -32,7 +32,7 @@
     "db:seed": "bun run --filter=@devorbyx/db db:seed",
     "db:studio": "bun run --filter=@devorbyx/db db:studio",
     "infra:up": "docker compose -f infra/docker-compose.yml up -d",
-    "infra:down": "docker compose -f infra/docker-compose.yml down",
+    "infra:down": "docker compose --profile '*' -f infra/docker-compose.yml down",
     "infra:logs": "docker compose -f infra/docker-compose.yml logs -f",
     "infra:ps": "docker compose -f infra/docker-compose.yml ps",
     "db:verify": "bash infra/scripts/verify-postgres.sh",

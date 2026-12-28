@@ -30,13 +30,19 @@ describe("landing hero", () => {
   it("hero keeps platform copy and CTAs", async () => {
     const { Hero } = await import("../src/components/landing/hero");
     const html = renderToString(React.createElement(Hero));
-    expect(html).toContain("Ship");
-    expect(html).toContain("software");
-    expect(html).toContain("with");
-    expect(html).toContain("agents");
-    expect(html).toContain("kept on rails.");
+    // StaggerLine emits one span per word, so the headline is only contiguous
+    // per-word in SSR output — assert the words, not the joined sentence.
+    for (const w of ["AI", "agents", "write", "code."]) {
+      expect(html).toContain(`>${w}</span>`);
+    }
+    expect(html).toContain("Your team writes the rules");
+    // The period is a separate amber span, so the sentence is not contiguous
+    // in SSR output. Assert the punctuation device too.
+    expect(html).toMatch(/not-italic">\.<\/span>/);
     expect(html).toContain("Start building");
-    expect(html).toContain("See how it works");
+    expect(html).toContain("Watch the governance loop");
+    expect(html).toContain('href="/sign-in"');
+    expect(html).toContain('href="/developers"');
   });
 });
 
@@ -44,7 +50,7 @@ describe("landing full page", () => {
   it("home renders nav hero footer", async () => {
     const { default: HomePage } = await import("../src/app/page");
     const html = renderToString(React.createElement(HomePage));
-    for (const s of ["Ship", "software", "Reviews", "Guardrails", "Analytics", "Start building"]) {
+    for (const s of ["code.", "Your team writes the rules", "Start building"]) {
       expect(html).toContain(s);
     }
   });

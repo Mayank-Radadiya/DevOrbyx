@@ -49,6 +49,7 @@ export interface RepoIssueRow {
   authorGithubUsername: string;
   labels: string[];
   aiTriage: IssueTriageData | null;
+  aiSolvability?: { score?: "high" | "medium" | "low"; reasoning?: string } | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -146,6 +147,7 @@ export function RepoIssuesView({
   const [difficultyFilter, setDifficultyFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [confidenceThreshold, setConfidenceThreshold] = useState("all");
+  const [solvabilityFilter, setSolvabilityFilter] = useState("all");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
@@ -173,6 +175,10 @@ export function RepoIssuesView({
           return false;
         }
       }
+      // Task 165: NULL (unscored) renders gracefully, excluded only when filtering.
+      if (solvabilityFilter !== "all" && issue.aiSolvability?.score !== solvabilityFilter) {
+        return false;
+      }
       return true;
     });
   }, [
@@ -183,6 +189,7 @@ export function RepoIssuesView({
     difficultyFilter,
     priorityFilter,
     confidenceThreshold,
+    solvabilityFilter,
   ]);
 
   return (
@@ -263,6 +270,17 @@ export function RepoIssuesView({
             ))}
           </SelectContent>
         </Select>
+        <Select value={solvabilityFilter} onValueChange={setSolvabilityFilter}>
+          <SelectTrigger className="w-[150px]" data-testid="solvability-filter">
+            <SelectValue placeholder="AI-solvable" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All solvability</SelectItem>
+            <SelectItem value="high">High</SelectItem>
+            <SelectItem value="medium">Medium</SelectItem>
+            <SelectItem value="low">Low</SelectItem>
+          </SelectContent>
+        </Select>
         <span className="ml-auto text-muted-foreground text-sm">
           {filtered.length} of {issues.length} issues
         </span>
@@ -319,6 +337,24 @@ export function RepoIssuesView({
                     <TableCell>
                       <div className="flex flex-wrap items-center gap-1">
                         <TriageBadges triage={triage} />
+                        {issue.aiSolvability?.score ? (
+                          <Badge
+                            data-testid="solvability-badge"
+                            variant={
+                              issue.aiSolvability.score === "high"
+                                ? "success"
+                                : issue.aiSolvability.score === "low"
+                                  ? "outline"
+                                  : "warning"
+                            }
+                          >
+                            AI:{issue.aiSolvability.score}
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" data-testid="solvability-badge">
+                            not scored
+                          </Badge>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell>

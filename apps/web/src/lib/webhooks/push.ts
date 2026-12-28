@@ -470,7 +470,24 @@ export async function handlePushEvent(
     };
   }
 
-  // 2. Default Branch Sync: Update database if GitHub default branch was renamed
+  // 2. Branch Filter: Strictly index pushes to the default branch.
+  // Checked BEFORE any default-branch sync so a push to a feature branch can
+  // never mutate repos.defaultBranch (Task 50: sync only when the push target
+  // actually matches the current default branch).
+  const targetDefaultBranchRef = `refs/heads/${repo.defaultBranch}`;
+  if (payload.ref !== targetDefaultBranchRef) {
+    console.log(
+      `Push event ignored: Push ref "${payload.ref}" is not the default branch "${targetDefaultBranchRef}".`
+    );
+    return {
+      status: "ignored",
+      reason: `Push to non-default branch (${payload.ref}) ignored. Only ${targetDefaultBranchRef} is indexed.`,
+      repoId: repo.id,
+    };
+  }
+
+  // 3. Default Branch Sync: Update database if GitHub default branch was renamed.
+  // Only reachable when payload.ref matched the stored default branch above.
   let currentDefaultBranch = repo.defaultBranch;
   if (payloadDefaultBranch && payloadDefaultBranch !== repo.defaultBranch) {
     try {
@@ -491,19 +508,6 @@ export async function handlePushEvent(
       // Non-fatal, fallback to payloadDefaultBranch
       currentDefaultBranch = payloadDefaultBranch;
     }
-  }
-
-  // 3. Branch Filter: Strictly index pushes to the default branch
-  const targetDefaultBranchRef = `refs/heads/${currentDefaultBranch}`;
-  if (payload.ref !== targetDefaultBranchRef) {
-    console.log(
-      `Push event ignored: Push ref "${payload.ref}" is not the default branch "${targetDefaultBranchRef}".`
-    );
-    return {
-      status: "ignored",
-      reason: `Push to non-default branch (${payload.ref}) ignored. Only ${targetDefaultBranchRef} is indexed.`,
-      repoId: repo.id,
-    };
   }
 
   // 4. Commits Check: Empty commits (tag pushes, branch creation, force push pointer move)
@@ -620,7 +624,7 @@ export async function handlePushEvent(
   // Fail-safe: dispatch failures must not fail the push event.
   if (
     isDocsDriftCandidate({
-      ref: payload.ref ?? targetDefaultBranchRef,
+      ref: payload.ref ?? `refs/heads/${currentDefaultBranch}`,
       defaultBranch: currentDefaultBranch,
       added: addedFiles,
       modified: modifiedFiles,

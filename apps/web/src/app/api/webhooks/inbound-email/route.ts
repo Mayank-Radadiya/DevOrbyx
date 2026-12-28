@@ -6,6 +6,19 @@ import { extractIntakeContext } from "@/lib/intake/extractor";
 
 export const dynamic = "force-dynamic";
 
+// Flood guard: per-sender cap (ponytail: in-memory, Redis if multi-instance).
+const INTAKE_RATE_LIMIT = 20;
+const INTAKE_RATE_WINDOW_MS = 60_000;
+const senderHits = new Map<string, number[]>();
+
+function isRateLimited(key: string): boolean {
+  const now = Date.now();
+  const hits = (senderHits.get(key) ?? []).filter((t) => now - t < INTAKE_RATE_WINDOW_MS);
+  hits.push(now);
+  senderHits.set(key, hits);
+  return hits.length > INTAKE_RATE_LIMIT;
+}
+
 /**
  * Extracts a normalized email address from raw "From" header values
  * like "Jane Doe <jane@company.com>" or "jane@company.com".
@@ -60,6 +73,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       { error: "Missing or unparseable sender email address" },
       { status: 400 }
     );
+  }
+
+  if (isRateLimited(senderEmail)) {
+    return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
   }
 
   const subject = String(emailData.subject || body.subject || "").trim();
@@ -138,6 +155,26 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   const targetOrgId = targetOrg.orgId;
+
+  // 3b. Dedup: Resend may retry the same message; skip repeat intake.
+  if (sourceMessageId) {
+    const [existing] = await readDb
+      .select({ id: intakeRecords.id, status: intakeRecords.status })
+      .from(intakeRecords)
+      .where(
+        and(
+          eq(intakeRecords.orgId, targetOrgId),
+          eq(intakeRecords.sourceMessageId, String(sourceMessageId))
+        )
+      )
+      .limit(1);
+    if (existing) {
+      return NextResponse.json(
+        { status: "duplicate", recordId: existing.id, recordStatus: existing.status },
+        { status: 200 }
+      );
+    }
+  }
 
   // 4. Query active repositories strictly scoped to this organization (Tenant Isolation)
   const availableRepos = await readDb

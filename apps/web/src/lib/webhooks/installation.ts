@@ -171,14 +171,16 @@ export async function handleInstallationEvent(
         })
         .where(eq(orgs.id, org.id));
 
-      // Deactivate all repositories belonging to this org
+      // Deactivate all repositories belonging to this org.
+      // Scoped to isActive=true so a redelivered deleted event enqueues each
+      // repo's cleanup job exactly once (idempotent on redelivery).
       const deactivatedRepos = await db
         .update(repos)
         .set({
           isActive: false,
           updatedAt: new Date(),
         })
-        .where(eq(repos.orgId, org.id))
+        .where(and(eq(repos.orgId, org.id), eq(repos.isActive, true)))
         .returning();
 
       // Enqueue repo cleanup workflow for each affected repo (Task 146)
@@ -231,6 +233,27 @@ export async function handleInstallationEvent(
           typeof repoItem.default_branch === "string" && repoItem.default_branch.trim().length > 0
             ? repoItem.default_branch.trim()
             : "main";
+
+        // Cross-org guard: github_repo_id is globally unique — never steal a
+        // row owned by another org via upsert.
+        const [existing] = await db
+          .select({ id: repos.id, orgId: repos.orgId, isActive: repos.isActive })
+          .from(repos)
+          .where(eq(repos.githubRepoId, githubRepoId))
+          .limit(1);
+
+        if (existing && existing.orgId !== org.id) {
+          console.warn(
+            `repositories_added skipped: repo ${fullName} (${githubRepoId}) already connected to another org.`
+          );
+          continue;
+        }
+
+        // Idempotent redelivery: already-active rows keep their ingestion
+        // status — a redelivered added event must not flip ready → pending.
+        if (existing && existing.isActive) {
+          continue;
+        }
 
         await db
           .insert(repos)

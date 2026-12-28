@@ -8,7 +8,7 @@
     "start": "next start -p 3000",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "bun test",
+    "test": "bun test --isolate",
     "db:generate": "bun run --filter=@devorbyx/db db:generate",
     "db:migrate": "bun run --filter=@devorbyx/db db:migrate",
     "db:seed": "bun run --filter=@devorbyx/db db:seed",

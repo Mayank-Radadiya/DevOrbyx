@@ -72,6 +72,7 @@ export interface RunDetail {
   branchName: string | null;
   prUrl?: string | null;
   prNumber?: number | null;
+  previewUrl?: string | null;
 }
 
 interface RunReviewViewProps {
@@ -410,6 +411,17 @@ export function RunReviewView({
             className="text-xs font-mono text-primary underline-offset-2 hover:underline"
           >
             PR#{run.prNumber ?? "?"} ↗
+          </a>
+        )}
+        {run.previewUrl && (
+          <a
+            href={run.previewUrl}
+            target="_blank"
+            rel="noreferrer"
+            data-testid="run-preview-link"
+            className="text-xs font-mono text-primary underline-offset-2 hover:underline"
+          >
+            Preview: [click to test] ↗
           </a>
         )}
       </div>

@@ -325,14 +325,24 @@ async def test_negotiation_fetch_diff_then_publish_review():
 
 @pytest.mark.asyncio
 async def test_preview_provisioning_blocker():
-    pytest.skip("BLOCKER: no PR preview environment handler exists to integration-test")
+    pytest.skip(
+        "web-slice covered (apps/web preview-env.test.ts + phase2-apis.test.ts "
+        "PR preview lifecycle); no Python handler by design — previews are Next.js"
+    )
 
 
 @pytest.mark.asyncio
 async def test_preview_teardown_blocker():
-    pytest.skip("BLOCKER: no PR preview teardown handler exists to integration-test")
+    pytest.skip(
+        "web-slice covered (apps/web preview-env.test.ts + phase2-apis.test.ts "
+        "PR preview lifecycle); no Python handler by design — previews are Next.js"
+    )
 
 
 @pytest.mark.asyncio
 async def test_public_claim_flow_blocker():
-    pytest.skip("BLOCKER: no public issue-claim / sponsored-budget handler exists")
+    pytest.skip(
+        "web-slice covered (apps/web claim.test.ts + claim-route.test.ts + "
+        "phase2-apis.test.ts public claim flow); no Python handler by design — "
+        "claims are a Next.js route"
+    )

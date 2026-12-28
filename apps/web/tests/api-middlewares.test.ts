@@ -5,7 +5,6 @@ import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
 import {
   withRole,
-  withOrgRole,
   ForbiddenError,
   createForbiddenResponse,
   extractOrgId,
@@ -347,7 +346,7 @@ describe("RBAC API Middleware Utilities (api-middlewares.ts)", () => {
         }),
       }));
 
-      const wrapped = withOrgRole("maintainer", async (req, { userRole, orgId }) => {
+      const wrapped = withRole("maintainer", async (req, { userRole, orgId }) => {
         return NextResponse.json({ authorized: true, userRole, orgId });
       });
 

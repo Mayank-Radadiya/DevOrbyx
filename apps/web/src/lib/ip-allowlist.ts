@@ -7,7 +7,10 @@ import { extractClientIp } from "./rate-limit";
 
 const IP_ALLOWLIST_TTL_SECONDS = 300;
 const ORG_ID_BY_SLUG_TTL_SECONDS = 300;
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+import { isValidUuid } from "./rbac";
+
+export { isValidUuid };
 
 export function orgIpAllowlistCacheKey(orgId: string): string {
   return `org:${orgId}:ips`;
@@ -15,10 +18,6 @@ export function orgIpAllowlistCacheKey(orgId: string): string {
 
 export function orgIdBySlugCacheKey(slug: string): string {
   return `org-slug:${slug}:id`;
-}
-
-export function isValidUuid(value: string): boolean {
-  return UUID_RE.test(value);
 }
 
 /** ponytail: slug renames don't exist today; 5-min TTL bounds any staleness */
