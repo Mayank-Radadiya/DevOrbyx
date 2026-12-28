@@ -3,8 +3,10 @@ import { getSessionCookie } from "better-auth/cookies";
 import { getMaintenanceMode, isMaintenanceExemptPath } from "@/lib/maintenance";
 import { rateLimit } from "@/lib/rate-limit";
 import { isNetworkDenied, NETWORK_DENIED_MESSAGE } from "@/lib/ip-allowlist";
-import { auth } from "@/lib/auth";
-import { getCurrentLegalVersion } from "@/lib/legal";
+import { getServerSession } from "@/lib/auth";
+import { hasAcceptedCurrentLegal } from "@/lib/legal";
+import { REQUEST_SESSION_HEADER, sealRequestSession } from "@/lib/request-session";
+import { getLocalRedirectPath } from "@/lib/utils/url";
 
 /**
  * Route Protection & Request Interceptor Proxy
@@ -93,73 +95,50 @@ export async function proxy(request: NextRequest) {
     return NextResponse.rewrite(new URL("/network-denied", request.url), { status: 403 });
   }
 
-  // 3. Route Protection & Auth Redirection
-  const sessionCookie = getSessionCookie(request);
+  const requestHeaders = new Headers(request.headers);
+  // The browser cannot supply the session used by the upstream render.
+  requestHeaders.delete(REQUEST_SESSION_HEADER);
 
-  // Guard /dashboard and /dashboard/* routes, and /admin and /admin/* routes.
-  // /onboarding is the self-serve wizard (Task 170): authenticated users only.
-  // Users without any org membership are routed there by the dashboard page;
-  // the wizard page itself resumes or completes based on server-side membership lookup.
-  if (
-    pathname === "/dashboard" ||
-    pathname.startsWith("/dashboard/") ||
+  const isDashboard = pathname === "/dashboard" || pathname.startsWith("/dashboard/");
+  const isConsentPage = pathname === "/legal-consent";
+  const requiresSession =
+    isDashboard ||
+    isConsentPage ||
     pathname === "/admin" ||
     pathname.startsWith("/admin/") ||
     pathname === "/onboarding" ||
-    pathname.startsWith("/onboarding/")
-  ) {
-    if (!sessionCookie) {
-      const signInUrl = new URL("/sign-in", request.url);
-      signInUrl.searchParams.set("callbackUrl", pathname + request.nextUrl.search);
-      return NextResponse.redirect(signInUrl);
-    }
+    pathname.startsWith("/onboarding/");
+  const redirectsWhenSignedIn = pathname === "/" || pathname === "/sign-in";
+
+  // A cookie only signals that a lookup is worth doing. The session helper
+  // treats stale cookies, deleted users, and lookup errors as unauthenticated.
+  const session =
+    (requiresSession || redirectsWhenSignedIn) && getSessionCookie(request)
+      ? await getServerSession(requestHeaders)
+      : null;
+  const callbackUrl = getLocalRedirectPath(pathname + request.nextUrl.search) ?? "/dashboard";
+
+  if (requiresSession && !session) {
+    const signInUrl = new URL("/sign-in", request.url);
+    signInUrl.searchParams.set("callbackUrl", isConsentPage ? "/legal-consent" : callbackUrl);
+    return NextResponse.redirect(signInUrl);
   }
 
-  // 3.5 Legal Consent Enforcer (Task 183)
-  // Blocks interactive frontend routes (/dashboard/*) if an authenticated user
-  // has missing or outdated legal agreement acceptance.
-  // API routes (/api/*) and webhooks are strictly exempt.
-  const isDashboardRoute = pathname === "/dashboard" || pathname.startsWith("/dashboard/");
-  if (isDashboardRoute && sessionCookie) {
-    try {
-      const session = await auth.api.getSession({ headers: request.headers });
-      if (session?.user) {
-        const userObj = session.user as Record<string, unknown>;
-        const userLegalVersion =
-          (userObj.legalDocumentVersion as string | undefined) ??
-          (userObj.legal_document_version as string | undefined);
-        const currentLegalVersion = getCurrentLegalVersion();
-
-        if (!userLegalVersion || userLegalVersion !== currentLegalVersion) {
-          const consentUrl = new URL("/legal-consent", request.url);
-          consentUrl.searchParams.set("callbackUrl", pathname + request.nextUrl.search);
-          return NextResponse.redirect(consentUrl, 307);
-        }
-      }
-    } catch {
-      // Fail open on unexpected error
-    }
+  if (session && redirectsWhenSignedIn) {
+    return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 
-  // Guard /legal-consent: unauthenticated users must sign in first
-  if (pathname === "/legal-consent") {
-    if (!sessionCookie) {
-      const signInUrl = new URL("/sign-in", request.url);
-      signInUrl.searchParams.set("callbackUrl", "/legal-consent");
-      return NextResponse.redirect(signInUrl);
-    }
+  if (session && isDashboard && !hasAcceptedCurrentLegal(session.user)) {
+    const consentUrl = new URL("/legal-consent", request.url);
+    consentUrl.searchParams.set("callbackUrl", callbackUrl);
+    return NextResponse.redirect(consentUrl);
   }
 
-  // Redirect already authenticated users from /sign-in to /dashboard
-  // Task 176: authenticated users hitting / see dashboard, no marketing flash.
-  if (pathname === "/" || pathname === "/sign-in") {
-    if (sessionCookie) {
-      return NextResponse.redirect(new URL("/dashboard", request.url));
-    }
+  if (session && !isConsentPage) {
+    requestHeaders.set(REQUEST_SESSION_HEADER, await sealRequestSession(session, requestHeaders));
   }
 
   request.headers.set("x-ratelimit-checked", "true");
-  const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-ratelimit-checked", "true");
 
   return NextResponse.next({

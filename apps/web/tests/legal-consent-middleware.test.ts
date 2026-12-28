@@ -1,7 +1,9 @@
-import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
+import { describe, expect, it, mock, spyOn, beforeEach, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { proxy, middleware } from "../src/proxy";
 import { auth } from "../src/lib/auth";
+import * as maintenance from "../src/lib/maintenance";
+import * as ipAllowlist from "../src/lib/ip-allowlist";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -16,10 +18,12 @@ describe("Task 183: Legal Agreements & Compliance Acceptance Middleware", () => 
 
   beforeEach(() => {
     process.env.NEXT_PUBLIC_CURRENT_LEGAL_VERSION = "v1.0.0";
+    spyOn(maintenance, "getMaintenanceMode").mockResolvedValue(false);
+    spyOn(ipAllowlist, "isNetworkDenied").mockResolvedValue(false);
   });
 
   afterEach(() => {
-    getSessionSpy?.mockRestore();
+    mock.restore();
     if (originalEnvVersion !== undefined) {
       process.env.NEXT_PUBLIC_CURRENT_LEGAL_VERSION = originalEnvVersion;
     } else {
@@ -46,6 +50,23 @@ describe("Task 183: Legal Agreements & Compliance Acceptance Middleware", () => 
     expect(location).toContain("/sign-in");
     expect(location).toContain("callbackUrl=%2Flegal-consent");
   });
+
+  it.each(["/dashboard", "/legal-consent", "/admin", "/onboarding"])(
+    "denies access to %s when session lookup throws",
+    async (pathname) => {
+      getSessionSpy = spyOn(authApi, "getSession").mockRejectedValue(new Error("lookup failed"));
+      const req = new NextRequest(`http://localhost:3000${pathname}`, {
+        headers: { cookie: "better-auth.session_token=unavailable_session_token" },
+      });
+      const res = await proxy(req);
+
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toBe(
+        `http://localhost:3000/sign-in?callbackUrl=${encodeURIComponent(pathname)}`
+      );
+      expect(getSessionSpy).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it("intercepts authenticated user with null legalDocumentVersion and redirects to /legal-consent", async () => {
     getSessionSpy = spyOn(authApi, "getSession").mockResolvedValue({
@@ -81,16 +102,17 @@ describe("Task 183: Legal Agreements & Compliance Acceptance Middleware", () => 
       session: { id: "sess_1" },
     });
 
-    const req = new NextRequest("http://localhost:3000/dashboard/settings", {
+    const req = new NextRequest("http://localhost:3000/dashboard/settings?section=privacy", {
       headers: { cookie: "better-auth.session_token=valid_session_token" },
     });
     const res = await middleware(req);
 
     expect(res.status).toBe(307);
     const location = res.headers.get("location");
-    expect(location).toBeDefined();
-    expect(location).toContain("/legal-consent");
-    expect(location).toContain("callbackUrl=%2Fdashboard%2Fsettings");
+    expect(location).toBe(
+      "http://localhost:3000/legal-consent?callbackUrl=%2Fdashboard%2Fsettings%3Fsection%3Dprivacy"
+    );
+    expect(getSessionSpy).toHaveBeenCalledTimes(1);
   });
 
   it("allows access to /dashboard when user has accepted current legal version (v1.0.0)", async () => {
@@ -111,6 +133,22 @@ describe("Task 183: Legal Agreements & Compliance Acceptance Middleware", () => 
 
     expect(res.status).toBe(200);
     expect(res.headers.get("location")).toBeNull();
+  });
+
+  it("falls back to /dashboard when the consent callback path contains an encoded control character", async () => {
+    getSessionSpy = spyOn(authApi, "getSession").mockResolvedValue({
+      user: { id: testUserId, legalDocumentVersion: "v0.9.0" },
+      session: { id: "sess_1" },
+    });
+    const req = new NextRequest("http://localhost:3000/dashboard/settings%00", {
+      headers: { cookie: "better-auth.session_token=valid_session_token" },
+    });
+    const res = await proxy(req);
+
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toBe(
+      "http://localhost:3000/legal-consent?callbackUrl=%2Fdashboard"
+    );
   });
 
   it("The API Exemption Test: does NOT block internal API routes for users with outdated legal version", async () => {
@@ -138,6 +176,7 @@ describe("Task 183: Legal Agreements & Compliance Acceptance Middleware", () => 
     expect(res.status).not.toBe(307);
     const location = res.headers.get("location");
     expect(location).toBeNull();
+    expect(getSessionSpy).not.toHaveBeenCalled();
   });
 
   it("Version Bumping ('Re-Acceptance' Flow): invalidates existing consents when legal version bumps to v1.1.0", async () => {
