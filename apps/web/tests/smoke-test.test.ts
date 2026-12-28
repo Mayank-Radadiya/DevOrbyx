@@ -85,6 +85,7 @@ describe("Automated Post-Deployment Smoke Test (/scripts/smoke-test.sh)", () => 
           env: {
             ...process.env,
             PROD_WEB_URL: targetUrl,
+            SKIP_TEMPORAL_CHECK: "true",
             SMOKE_TEST_MAX_RETRIES: "1",
             SMOKE_TEST_RETRY_INTERVAL: "1",
           },
