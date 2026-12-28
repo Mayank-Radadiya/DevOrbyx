@@ -55,7 +55,11 @@ const mockAuthSession = {
 
 let activeSpies: Array<{ mockRestore: () => void }> = [];
 
-function stubRoleAndTopReposQueries(opts: { role?: string | null; rows?: unknown[] }) {
+function stubRoleAndTopReposQueries(opts: {
+  role?: string | null;
+  membershipOrgId?: string;
+  rows?: unknown[];
+}) {
   let selectCallCount = 0;
   const selectImpl = (): MockDbChain => {
     selectCallCount++;
@@ -64,7 +68,8 @@ function stubRoleAndTopReposQueries(opts: { role?: string | null; rows?: unknown
       return {
         from: () => ({
           where: () => ({
-            limit: async () => (opts.role ? [{ orgId: testOrgId, role: opts.role }] : []),
+            limit: async () =>
+              opts.role ? [{ orgId: opts.membershipOrgId ?? testOrgId, role: opts.role }] : [],
           }),
         }),
       } as unknown as MockDbChain;
@@ -94,6 +99,26 @@ describe("Task 104: Top Repositories API (/api/orgs/[orgId]/metrics/top-repos)",
   });
 
   describe("Authentication & RBAC Permissions", () => {
+    it("returns 403 for an owner of a different organization", async () => {
+      activeSpies.push(
+        spyOn(authApi, "getSession").mockResolvedValue({
+          user: mockAuthUser,
+          session: mockAuthSession,
+        })
+      );
+      stubRoleAndTopReposQueries({
+        role: "owner",
+        membershipOrgId: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee",
+      });
+
+      const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/metrics/top-repos`);
+      const response = await topReposGet(req, {
+        params: Promise.resolve({ orgId: testOrgId }),
+      });
+
+      expect(response.status).toBe(403);
+    });
+
     it("returns 401 Unauthorized if caller is unauthenticated", async () => {
       activeSpies.push(spyOn(authApi, "getSession").mockResolvedValue(null as never));
 

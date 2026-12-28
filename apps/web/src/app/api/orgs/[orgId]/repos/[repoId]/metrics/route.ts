@@ -24,6 +24,14 @@ const daysSchema = z.coerce.number().int().min(1).max(365).default(30);
  */
 export const GET = withRole("viewer", async (req: NextRequest, { orgId, params }) => {
   const resolved = await Promise.resolve(params);
+  // This route requires an explicit organization. Repository-based middleware
+  // fallback is only appropriate for routes without an organization segment.
+  const rawOrgId = resolved?.orgId;
+  const targetOrgId = Array.isArray(rawOrgId) ? rawOrgId[0] : rawOrgId;
+  if (targetOrgId !== orgId) {
+    return NextResponse.json({ error: "Invalid organization ID format" }, { status: 400 });
+  }
+
   const rawRepoId = resolved?.repoId;
   const targetRepoId = Array.isArray(rawRepoId) ? rawRepoId[0] : rawRepoId;
 
