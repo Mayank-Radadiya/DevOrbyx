@@ -84,7 +84,6 @@ mock.module("@/db", () => ({
   users,
 }));
 mock.module("@/lib/github", () => ({ getInstallationOctokit: github }));
-mock.module("@/lib/features", () => ({ setFeatureFlag: mock(), setOrgFeatureOverride: mock() }));
 mock.module("@/lib/maintenance", () => ({
   getMaintenanceMode: mock(),
   setMaintenanceMode: mock(),

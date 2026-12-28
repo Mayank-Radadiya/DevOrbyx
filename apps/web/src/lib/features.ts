@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { featureFlags, orgFeatureOverrides } from "@/db";
+import { z } from "zod";
+import { db, featureFlags, orgFeatureOverrides } from "@/db";
+import { verifyInternalApiSecret } from "./internal-auth";
 import { getCache, invalidateCache, invalidateCachePrefix, setCache } from "./redis-cache";
 
 /**
@@ -21,6 +22,19 @@ import { getCache, invalidateCache, invalidateCachePrefix, setCache } from "./re
 
 const CACHE_TTL_MS = 30_000;
 const REDIS_FLAGS_TTL_SECONDS = 900;
+
+const flagKey = z.string().trim().min(1).max(64);
+const flagEnabled = z.boolean();
+const organizationId = z.string().uuid("org_id must be a valid UUID");
+
+const flagToggle = z.object({ featureKey: flagKey, isEnabled: flagEnabled });
+const globalToggle = flagToggle.extend({ description: z.string().nullish() });
+const orgToggle = flagToggle.extend({ orgId: organizationId });
+const internalToggle = z.object({
+  feature_key: flagKey,
+  is_enabled: flagEnabled,
+  org_id: organizationId.nullish(),
+});
 
 interface CachedFlag {
   value: boolean;
@@ -143,7 +157,94 @@ async function getGlobalFlag(featureKey: string): Promise<boolean> {
   return rows[0].isEnabled;
 }
 
+async function hasSuperAdminSession(): Promise<boolean> {
+  // Load session authentication only for the human mutation path.
+  const { requireSuperAdmin } = await import("./auth-utils");
+  return Boolean(await requireSuperAdmin().catch(() => null));
+}
+
+/** Updates a global flag after verifying the current session is a super admin. */
 export async function setFeatureFlag(
+  featureKey: string,
+  isEnabled: boolean,
+  description?: string | null
+): Promise<{ ok: boolean }> {
+  if (!(await hasSuperAdminSession())) return { ok: false };
+
+  const toggle = globalToggle.safeParse({ featureKey, isEnabled, description });
+  if (!toggle.success) return { ok: false };
+
+  await writeGlobalFlag(toggle.data.featureKey, toggle.data.isEnabled, toggle.data.description);
+  return { ok: true };
+}
+
+/** Updates an organization override after verifying the current session is a super admin. */
+export async function setOrgFeatureOverride(
+  featureKey: string,
+  orgId: string,
+  isEnabled: boolean
+): Promise<{ ok: boolean }> {
+  if (!(await hasSuperAdminSession())) return { ok: false };
+
+  const toggle = orgToggle.safeParse({ featureKey, orgId, isEnabled });
+  if (!toggle.success) return { ok: false };
+
+  await writeOrgOverride(toggle.data.featureKey, toggle.data.orgId, toggle.data.isEnabled);
+  return { ok: true };
+}
+
+/**
+ * Applies a flag toggle using the internal service credential as a separate
+ * permission from the super-admin session used by human callers.
+ */
+export async function toggleFeatureAsInternalService(request: Request) {
+  if (!verifyInternalApiSecret(request)) {
+    return {
+      status: 401,
+      body: { error: "Unauthorized: Missing or invalid X-Internal-Secret header" },
+    };
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return {
+      status: 400,
+      body: { error: "Bad Request: Malformed JSON payload in request body" },
+    };
+  }
+
+  const toggle = internalToggle.safeParse(rawBody);
+  if (!toggle.success) {
+    return {
+      status: 400,
+      body: { error: "Bad Request: Invalid payload structure", details: toggle.error.format() },
+    };
+  }
+
+  const { feature_key, is_enabled, org_id } = toggle.data;
+  if (org_id) {
+    const [flag] = await db
+      .select({ key: featureFlags.key })
+      .from(featureFlags)
+      .where(eq(featureFlags.key, feature_key))
+      .limit(1);
+    if (!flag) {
+      return { status: 404, body: { error: `Not Found: Unknown feature flag "${feature_key}"` } };
+    }
+    await writeOrgOverride(feature_key, org_id, is_enabled);
+  } else {
+    await writeGlobalFlag(feature_key, is_enabled);
+  }
+
+  return {
+    status: 200,
+    body: { ok: true, feature_key, is_enabled, ...(org_id ? { org_id } : {}) },
+  };
+}
+
+async function writeGlobalFlag(
   featureKey: string,
   isEnabled: boolean,
   description?: string | null
@@ -164,7 +265,7 @@ export async function setFeatureFlag(
   await invalidateRedisFlagCaches();
 }
 
-export async function setOrgFeatureOverride(
+async function writeOrgOverride(
   featureKey: string,
   orgId: string,
   isEnabled: boolean
