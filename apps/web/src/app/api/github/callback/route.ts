@@ -1,210 +1,90 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
-import { db, orgs, orgMemberships, orgUsage } from "@/db";
-import { getServerSession } from "@/lib/auth-utils";
-import { canManageGitHubInstallation } from "@/lib/github/installation-authority";
+import { createUnauthorizedResponse, getServerSession } from "@/lib/auth-utils";
+import { BadRequestError, ForbiddenError, toErrorResponse } from "@/lib/exceptions";
 import {
-  bindGitHubInstallation,
-  GitHubInstallationConflict,
-  withGitHubInstallationBinding,
-} from "@/lib/github/installation-binding";
-import { createForbiddenResponse } from "@/lib/api-middlewares";
-import { toErrorResponse } from "@/lib/exceptions";
-import {
-  getUserOrgRole,
-  hasRequiredRole,
-  isValidUuid,
-  invalidateUserMembershipsCache,
-} from "@/lib/rbac";
-import { slugify } from "@/lib/validations/org";
+  canManageGitHubInstallation,
+  isGitHubInstallationId,
+} from "@/lib/github/installation-authority";
+import { bindGitHubInstallation } from "@/lib/github/installation-binding";
+import { takeGitHubInstallationContext } from "@/lib/github/installation-context";
+import { consumeGitHubInstallState, readGitHubInstallState } from "@/lib/github/installation-state";
+import { provisionGitHubMarketplaceOrg } from "@/lib/github/marketplace-provisioning";
 
 export const dynamic = "force-dynamic";
 
-/**
- * GET /api/github/callback
- *
- * GitHub App Installation Callback Route.
- * Receives the browser redirect after a user installs or updates the DevOrbit GitHub App.
- *
- * Workflow:
- * 1. Authenticates caller session (redirects unauthenticated users to /sign-in).
- * 2. Extracts `installation_id` and optional `state` (orgId) from query params.
- * 3. Handles cancellation / missing `installation_id` gracefully.
- * 4. Branch A (UI Install with `state`): Verifies caller has owner/maintainer role in org (IDOR protection),
- *    updates `orgs.github_installation_id`, and redirects to `/dashboard/[orgSlug]/repos/connect`.
- * 5. Branch B (Marketplace Install without `state`): Transactionally provisions a new org with owner
- *    membership and the associated `installation_id`, then redirects to `/dashboard/[newOrgSlug]/repos/connect`.
- */
+/** Links a confirmed DevOrbit install intent or sends Marketplace users to confirmation. */
 export async function GET(req: NextRequest): Promise<Response> {
   const url = new URL(req.url);
-  const searchParams = url.searchParams;
-  const rawInstallationId = searchParams.get("installation_id")?.trim();
-  const rawState = searchParams.get("state")?.trim();
-
-  // 1. Session Authentication Enforcement
-  const sessionData = await getServerSession(req);
-  if (!sessionData || !sessionData.user || !sessionData.user.id) {
+  const params = url.searchParams;
+  const session = await getServerSession(req);
+  if (!session?.user?.id) {
     const signInUrl = new URL("/sign-in", req.url);
     signInUrl.searchParams.set("callbackUrl", url.pathname + url.search);
     return NextResponse.redirect(signInUrl);
   }
 
-  const { user } = sessionData;
-
-  // 2. Handle missing installation_id (e.g. user cancelled GitHub flow)
-  if (!rawInstallationId) {
-    if (rawState && isValidUuid(rawState)) {
-      try {
-        const role = await getUserOrgRole(user.id, rawState);
-        if (!role || !hasRequiredRole(role, "maintainer")) {
-          return NextResponse.redirect(new URL("/dashboard?error=installation_cancelled", req.url));
-        }
-        const [targetOrg] = await db
-          .select({ slug: orgs.slug })
-          .from(orgs)
-          .where(eq(orgs.id, rawState))
-          .limit(1);
-
-        if (targetOrg?.slug) {
-          return NextResponse.redirect(
-            new URL(`/dashboard/${targetOrg.slug}/settings?error=installation_cancelled`, req.url)
-          );
-        }
-      } catch {
-        // Fall back to general dashboard if DB error occurs
-      }
-    }
-    return NextResponse.redirect(new URL("/dashboard?error=installation_cancelled", req.url));
-  }
-
-  // 3. Logic Branch A: `state` is present (Installed from DevOrbit UI)
-  if (rawState) {
-    // Validate UUID format to prevent injection / malformed lookups
-    if (!isValidUuid(rawState)) {
-      return createForbiddenResponse("Forbidden: Invalid organization context");
-    }
-
-    const orgId = rawState;
-
-    // IDOR Protection: Verify caller has 'owner' or 'maintainer' role in target organization
-    const userRole = await getUserOrgRole(user.id, orgId);
-    if (!userRole || !hasRequiredRole(userRole, "maintainer")) {
-      return createForbiddenResponse(
-        "Forbidden: Insufficient permissions to link GitHub App installation to this organization"
-      );
-    }
-
-    // Look up target organization
-    let targetOrg;
+  const installations = params.getAll("installation_id");
+  const installationId = installations[0];
+  if (installations.length === 0) {
     try {
-      const [foundOrg] = await db
-        .select({ id: orgs.id, slug: orgs.slug })
-        .from(orgs)
-        .where(eq(orgs.id, orgId))
-        .limit(1);
-
-      targetOrg = foundOrg;
+      const org = await takeGitHubInstallationContext(params, session.user.id);
+      return NextResponse.redirect(
+        new URL(`/dashboard/${org.slug}/settings?error=installation_cancelled`, req.url)
+      );
     } catch {
-      return NextResponse.json(
-        { error: "Database error retrieving organization" },
-        { status: 500 }
-      );
+      return NextResponse.redirect(new URL("/dashboard?error=installation_cancelled", req.url));
     }
-
-    if (!targetOrg) {
-      return NextResponse.json({ error: "Organization not found" }, { status: 404 });
-    }
-
-    if (!(await canManageGitHubInstallation(user.id, rawInstallationId))) {
-      return createForbiddenResponse("Forbidden: GitHub installation administrator required");
-    }
-
-    // Update org with installation_id (re-installations cleanly overwrite previous ID)
-    try {
-      await bindGitHubInstallation(orgId, rawInstallationId);
-    } catch (error) {
-      if (error instanceof GitHubInstallationConflict) return toErrorResponse(error, req);
-      return NextResponse.json(
-        { error: "Failed to update organization installation ID" },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.redirect(
-      new URL(`/dashboard/${targetOrg.slug}/repos/connect?tab=available`, req.url)
-    );
   }
-
-  if (!(await canManageGitHubInstallation(user.id, rawInstallationId))) {
-    return createForbiddenResponse("Forbidden: GitHub installation administrator required");
-  }
-
-  // 4. Logic Branch B: `state` is missing (Installed from GitHub Marketplace)
-  const username =
-    (user as { githubUsername?: string }).githubUsername ||
-    user.name ||
-    user.email?.split("@")[0] ||
-    "User";
-
-  const orgName = `${username}'s Org`;
-  const baseSlug = slugify(username) || "devorbit-org";
 
   try {
-    const newOrg = await withGitHubInstallationBinding(rawInstallationId, null, async (tx) => {
-      // Find candidate slug or generate unique suffix
-      let uniqueSlug = baseSlug;
-      const [existing] = await tx
-        .select({ id: orgs.id })
-        .from(orgs)
-        .where(eq(orgs.slug, uniqueSlug))
-        .limit(1);
+    if (installations.length !== 1 || !isGitHubInstallationId(installationId)) {
+      throw new BadRequestError("Invalid GitHub installation identifier");
+    }
 
-      if (existing) {
-        uniqueSlug = `${baseSlug}-${Math.random().toString(36).substring(2, 7)}`;
-      }
+    if (!params.has("state")) {
+      const confirmationUrl = new URL("/dashboard/github/install", req.url);
+      confirmationUrl.searchParams.set("installation_id", installationId);
+      return NextResponse.redirect(confirmationUrl);
+    }
 
-      // Create new organization with installation ID
-      const [createdOrg] = await tx
-        .insert(orgs)
-        .values({
-          name: orgName,
-          slug: uniqueSlug,
-          githubInstallationId: rawInstallationId,
-        })
-        .returning();
+    const org = await takeGitHubInstallationContext(params, session.user.id);
+    if (!(await canManageGitHubInstallation(session.user.id, installationId))) {
+      throw new ForbiddenError("GitHub installation administrator required");
+    }
 
-      // Assign current user as owner in org_memberships
-      await tx.insert(orgMemberships).values({
-        orgId: createdOrg.id,
-        userId: user.id,
-        role: "owner",
-      });
-
-      // Initialize org_usage metering row
-      await tx.insert(orgUsage).values({
-        orgId: createdOrg.id,
-        activeRepos: 0,
-        monthlyPrReviews: 0,
-        monthlyChatQueries: 0,
-        billingCycleStart: new Date(),
-      });
-
-      return createdOrg;
-    });
-
-    // Refresh the owner's cached memberships so the provisioned org appears instantly
-    await invalidateUserMembershipsCache(user.id);
-
-    // Prompt the owner to name their freshly provisioned organization before continuing
-    return NextResponse.redirect(new URL(`/dashboard/${newOrg.slug}/welcome`, req.url));
+    await bindGitHubInstallation(org.id, installationId);
+    const nextPath = org.onboarding
+      ? `/onboarding?step=3&orgId=${org.id}`
+      : `/dashboard/${org.slug}/repos/connect?tab=available`;
+    return NextResponse.redirect(new URL(nextPath, req.url));
   } catch (error) {
-    if (error instanceof GitHubInstallationConflict) return toErrorResponse(error, req);
-    console.error("[GitHub callback] Marketplace provisioning failed", error);
-    return NextResponse.json(
-      {
-        error: "Failed to provision organization from Marketplace installation",
-      },
-      { status: 500 }
+    return toErrorResponse(error, req);
+  }
+}
+
+/** Provisions a Marketplace organization after the installing user explicitly confirms. */
+export async function POST(req: NextRequest): Promise<Response> {
+  const session = await getServerSession(req);
+  if (!session?.user?.id) return createUnauthorizedResponse();
+
+  try {
+    const form = await req.formData().catch(() => null);
+    const state = await readGitHubInstallState(form?.get("state"), session.user.id);
+    if (state.action !== "provision" || !isGitHubInstallationId(state.installationId)) {
+      throw new ForbiddenError("Marketplace confirmation is required to create an organization.");
+    }
+    await consumeGitHubInstallState(state.nonce);
+    if (!(await canManageGitHubInstallation(session.user.id, state.installationId))) {
+      throw new ForbiddenError("GitHub installation administrator required");
+    }
+
+    const org = await provisionGitHubMarketplaceOrg(
+      session.user,
+      state.orgId,
+      state.installationId
     );
+    return NextResponse.redirect(new URL(`/dashboard/${org.slug}/welcome`, req.url), 303);
+  } catch (error) {
+    return toErrorResponse(error, req);
   }
 }

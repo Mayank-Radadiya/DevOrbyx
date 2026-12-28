@@ -359,7 +359,7 @@ describe("Task 40: Org Settings & Members Management UI", () => {
   describe("Task 45: GitHubIntegrationCard & Org-Scoped Install Linking", () => {
     const mockOrgUuid = "b1111111-1111-1111-1111-111111111111";
 
-    it("The State Render Test: renders Connect GitHub button with exact state=<orgId> for owners", () => {
+    it("links owners to the organization-scoped state endpoint", () => {
       const html = renderToString(
         React.createElement(GitHubIntegrationCard, {
           orgId: mockOrgUuid,
@@ -373,11 +373,11 @@ describe("Task 40: Org Settings & Members Management UI", () => {
       expect(html).toContain("Connect GitHub");
       expect(html).toContain("Not Connected");
       expect(html).toContain(
-        "https://github.com/apps/devorbit-local/installations/new?state=b1111111-1111-1111-1111-111111111111"
+        "/api/github/install-state?orgId=b1111111-1111-1111-1111-111111111111"
       );
     });
 
-    it("renders Connect GitHub button with state=<orgId> for maintainers", () => {
+    it("asks maintainers to contact an owner for GitHub installation", () => {
       const html = renderToString(
         React.createElement(GitHubIntegrationCard, {
           orgId: mockOrgUuid,
@@ -388,10 +388,8 @@ describe("Task 40: Org Settings & Members Management UI", () => {
         })
       );
 
-      expect(html).toContain("Connect GitHub");
-      expect(html).toContain(
-        "https://github.com/apps/devorbit-staging/installations/new?state=b1111111-1111-1111-1111-111111111111"
-      );
+      expect(html).toContain("Contact an org owner");
+      expect(html).not.toContain("/api/github/install-state");
     });
 
     it("restricts viewers and contributors: renders read-only message and hides install link", () => {
@@ -407,7 +405,7 @@ describe("Task 40: Org Settings & Members Management UI", () => {
 
       expect(viewerHtml).toContain("GitHub is not connected. Contact an org owner.");
       expect(viewerHtml).not.toContain("Connect GitHub");
-      expect(viewerHtml).not.toContain("installations/new");
+      expect(viewerHtml).not.toContain("/api/github/install-state");
 
       const contributorHtml = renderToString(
         React.createElement(GitHubIntegrationCard, {
@@ -455,7 +453,7 @@ describe("Task 40: Org Settings & Members Management UI", () => {
       expect(html).toContain("GitHub App Slug is missing in environment configuration");
       expect(html).toContain("Connect GitHub");
       expect(html).toContain("disabled");
-      expect(html).not.toContain("installations/new");
+      expect(html).not.toContain("/api/github/install-state");
     });
   });
 });

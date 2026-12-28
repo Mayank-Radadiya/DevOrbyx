@@ -48,6 +48,7 @@ export const baseServerEnvSchema = z.object({
 
   // GitHub App Integration (Task 41 / GitHub App Registration)
   GITHUB_APP_ID: z.string().optional(),
+  GITHUB_INSTALL_STATE_SECRET: z.string().optional(),
   GITHUB_APP_PRIVATE_KEY: z.string().optional(),
   GITHUB_APP_WEBHOOK_SECRET: z.string().optional(),
   GITHUB_WEBHOOK_SECRET: z.string().optional(),

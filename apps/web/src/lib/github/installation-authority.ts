@@ -3,19 +3,20 @@ import { Octokit } from "@octokit/rest";
 import { accounts, db } from "@/db";
 import { getAppOctokit } from "@/lib/github";
 
+/** Validates the numeric installation identifier GitHub sends to its callbacks. */
+export function isGitHubInstallationId(value: unknown): value is string {
+  return (
+    typeof value === "string" && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))
+  );
+}
+
 /** Checks that the caller owns the installation account or administers its GitHub organization. */
 export async function canManageGitHubInstallation(
   userId: string,
   rawInstallationId: string
 ): Promise<boolean> {
+  if (!isGitHubInstallationId(rawInstallationId)) return false;
   const installationId = Number(rawInstallationId);
-  if (
-    !/^[1-9]\d*$/.test(rawInstallationId) ||
-    !Number.isSafeInteger(installationId) ||
-    installationId < 1
-  ) {
-    return false;
-  }
 
   try {
     const [linked] = await db

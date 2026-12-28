@@ -54,6 +54,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { RepoStatusBadge } from "./repo-status-badge";
 import { ThemeToggle } from "@/components/motion/theme-toggle";
 import { cn } from "@/lib/utils";
+import { githubInstallStartPath } from "@/lib/github/install-url";
 
 /** Standard high-craft cubic-bezier ease curve from sign-in page */
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -601,10 +602,11 @@ export function RepoConnectView({
 
   const isConnected = !isAppNotConnected && Boolean(currentInstallationId || githubInstallationId);
 
+  const canConnectGitHub = isConnected ? canManage : currentUserRole === "owner";
   const connectGitHubUrl = githubAppSlug
     ? isConnected && (currentInstallationId || githubInstallationId)
       ? `https://github.com/settings/installations/${currentInstallationId || githubInstallationId}`
-      : `https://github.com/apps/${githubAppSlug}/installations/new?state=${orgId}`
+      : githubInstallStartPath(orgId)
     : `/dashboard/${orgSlug}/settings`;
   const activeCount = activeRepos.length;
   const indexingCount = activeRepos.filter((r) => r.ingestionStatus === "indexing").length;
@@ -833,7 +835,7 @@ export function RepoConnectView({
 
             {/* Primary Action Button (Desktop Top-Right) */}
             <div className="hidden sm:flex shrink-0 items-center">
-              {canManage ? (
+              {canConnectGitHub ? (
                 <a
                   href={connectGitHubUrl}
                   target={githubAppSlug ? "_blank" : "_self"}
@@ -859,8 +861,9 @@ export function RepoConnectView({
                 <div className="flex items-center gap-2 rounded-xl border border-zinc-200/80 bg-zinc-100/60 p-2.5 text-xs text-zinc-600 dark:border-white/8 dark:bg-white/4 dark:text-zinc-400">
                   <Info className="size-4 shrink-0 text-blue-500" />
                   <span className="text-[11px] leading-tight">
-                    You have viewer/contributor access. Only organization Maintainers and Owners can
-                    activate new repositories.
+                    {canManage
+                      ? "Contact an org owner to connect GitHub."
+                      : "You have viewer/contributor access. Only organization Maintainers and Owners can activate new repositories."}
                   </span>
                 </div>
               )}
@@ -895,7 +898,7 @@ export function RepoConnectView({
           {/* Bottom Bar: Mobile CTA + Permissions Disclosure Toggle */}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-zinc-200/40 dark:border-white/4">
             {/* Mobile CTA */}
-            {canManage ? (
+            {canConnectGitHub ? (
               <a
                 href={connectGitHubUrl}
                 target={githubAppSlug ? "_blank" : "_self"}

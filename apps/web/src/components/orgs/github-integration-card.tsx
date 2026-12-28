@@ -4,6 +4,7 @@ import type { OrgRole } from "@/db";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { githubInstallStartPath } from "@/lib/github/install-url";
 
 function GitHubIcon({ className }: { className?: string }) {
   return (
@@ -46,7 +47,7 @@ export function GitHubIntegrationCard({
   githubAppSlug = process.env.NEXT_PUBLIC_GITHUB_APP_SLUG,
 }: GitHubIntegrationCardProps) {
   const isConnected = Boolean(githubInstallationId && githubInstallationId.trim().length > 0);
-  const canManage = currentUserRole === "owner" || currentUserRole === "maintainer";
+  const canInstall = currentUserRole === "owner";
 
   return (
     <Card className="border-border/80 shadow-sm" data-slot="github-integration-card">
@@ -89,7 +90,7 @@ export function GitHubIntegrationCard({
               Manage Repositories
             </Button>
           </div>
-        ) : canManage ? (
+        ) : canInstall ? (
           <div className="flex flex-col gap-4 rounded-lg border border-border/60 bg-muted/20 p-4">
             {!githubAppSlug ? (
               <div className="space-y-3">
@@ -116,7 +117,7 @@ export function GitHubIntegrationCard({
                 <Button
                   render={
                     <a
-                      href={`https://github.com/apps/${githubAppSlug}/installations/new?state=${orgId}`}
+                      href={githubInstallStartPath(orgId)}
                       target="_blank"
                       rel="noopener noreferrer"
                     />

@@ -10,26 +10,17 @@ import type { WizardOrg } from "./wizard";
 
 interface StepGithubProps {
   org: WizardOrg;
-  githubAppSlug?: string;
   onNext: () => void;
   onBack: () => void;
 }
 
 /**
  * Wizard Step 2: Connect Codebase (Task 170).
- * Embeds the Task 169 InstallGitHubAppButton (cookie-based org context).
- * Sets the onboarding-return cookie so /api/github/setup redirects back to
- * Step 3 after a successful install. "I've installed it" re-checks the org
- * record before advancing, so refresh mid-install never loses progress.
+ * Requests an install intent that returns to the wizard after successful linking.
+ * "I've installed it" re-checks the organization before advancing.
  */
-export function StepGithub({ org, githubAppSlug, onNext, onBack }: StepGithubProps) {
+export function StepGithub({ org, onNext, onBack }: StepGithubProps) {
   const [checking, setChecking] = useState(false);
-
-  const markOnboardingReturn = () => {
-    if (typeof document !== "undefined") {
-      document.cookie = `devorbit_onboarding_flow=1; path=/; max-age=3600; SameSite=Lax`;
-    }
-  };
 
   const handleAdvance = () => {
     analytics.track("github_connected", { org_id: org.id, connected: true, repo_count: 1 });
@@ -74,14 +65,7 @@ export function StepGithub({ org, githubAppSlug, onNext, onBack }: StepGithubPro
       </div>
 
       <div className="rounded-2xl border border-dashed border-zinc-300 p-6 text-center dark:border-white/15">
-        <div onClick={markOnboardingReturn}>
-          <InstallGitHubAppButton
-            orgId={org.id}
-            appSlug={githubAppSlug || "devorbit-ai"}
-            size="lg"
-            data-testid="wizard-install-github-btn"
-          />
-        </div>
+        <InstallGitHubAppButton orgId={org.id} onboarding size="lg" />
         <p className="mt-3 text-[11px] text-zinc-500 dark:text-zinc-500">
           You&apos;ll return here automatically after installing.
         </p>

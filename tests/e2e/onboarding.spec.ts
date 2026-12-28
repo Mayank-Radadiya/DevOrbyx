@@ -14,6 +14,23 @@ test.describe("onboarding (authenticated, no orgs)", () => {
     await page.goto("/dashboard");
     await expect(page).toHaveURL(/\/dashboard\/new$/);
   });
+
+  test("shows the Marketplace confirmation error without an installation", async ({
+    page,
+  }, testInfo) => {
+    await page.goto("/dashboard/github/install");
+    await expect(
+      page.getByRole("heading", { name: "Create an organization for GitHub" })
+    ).toBeVisible();
+    await expect(
+      page.getByRole("alert").filter({ hasText: "administers this installation" })
+    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Create organization" })).toHaveCount(0);
+    await testInfo.attach("github-install-confirmation", {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+  });
 });
 
 test.describe("onboarding (authenticated, creates first organization)", () => {

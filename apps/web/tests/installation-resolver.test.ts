@@ -21,7 +21,7 @@ describe("GitHub App Installation Resolver (installation-resolver.ts)", () => {
       set: (vals: any) => {
         updatedValues = vals;
         return {
-          where: () => Promise.resolve([]),
+          where: () => ({ returning: async () => [{ id: testOrgId }] }),
         };
       },
     })) as any);
@@ -157,7 +157,7 @@ describe("GitHub App Installation Resolver (installation-resolver.ts)", () => {
     expect(updatedValues?.githubInstallationId).toBe("160491235");
   });
 
-  it("falls back to single active installation when caller belongs to org", async () => {
+  it("returns null for a sole active installation without an identity match", async () => {
     selectSpy = spyOn(db, "select").mockImplementation((() => ({
       from: () => ({
         where: () => {
@@ -192,8 +192,8 @@ describe("GitHub App Installation Resolver (installation-resolver.ts)", () => {
       orgName: "Some Org",
     });
 
-    expect(result).toBe("777666");
-    expect(updatedValues?.githubInstallationId).toBe("777666");
+    expect(result).toBeNull();
+    expect(updatedValues).toBeNull();
   });
 
   it("returns null when no active installations exist", async () => {

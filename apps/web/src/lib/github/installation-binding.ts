@@ -1,13 +1,13 @@
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { db, orgs } from "@/db";
 import { ConflictError } from "@/lib/exceptions";
 
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** A binding exists in another organization, including one that was soft-deleted. */
+/** An existing installation binding conflicts with the requested link. */
 export class GitHubInstallationConflict extends ConflictError {
-  constructor() {
-    super("GitHub installation is already linked to an organization");
+  constructor(message = "GitHub installation is already linked to an organization") {
+    super(message);
   }
 }
 
@@ -55,10 +55,23 @@ export async function bindGitHubInstallation(
   installationId: string
 ): Promise<string> {
   await withGitHubInstallationBinding(installationId, orgId, async (tx) => {
-    await tx
+    // The UPDATE predicate is rechecked under the row lock if another link wins the race.
+    const [updated] = await tx
       .update(orgs)
       .set({ githubInstallationId: installationId, updatedAt: new Date() })
-      .where(eq(orgs.id, orgId));
+      .where(
+        and(
+          eq(orgs.id, orgId),
+          isNull(orgs.deletedAt),
+          or(isNull(orgs.githubInstallationId), eq(orgs.githubInstallationId, installationId))
+        )
+      )
+      .returning({ id: orgs.id });
+    if (!updated) {
+      throw new GitHubInstallationConflict(
+        "Could not link GitHub installation. Clear the existing connection before linking a different installation."
+      );
+    }
   });
   return installationId;
 }

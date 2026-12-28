@@ -24,8 +24,7 @@ export interface ResolveInstallationOptions {
  * Discovery strategy:
  * A. Checks candidate usernames (calling user, org owners, org maintainers) via `getUserInstallation`.
  * B. Checks candidate organization names/slugs via `getOrgInstallation`.
- * C. Fallback: inspects all active installations of the GitHub App, matching by login.
- *    If exactly one active installation exists across the app, associates it.
+ * C. Inspects active installations of the GitHub App, requiring a matching login.
  *
  * If a valid active installation is discovered:
  * - Updates `orgs.github_installation_id` in the database.
@@ -69,32 +68,28 @@ export async function resolveActiveInstallation(
           .limit(1);
         callingUser = foundUser;
       } catch {
-        // Safe fallback in mocked test environments
+        // Continue with the available identities if this lookup fails.
       }
     }
 
     // 3. Retrieve maintainers and owners of the organization
     let orgMaintainers: Array<{ githubUsername?: string | null; email?: string | null }> = [];
     try {
-      const fromQuery: any = db
+      orgMaintainers = await db
         .select({
           githubUsername: users.githubUsername,
           email: users.email,
         })
-        .from(orgMemberships);
-
-      if (typeof fromQuery?.innerJoin === "function") {
-        orgMaintainers = await fromQuery
-          .innerJoin(users, eq(orgMemberships.userId, users.id))
-          .where(
-            and(
-              eq(orgMemberships.orgId, orgId),
-              or(eq(orgMemberships.role, "owner"), eq(orgMemberships.role, "maintainer"))
-            )
-          );
-      }
+        .from(orgMemberships)
+        .innerJoin(users, eq(orgMemberships.userId, users.id))
+        .where(
+          and(
+            eq(orgMemberships.orgId, orgId),
+            or(eq(orgMemberships.role, "owner"), eq(orgMemberships.role, "maintainer"))
+          )
+        );
     } catch {
-      // Safe fallback in mocked test environments
+      // Continue with the available identities if this lookup fails.
     }
 
     // 4. Instantiate GitHub App Octokit
@@ -182,14 +177,6 @@ export async function resolveActiveInstallation(
         if (isUserMatch || isOrgMatch) {
           return await bindGitHubInstallation(orgId, String(inst.id));
         }
-      }
-
-      // Single active installation fallback for self-hosted / private apps
-      if (
-        installations.length === 1 &&
-        (candidateUsernames.size > 0 || candidateOrgNames.size > 0)
-      ) {
-        return await bindGitHubInstallation(orgId, String(installations[0].id));
       }
     } catch (listErr: unknown) {
       if (listErr instanceof GitHubInstallationConflict) throw listErr;
