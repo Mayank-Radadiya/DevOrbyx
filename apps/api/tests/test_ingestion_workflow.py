@@ -7,6 +7,7 @@ Covers:
 - Temporal worker registration verification.
 """
 
+import logging
 import uuid
 from typing import Any
 
@@ -359,3 +360,37 @@ async def test_repository_ingestion_workflow_failure_and_teardown():
             assert teardown_called is True
             assert "in_progress" in status_history
             assert "failed" in status_history
+
+
+@pytest.mark.asyncio
+async def test_ingestion_refusal_is_terminal_without_parsing(monkeypatch):
+    from temporalio.exceptions import ApplicationError
+
+    from app.workflows import ingestion_workflow as module
+
+    repo_id = str(uuid.uuid4())
+    calls = []
+    refusal = ApplicationError(
+        "Sandbox execution refused.", type="SandboxExecutionRefused", non_retryable=True
+    )
+
+    async def execute(fn, *, args, start_to_close_timeout, retry_policy):
+        calls.append((fn.__name__, args))
+        if fn is provision_and_clone_activity:
+            assert refusal.type in retry_policy.non_retryable_error_types
+            raise RuntimeError("activity failure") from refusal
+
+    monkeypatch.setattr(module.workflow, "execute_activity", execute)
+    monkeypatch.setattr(module.workflow, "logger", logging.getLogger(__name__))
+
+    with pytest.raises(ApplicationError, match="Sandbox execution refused") as exc:
+        await RepositoryIngestionWorkflow().run(RepositoryIngestionInput(repo_id=repo_id))
+
+    assert exc.value.type == refusal.type
+    assert exc.value.non_retryable
+    assert [name for name, _ in calls] == [
+        "update_repo_ingestion_status_activity",
+        "provision_and_clone_activity",
+        "update_repo_ingestion_status_activity",
+    ]
+    assert calls[-1][1] == [repo_id, "failed", "Sandbox execution refused."]

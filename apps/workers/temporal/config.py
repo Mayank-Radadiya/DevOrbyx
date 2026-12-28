@@ -15,7 +15,7 @@ import os
 import sys
 from typing import Any, Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger("devorbyx.workers.temporal.config")
@@ -81,8 +81,9 @@ class TemporalWorkerSettings(BaseSettings):
     LITELLM_MASTER_KEY: str | None = None
 
     # Sandbox & Runner Settings
-    SANDBOX_PROVIDER: str = "docker"
-    SANDBOX_IMAGE: str = "python:3.12"
+    SANDBOX_PROVIDER: str | None = None
+    E2B_API_KEY: str | None = Field(default=None, repr=False)
+    SANDBOX_IMAGE: str = "base"  # E2B template name or ID
     SANDBOX_TIMEOUT_SECONDS: int = 1800
 
     # Development Bypasses & Test Hooks (Must NEVER be active in production)

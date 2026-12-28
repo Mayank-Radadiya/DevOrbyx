@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -32,12 +32,13 @@ class Settings(BaseSettings):
     TEMPORAL_ADDRESS: str = "localhost:7233"
     TEMPORAL_NAMESPACE: str = "default"
     TEMPORAL_TASK_QUEUE: str = "devorbyx-ingestion-queue"
-    SANDBOX_PROVIDER: str = "docker"  # 'docker' (= spec's 'local') | 'e2b'
+    SANDBOX_PROVIDER: str | None = None
+    E2B_API_KEY: str | None = Field(default=None, repr=False)
     # Test hook: JSON array of scripted agent actions (see agent_loop._default_llm)
     RUN_AGENT_LLM_STUB: str = ""
     # Test hook: raise AgentBudgetExceededError on first LLM call (Task 91).
     RUN_SIMULATE_BUDGET_EXCEEDED: str = ""
-    SANDBOX_IMAGE: str = "python:3.12"  # must include git for the commit tool
+    SANDBOX_IMAGE: str = "base"  # E2B template name or ID
     SANDBOX_TIMEOUT_SECONDS: int = 1800  # Task 83: sandbox lifetime cap (default 30 min)
 
     # Secrets Management (Vault & Doppler)

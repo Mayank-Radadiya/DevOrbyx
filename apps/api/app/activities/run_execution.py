@@ -1,8 +1,11 @@
 """Sandbox provisioning/teardown activities for agent runs (Tasks 82-83, 86)."""
 
+import asyncio
+import base64
 import json
 import logging
 import os
+import shutil
 
 from temporalio import activity
 
@@ -11,9 +14,11 @@ from app.core.database import get_db_pool
 from app.core.events import emit_event
 from app.ingestion.embedder import normalize_uuid
 from app.services.sandbox.base import (
-    SandboxHandle,
+    SandboxRefusal,
     SandboxSpec,
     get_sandbox_provider,
+    provision_sandbox,
+    teardown_sandbox,
 )
 
 logger = logging.getLogger(__name__)
@@ -27,13 +32,7 @@ def workspace_dir_for(run_id: str) -> str:
 
 
 async def _clone_repo(repo_id: str, run_id: str, workspace: str) -> str:
-    """Clone the repo host-side into `workspace` and create or restore the run's working
-    branch. Returns the branch name. The sandbox itself has no network; cloning happens here.
-    Task 162: preserves existing branches & unmerged commits upon waking from pause.
-    Handles stale branch conflicts gracefully if main moved forward.
-    """
-    import asyncio as _asyncio
-    import shutil
+    """Stage a fresh checkout of the requested branch for upload to the remote sandbox."""
 
     from app.services.github_auth import get_installation_access_token
 
@@ -65,40 +64,53 @@ async def _clone_repo(repo_id: str, run_id: str, workspace: str) -> str:
     shutil.rmtree(workspace, ignore_errors=True)
     os.makedirs(workspace, exist_ok=True)
 
+    clone_url = f"https://github.com/{row['full_name']}.git"
+    # Authenticate via ephemeral git config. The uploaded .git/config only has a public URL.
+    auth = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    git_env = {
+        **os.environ,
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_SYSTEM": os.devnull,
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_CONFIG_COUNT": "2",
+        "GIT_CONFIG_KEY_0": "http.https://github.com/.extraheader",
+        "GIT_CONFIG_VALUE_0": f"Authorization: Basic {auth}",
+        "GIT_CONFIG_KEY_1": "core.hooksPath",
+        "GIT_CONFIG_VALUE_1": os.devnull,
+    }
+
     async def _git(*args: str, cwd: str | None = None) -> str:
-        proc = await _asyncio.create_subprocess_exec(
+        proc = await asyncio.create_subprocess_exec(
             "git",
             *args,
             cwd=cwd,
-            stdout=_asyncio.subprocess.PIPE,
-            stderr=_asyncio.subprocess.PIPE,
+            env=git_env,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
         )
-        stdout, stderr = await proc.communicate()
+        stdout, _ = await proc.communicate()
         if proc.returncode != 0:
-            raise RuntimeError(f"git {args[0]} failed: {stderr.decode()[:300]}")
+            raise RuntimeError(f"git {args[0]} failed")
         return stdout.decode()
-
-    # Token only ever lives in the subprocess argv of the host-side clone;
-    # never logged, never persisted.
-    clone_url = f"https://x-access-token:{token}@github.com/{row['full_name']}.git"
 
     # Task 162: Check if the branch already exists on the remote repository
     remote_branch_exists = False
     try:
-        proc = await _asyncio.create_subprocess_exec(
+        proc = await asyncio.create_subprocess_exec(
             "git",
             "ls-remote",
             "--heads",
             clone_url,
             branch,
-            stdout=_asyncio.subprocess.PIPE,
-            stderr=_asyncio.subprocess.PIPE,
+            env=git_env,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
         )
         stdout, _ = await proc.communicate()
         if proc.returncode == 0 and branch in stdout.decode():
             remote_branch_exists = True
-    except Exception as exc:
-        logger.warning("Failed to check remote branch for run %s: %s", run_id, exc)
+    except OSError:
+        logger.warning("Failed to check remote branch for run %s", run_id)
 
     if remote_branch_exists:
         # Re-hydration: clone default branch, fetch and checkout existing branch
@@ -109,22 +121,21 @@ async def _clone_repo(repo_id: str, run_id: str, workspace: str) -> str:
         await _git("checkout", branch, cwd=workspace)
         # Stale branch conflicts: if human merged changes to default_branch while paused,
         # attempt rebase and gracefully catch any merge conflict.
-        proc = await _asyncio.create_subprocess_exec(
+        proc = await asyncio.create_subprocess_exec(
             "git",
             "rebase",
             f"origin/{default_branch}",
             cwd=workspace,
-            stdout=_asyncio.subprocess.PIPE,
-            stderr=_asyncio.subprocess.PIPE,
+            env=git_env,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
         )
-        _, err = await proc.communicate()
+        await proc.communicate()
         if proc.returncode != 0:
             logger.warning(
-                "Git rebase conflict during branch rehydration for run %s on %s; "
-                "aborting rebase: %s",
+                "Git rebase conflict during branch rehydration for run %s on %s",
                 run_id,
                 branch,
-                err.decode()[:300],
             )
             await _git("rebase", "--abort", cwd=workspace)
     else:
@@ -137,7 +148,7 @@ async def _clone_repo(repo_id: str, run_id: str, workspace: str) -> str:
 
 
 @activity.defn(name="provision_sandbox_activity")
-async def provision_sandbox_activity(run_id: str, repo_id: str, user_id: str) -> dict:
+async def provision_sandbox_activity(run_id: str, repo_id: str, user_id: str | None) -> dict:
     """Provision an execution sandbox and persist its identity onto the run.
 
     Task 83: the sandbox starts with the repo cloned on a new working branch.
@@ -145,35 +156,38 @@ async def provision_sandbox_activity(run_id: str, repo_id: str, user_id: str) ->
 
     provider = get_sandbox_provider()
     workspace = workspace_dir_for(run_id)
-    spec = SandboxSpec(
-        run_id=run_id,
-        user_id=user_id,
-        image=settings.SANDBOX_IMAGE,
-        # e2b ignores this (empty workspace ceiling); docker bind-mounts it.
-        workspace_dir=workspace if provider.name == "docker" else None,
-    )
-    handle = await provider.provision(spec)
-    branch = None
-    if provider.name == "docker":
-        branch = await _clone_repo(repo_id, run_id, workspace)
-
-    pool = await get_db_pool()
-    async with pool.acquire() as conn:
-        await conn.execute(
-            "UPDATE runs SET sandbox_id = $1,"
-            " branch_name = COALESCE($2, branch_name)"
-            " WHERE id = $3::uuid",
-            handle.name,
-            branch,
-            normalize_uuid(run_id),
-        )
-        event_payload = await emit_event(
-            conn,
-            event_type="sandbox_provisioned",
-            summary_text=f"Sandbox provisioned via {provider.name}: {handle.name}",
-            actor_id=user_id,
-            run_id=run_id,
-        )
+    spec = SandboxSpec(run_id=run_id, user_id=user_id or "", image=settings.SANDBOX_IMAGE)
+    handle = await provision_sandbox(provider, spec)
+    try:
+        try:
+            branch = await _clone_repo(repo_id, run_id, workspace)
+        except Exception:
+            raise SandboxRefusal("workspace_setup_failed") from None
+        await provider.prepare_workspace(handle, workspace)
+        pool = await get_db_pool()
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                await conn.execute(
+                    "UPDATE runs SET sandbox_id = $1, branch_name = $2 WHERE id = $3::uuid",
+                    handle.name,
+                    branch,
+                    normalize_uuid(run_id),
+                )
+                event_payload = await emit_event(
+                    conn,
+                    event_type="sandbox_provisioned",
+                    summary_text=f"Sandbox provisioned via {provider.name}: {handle.name}",
+                    actor_id=user_id,
+                    run_id=run_id,
+                )
+    except BaseException:
+        # A workflow can only tear down resources whose identity it has received.
+        try:
+            await provider.teardown(handle)
+        except Exception:
+            logger.warning("Failed to remove sandbox after setup error for run %s", run_id)
+        shutil.rmtree(workspace, ignore_errors=True)
+        raise
 
     return {
         "sandbox_id": handle.name,
@@ -186,79 +200,29 @@ async def provision_sandbox_activity(run_id: str, repo_id: str, user_id: str) ->
 @activity.defn(name="teardown_sandbox_activity")
 async def teardown_sandbox_activity(run_id: str) -> dict:
     """Tear down the run's sandbox if one exists; idempotent."""
-    import shutil
-
     pool = await get_db_pool()
     async with pool.acquire() as conn:
         row = await conn.fetchrow("SELECT sandbox_id FROM runs WHERE id = $1", run_id)
         sandbox_id = row["sandbox_id"] if row else None
+        # The host checkout is only staging data. Legacy worktrees may have been
+        # modified by agents, so cleanup must never run git inside them.
+        shutil.rmtree(workspace_dir_for(run_id), ignore_errors=True)
         if not sandbox_id:
-            logger.info("No sandbox to tear down for run %s", run_id)
-            shutil.rmtree(workspace_dir_for(run_id), ignore_errors=True)
             return {"torn_down": False, "reason": "no sandbox_id on run"}
 
-        # Re-resolve by deterministic name — works for docker containers and
-        # e2b sandboxes alike; provider choice follows current config.
-        handle = SandboxHandle(
-            provider=get_sandbox_provider().name,
-            name=sandbox_id,
-            run_id=run_id,
-            user_id="",
-            labels={},
+        await teardown_sandbox(sandbox_id, run_id)
+        result = await conn.execute(
+            "UPDATE runs SET sandbox_id = NULL WHERE id = $1 AND sandbox_id = $2",
+            run_id,
+            sandbox_id,
         )
-        await get_sandbox_provider().teardown(handle)
-
-        # Task 162: preserve any unpushed commits on the run branch before destroying workspace
-        workspace = workspace_dir_for(run_id)
-        if os.path.exists(os.path.join(workspace, ".git")):
-            try:
-                import asyncio as _asyncio
-
-                from app.services.github_auth import get_installation_access_token
-
-                run_info = await conn.fetchrow(
-                    """
-                    SELECT r.branch_name, repos.full_name, orgs.github_installation_id
-                    FROM runs r
-                    JOIN repos ON repos.id = r.repo_id
-                    JOIN orgs ON orgs.id = repos.org_id
-                    WHERE r.id = $1::uuid
-                    """,
-                    normalize_uuid(run_id),
-                )
-                if run_info and run_info["branch_name"] and run_info["github_installation_id"]:
-                    token = await get_installation_access_token(
-                        str(run_info["github_installation_id"])
-                    )
-                    remote_url = (
-                        f"https://x-access-token:{token}@github.com/{run_info['full_name']}.git"
-                    )
-                    b_name = run_info["branch_name"]
-                    push_proc = await _asyncio.create_subprocess_exec(
-                        "git",
-                        "push",
-                        "-u",
-                        remote_url,
-                        f"{b_name}:{b_name}",
-                        cwd=workspace,
-                        stdout=_asyncio.subprocess.PIPE,
-                        stderr=_asyncio.subprocess.PIPE,
-                    )
-                    await push_proc.communicate()
-            except Exception as push_exc:
-                logger.warning(
-                    "Branch preservation during teardown failed for run %s: %s", run_id, push_exc
-                )
-
-        shutil.rmtree(workspace, ignore_errors=True)
-
-        await conn.execute("UPDATE runs SET sandbox_id = NULL WHERE id = $1", run_id)
-        await emit_event(
-            conn,
-            event_type="sandbox_teardown",
-            summary_text=json.dumps({"sandbox_id": sandbox_id})[:500],
-            run_id=run_id,
-        )
+        if result == "UPDATE 1":
+            await emit_event(
+                conn,
+                event_type="sandbox_teardown",
+                summary_text=json.dumps({"sandbox_id": sandbox_id})[:500],
+                run_id=run_id,
+            )
 
     return {"torn_down": True, "sandbox_id": sandbox_id}
 

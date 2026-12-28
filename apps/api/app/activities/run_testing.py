@@ -5,8 +5,7 @@ from temporalio.exceptions import ApplicationError
 
 from app.core.database import get_db_pool
 from app.core.events import emit_event
-from app.services.sandbox.base import SandboxHandle
-from app.services.sandbox.docker_provider import DockerSandboxProvider
+from app.services.sandbox.base import get_sandbox_execution
 
 
 @activity.defn(name="run_tests_activity")
@@ -32,7 +31,7 @@ async def run_tests_activity(run_id: str) -> dict:
         if row is None:
             raise RuntimeError(f"Run {run_id} not found")
 
-        sandbox_id = row["sandbox_id"]
+        provider, handle = get_sandbox_execution(row["sandbox_id"], run_id)
 
         from app.activities.run_execution import workspace_dir_for
         from app.services.config_sync import resolve_effective_config
@@ -81,11 +80,6 @@ async def run_tests_activity(run_id: str) -> dict:
                 detail[:1000],
             )
             raise ApplicationError(detail[:300], non_retryable=True, type="TestsFailed")
-        if not sandbox_id:
-            raise RuntimeError("Run has no sandbox to execute tests in")
-
-        provider = DockerSandboxProvider()
-        handle = SandboxHandle(provider="docker", name=sandbox_id, run_id=run_id, user_id="")
         timeout_s = 600  # per-command default (Task 97)
 
         output_parts: list[str] = []

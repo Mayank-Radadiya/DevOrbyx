@@ -7,6 +7,7 @@ from typing import Any
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
+from temporalio.exceptions import ApplicationError
 
 with workflow.unsafe.imports_passed_through():
     from app.activities.ingestion_activities import (
@@ -16,6 +17,7 @@ with workflow.unsafe.imports_passed_through():
         teardown_sandbox_and_cleanup_activity,
         update_repo_ingestion_status_activity,
     )
+    from app.services.sandbox.base import SANDBOX_REFUSAL, sandbox_refusal_cause
 
 logger = logging.getLogger("devorbyx.workflows.ingestion_workflow")
 
@@ -92,7 +94,9 @@ class RepositoryIngestionWorkflow:
                     input.org_id,
                 ],
                 start_to_close_timeout=timedelta(minutes=10),
-                retry_policy=RetryPolicy(maximum_attempts=2),
+                retry_policy=RetryPolicy(
+                    maximum_attempts=2, non_retryable_error_types=[SANDBOX_REFUSAL]
+                ),
             )
             clone_path = provision_res.get("clone_path")
             commit_sha = provision_res.get("commit_sha", "HEAD")
@@ -138,7 +142,8 @@ class RepositoryIngestionWorkflow:
 
         except Exception as exc:
             workflow.logger.error(f"RepositoryIngestionWorkflow failed for {input.repo_id}: {exc}")
-            err_msg = str(exc)
+            refusal = sandbox_refusal_cause(exc)
+            err_msg = refusal.message if refusal else str(exc)
             try:
                 await workflow.execute_activity(
                     update_repo_ingestion_status_activity,
@@ -150,7 +155,9 @@ class RepositoryIngestionWorkflow:
                 workflow.logger.warning(
                     f"Failed to update failed status for repo {input.repo_id}: {update_err}"
                 )
-            raise exc
+            if refusal:
+                raise ApplicationError(err_msg, type=SANDBOX_REFUSAL, non_retryable=True) from None
+            raise
 
         finally:
             # Teardown sandbox compute and wipe ephemeral clone directory

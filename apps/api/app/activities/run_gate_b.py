@@ -11,8 +11,7 @@ from temporalio import activity
 from app.activities.run_execution import teardown_sandbox_activity
 from app.core.database import get_db_pool
 from app.core.events import emit_event
-from app.services.sandbox.base import SandboxHandle
-from app.services.sandbox.docker_provider import DockerSandboxProvider
+from app.services.sandbox.base import ExecResult, SandboxRefusal, get_sandbox_execution
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +20,7 @@ logger = logging.getLogger(__name__)
 EMPTY_TREE_SHA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 _DIFF_SCRIPT = f"""
+set -e
 cd /workspace 2>/dev/null || exit 9
 # Fail-closed: production sandboxes have the repo cloned, but an empty
 # workspace still must be diffable — self-init so nothing escapes the gate.
@@ -36,9 +36,8 @@ git diff --cached --no-renames --shortstat "$BASE" 2>/dev/null
 """
 
 
-async def _exec_in_sandbox(sandbox_id: str, command: str, timeout_s: int = 30):
-    provider = DockerSandboxProvider()
-    handle = SandboxHandle(provider="docker", name=sandbox_id, run_id="", user_id="")
+async def _exec_in_sandbox(sandbox_id: str, command: str, timeout_s: int = 30) -> ExecResult:
+    provider, handle = get_sandbox_execution(sandbox_id)
     return await provider.exec(handle, command, timeout_s=timeout_s)
 
 
@@ -53,30 +52,18 @@ async def collect_sandbox_diff_activity(run_id: str) -> dict:
         row = await conn.fetchrow("SELECT sandbox_id FROM runs WHERE id = $1", run_id)
     sandbox_id = row["sandbox_id"] if row else None
     if not sandbox_id:
-        return {"has_diff": False, "changed_files": [], "shortstat": "", "reason": "no sandbox"}
+        raise SandboxRefusal("sandbox_missing")
 
     result = await _exec_in_sandbox(sandbox_id, _DIFF_SCRIPT)
-    if result.exit_code == 8:
-        return {"has_diff": False, "changed_files": [], "shortstat": "", "reason": "no git repo"}
-    if result.exit_code not in (0,):
-        return {
-            "has_diff": False,
-            "changed_files": [],
-            "shortstat": "",
-            "reason": f"git failed exit {result.exit_code}: {result.stderr[:200]}",
-        }
+    if result.exit_code != 0 or result.timed_out:
+        raise SandboxRefusal("gate_diff_unavailable")
 
     out = result.stdout or ""
     try:
         files_part = out.split("---FILES---", 1)[1].split("---STAT---", 1)[0]
         stat_part = out.split("---STAT---", 1)[1]
     except IndexError:
-        return {
-            "has_diff": False,
-            "changed_files": [],
-            "shortstat": "",
-            "reason": "unparsable output",
-        }
+        raise SandboxRefusal("gate_diff_unavailable") from None
 
     changed_files = [ln.strip() for ln in files_part.splitlines() if ln.strip()]
     shortstat = stat_part.strip().splitlines()[0] if stat_part.strip() else ""

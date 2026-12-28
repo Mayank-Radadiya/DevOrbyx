@@ -10,8 +10,7 @@ from app.activities.run_gate_b import _DIFF_SCRIPT
 from app.core.config import settings
 from app.core.database import get_db_pool
 from app.core.events import emit_event
-from app.services.sandbox.base import SandboxHandle
-from app.services.sandbox.docker_provider import DockerSandboxProvider
+from app.services.sandbox.base import SandboxError, SandboxRefusal, get_sandbox_execution
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +114,7 @@ async def create_pr_activity(
         )
         if row is None:
             raise RuntimeError(f"Run {run_id} not found")
-        sandbox_id = row["sandbox_id"]
+        provider, handle = get_sandbox_execution(row["sandbox_id"], run_id)
         branch_name = row["branch_name"] or f"devorbit/run-{run_id[:8]}"
         default_branch = row["default_branch"] or "main"
 
@@ -186,20 +185,17 @@ async def create_pr_activity(
 
     # Collect changed files from the sandbox (same script as Gate B).
     files: list[dict] = []
-    if sandbox_id:
-        provider = DockerSandboxProvider()
-        handle = SandboxHandle(provider="docker", name=sandbox_id, run_id=run_id, user_id="")
-        script = _DIFF_SCRIPT.replace("exit 9", "exit 0")
-        result = await provider.exec(handle, script, timeout_s=60)
-        if result.exit_code == 0 and "---FILES---" in result.stdout:
-            parts = result.stdout.split("---FILES---")[1].split("---STAT---")
-            changed = [line.strip() for line in parts[0].splitlines() if line.strip()]
-            for path in changed[:50]:
-                try:
-                    content = await provider.read_file(handle, f"/workspace/{path}")
-                    files.append({"path": path, "content": content[:100_000]})
-                except Exception as exc:  # noqa: BLE001 - best-effort file read
-                    logger.warning("could not read %s: %s", path, exc)
+    result = await provider.exec(handle, _DIFF_SCRIPT, timeout_s=60)
+    if result.exit_code != 0 or result.timed_out or "---FILES---" not in result.stdout:
+        raise SandboxRefusal("publish_diff_unavailable")
+    parts = result.stdout.split("---FILES---", 1)[1].split("---STAT---", 1)
+    changed = [line.strip() for line in parts[0].splitlines() if line.strip()]
+    for path in changed[:50]:
+        try:
+            content = await provider.read_file(handle, f"/workspace/{path}")
+            files.append({"path": path, "content": content[:100_000]})
+        except SandboxError as exc:
+            logger.warning("could not read %s: %s", path, exc)
 
     # Task 99: PR title derived from the issue; plan summary as fallback.
     title_source = (

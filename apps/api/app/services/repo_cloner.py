@@ -144,6 +144,15 @@ def clone_repository(
             timeout=timeout,
             shell=False,
             check=False,
+            env={
+                **os.environ,
+                "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_CONFIG_SYSTEM": os.devnull,
+                "GIT_CONFIG_COUNT": "1",
+                "GIT_CONFIG_KEY_0": "core.hooksPath",
+                "GIT_CONFIG_VALUE_0": os.devnull,
+                "GIT_TERMINAL_PROMPT": "0",
+            },
         )
     except subprocess.TimeoutExpired as exc:
         if clone_dir.exists():

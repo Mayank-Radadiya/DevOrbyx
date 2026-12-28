@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from temporalio import activity
+from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
@@ -15,8 +16,10 @@ from app.activities.review_activities import (
     ReviewFinding,
     assemble_review_prompt,
     extract_style_guides,
+    get_review_diff,
     preflight_review_activity,
 )
+from app.core.config import settings
 from app.workflows.run_workflow import RunWorkflow, start_run_workflow
 
 RUN_ID = "33333333-3333-3333-3333-333333333333"
@@ -160,6 +163,16 @@ class TestMissingStyleGuides:
 
 class TestNonBlockingReviewActivity:
     """The Non-Blocking Check Test (Task 181)."""
+
+    @pytest.fixture(autouse=True)
+    def mock_context_services(self, monkeypatch):
+        monkeypatch.setattr(
+            "app.activities.review_activities.resolve_run_model", AsyncMock(return_value="gpt-4o")
+        )
+        monkeypatch.setattr(
+            "app.activities.review_activities.retrieve_codebase_context",
+            AsyncMock(return_value=[]),
+        )
 
     @pytest.mark.asyncio
     async def test_non_blocking_check_with_severe_violations(self):
@@ -486,3 +499,17 @@ class TestWorkflowIntegration:
                 # Assert findings were passed forward to create_pr_activity
                 assert len(create_pr_called_with_findings) == 1
                 assert create_pr_called_with_findings[0] == mock_findings
+
+
+@pytest.mark.asyncio
+async def test_review_diff_refuses_without_sandbox(tmp_path, monkeypatch):
+    (tmp_path / ".git").mkdir()
+    monkeypatch.setattr(settings, "SANDBOX_PROVIDER", "")
+    with (
+        patch("asyncio.create_subprocess_exec", new_callable=AsyncMock) as subprocess,
+        patch("app.activities.review_activities.workspace_dir_for", return_value=str(tmp_path)),
+    ):
+        with pytest.raises(ApplicationError, match="Sandbox execution refused") as exc:
+            await get_review_diff(RUN_ID)
+    assert exc.value.non_retryable
+    subprocess.assert_not_awaited()

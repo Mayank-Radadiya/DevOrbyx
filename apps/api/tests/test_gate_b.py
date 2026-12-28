@@ -1,5 +1,7 @@
 """Task 90: Gate B unit tests — actual-diff parsing + violation checks."""
 
+import pytest
+
 from app.services.gate_b import (
     build_diff,
     evaluate_gate_b,
@@ -117,3 +119,21 @@ class TestGateBChecks:
             "x.txt\n", " 1 file changed", [{"filePattern": "x*"}], None, None
         )
         assert not via_str.passed and not via_dict.passed
+
+
+@pytest.mark.asyncio
+async def test_gate_b_refuses_missing_sandbox():
+    from unittest.mock import AsyncMock, MagicMock, patch
+
+    from temporalio.exceptions import ApplicationError
+
+    from app.activities import run_gate_b
+
+    pool = MagicMock()
+    pool.acquire.return_value.__aenter__.return_value.fetchrow = AsyncMock(
+        return_value={"sandbox_id": None}
+    )
+    with patch.object(run_gate_b, "get_db_pool", return_value=pool):
+        with pytest.raises(ApplicationError, match="Sandbox execution refused") as exc:
+            await run_gate_b.collect_sandbox_diff_activity("run-id")
+    assert exc.value.non_retryable
