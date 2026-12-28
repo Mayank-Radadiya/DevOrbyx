@@ -38,6 +38,7 @@ interface AuditLogsTableProps {
   orgSlug: string;
   /** Server-rendered first page; skips the initial client fetch when present. */
   initialLogs?: AuditLogEntry[] | null;
+  initialHasMore?: boolean;
   /** CSV export is owner-only; hides the Download button otherwise. */
   canExport?: boolean;
 }
@@ -47,6 +48,7 @@ export function AuditLogsTable({
   orgId,
   orgSlug,
   initialLogs,
+  initialHasMore = false,
   canExport = false,
 }: AuditLogsTableProps) {
   const router = useRouter();
@@ -55,7 +57,7 @@ export function AuditLogsTable({
 
   const [page, setPage] = useState(initialPage);
   const [logs, setLogs] = useState<AuditLogEntry[] | null>(initialLogs ?? null);
-  const [hasMore, setHasMore] = useState(false);
+  const [hasMore, setHasMore] = useState(initialHasMore);
   const [isLoading, setIsLoading] = useState(!initialLogs);
   const [error, setError] = useState<string | null>(null);
   const [category, setCategory] = useState("all");

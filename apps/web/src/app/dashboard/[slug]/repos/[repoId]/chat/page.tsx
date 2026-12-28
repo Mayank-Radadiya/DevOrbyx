@@ -99,7 +99,7 @@ export default async function RepoChatPage({ params }: RepoChatPageProps) {
           className="max-w-md px-0 pt-4 pb-0"
           title="Start a conversation"
           description="Ask about this repository’s indexed code or pick up a previous conversation from chat history."
-          action={<NewChatButton orgId={org.id} repoId={repo.id} size="default" />}
+          action={<NewChatButton orgId={org.id} slug={slug} repoId={repo.id} size="default" />}
         />
       </div>
     </div>

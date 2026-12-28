@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 
 export interface NewChatButtonProps {
   orgId: string;
+  slug: string;
   repoId: string;
   variant?: "default" | "outline" | "secondary";
   size?: "default" | "sm";
@@ -19,6 +20,7 @@ export interface NewChatButtonProps {
  */
 export function NewChatButton({
   orgId,
+  slug,
   repoId,
   variant = "default",
   size = "sm",
@@ -35,7 +37,7 @@ export function NewChatButton({
       });
       if (!res.ok) throw new Error("Failed to create chat session");
       const { session } = (await res.json()) as { session: { id: string } };
-      router.push(`./${session.id}`);
+      router.push(`/dashboard/${slug}/repos/${repoId}/chat/${session.id}`);
     } catch {
       setPending(false);
     }

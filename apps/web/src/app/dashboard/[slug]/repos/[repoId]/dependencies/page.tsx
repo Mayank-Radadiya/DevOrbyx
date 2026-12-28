@@ -115,7 +115,7 @@ export default async function RepoDependenciesPage({ params }: RepoDependenciesP
   const ignoredCount = initialVulnerabilities.filter((v) => v.status === "ignored").length;
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8 space-y-6">
+    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-8 space-y-6">
       {/* Breadcrumb Navigation */}
       <nav
         aria-label="Breadcrumb"
@@ -219,6 +219,6 @@ export default async function RepoDependenciesPage({ params }: RepoDependenciesP
         repoId={repoId}
         canEdit={canEdit}
       />
-    </main>
+    </div>
   );
 }

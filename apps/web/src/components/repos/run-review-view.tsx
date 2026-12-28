@@ -100,8 +100,7 @@ export function RunReviewView({
               data-testid="run-decision-form"
             >
               <div className="min-w-0 space-y-2">
-                <input type="hidden" name="action" value="approve" />
-                <Button type="submit" disabled={decisionPending}>
+                <Button type="submit" name="action" value="approve" disabled={decisionPending}>
                   {decisionPending ? (
                     <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
                   ) : (
@@ -120,9 +119,14 @@ export function RunReviewView({
                 )}
               </div>
               <div className="min-w-0 space-y-2">
-                <input type="hidden" name="action" value="reject" />
                 <input type="hidden" name="reason" value="" />
-                <Button type="submit" variant="outline" disabled={decisionPending}>
+                <Button
+                  type="submit"
+                  name="action"
+                  value="reject"
+                  variant="outline"
+                  disabled={decisionPending}
+                >
                   {decisionPending ? (
                     <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
                   ) : (
