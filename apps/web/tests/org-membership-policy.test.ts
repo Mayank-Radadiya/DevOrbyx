@@ -72,7 +72,7 @@ type RunQuery = (sql: string, params: unknown[]) => unknown[][] | Promise<unknow
 // Fake the wire calls so assertions exercise the real Drizzle statements and route handlers.
 function mockDatabase(
   run: RunQuery,
-  startTransaction?: () => { run: RunQuery; finish: () => void }
+  startTransaction?: () => { run: RunQuery; finish: () => void; commit?: () => void }
 ) {
   const query = (execute: RunQuery) => (sql: string, params: unknown[]) => {
     const rows = Promise.resolve().then(() => execute(sql, params));
@@ -83,7 +83,9 @@ function mockDatabase(
     mockPostgresMethod(client, "begin", (async (callback: (tx: unknown) => Promise<unknown>) => {
       const tx = startTransaction?.();
       try {
-        return await callback({ unsafe: query(tx?.run ?? run) });
+        const result = await callback({ unsafe: query(tx?.run ?? run) });
+        tx?.commit?.();
+        return result;
       } finally {
         tx?.finish();
       }
@@ -174,6 +176,64 @@ describe("Batch 1 membership policy", () => {
     expect(res.status).toBe(403);
     expect(email.sendInviteEmail).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [false, false],
+    [true, false],
+    [true, true],
+  ])(
+    "rolls back failed invite delivery (existing invite: %s, sender throws: %s) and allows retry",
+    async (existing, throws) => {
+      const original = existing ? ownerInvite : undefined;
+      let saved: unknown[] | undefined = original;
+      const run: RunQuery = (sql, values) => {
+        if (sql.startsWith("insert")) {
+          const replacement = [inviteId, ...values.slice(0, 5), now.toISOString()];
+          saved = replacement;
+          return [replacement];
+        }
+        if (sql.startsWith('select "org_id", "role"')) return [[orgId, "owner"]];
+        if (sql.startsWith('select "id", "name"')) return [[orgId, "Example"]];
+        return [];
+      };
+      mockDatabase(run, () => {
+        let pending = saved;
+        return {
+          run: (sql, values) => {
+            if (!sql.startsWith("insert")) return run(sql, values);
+            const replacement = [inviteId, ...values.slice(0, 5), now.toISOString()];
+            pending = replacement;
+            return [replacement];
+          },
+          commit: () => {
+            saved = pending;
+          },
+          finish: () => {},
+        };
+      });
+
+      const failure = "Sensitive provider diagnostic";
+      if (throws) spyOn(email, "sendInviteEmail").mockRejectedValueOnce(new Error(failure));
+      else
+        spyOn(email, "sendInviteEmail").mockResolvedValueOnce({ success: false, error: failure });
+      const send = () =>
+        invites.POST(
+          request(orgPath + "/invites", "POST", { email: recipient, role: "viewer" }),
+          params
+        );
+
+      const failed = await send();
+      expect(failed.status).toBe(502);
+      expect(await failed.json()).toEqual({ error: "Failed to send invitation email" });
+      expect(saved).toEqual(original);
+      expect(audit.logAuditAction).not.toHaveBeenCalled();
+
+      const retried = await send();
+      expect(retried.status).toBe(201);
+      expect(saved).toBeDefined();
+      expect(saved?.[4]).not.toBe(token);
+    }
+  );
 
   it("blocks a maintainer from revoking an owner invitation", async () => {
     mockDatabase((sql, values) => {

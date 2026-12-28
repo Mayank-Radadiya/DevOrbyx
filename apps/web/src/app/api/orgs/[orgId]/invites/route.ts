@@ -13,6 +13,8 @@ export const dynamic = "force-dynamic";
 // Max 50 invite emails per org per day (spam-relay defense)
 const INVITE_RATE_LIMIT = { capacity: 50, refillRate: 50 / 86400, windowSeconds: 86400 };
 
+class InviteDeliveryError extends Error {}
+
 /**
  * POST /api/orgs/[orgId]/invites
  * Protected with `withRole('maintainer')` (accessible to maintainers and owners).
@@ -23,7 +25,8 @@ const INVITE_RATE_LIMIT = { capacity: 50, refillRate: 50 / 86400, windowSeconds:
  * 3. Verifies target user is not already an active member of the organization.
  * 4. Generates a secure random 32-character hex token and 7-day expiration.
  * 5. Upserts into `org_invites` table (refreshing token/expiry if pending invite exists).
- * 6. Dispatches invitation email.
+ * 6. Dispatches invitation email before committing the upsert. A failed send
+ *    rolls back a new invite or preserves the previous token and expiry on a resend.
  */
 export const POST = withRole("maintainer", async (req: NextRequest, { user, orgId, userRole }) => {
   // Spam-relay defense: cap invite emails per org per day before any DB work.
@@ -101,27 +104,41 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
     const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 
     // 4. Upsert into org_invites on conflict (org_id, email)
-    const [invite] = await db
-      .insert(orgInvites)
-      .values({
-        orgId,
-        email,
-        role,
-        token,
-        expiresAt,
-      })
-      .onConflictDoUpdate({
-        target: [orgInvites.orgId, orgInvites.email],
-        // Check the existing invitation atomically when handling a conflict.
-        setWhere: userRole === "owner" ? undefined : ne(orgInvites.role, "owner"),
-        set: {
-          token,
+    const invite = await db.transaction(async (tx) => {
+      const [pendingInvite] = await tx
+        .insert(orgInvites)
+        .values({
+          orgId,
+          email,
           role,
+          token,
           expiresAt,
-          createdAt: new Date(),
-        },
-      })
-      .returning();
+        })
+        .onConflictDoUpdate({
+          target: [orgInvites.orgId, orgInvites.email],
+          // Check the existing invitation atomically when handling a conflict.
+          setWhere: userRole === "owner" ? undefined : ne(orgInvites.role, "owner"),
+          set: {
+            token,
+            role,
+            expiresAt,
+            createdAt: new Date(),
+          },
+        })
+        .returning();
+
+      if (!pendingInvite) return undefined;
+
+      try {
+        const result = await sendInviteEmail(email, org.name, token);
+        if (result.success) return pendingInvite;
+      } catch {
+        console.error("[Organization Invites] Unexpected email dispatch failure");
+      }
+
+      // Throw inside the transaction so the upsert rolls back before reporting failure.
+      throw new InviteDeliveryError();
+    });
 
     if (!invite) {
       return NextResponse.json(
@@ -130,10 +147,7 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
       );
     }
 
-    // 5. Trigger invitation email
-    await sendInviteEmail(email, org.name, token);
-
-    // 6. Record audit log
+    // 5. Record the invitation after it commits
     await logAuditAction({
       orgId,
       actorId: user.id,
@@ -156,7 +170,11 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
       },
       { status: 201 }
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof InviteDeliveryError) {
+      return NextResponse.json({ error: "Failed to send invitation email" }, { status: 502 });
+    }
+
     return NextResponse.json(
       { error: "Failed to create invitation due to an internal error" },
       { status: 500 }

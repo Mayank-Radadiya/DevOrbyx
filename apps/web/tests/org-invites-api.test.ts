@@ -62,13 +62,21 @@ const mockAuthSession = {
 describe("Task 68: Team Invitation and Role Management API", () => {
   let auditDestinationsSpy: ReturnType<typeof spyOn>;
 
+  let transactionSpy: ReturnType<typeof spyOn>;
+
   beforeEach(() => {
+    transactionSpy = spyOn(db, "transaction").mockImplementation(async (callback) =>
+      callback(db as unknown as Parameters<typeof callback>[0])
+    );
     auditDestinationsSpy = spyOn(readDb, "select").mockImplementation((() => ({
       from: () => ({ where: async () => [] }),
     })) as never);
   });
 
-  afterEach(() => auditDestinationsSpy.mockRestore());
+  afterEach(() => {
+    transactionSpy.mockRestore();
+    auditDestinationsSpy.mockRestore();
+  });
 
   describe("POST /api/orgs/[orgId]/invites", () => {
     it("returns 401 Unauthorized if caller is unauthenticated", async () => {
