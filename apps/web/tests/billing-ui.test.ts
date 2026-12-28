@@ -163,13 +163,13 @@ describe("Task 74: Billing & Subscription Management UI", () => {
     expect(html).toContain("Only organization owners can manage billing");
   });
 
-  it("owners on the Free plan see the Upgrade to Pro call to action", async () => {
+  it("renders the Free owner's upgrade button disabled until hydration", async () => {
     const dbSpy = mockBillingPageDb(mockOrgRow, [{ role: "owner" }]);
     activeSpies.push(dbSpy);
 
     const html = await renderPage();
 
-    expect(html).toContain("Upgrade to Pro");
+    expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>Upgrade to Pro<\/button>/);
     expect(html).not.toContain("Manage Subscription");
   });
 

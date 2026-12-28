@@ -17,6 +17,7 @@ async function publishRedisEvent(channel: string, message: string): Promise<void
 }
 
 const billingState = "tests/e2e/.auth/billing.json";
+const ORG_ID = "11111111-1111-1111-1111-111111111111";
 const REPO_ID = "aaaaaaaa-bbbb-cccc-dddd-111111111111";
 const RUN_AWAITING_ID = "11111111-aaaa-bbbb-cccc-111111111111";
 const RUN_ACTIVE_ID = "22222222-aaaa-bbbb-cccc-222222222222";
@@ -113,7 +114,16 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
   });
 
   test("renders live activity feed and context snapshots for active run", async ({ page }) => {
-    await page.goto(`/dashboard/billing-org/repos/${REPO_ID}/runs/${RUN_ACTIVE_ID}`);
+    const tokenPath = `/api/orgs/${ORG_ID}/repos/${REPO_ID}/runs/${RUN_ACTIVE_ID}/events/token`;
+    // The first token POST can wait for Next dev to compile the API route.
+    const [tokenResponse] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" && new URL(response.url()).pathname === tokenPath
+      ),
+      page.goto(`/dashboard/billing-org/repos/${REPO_ID}/runs/${RUN_ACTIVE_ID}`),
+    ]);
+    expect(tokenResponse.status()).toBe(200);
 
     await expect(page.getByText("Executing")).toBeVisible({ timeout: 15000 });
 
@@ -130,7 +140,7 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
     const liveEvent = {
       id: "e2e-dynamic-event-001",
       run_id: RUN_ACTIVE_ID,
-      org_id: "11111111-1111-1111-1111-111111111111",
+      org_id: ORG_ID,
       repo_id: REPO_ID,
       timestamp: new Date().toISOString(),
       event_type: "agent_step",
