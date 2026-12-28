@@ -2,19 +2,19 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Database, Trash2 } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Trash2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { toastManager } from "@/components/ui/toast";
 import type { OrgRole } from "@/db";
@@ -40,6 +40,7 @@ export interface DataRetentionPanelProps {
 
 export const DATA_RETENTION_POLICY_TEXT = "Embeddings and clones deleted within 24h of disconnect";
 
+/** Shows retention policy, indexed data, and the owner-only purge confirmation. */
 export function DataRetentionPanel({
   orgId,
   orgSlug,
@@ -52,12 +53,15 @@ export function DataRetentionPanel({
   const [confirmText, setConfirmText] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   const isOwner = currentUserRole === "owner";
   const confirmed = confirmText === orgSlug;
 
   async function handleDelete() {
     if (!confirmed || isDeleting) return;
     setIsDeleting(true);
+    setDeleteError(null);
     try {
       const res = await fetch(`/api/orgs/${orgId}`, { method: "DELETE" });
       if (!res.ok) {
@@ -71,9 +75,11 @@ export function DataRetentionPanel({
       });
       router.push("/dashboard");
     } catch (error) {
+      const message = error instanceof Error ? error.message : "Please try again.";
+      setDeleteError(message);
       toastManager.add({
         title: "Deletion failed",
-        description: error instanceof Error ? error.message : "Please try again.",
+        description: message,
         type: "error",
       });
       setIsDeleting(false);
@@ -81,60 +87,69 @@ export function DataRetentionPanel({
   }
 
   return (
-    <Card className="border-border/80 shadow-sm">
-      <CardHeader className="pb-4">
-        <div className="flex items-center gap-2">
-          <Database className="size-5 text-primary" />
-          <CardTitle className="text-lg font-semibold">Data &amp; Retention</CardTitle>
-        </div>
-        <CardDescription>{DATA_RETENTION_POLICY_TEXT}.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex flex-wrap gap-6 text-sm">
-          <div>
-            <p className="text-muted-foreground text-xs">Repositories indexed</p>
-            <p className="text-lg font-semibold">
+    <div className="space-y-6">
+      <section aria-labelledby="data-footprint" className="space-y-3">
+        <h2 id="data-footprint" className="text-xl font-semibold">
+          Data footprint
+        </h2>
+        <p className="max-w-prose text-sm text-muted-foreground">{DATA_RETENTION_POLICY_TEXT}.</p>
+        <dl className="grid gap-x-8 gap-y-4 rounded-(--radius-panel) border border-border bg-surface p-4 sm:grid-cols-2">
+          <div className="min-w-0">
+            <dt className="text-sm text-muted-foreground">Repositories indexed</dt>
+            <dd className="text-xl font-semibold tabular-nums">
               {initialFootprint.repoCount} {initialFootprint.repoCount === 1 ? "repo" : "repos"}{" "}
               indexed
-            </p>
+            </dd>
           </div>
-          <div>
-            <p className="text-muted-foreground text-xs">Approximate storage used</p>
-            <p className="text-lg font-semibold">{initialFootprint.storageMB} MB used</p>
+          <div className="min-w-0">
+            <dt className="text-sm text-muted-foreground">Approximate storage used</dt>
+            <dd className="text-xl font-semibold tabular-nums">
+              {initialFootprint.storageMB} MB used
+            </dd>
           </div>
-        </div>
+        </dl>
+        {initialFootprint.storageBytes === 0 && initialFootprint.repoCount === 0 && (
+          <p className="text-sm text-muted-foreground">
+            Usage will appear here after repositories are indexed.
+          </p>
+        )}
+      </section>
 
+      <AlertDialog open={dialogOpen} onOpenChange={setDialogOpen}>
         {isOwner && (
-          <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
-            <p className="text-sm font-semibold text-destructive">Danger zone</p>
-            <p className="text-muted-foreground mt-1 text-xs">
+          <section
+            aria-labelledby="data-danger-zone"
+            className="space-y-3 border-t border-border pt-6"
+          >
+            <h2 id="data-danger-zone" className="text-xl font-semibold text-danger">
+              Danger zone
+            </h2>
+            <p className="max-w-prose text-sm text-muted-foreground">
               Permanently purge every repository, embedding, and event log for this organization.
               This cannot be undone.
             </p>
-            <Button
-              variant="destructive"
-              className="mt-3"
+            <AlertDialogTrigger
+              render={<Button variant="destructive-outline" />}
               onClick={() => {
                 setConfirmText("");
-                setDialogOpen(true);
+                setDeleteError(null);
               }}
             >
-              <Trash2 className="mr-1.5 size-4" />
+              <Trash2 aria-hidden="true" className="size-4" />
               Delete all data
-            </Button>
-          </div>
+            </AlertDialogTrigger>
+          </section>
         )}
-
-        <AlertDialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete all organization data?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This permanently deletes every repository, embedding, and event log for{" "}
-                <span className="font-mono font-semibold">{orgSlug}</span>. This cannot be undone.
-                Type <span className="font-mono font-semibold">{orgSlug}</span> to confirm.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
+        <AlertDialogContent className="motion-reduce:transition-none">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete all organization data?</AlertDialogTitle>
+            <AlertDialogDescription className="wrap-anywhere">
+              This permanently deletes every repository, embedding, and event log for{" "}
+              <span className="font-mono font-semibold">{orgSlug}</span>. This cannot be undone.
+              Type <span className="font-mono font-semibold">{orgSlug}</span> to confirm.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-3 px-6 pb-4">
             <Input
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
@@ -142,22 +157,26 @@ export function DataRetentionPanel({
               aria-label="Organization slug confirmation"
               className="font-mono"
             />
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                disabled={!confirmed || isDeleting}
-                onClick={(e) => {
-                  e.preventDefault();
-                  void handleDelete();
-                }}
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              >
-                {isDeleting ? "Deleting…" : "Delete all data"}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </CardContent>
-    </Card>
+            {deleteError && (
+              <Alert variant="destructive" className="wrap-anywhere">
+                <AlertDescription>{deleteError}</AlertDescription>
+              </Alert>
+            )}
+          </div>
+          <AlertDialogFooter className="border-border">
+            <AlertDialogCancel render={<Button variant="outline" disabled={isDeleting} />}>
+              Cancel
+            </AlertDialogCancel>
+            <Button
+              variant="destructive"
+              disabled={!confirmed || isDeleting}
+              onClick={handleDelete}
+            >
+              {isDeleting ? "Deleting…" : "Delete all data"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   );
 }

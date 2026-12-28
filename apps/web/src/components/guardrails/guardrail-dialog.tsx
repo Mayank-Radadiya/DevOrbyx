@@ -29,6 +29,7 @@ import {
   DialogFooter,
   DialogClose,
 } from "@/components/ui/dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -54,6 +55,7 @@ export interface GuardrailDialogProps {
 
 const MAX_DESCRIPTION_LENGTH = 2000;
 
+/** Edits guardrail instructions, scope, and enforcement severity. */
 export function GuardrailDialog({
   orgId,
   currentUserRole,
@@ -126,28 +128,24 @@ export function GuardrailDialog({
     label: string;
     description: string;
     icon: typeof Shield;
-    badgeStyle: string;
   }> = [
     {
       value: "strict",
       label: "Strict (Blocker)",
       description: "Blocks PR approval or auto-rejects issues if standard is violated.",
       icon: ShieldAlert,
-      badgeStyle: "border-red-500/40 text-red-400 bg-red-500/10",
     },
     {
       value: "warning",
       label: "Warning",
       description: "Flags review warnings in PR comments for maintainer attention.",
       icon: AlertTriangle,
-      badgeStyle: "border-amber-500/40 text-amber-500 bg-amber-500/10",
     },
     {
       value: "info",
       label: "Informational",
       description: "Provides helpful AI notes and suggestions without blocking.",
       icon: Info,
-      badgeStyle: "border-blue-500/40 text-blue-400 bg-blue-500/10",
     },
   ];
 
@@ -228,18 +226,18 @@ export function GuardrailDialog({
               disabled={!canManage}
               data-testid="create-guardrail-button"
             >
-              <Plus className="size-4" />
+              <Plus aria-hidden="true" className="size-4" />
               <span>Create Guardrail</span>
             </Button>
           }
         />
       ) : null}
 
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="overflow-y-auto motion-reduce:transition-none sm:max-w-xl">
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Shield className="size-5 text-primary" />
+              <Shield aria-hidden="true" className="size-5 text-primary" />
               <span>{isEdit ? "Edit Custom Guardrail" : "Create Custom Guardrail"}</span>
             </DialogTitle>
             <DialogDescription>
@@ -249,33 +247,37 @@ export function GuardrailDialog({
           </DialogHeader>
 
           {errorMessage && (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-destructive text-sm"
-            >
-              <AlertCircle className="mt-0.5 size-4 shrink-0" />
-              <p className="leading-tight">{errorMessage}</p>
-            </div>
+            <Alert variant="destructive" className="wrap-anywhere">
+              <AlertCircle aria-hidden="true" className="size-4" />
+              <AlertDescription>{errorMessage}</AlertDescription>
+            </Alert>
           )}
 
           <div className="space-y-4 py-1">
             {/* Rule Name */}
             <div className="space-y-1.5">
               <Label htmlFor="guardrail-name" className="text-sm font-medium">
-                Rule Name <span className="text-destructive">*</span>
+                Rule Name{" "}
+                <span aria-hidden="true" className="text-destructive">
+                  *
+                </span>
               </Label>
               <Input
                 id="guardrail-name"
                 data-testid="guardrail-name-input"
                 placeholder="e.g. Enforce Conventional Commits"
                 disabled={isSubmitting}
+                aria-required="true"
+                aria-describedby="guardrail-name-help"
                 aria-invalid={Boolean(errors.name)}
                 {...register("name")}
               />
               {errors.name ? (
-                <p className="text-destructive text-xs font-medium">{errors.name.message}</p>
+                <p id="guardrail-name-help" className="text-destructive text-xs font-medium">
+                  {errors.name.message}
+                </p>
               ) : (
-                <p className="text-muted-foreground text-xs">
+                <p id="guardrail-name-help" className="text-muted-foreground text-xs">
                   A short, descriptive title summarizing the policy.
                 </p>
               )}
@@ -296,7 +298,7 @@ export function GuardrailDialog({
                     const val = e.target.value;
                     setValue("repo_id", val === "" ? null : val, { shouldValidate: true });
                   }}
-                  className="h-9 w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm text-foreground shadow-xs outline-none transition-all focus:border-ring focus:ring-1 focus:ring-ring"
+                  className="h-9 w-full min-w-0 rounded-(--radius-control) border border-input bg-background px-3 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                 >
                   <option value="">🌐 All Repositories (Global Organization Policy)</option>
                   {activeRepos.map((r) => (
@@ -312,10 +314,13 @@ export function GuardrailDialog({
             </div>
 
             {/* Severity Level */}
-            <div className="space-y-2">
-              <Label className="text-sm font-medium">
-                Enforcement Severity <span className="text-destructive">*</span>
-              </Label>
+            <fieldset className="min-w-0 space-y-2">
+              <legend className="mb-2 text-sm font-medium">
+                Enforcement Severity{" "}
+                <span aria-hidden="true" className="text-destructive">
+                  *
+                </span>
+              </legend>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {severityOptions.map((opt) => {
                   const Icon = opt.icon;
@@ -326,18 +331,19 @@ export function GuardrailDialog({
                       type="button"
                       data-testid={`severity-option-${opt.value}`}
                       disabled={isSubmitting}
+                      aria-pressed={isSelected}
                       onClick={() => setValue("severity", opt.value, { shouldValidate: true })}
-                      className={`flex flex-col items-start gap-1.5 rounded-lg border p-3 text-left transition-all outline-none ${
+                      className={`flex cursor-pointer flex-col items-start gap-1.5 rounded-(--radius-control) border p-3 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
                         isSelected
-                          ? `border-primary bg-primary/10 text-foreground ring-1 ring-primary`
-                          : `border-border bg-card text-muted-foreground hover:bg-accent/40 hover:text-foreground`
+                          ? `border-primary bg-surface text-foreground ring-1 ring-primary`
+                          : `border-input bg-background text-foreground hover:bg-surface`
                       }`}
                     >
                       <div className="flex items-center gap-1.5 font-medium text-xs">
-                        <Icon className="size-3.5" />
+                        <Icon aria-hidden="true" className="size-3.5" />
                         <span className="capitalize">{opt.label}</span>
                       </div>
-                      <span className="text-[11px] leading-tight text-muted-foreground">
+                      <span className="text-xs leading-tight text-muted-foreground">
                         {opt.description}
                       </span>
                     </button>
@@ -347,21 +353,23 @@ export function GuardrailDialog({
               {errors.severity && (
                 <p className="text-destructive text-xs font-medium">{errors.severity.message}</p>
               )}
-            </div>
+            </fieldset>
 
             {/* AI Instructions / Description */}
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label
                   htmlFor="guardrail-description"
                   className="flex items-center gap-1 text-sm font-medium"
                 >
-                  <Sparkles className="size-3.5 text-primary" />
+                  <Sparkles aria-hidden="true" className="size-3.5 text-primary" />
                   <span>AI Prompt Instructions</span>
-                  <span className="text-destructive">*</span>
+                  <span aria-hidden="true" className="text-destructive">
+                    *
+                  </span>
                 </Label>
                 <span
-                  className={`text-xs ${
+                  className={`text-xs tabular-nums ${
                     descriptionLength > MAX_DESCRIPTION_LENGTH
                       ? "text-destructive font-semibold"
                       : "text-muted-foreground"
@@ -376,14 +384,18 @@ export function GuardrailDialog({
                 rows={4}
                 placeholder="Write specific, deterministic instructions for the AI reviewer. E.g.:&#10;Require all commit messages and PR titles to follow the Conventional Commits specification (feat, fix, chore, docs, refactor). If any commit does not conform, flag it with actionable recommendations."
                 disabled={isSubmitting}
+                aria-required="true"
+                aria-describedby="guardrail-description-help"
                 aria-invalid={Boolean(errors.description)}
                 {...register("description")}
-                className="font-mono text-xs leading-relaxed"
+                className="text-sm leading-relaxed"
               />
               {errors.description ? (
-                <p className="text-destructive text-xs font-medium">{errors.description.message}</p>
+                <p id="guardrail-description-help" className="text-destructive text-xs font-medium">
+                  {errors.description.message}
+                </p>
               ) : (
-                <p className="text-muted-foreground text-xs">
+                <p id="guardrail-description-help" className="text-muted-foreground text-xs">
                   Clearly instruct the AI on what conditions trigger a violation and what feedback
                   to provide.
                 </p>
