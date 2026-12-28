@@ -171,9 +171,8 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
       expect(html).toMatch(/not-italic">\.<\/span>/);
       expect(html).toContain("Now in early access");
       expect(html).toContain("Start building");
-      expect(html).toContain("Watch the governance loop");
       expect(html).toContain('href="/sign-in"');
-      expect(html).toContain('href="/developers"');
+      expect(html).toMatch(/<a\b[^>]*href="\/developers\/api"[^>]*>Watch the governance loop/);
     });
   });
 
