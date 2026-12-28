@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set +x
 set -euo pipefail
 
 # ==============================================================================
@@ -33,11 +34,12 @@ create_backup() {
   mkdir -p "${BACKUP_DIR}"
   echo "📦 Creating compressed database backup for '${DB_NAME}' at ${DB_HOST}:${DB_PORT}..."
   
-  if command -v docker &>/dev/null && docker ps --format '{{.Names}}' | grep -q "^devorbyx-postgres$"; then
+  if command -v docker &>/dev/null && docker ps --format '{{.Names}}' | grep -x 'devorbyx-postgres' > /dev/null; then
     echo "🐳 Using running container 'devorbyx-postgres' for pg_dump..."
     docker exec devorbyx-postgres pg_dump -U "${DB_USER}" -d "${DB_NAME}" --clean --if-exists --no-owner --no-privileges | gzip -9 > "${BACKUP_FILE}"
   elif command -v pg_dump &>/dev/null; then
-    PGPASSWORD="${PGPASSWORD:-devorbyx}" pg_dump -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}" --clean --if-exists --no-owner --no-privileges | gzip -9 > "${BACKUP_FILE}"
+    : "${PGPASSWORD:?required environment variable PGPASSWORD is unset or empty}"
+    PGPASSWORD="$PGPASSWORD" pg_dump -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}" --clean --if-exists --no-owner --no-privileges | gzip -9 > "${BACKUP_FILE}"
   else
     echo "❌ Error: Neither local pg_dump nor devorbyx-postgres container found."
     exit 1
@@ -82,7 +84,7 @@ restore_backup() {
   fi
 
   echo "🛠️ Provisioning target database '${target_db}'..."
-  if command -v docker &>/dev/null && docker ps --format '{{.Names}}' | grep -q "^devorbyx-postgres$"; then
+  if command -v docker &>/dev/null && docker ps --format '{{.Names}}' | grep -x 'devorbyx-postgres' > /dev/null; then
     docker exec devorbyx-postgres psql -U "${DB_USER}" -d postgres -c "DROP DATABASE IF EXISTS ${target_db};"
     docker exec devorbyx-postgres psql -U "${DB_USER}" -d postgres -c "CREATE DATABASE ${target_db};"
     echo "📥 Restoring dump into '${target_db}'..."

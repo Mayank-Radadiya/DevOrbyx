@@ -35,6 +35,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Test secret scripts offline
+        run: bash infra/scripts/tests/test_secret_scripts.sh
+
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
