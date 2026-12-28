@@ -1,6 +1,6 @@
 # Phases 3–4 pre-release checklist
 
-Phase 3 covers PRs #52–#74. Phase 4 code is merged in PRs #76–#88. See [State](STATE.md#phase-4-merge-evidence) for checked-in evidence and [Plan](PLAN.md#0-local-verification-gate) for the $0 local PR gate used for Phase 4 closeout and Phase 5.
+Phase 3 covers PRs #52–#74. Phase 4 code is merged in PRs #76–#88. Phase 5 implementation is merged in PRs #90–#112. See [State](STATE.md#phase-4-merge-evidence) for checked-in evidence and [Plan](PLAN.md#0-local-verification-gate) for the $0 local PR gate used for Phase 4 closeout and Phase 5.
 
 ## Database and deployment order
 
@@ -34,7 +34,7 @@ Phase 3 covers PRs #52–#74. Phase 4 code is merged in PRs #76–#88. See [Stat
 - [ ] Follow the uninstall or stale-install disconnect flow before replacing any org's linked installation ID (PR #74).
 - [ ] Configure GitHub's `Production` environment protection rules and allowed deployment branches. Confirm the deployment workflows are manual and use the intended policies (PR #67).
 - [ ] Disable Vercel Git auto-deploy hooks in the applicable projects. Have the owner promote the hardened workflow files to default branch `main` and confirm pushes there stop firing legacy auto-deploys (PR #67). Include the manual-only definitions of `ci.yml`, `pr.yml` and `e2e.yml` on the default branch so GitHub can dispatch them for the release ref. [GitHub manual workflow requirements](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
-- [ ] Reconcile the deployment registry before release. `.github/workflows/deploy.yml` publishes `ghcr.io/mayank-radadiya/temporal-worker:<commit-SHA>` and `ghcr.io/mayank-radadiya/temporal-worker:latest`. `k8s/web-deployment.yaml` and `k8s/deployments/web-deployment.yaml` use `us-docker.pkg.dev/devorbit-prod/devorbit-registry/devorbit-web:latest`. `k8s/worker-deployment.yaml` and `k8s/deployments/worker-deployment.yaml` use `us-docker.pkg.dev/devorbit-prod/devorbit-registry/temporal-worker:latest`. `k8s/kustomization.yaml` also selects those Artifact Registry images with `latest` tags. Verify the selected registry and image digests match the deployed web and worker. Update the `deploy.yml` `ci_gate` to accept successful manual CI on the selected commit before release. It currently requires a successful `ci.yml` run with `--event push` for that SHA.
+- [ ] Reconcile the deployment registry before release. This is held for Phase 7 pending owner confirmation of the target registry. `.github/workflows/deploy.yml` publishes `ghcr.io/mayank-radadiya/temporal-worker:<commit-SHA>` and `ghcr.io/mayank-radadiya/temporal-worker:latest`. `k8s/web-deployment.yaml` uses `us-docker.pkg.dev/devorbit-prod/devorbit-registry/devorbit-web:latest`. `k8s/worker-deployment.yaml` uses `us-docker.pkg.dev/devorbit-prod/devorbit-registry/temporal-worker:latest`. `k8s/kustomization.yaml` also selects those Artifact Registry images with `latest` tags. Verify the selected registry and image digests match the deployed web and worker. Update the `deploy.yml` `ci_gate` to accept successful manual CI on the selected commit before release. It currently requires a successful `ci.yml` run with `--event push` for that SHA.
 
 ## Sandbox, worker and previews
 
@@ -68,7 +68,8 @@ The worker registers the six Temporal schedules at startup in [`ingestion_worker
 
 ## Invite and approval email delivery
 
-- [ ] Ensure `sendInviteEmail` and `sendApprovalMagicLinkEmail` in `apps/web/src/lib/email.ts` fail closed in production when `RESEND_API_KEY` is missing, with the offline success mock confined to non-production. Both currently enter the mock on a missing key regardless of environment. Verify the failure is surfaced by `apps/web/src/app/api/orgs/[orgId]/invites/route.ts`, which currently discards the result, and by `apps/web/src/app/api/internal/email/approval/route.ts` without reporting delivery success.
+- [x] PR [#96](https://github.com/Mayank-Radadiya/DevOrbyx/pull/96) (`cd4c8f8b`) made `sendInviteEmail` and `sendApprovalMagicLinkEmail` fail closed in production when `RESEND_API_KEY` is missing. The offline success mock is limited to non-production. Invitation and approval routes surface delivery failures.
+- [ ] Configure a live staging `RESEND_API_KEY` and verify invitation and approval delivery. Complete the [inbound email](#inbound-email) staging checks for Resend’s SPF, DKIM and DMARC `authentication` verdicts.
 
 ## Release QA
 
@@ -78,4 +79,32 @@ The worker registers the six Temporal schedules at startup in [`ingestion_worker
 
 ## Manual pre-release verification
 
-- [ ] Run the live-service and browser verification once on the final `v2.0.0` release candidate using the free monthly Actions quota. After the owner enables the manual definitions on the default branch, dispatch `ci.yml` and `e2e.yml` with `workflow_dispatch` for the same release ref. Record the tested SHA and run links. `ci.yml` supplies disposable PostgreSQL 16 and Redis for database-backed integration, migration application and `0085` upgrade/replay/rollback verification. Record staging proof for the ordered migrations and representative cross-org data isolation, confirm all web replicas use the same Redis and approval replay claims are atomic, and verify shared Redis limits if AI solvability scoring is enabled. `e2e.yml` runs Playwright on Chromium, Firefox and WebKit with disposable PostgreSQL 16 and Redis. Record the Phase 5 viewport and theme screenshots as part of this release pass.
+- [ ] Have the owner promote the manual-only `.github/workflows/{ci,pr,e2e}.yml` definitions to default branch `main`. GitHub requires the workflow file on the default branch before dispatch against `v2.0.0`. [GitHub manual workflow requirements](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+- [ ] Run a single verification pass on the final `v2.0.0` release candidate using the free monthly Actions quota. Keep the branch tip fixed while dispatching. Record the printed SHA and confirm both run links report that SHA and the `workflow_dispatch` event. The `pr.yml` definition is also available for manual dispatch. This pass uses `ci.yml` and `e2e.yml`.
+
+  ```sh
+  git fetch origin v2.0.0 &&
+    git rev-parse FETCH_HEAD &&
+    gh workflow run ci.yml --ref v2.0.0 &&
+    gh workflow run e2e.yml --ref v2.0.0
+  ```
+
+- [ ] Confirm `ci.yml` passes live PostgreSQL 16 and Redis integration, schema application and migration `0085` upgrade, replay and rollback verification. Record staging proof for the ordered migrations and representative cross-org data isolation, confirm all web replicas use the same Redis and approval replay claims are atomic, and verify shared Redis limits if AI solvability scoring is enabled.
+- [ ] Confirm `e2e.yml` passes all Playwright specs below on Chromium, Firefox and WebKit with disposable PostgreSQL 16 and Redis. Check Phase 5 routes for smoke and horizontal overflow and collect P2-16 screenshots of every screen at 375, 768, 1280 and 1440 px in light and dark. Before dispatch, arrange artifact retention on successful runs and manual capture for screens, widths or themes the existing specs omit. The current workflow uploads the Playwright report on failure. Include the deferred run review SSE assertion.
+
+  - `tests/e2e/admin.spec.ts`
+  - `tests/e2e/analytics-adblocker.spec.ts`
+  - `tests/e2e/auth-screens.spec.ts`
+  - `tests/e2e/billing.spec.ts`
+  - `tests/e2e/dashboard-overview.spec.ts`
+  - `tests/e2e/dashboard-shell.spec.ts`
+  - `tests/e2e/explore.spec.ts`
+  - `tests/e2e/onboarding.spec.ts`
+  - `tests/e2e/remaining-settings.spec.ts`
+  - `tests/e2e/repo-chat.spec.ts`
+  - `tests/e2e/repo-connect.spec.ts`
+  - `tests/e2e/runs.spec.ts`
+  - `tests/e2e/status.spec.ts`
+  - `tests/e2e/team-invites.spec.ts`
+
+- [ ] Before production deploy, resolve the held Phase 7 registry and `ci_gate` work above. Confirm the target registry with the owner, reconcile GHCR publishing with the Artifact Registry manifests and require successful manual CI for the selected SHA instead of `--event push` evidence.
