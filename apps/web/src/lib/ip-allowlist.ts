@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { db, ipAllowlists, orgs } from "@/db";
 import { getCache, invalidateCache, setCache } from "./redis-cache";
 import { extractApiOrgId, extractDashboardSlug, isIpInAllowlist } from "./network-utils";
@@ -11,6 +11,8 @@ const ORG_ID_BY_SLUG_TTL_SECONDS = 300;
 import { isValidUuid } from "./rbac";
 
 export { isValidUuid };
+
+export const NETWORK_DENIED_MESSAGE = "Forbidden: Network access denied for this organization";
 
 export function orgIpAllowlistCacheKey(orgId: string): string {
   return `org:${orgId}:ips`;
@@ -66,6 +68,27 @@ export function selfLockoutError(
   return `Your current IP address (${clientIp}) is outside ${newCidr}. Saving this rule first would lock you out of this organization.`;
 }
 
+async function isOrgNetworkDenied(req: NextRequest, orgId: string): Promise<boolean> {
+  const cidrs = await getCachedIpAllowlist(orgId);
+  return cidrs.length > 0 && !isIpInAllowlist(extractClientIp(req), cidrs);
+}
+
+/** Enforces the network policy after a route establishes membership in the resource's org. */
+export async function enforceOrgIpAllowlist(
+  req: NextRequest,
+  orgId: string
+): Promise<NextResponse<{ error: string }> | null> {
+  try {
+    if (!(await isOrgNetworkDenied(req, orgId))) return null;
+  } catch (error) {
+    console.error("[IP allowlist] Failed to evaluate organization network policy", {
+      orgId,
+      error,
+    });
+  }
+  return NextResponse.json({ error: NETWORK_DENIED_MESSAGE }, { status: 403 });
+}
+
 /**
  * Proxy-layer enforcement (Task 119). True when the request targets a tenant
  * route (/dashboard/{slug}/* or /api/orgs/{orgId}/*) whose organization has
@@ -86,10 +109,7 @@ export async function isNetworkDenied(req: NextRequest): Promise<boolean> {
     }
     if (!orgId || !isValidUuid(orgId)) return false;
 
-    const cidrs = await getCachedIpAllowlist(orgId);
-    if (cidrs.length === 0) return false; // empty list = no restriction
-
-    return !isIpInAllowlist(extractClientIp(req), cidrs);
+    return await isOrgNetworkDenied(req, orgId);
   } catch {
     return false;
   }

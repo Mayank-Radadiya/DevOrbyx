@@ -1,7 +1,7 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { agentEventLogs, db, repos, runs } from "@/db";
-import { withRole } from "@/lib/api-middlewares";
+import { withResourceRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
 import { isValidUuid } from "@/lib/rbac";
 import { signalRunWorkflow } from "@/lib/temporal";
@@ -22,7 +22,7 @@ function resolveRunId(raw: string | string[] | undefined): string | null {
  * Sends a "resume_run" signal to the suspended Temporal workflow, transitions DB status
  * back to "executing", logs event & audit records.
  */
-export const POST = withRole("maintainer", async (req: NextRequest, { user, params }) => {
+export const POST = withResourceRole("maintainer", async (req, { user, params }) => {
   const resolved = (await params) ?? {};
   const runId = resolveRunId(resolved.runId || resolved.run_id || resolved.id);
 

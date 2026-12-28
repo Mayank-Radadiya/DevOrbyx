@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 import { POST as webhookPost } from "../../src/app/api/github/webhooks/route";
 import { POST as planPost } from "../../src/app/api/orgs/[orgId]/repos/[repoId]/issues/[issueId]/plan/route";
 import { POST as takeoverPost } from "../../src/app/api/runs/[runId]/takeover/route";
+import { useEmptyIpAllowlist } from "../setup/ip-allowlist";
 import { auth } from "../../src/lib/auth";
 import { db } from "../../src/db";
 import * as temporalModule from "../../src/lib/temporal";
@@ -275,6 +276,8 @@ describe("Phase 1b hardening: plan concurrency + rate limiting", () => {
 });
 
 describe("Phase 1b hardening: takeover preservation E2E", () => {
+  useEmptyIpAllowlist(testOrgId);
+
   it("takeover on test_failed run: sandbox torn down, branch preserved, diff-link notification sent", async () => {
     trackSpy(spyOn(authApi, "getSession")).mockResolvedValue({
       user: mockAuthUser,

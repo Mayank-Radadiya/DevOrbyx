@@ -5,6 +5,7 @@ import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
 import * as temporalModule from "../src/lib/temporal";
 import * as auditLoggerModule from "../src/lib/audit-logger";
+import { useEmptyIpAllowlist } from "./setup/ip-allowlist";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -46,6 +47,8 @@ function trackSpy<T extends ReturnType<typeof spyOn>>(spy: T): T {
 }
 
 describe("Task 162: Resume Run API (POST /api/runs/:runId/resume)", () => {
+  useEmptyIpAllowlist(testOrgId);
+
   afterEach(() => {
     while (activeSpies.length > 0) {
       activeSpies.pop()?.mockRestore();

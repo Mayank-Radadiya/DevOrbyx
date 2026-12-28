@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 import { getMaintenanceMode, isMaintenanceExemptPath } from "@/lib/maintenance";
 import { rateLimit } from "@/lib/rate-limit";
-import { isNetworkDenied } from "@/lib/ip-allowlist";
+import { isNetworkDenied, NETWORK_DENIED_MESSAGE } from "@/lib/ip-allowlist";
 import { auth } from "@/lib/auth";
 import { getCurrentLegalVersion } from "@/lib/legal";
 
@@ -80,7 +80,7 @@ export async function proxy(request: NextRequest) {
 
   // 2.5 Network Restrictions (Task 119)
   // Enforces organization IP allowlists on tenant routes (/dashboard/{slug}/*,
-  // /api/orgs/{orgId}/*). Non-tenant paths are unaffected. Fail-open.
+  // /api/orgs/{orgId}/*). Resource aliases enforce policy after resolving the owner.
   if (await isNetworkDenied(request)) {
     const acceptHeader = request.headers.get("accept") || "";
     const isJsonRequest =
@@ -88,10 +88,7 @@ export async function proxy(request: NextRequest) {
       (acceptHeader.includes("application/json") && !acceptHeader.includes("text/html"));
 
     if (isJsonRequest) {
-      return NextResponse.json(
-        { error: "Forbidden: Network access denied for this organization" },
-        { status: 403 }
-      );
+      return NextResponse.json({ error: NETWORK_DENIED_MESSAGE }, { status: 403 });
     }
     return NextResponse.rewrite(new URL("/network-denied", request.url), { status: 403 });
   }

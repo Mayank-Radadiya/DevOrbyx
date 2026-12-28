@@ -1,7 +1,7 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { agentEventLogs, db, repos, runs } from "@/db";
-import { withRole } from "@/lib/api-middlewares";
+import { withResourceRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
 import { notifyTakeover } from "@/lib/notifications";
 import { isValidUuid } from "@/lib/rbac";
@@ -25,7 +25,7 @@ function resolveRunId(raw: string | string[] | undefined): string | null {
  * transitions DB status to `human_takeover`, logs audit/agent events, and dispatches
  * handoff notification to organization maintainers and owners with progress summary.
  */
-export const POST = withRole("maintainer", async (_req: NextRequest, { user, orgId, params }) => {
+export const POST = withResourceRole("maintainer", async (_req, { user, orgId, params }) => {
   const resolved = (await params) ?? {};
   const runId = resolveRunId(resolved.runId || resolved.run_id || resolved.id);
   const repoId = Array.isArray(resolved.repoId) ? resolved.repoId[0] : resolved.repoId;

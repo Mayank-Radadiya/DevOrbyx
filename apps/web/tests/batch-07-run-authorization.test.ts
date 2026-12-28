@@ -175,11 +175,30 @@ describe("Organization run handlers", () => {
     expect(signal).not.toHaveBeenCalled();
   });
 
-  test("standalone takeover resolves authorization from the run's organization", async () => {
+  test("takeover rejects a malformed explicit organization without resolving the run", async () => {
     signedIn = true;
-    expect(
-      (await call(standaloneTakeover, "POST", `runs/${runId}/takeover`, { runId })).status
-    ).toBe(403);
+    membership = { orgId, role: "maintainer" };
+    const response = await call(takeover, "POST", routePath("takeover"), {
+      orgId: "invalid",
+      repoId,
+      runId,
+    });
+    expect(response.status).toBe(403);
+    expect(db.select).not.toHaveBeenCalled();
+    expect(signal).not.toHaveBeenCalled();
+  });
+
+  test("standalone takeover conceals runs from non-members of the owning organization", async () => {
+    signedIn = true;
+    const missingRunId = issueId;
+    const [inaccessible, missing] = await Promise.all([
+      call(standaloneTakeover, "POST", `runs/${runId}/takeover`, { runId }),
+      call(standaloneTakeover, "POST", `runs/${missingRunId}/takeover`, { runId: missingRunId }),
+    ]);
+    expect(inaccessible.status).toBe(404);
+    expect(missing.status).toBe(404);
+    expect(await inaccessible.json()).toEqual(await missing.json());
+    expect(signal).not.toHaveBeenCalled();
   });
 
   test.each(["viewer", "contributor"] as const)("retry-tests rejects a %s", async (role) => {
