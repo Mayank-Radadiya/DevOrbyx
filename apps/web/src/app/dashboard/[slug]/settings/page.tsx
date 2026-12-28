@@ -200,7 +200,9 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
                 </CardDescription>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {currentUserRole === "owner" && <InstallGitHubAppButton orgId={org.id} />}
+                {currentUserRole === "owner" && !org.githubInstallationId && (
+                  <InstallGitHubAppButton orgId={org.id} />
+                )}
                 <Link
                   href={`/dashboard/${org.slug}/settings/github`}
                   className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-lg bg-secondary px-3.5 py-2 text-xs font-semibold text-secondary-foreground transition-all hover:bg-secondary/90 shadow-xs"

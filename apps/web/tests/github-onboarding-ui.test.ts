@@ -19,22 +19,22 @@ const testOrgSlug = "acme-corp";
 
 describe("Task 169: GitHub Installation UI Component & Settings Page", () => {
   describe("InstallGitHubAppButton Component", () => {
-    it("renders 'Install GitHub App' text and correct data-testid", () => {
+    it("starts install through the server state endpoint", () => {
       const html = renderToString(
         React.createElement(InstallGitHubAppButton, {
-          appSlug: "devorbit-ai",
           orgId: testOrgId,
         })
       );
 
       expect(html).toContain("Install GitHub App");
       expect(html).toContain('data-testid="install-github-app-button"');
+      expect(html).toContain(`href="/api/github/install-state?orgId=${testOrgId}"`);
     });
 
     it("renders disabled state when disabled prop is true", () => {
       const html = renderToString(
         React.createElement(InstallGitHubAppButton, {
-          appSlug: "devorbit-ai",
+          orgId: testOrgId,
           disabled: true,
         })
       );

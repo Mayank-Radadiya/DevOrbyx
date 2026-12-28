@@ -120,14 +120,10 @@ Under **Subscribe to events**, select the following **6 events**:
 Record these where the team can find them — they must not live only in one engineer's head:
 
 1. **App ID**: on the App settings page under **General** → **About** (numeric, e.g. `123456`). Save as `GITHUB_APP_ID`.
-2. **App slug**: the URL-friendly name in the App settings URL (`https://github.com/settings/apps/<app-slug>`). Save as `NEXT_PUBLIC_GITHUB_APP_SLUG` — the Connect GitHub button builds its link from it.
-3. **Installation URL** (org-scoped install entry point used by the Connect GitHub button):
-
-   ```text
-   https://github.com/apps/<app-slug>/installations/new?state=<orgId>
-   ```
-
-   `state` carries the DevOrbit org UUID so `/api/github/callback` can link the installation to the right org (the callback verifies the installer's Maintainer+ membership before linking). Marketplace-direct installs arrive with no `state`; the callback provisions a new org instead.
+2. **App slug**. Save the URL-friendly name from `https://github.com/settings/apps/<app-slug>` as `NEXT_PUBLIC_GITHUB_APP_SLUG`.
+3. **Installation state**. Set a dedicated `GITHUB_INSTALL_STATE_SECRET` of at least 32 characters on every web replica in the environment and configure shared `REDIS_URL` with Redis cache enabled. Generate the key with `openssl rand -hex 32`. The Connect GitHub control requests a signed, single-use state from DevOrbit before sending the organization owner to GitHub. State expires after 10 minutes.
+4. **Marketplace installs**. Point the Marketplace Setup URL at `/api/github/callback`. The GitHub installation administrator signs in to DevOrbit and confirms **Create organization** before DevOrbit provisions and links the workspace.
+5. **Reconnect**. To link a different installation, uninstall the previous installation in GitHub and wait for DevOrbit to show the app as disconnected. Refresh the available repositories if the old connection still appears. Then choose **Connect GitHub** again as a DevOrbit organization owner.
 
 ---
 

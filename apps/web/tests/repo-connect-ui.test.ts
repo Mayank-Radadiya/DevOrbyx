@@ -121,18 +121,17 @@ describe("Task 48: Repository Connection & Activation UI Suite", () => {
       );
     });
 
-    it("renders custom GitHub App installation URL with state parameter when githubAppSlug is supplied", () => {
+    it("routes GitHub installation through the state endpoint", () => {
       const html = renderToString(
         React.createElement(RepoConnectView, {
           ...defaultProps,
           githubInstallationId: null,
           githubAppSlug: "devorbit-app",
+          currentUserRole: "owner",
         })
       );
 
-      expect(html).toContain(
-        "https://github.com/apps/devorbit-app/installations/new?state=org-1234-uuid"
-      );
+      expect(html).toContain("/api/github/install-state?orgId=org-1234-uuid");
       expect(html).toContain("Connect GitHub");
     });
 

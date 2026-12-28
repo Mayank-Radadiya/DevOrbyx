@@ -21,7 +21,6 @@ export interface WizardOrg {
 interface OnboardingWizardProps {
   initialStep: number;
   org: WizardOrg | null;
-  githubAppSlug?: string;
 }
 
 const STEPS = ["Create organization", "Connect codebase", "Select plan", "Invite team"] as const;
@@ -31,11 +30,7 @@ const STEPS = ["Create organization", "Connect codebase", "Select plan", "Invite
  * Step state lives in the URL (?step=&orgId=) so refresh never loses progress;
  * the server page clamps ?step= to what the org's DB state allows.
  */
-export function OnboardingWizard({
-  initialStep,
-  org: initialOrg,
-  githubAppSlug,
-}: OnboardingWizardProps) {
+export function OnboardingWizard({ initialStep, org: initialOrg }: OnboardingWizardProps) {
   const router = useRouter();
   const [step, setStep] = useState<number>(() => Math.max(1, Math.min(4, initialStep || 1)));
   const [org, setOrg] = useState<WizardOrg | null>(initialOrg);
@@ -131,12 +126,7 @@ export function OnboardingWizard({
         <div className="rounded-3xl border border-zinc-200/80 bg-white/90 p-6 shadow-sm backdrop-blur-2xl sm:p-8 dark:border-white/9 dark:bg-[#0a0b10]/95">
           {step === 1 && <StepOrg initialOrg={org} onOrgCreated={handleOrgCreated} />}
           {step === 2 && org && (
-            <StepGithub
-              org={org}
-              githubAppSlug={githubAppSlug}
-              onNext={() => goToStep(3)}
-              onBack={() => goToStep(1)}
-            />
+            <StepGithub org={org} onNext={() => goToStep(3)} onBack={() => goToStep(1)} />
           )}
           {step === 3 && org && (
             <StepPlan org={org} onNext={() => goToStep(4)} onBack={() => goToStep(2)} />

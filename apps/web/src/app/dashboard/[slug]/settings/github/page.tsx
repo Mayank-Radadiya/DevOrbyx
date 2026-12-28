@@ -214,13 +214,6 @@ export default async function GitHubSettingsPage({
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {isOwner && (
-                      <InstallGitHubAppButton
-                        orgId={org.id}
-                        variant="outline"
-                        className="text-xs"
-                      />
-                    )}
                     <Link
                       href={`/dashboard/${org.slug}/repos/connect`}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-all hover:bg-primary/90 shadow-xs"

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:te
 import { DrizzleQueryError, type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { NextRequest } from "next/server";
-import { GET as callback } from "../src/app/api/github/callback/route";
+import { GET as callback, POST as confirm } from "../src/app/api/github/callback/route";
 import { GET as setup } from "../src/app/api/github/setup/route";
 import { db } from "../src/db";
 import { auth } from "../src/lib/auth";
@@ -10,6 +10,7 @@ import * as github from "../src/lib/github";
 import * as authority from "../src/lib/github/installation-authority";
 import { resolveActiveInstallation } from "../src/lib/github/installation-resolver";
 import * as sync from "../src/lib/github/sync";
+import { mockGitHubStateStore } from "./helpers/github-state";
 
 const userId = "a1111111-1111-1111-1111-111111111111";
 const installationId = "12345678";
@@ -27,21 +28,30 @@ const otherOrg = {
 };
 const dialect = new PgDialect();
 
-const callbackRequest = () =>
+let stateStore: ReturnType<typeof mockGitHubStateStore>;
+const callbackRequest = async () =>
   callback(
     new NextRequest(
-      `http://localhost/api/github/callback?installation_id=${installationId}&state=${targetOrg.id}`
+      `http://localhost/api/github/callback?installation_id=${installationId}&state=${await stateStore.state(userId, targetOrg.id)}`
     )
   );
-const setupRequest = () =>
+const setupRequest = async () =>
   setup(
     new NextRequest(
-      `http://localhost/api/github/setup?installation_id=${installationId}&orgId=${targetOrg.id}`
+      `http://localhost/api/github/setup?installation_id=${installationId}&state=${await stateStore.state(userId, targetOrg.id)}`
     )
   );
-const marketplaceRequest = () =>
-  callback(
-    new NextRequest(`http://localhost/api/github/callback?installation_id=${installationId}`)
+const marketplaceRequest = async () =>
+  confirm(
+    new NextRequest("http://localhost/api/github/callback", {
+      method: "POST",
+      body: new URLSearchParams({
+        state: await stateStore.state(userId, crypto.randomUUID(), {
+          action: "provision",
+          installationId,
+        }),
+      }),
+    })
   );
 const recoverInstallation = () =>
   resolveActiveInstallation({
@@ -75,6 +85,7 @@ describe("GitHub installation binding", () => {
   let restore: Array<() => void>;
 
   beforeEach(() => {
+    stateStore = mockGitHubStateStore();
     boundOrg = undefined;
     write.mockClear();
     syncRepos.mockClear();
@@ -102,7 +113,16 @@ describe("GitHub installation binding", () => {
         }),
       }),
     }));
-    const update = () => ({ set: () => ({ where: write }) });
+    const update = () => ({
+      set: () => ({
+        where: () => ({
+          returning: async () => {
+            await write();
+            return [{ id: targetOrg.id }];
+          },
+        }),
+      }),
+    });
     const updateSpy = spyOn(dbClient, "update").mockImplementation(update);
     const tx = {
       select: () => ({
@@ -131,7 +151,10 @@ describe("GitHub installation binding", () => {
     );
   });
 
-  afterEach(() => restore.forEach((cleanup) => cleanup()));
+  afterEach(() => {
+    stateStore.mockRestore();
+    restore.forEach((cleanup) => cleanup());
+  });
 
   it.each([
     ["callback", callbackRequest],
