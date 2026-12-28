@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./schema": "./src/schema.ts",
-    "./migrate": "./src/migrate.ts"
+    "./migrate": "./src/migrate.ts",
+    "./nonprod-db-guard": "./src/nonprod-db-guard.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate",
