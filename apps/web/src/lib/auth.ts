@@ -84,7 +84,6 @@ export const auth = betterAuth({
           githubUsername: profile.login || profile.name || `user-${profile.id}`,
           avatarUrl: profile.avatar_url || undefined,
           githubId: String(profile.id),
-          emailVerified: true,
         };
       },
     },

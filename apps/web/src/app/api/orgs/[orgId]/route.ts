@@ -38,14 +38,8 @@ export const GET = withRole("viewer", async (_req: NextRequest, { orgId }) => {
 
     return NextResponse.json(org, { status: 200 });
   } catch (error: unknown) {
-    const err = error as { message?: string };
-    return NextResponse.json(
-      {
-        error: "Failed to retrieve organization",
-        details: err?.message || "Internal database error",
-      },
-      { status: 500 }
-    );
+    console.error("[orgs] organization read failed", error);
+    return NextResponse.json({ error: "Failed to retrieve organization" }, { status: 500 });
   }
 });
 
@@ -138,14 +132,8 @@ export const PATCH = withRole("viewer", async (req: NextRequest, { user, orgId, 
 
     return NextResponse.json(updatedOrg, { status: 200 });
   } catch (error: unknown) {
-    const err = error as { message?: string };
-    return NextResponse.json(
-      {
-        error: "Failed to update organization",
-        details: err?.message || "Internal database error",
-      },
-      { status: 500 }
-    );
+    console.error("[orgs] organization update failed", error);
+    return NextResponse.json({ error: "Failed to update organization" }, { status: 500 });
   }
 });
 
@@ -187,12 +175,11 @@ export const DELETE = withRole("owner", async (_req: NextRequest, { user, orgId 
       try {
         await getStripeClient().subscriptions.cancel(org.stripeSubscriptionId);
       } catch (error: unknown) {
-        const err = error as { message?: string };
+        console.error("[orgs] subscription cancellation failed", error);
         return NextResponse.json(
           {
             error:
               "Failed to cancel Stripe subscription. Organization deletion aborted; please retry.",
-            details: err?.message || "Stripe API error",
           },
           { status: 502 }
         );
@@ -275,13 +262,7 @@ export const DELETE = withRole("owner", async (_req: NextRequest, { user, orgId 
 
     return response;
   } catch (error: unknown) {
-    const err = error as { message?: string };
-    return NextResponse.json(
-      {
-        error: "Failed to delete organization",
-        details: err?.message || "Internal database error",
-      },
-      { status: 500 }
-    );
+    console.error("[orgs] organization delete failed", error);
+    return NextResponse.json({ error: "Failed to delete organization" }, { status: 500 });
   }
 });

@@ -27,6 +27,12 @@ export async function POST(req: NextRequest, routeProps: RouteParams) {
   try {
     // 1. Require authenticated user
     const { user } = await requireUser(req);
+    if (!user.emailVerified) {
+      return NextResponse.json(
+        { error: "Verify your email before accepting an invitation" },
+        { status: 403 }
+      );
+    }
 
     // 2. Resolve token parameter
     const resolvedParams = await Promise.resolve(routeProps.params);
@@ -142,7 +148,7 @@ export async function POST(req: NextRequest, routeProps: RouteParams) {
       return NextResponse.json({ error: error.message }, { status: 401 });
     }
 
-    const message = error instanceof Error ? error.message : "Failed to accept invitation";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("[invites/accept] processing failed", error);
+    return NextResponse.json({ error: "Failed to accept invitation" }, { status: 500 });
   }
 }

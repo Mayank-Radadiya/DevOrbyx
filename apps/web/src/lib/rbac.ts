@@ -1,6 +1,6 @@
 import { db, orgMemberships, type OrgRole } from "@/db";
 import { orgRoleZodSchema } from "@/db";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getCache, invalidateCache, setCache } from "./redis-cache";
 
 export type { OrgRole };
@@ -68,13 +68,7 @@ export function hasRequiredRole(currentRole: OrgRole, requiredRole: OrgRole): bo
 }
 
 /**
- * Cache-aside wrapper around the user's organization memberships (Task 106).
- *
- * RBAC checks run on nearly every request; the full membership list is read
- * once per user into Redis (`user:{userId}:memberships`, 5-minute TTL) instead
- * of querying `org_memberships` per (user, org) pair. Redis failures fail open
- * to direct DB reads. Mutations that add/remove/re-role a member must call
- * {@link invalidateUserMembershipsCache} so access changes apply immediately.
+ * A membership summary for navigation and other list consumers.
  */
 export interface UserMembership {
   orgId: string;
@@ -144,9 +138,8 @@ export async function getUserMemberships(userId: string): Promise<UserMembership
 }
 
 /**
- * Live database query to fetch a user's active role in a specific organization.
- * Served from the cached membership list ({@link getUserMemberships}) to keep
- * the RBAC hot path off the primary database.
+ * Reads the current membership when granting access. A failed or racing cache
+ * invalidation must never preserve an authorization decision.
  *
  * @param userId - Database UUID of the user
  * @param orgId - Database UUID of the organization
@@ -158,8 +151,15 @@ export async function getUserOrgRole(userId: string, orgId: string): Promise<Org
   }
 
   try {
-    const memberships = await getUserMemberships(userId);
-    return memberships.find((m) => m.orgId === orgId)?.role ?? null;
+    const [membership] = await db
+      .select({ orgId: orgMemberships.orgId, role: orgMemberships.role })
+      .from(orgMemberships)
+      .where(and(eq(orgMemberships.userId, userId), eq(orgMemberships.orgId, orgId)))
+      .limit(1);
+
+    if (membership?.orgId !== orgId) return null;
+    const parsed = orgRoleZodSchema.safeParse(membership.role);
+    return parsed.success ? parsed.data : null;
   } catch {
     // Fail-closed on database timeout, query error, or connection disruption
     return null;

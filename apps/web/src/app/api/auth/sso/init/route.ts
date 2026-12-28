@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createHash, randomBytes } from "node:crypto";
 import {
   SSO_DOMAIN_PATTERN,
   extractEmailDomain,
   findActiveConnectionByDomain,
 } from "@/lib/sso/connections";
-import { getJacksonService, getSsoCallbackUrl, getSsoProduct } from "@/lib/sso/jackson";
+import {
+  getJacksonService,
+  getSsoCallbackUrl,
+  getSsoProduct,
+  SSO_VERIFIER_COOKIE,
+  SSO_VERIFIER_COOKIE_OPTIONS,
+} from "@/lib/sso/jackson";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +40,7 @@ async function handleInit(request: NextRequest): Promise<NextResponse> {
     }
   }
 
-  if (!emailOrDomain) {
+  if (typeof emailOrDomain !== "string" || !emailOrDomain) {
     return NextResponse.json({ error: "email or tenant is required" }, { status: 400 });
   }
 
@@ -47,13 +54,15 @@ async function handleInit(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "A valid email or domain is required" }, { status: 400 });
   }
 
-  const connection = await findActiveConnectionByDomain(domain);
-  if (!connection) {
-    return NextResponse.json({ error: SSO_NOT_CONFIGURED }, { status: 404 });
-  }
-
   try {
+    const connection = await findActiveConnectionByDomain(domain);
+    if (!connection) {
+      return NextResponse.json({ error: SSO_NOT_CONFIGURED }, { status: 404 });
+    }
+
     const jackson = await getJacksonService();
+    const verifier = randomBytes(32).toString("base64url");
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
     const { redirect_url } = await jackson.oauthController.authorize({
       client_id: "dummy",
       tenant: connection.tenant,
@@ -61,26 +70,32 @@ async function handleInit(request: NextRequest): Promise<NextResponse> {
       response_type: "code",
       redirect_uri: getSsoCallbackUrl(),
       state: crypto.randomUUID(),
-      // PKCE 'plain': verifier doubles as challenge; Jackson requires both.
-      code_challenge: crypto.randomUUID(),
-      code_challenge_method: "plain",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
     } as Parameters<typeof jackson.oauthController.authorize>[0]);
 
     if (!redirect_url) {
       return NextResponse.json({ error: SSO_UNAVAILABLE }, { status: 502 });
     }
 
-    return NextResponse.redirect(redirect_url, { status: 302 });
+    const response = NextResponse.redirect(redirect_url, { status: 302 });
+    response.cookies.set(SSO_VERIFIER_COOKIE, verifier, {
+      ...SSO_VERIFIER_COOKIE_OPTIONS,
+      maxAge: 600,
+    });
+    return response;
   } catch (error) {
     console.error("[sso/init] failed to start SSO:", error);
     return NextResponse.json({ error: SSO_UNAVAILABLE }, { status: 502 });
   }
 }
 
+/** Starts browser-initiated SSO using a query parameter. */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   return handleInit(request);
 }
 
+/** Starts browser-initiated SSO using a submitted email or tenant. */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   return handleInit(request);
 }

@@ -52,13 +52,7 @@ export const PATCH = withRole("viewer", async (_req: NextRequest, { user, orgId 
       { status: 200 }
     );
   } catch (error: unknown) {
-    const err = error as { message?: string };
-    return NextResponse.json(
-      {
-        error: "Failed to update onboarding status",
-        details: err?.message || "Internal database error",
-      },
-      { status: 500 }
-    );
+    console.error("[orgs/onboarding] update failed", error);
+    return NextResponse.json({ error: "Failed to update onboarding status" }, { status: 500 });
   }
 });

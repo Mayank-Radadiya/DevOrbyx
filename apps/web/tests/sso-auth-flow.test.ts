@@ -9,6 +9,7 @@ import * as connectionsModule from "../src/lib/sso/connections";
 import * as jacksonModule from "../src/lib/sso/jackson";
 import * as sessionModule from "../src/lib/sso/session";
 import { db } from "@/db";
+import { POST as ssoInitPost } from "../src/app/api/auth/sso/init/route";
 
 const CONNECTION_ROW = {
   id: "c1111111-1111-1111-1111-111111111111",
@@ -43,8 +44,8 @@ type JacksonMock = {
   userInfo: ReturnType<typeof makeAsyncFn>;
 };
 
-function makeAsyncFn(impl: (...args: any[]) => any) {
-  return mock(async (...args: any[]) => impl(...args));
+function makeAsyncFn(impl: (...args: unknown[]) => unknown) {
+  return mock(async (...args: unknown[]) => impl(...args));
 }
 
 let jacksonMock: JacksonMock;
@@ -69,6 +70,7 @@ function installJacksonMock() {
       id: "user-1",
       idHash: "hash",
       email: "jane@acme.com",
+      requested: { tenant: "acme.com", product: "devorbit" },
       firstName: "Jane",
       lastName: "Doe",
     })),
@@ -82,6 +84,12 @@ function installJacksonMock() {
 
 function getRequest(url: string, init?: RequestInit): NextRequest {
   return new NextRequest(new Request(url, init));
+}
+
+function callbackRequest(url: string, init?: RequestInit): NextRequest {
+  const headers = new Headers(init?.headers);
+  headers.set("cookie", "__Host-devorbit-sso-verifier=mock-browser-verifier");
+  return getRequest(url, { ...init, headers });
 }
 
 describe("SSO init (/api/auth/sso/init)", () => {
@@ -105,8 +113,37 @@ describe("SSO init (/api/auth/sso/init)", () => {
 
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toContain("idp.acme.com");
-    expect(jacksonMock.authorize.mock.calls[0][0].tenant).toBe("acme.com");
-    expect(jacksonMock.authorize.mock.calls[0][0].redirect_uri).toContain("/api/auth/sso/callback");
+    expect(jacksonMock.authorize.mock.calls[0][0]).toMatchObject({
+      tenant: "acme.com",
+      redirect_uri: expect.stringContaining("/api/auth/sso/callback"),
+      code_challenge_method: "S256",
+    });
+    const verifier = res.cookies.get("__Host-devorbit-sso-verifier");
+    expect(verifier?.httpOnly).toBe(true);
+    expect(verifier?.secure).toBe(true);
+    expect(verifier?.sameSite).toBe("none");
+  });
+
+  it("requires deployment approval for a stored SSO domain", async () => {
+    const originalApproval = process.env.SSO_VERIFIED_DOMAINS;
+    delete process.env.SSO_VERIFIED_DOMAINS;
+    const select = spyOn(db, "select").mockImplementation((() => ({
+      from: () => ({ where: () => ({ limit: async () => [CONNECTION_ROW] }) }),
+    })) as never);
+    jackSpy = installJacksonMock();
+
+    try {
+      const res = await ssoInitPost(
+        getRequest("http://localhost:3000/api/auth/sso/init?tenant=acme.com", { method: "POST" })
+      );
+
+      expect(res.status).toBe(404);
+      expect(res.headers.get("location")).toBeNull();
+      expect(Object.keys(await res.json())).toEqual(["error"]);
+    } finally {
+      select.mockRestore();
+      if (originalApproval !== undefined) process.env.SSO_VERIFIED_DOMAINS = originalApproval;
+    }
   });
 
   it("returns 404 for an unknown domain without redirecting", async () => {
@@ -154,7 +191,7 @@ describe("SSO ACS callback (/api/auth/sso/callback) — The SAML Validation Test
   let sessionSpy: ReturnType<typeof spyOn>;
   let insertSpy: ReturnType<typeof spyOn>;
   let selectSpy: ReturnType<typeof spyOn>;
-  let insertedRows: any[];
+  let insertedRows: Record<string, unknown>[];
 
   beforeEach(() => {
     insertedRows = [];
@@ -172,7 +209,7 @@ describe("SSO ACS callback (/api/auth/sso/callback) — The SAML Validation Test
       }),
     })) as never);
     insertSpy = spyOn(db, "insert").mockImplementation((() => ({
-      values: (vals: any) => {
+      values: (vals: Record<string, unknown>) => {
         insertedRows.push(vals);
         return {
           returning: async () => [
@@ -210,7 +247,7 @@ describe("SSO ACS callback (/api/auth/sso/callback) — The SAML Validation Test
       SAMLResponse: btoa("<Assertion><Subject>admin@acme.com</Subject></Assertion>"),
       RelayState: "in-flight-state",
     });
-    const req = getRequest("http://localhost:3000/api/auth/sso/callback", {
+    const req = callbackRequest("http://localhost:3000/api/auth/sso/callback", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: body.toString(),
@@ -223,11 +260,33 @@ describe("SSO ACS callback (/api/auth/sso/callback) — The SAML Validation Test
     expect(res.cookies.get("better-auth.session_token")).toBeUndefined();
   });
 
+  it("requires the initiating browser's SSO cookie before exchanging a code", async () => {
+    const res = await ssoCallbackGet(getRequest("http://localhost:3000/api/auth/sso/callback"));
+
+    expect(res.status).toBe(401);
+    expect(jacksonMock.token).not.toHaveBeenCalled();
+  });
+
+  it("rejects an incomplete verified profile before touching account records", async () => {
+    jacksonMock.userInfo = makeAsyncFn(() => ({
+      email: "jane@acme.com",
+      requested: {},
+    }));
+
+    const res = await ssoCallbackGet(
+      callbackRequest("http://localhost:3000/api/auth/sso/callback")
+    );
+
+    expect(res.status).toBe(403);
+    expect(selectSpy).not.toHaveBeenCalled();
+    expect(res.headers.get("set-cookie")).toBeNull();
+  });
+
   it("REJECTS a SAML response without RelayState (no server-initiated request)", async () => {
     const body = new URLSearchParams({
       SAMLResponse: btoa("<Assertion>whatever</Assertion>"),
     });
-    const req = getRequest("http://localhost:3000/api/auth/sso/callback", {
+    const req = callbackRequest("http://localhost:3000/api/auth/sso/callback", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: body.toString(),
@@ -253,7 +312,7 @@ describe("SSO ACS callback (/api/auth/sso/callback) — The SAML Validation Test
       SAMLResponse: btoa("<valid-signed-response/>"),
       RelayState: "in-flight-state",
     });
-    const req = getRequest("http://localhost:3000/api/auth/sso/callback", {
+    const req = callbackRequest("http://localhost:3000/api/auth/sso/callback", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: body.toString(),
@@ -273,7 +332,7 @@ describe("SSO ACS callback (/api/auth/sso/callback) — The SAML Validation Test
       SAMLResponse: btoa("<valid-signed-response/>"),
       RelayState: "in-flight-state",
     });
-    const req = getRequest("http://localhost:3000/api/auth/sso/callback", {
+    const req = callbackRequest("http://localhost:3000/api/auth/sso/callback", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: body.toString(),
@@ -299,7 +358,7 @@ describe("SSO ACS callback (/api/auth/sso/callback) — The SAML Validation Test
       SAMLResponse: btoa("<valid-signed-response/>"),
       RelayState: "in-flight-state",
     });
-    const req = getRequest("http://localhost:3000/api/auth/sso/callback", {
+    const req = callbackRequest("http://localhost:3000/api/auth/sso/callback", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: body.toString(),
@@ -317,7 +376,7 @@ describe("SSO ACS callback (/api/auth/sso/callback) — The SAML Validation Test
     );
 
     const res = await ssoCallbackGet(
-      getRequest("http://localhost:3000/api/auth/sso/callback?code=oidc_code&state=st")
+      callbackRequest("http://localhost:3000/api/auth/sso/callback?code=oidc_code&state=st")
     );
 
     expect(res.status).toBe(302);
