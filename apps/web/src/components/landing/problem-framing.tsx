@@ -1,9 +1,4 @@
-"use client";
-
-import { motion } from "motion/react";
-
 import { SectionHeader } from "@/components/landing/section-header";
-import { useSectionEnter } from "@/lib/hooks/use-section-enter";
 
 const FAILURES = [
   {
@@ -24,38 +19,22 @@ const FAILURES = [
   },
 ];
 
+/** Explains the gaps the governance layer addresses. */
 export function ProblemFraming() {
-  /*
-    A statement section: one idea, a lot of air, so it gets the slow blurred
-    arrival. The single observer also gates the list — the old version wrapped
-    each item in its own `Reveal`, so four independent blur+lift animations
-    started at four different moments, a stutter rather than a cascade.
-  */
-  const { ref: sectionRef, enter } = useSectionEnter<HTMLElement>("statement");
-
   return (
-    <section
-      ref={sectionRef}
-      className="wash-sunk relative overflow-hidden border-y border-white/[0.04] bg-ink-sunk py-32 lg:py-44"
-    >
-      <div className="mx-auto grid max-w-7xl grid-cols-1 items-start gap-16 px-6 lg:grid-cols-[1fr_0.8fr] lg:gap-24 lg:px-12">
-        <motion.div {...enter(0)}>
-          <SectionHeader eyebrow="The status quo" title="Every AI agent is a single-player tool." />
-          <div className="hairline-rule mt-8 w-full max-w-[200px]" />
-        </motion.div>
-
-        <div className="space-y-0 divide-y divide-white/[0.06]">
-          {FAILURES.map((item, i) => (
-            <motion.div key={item.label} {...enter(1 + i)}>
-              <div className="py-6 first:pt-0 last:pb-0">
-                <div className="mb-2 font-mono text-eyebrow tracking-[0.15em] text-signal-red/70 uppercase">
-                  {item.label}
-                </div>
-                <p className="text-body leading-relaxed text-pretty text-white/55">{item.text}</p>
-              </div>
-            </motion.div>
+    <section className="border-y border-border bg-surface py-12 lg:py-16">
+      <div className="mx-auto grid max-w-7xl items-start gap-6 px-6 lg:grid-cols-2 lg:gap-16 lg:px-12">
+        <SectionHeader eyebrow="The status quo" title="Every AI agent is a single-player tool." />
+        <dl className="divide-y divide-border">
+          {FAILURES.map((item) => (
+            <div key={item.label} className="py-4 first:pt-0 last:pb-0">
+              <dt className="text-caption font-medium text-text">{item.label}</dt>
+              <dd className="mt-1 max-w-[65ch] text-ui leading-relaxed text-text-muted">
+                {item.text}
+              </dd>
+            </div>
           ))}
-        </div>
+        </dl>
       </div>
     </section>
   );

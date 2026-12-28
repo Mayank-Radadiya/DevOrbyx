@@ -44,11 +44,12 @@ export const metadata: Metadata = {
   },
 };
 
+/** Renders the public DevOrbyx landing page. */
 export default function HomePage() {
   return (
     <>
       <Nav />
-      <main className="bg-ink text-white selection:bg-emerald-500/30">
+      <div className="bg-bg text-text">
         <Hero />
         <CredibilityBar />
         <ProblemFraming />
@@ -60,7 +61,7 @@ export default function HomePage() {
         <PricingSection />
         <FaqSection />
         <FinalCtaSection />
-      </main>
+      </div>
       <Footer />
     </>
   );
