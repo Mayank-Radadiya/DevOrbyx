@@ -50,25 +50,29 @@ const FOOTER_SECTIONS = [
   },
 ];
 
+const focusRing =
+  "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+const footerLink = cn("rounded-sm transition-colors hover:text-foreground", focusRing);
+
+/** Renders public product, developer, platform and legal links. */
 export function MarketingFooter({ className }: MarketingFooterProps) {
   return (
     <footer
       data-testid="marketing-footer"
-      className={cn("border-t border-border/50 bg-card/30 text-foreground", className)}
+      className={cn("border-t border-border bg-card/30 text-foreground", className)}
     >
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
-        <div className="grid grid-cols-2 gap-8 md:grid-cols-5 lg:gap-12">
+      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+        <div className="grid grid-cols-2 gap-8 md:grid-cols-3 lg:grid-cols-6 xl:gap-12">
           {/* Brand Column */}
           <div className="col-span-2 space-y-4">
-            <Link href="/" className="flex items-center gap-2.5">
-              <span className="flex size-8 items-center justify-center rounded-lg border border-border/80 bg-card p-1 shadow-xs">
+            <Link href="/" className={cn("inline-flex items-center gap-2.5 rounded-lg", focusRing)}>
+              <span className="flex size-8 items-center justify-center rounded-lg border border-border bg-card p-1 shadow-xs">
                 <Image
                   src="/icons/logo.svg"
-                  alt="DevOrbyx Logo"
+                  alt=""
                   width={20}
                   height={20}
                   priority
-                  className="drop-shadow-[0_1px_4px_rgba(77,133,255,0.35)]"
                   style={{ width: "auto", height: "auto" }}
                 />
               </span>
@@ -83,11 +87,14 @@ export function MarketingFooter({ className }: MarketingFooterProps) {
             <div className="pt-2">
               <Link
                 href="/status"
-                className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/15 transition-colors"
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-full border border-success bg-surface px-3 py-1 text-xs font-medium text-success transition-colors hover:bg-background",
+                  focusRing
+                )}
               >
-                <span className="relative flex size-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
+                <span aria-hidden="true" className="relative flex size-2 shrink-0">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-success opacity-75 motion-reduce:animate-none" />
+                  <span className="relative inline-flex size-2 rounded-full bg-success" />
                 </span>
                 <span>All Systems Operational</span>
               </Link>
@@ -108,13 +115,13 @@ export function MarketingFooter({ className }: MarketingFooterProps) {
                         href={link.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 hover:text-foreground transition-colors"
+                        className={cn("inline-flex items-center gap-1", footerLink)}
                       >
                         <span>{link.label}</span>
-                        <ExternalLink className="size-3 opacity-60" />
+                        <ExternalLink className="size-3 shrink-0 opacity-60" />
                       </a>
                     ) : (
-                      <Link href={link.href} className="hover:text-foreground transition-colors">
+                      <Link href={link.href} className={footerLink}>
                         {link.label}
                       </Link>
                     )}
@@ -126,7 +133,7 @@ export function MarketingFooter({ className }: MarketingFooterProps) {
         </div>
 
         {/* Bottom Bar */}
-        <div className="mt-12 pt-8 border-t border-border/40 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
+        <div className="mt-12 pt-8 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
           <p>© {new Date().getFullYear()} DevOrbyx Inc. All rights reserved.</p>
           <div className="flex items-center gap-6">
             <span className="flex items-center gap-1.5">
