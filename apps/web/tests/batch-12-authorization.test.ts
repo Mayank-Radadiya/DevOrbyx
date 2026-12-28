@@ -10,6 +10,7 @@ import {
 import { POST as answer } from "@/app/api/runs/[runId]/answer/route";
 import { POST as resume } from "@/app/api/runs/[runId]/resume/route";
 import { POST as takeover } from "@/app/api/runs/[runId]/takeover/route";
+import { mockPostgresMethod } from "./setup/postgres-method";
 
 const orgId = "10000000-0000-4000-8000-000000000001";
 const otherOrgId = "10000000-0000-4000-8000-000000000002";
@@ -38,6 +39,7 @@ mock.module("@/lib/email", () => ({ sendApprovalMagicLinkEmail: sendEmail }));
 
 let membershipOrg: string;
 let queries: string[];
+let restoreDatabase: (() => void) | undefined;
 
 function fixtureRows(sql: string, parameters: readonly unknown[]): unknown[][] {
   if (sql.includes('from "org_memberships"')) {
@@ -72,7 +74,7 @@ beforeEach(() => {
   queries = [];
   process.env.INTERNAL_API_SECRET = secret;
   spyOn(auth.api, "getSession").mockResolvedValue(null as never);
-  spyOn(client, "unsafe").mockImplementation(((
+  restoreDatabase = mockPostgresMethod(client, "unsafe", ((
     sql: string,
     parameters: readonly unknown[] = []
   ) => {
@@ -88,6 +90,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  restoreDatabase?.();
+  restoreDatabase = undefined;
   mock.restore();
   if (originalSecret === undefined) delete process.env.INTERNAL_API_SECRET;
   else process.env.INTERNAL_API_SECRET = originalSecret;
