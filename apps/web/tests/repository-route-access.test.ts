@@ -29,6 +29,10 @@ let assignmentCondition: SQL | undefined;
 let assignmentAvailable = false;
 let assignment: string | null = null;
 let runPending = false;
+let runDeletionFails = false;
+let workflowPersistenceFails = false;
+
+class RunWorkflowNotDispatchedError extends Error {}
 
 const limit = mock(async () => lookupRows);
 const select = mock((_fields: Record<string, unknown>) => ({
@@ -78,6 +82,14 @@ mock.module("@/db", () => ({
     update: (table: unknown) => ({
       set: (values: { assigneeUserId: string | null }) => ({
         where: (condition: SQL) => {
+          if (table === schema.runs) {
+            return {
+              returning: async () => {
+                if (workflowPersistenceFails) throw new Error("Workflow persistence failed");
+                return runPending ? [{ id: "fixture-run" }] : [];
+              },
+            };
+          }
           if (table !== schema.issues) return Promise.resolve([]);
           if (values.assigneeUserId === null) {
             assignment = null;
@@ -86,7 +98,7 @@ mock.module("@/db", () => ({
           assignmentCondition = condition;
           return {
             returning: async () => {
-              if (!assignmentAvailable) return [];
+              if (!assignmentAvailable || assignment !== null) return [];
               assignment = values.assigneeUserId;
               return [{ id: issueId }];
             },
@@ -103,9 +115,14 @@ mock.module("@/db", () => ({
       }),
     }),
     delete: () => ({
-      where: async () => {
-        runPending = false;
-      },
+      where: () => ({
+        returning: async () => {
+          if (runDeletionFails) throw new Error("Run deletion failed");
+          if (!runPending) return [];
+          runPending = false;
+          return [{ id: "fixture-run" }];
+        },
+      }),
     }),
   },
 }));
@@ -137,6 +154,7 @@ mock.module("@/lib/temporal", () => ({
   TERMINAL_RUN_STATUS_LIST: ["merged", "failed"],
   WorkflowIdReusePolicy: { WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE: 1 },
   startRunWorkflow,
+  RunWorkflowNotDispatchedError,
   startAutoFixWorkflow: startRunWorkflow,
   startRepoIngestionWorkflow: startRunWorkflow,
   startRepositoryIngestionWorkflow: startRunWorkflow,
@@ -253,6 +271,8 @@ beforeEach(() => {
   assignmentAvailable = false;
   assignment = null;
   runPending = false;
+  runDeletionFails = false;
+  workflowPersistenceFails = false;
   limit.mockReset();
   limit.mockImplementation(async () => lookupRows);
   select.mockClear();
@@ -387,19 +407,79 @@ describe("repository and issue route authorization", () => {
     expect(runPending).toBe(false);
   });
 
-  it("releases the issue assignment when a new run fails to start", async () => {
+  function prepareClaim() {
     signedIn = true;
     assignmentAvailable = true;
     limit.mockResolvedValueOnce([repoRow]);
     limit.mockResolvedValueOnce([]);
     limit.mockResolvedValueOnce([{ githubUsername: "contributor" }]);
-    startRunWorkflow.mockRejectedValueOnce(new Error("Workflow service unavailable"));
+  }
 
-    await expect(claim(request(), { params: Promise.resolve(params) })).rejects.toThrow(
-      "Workflow service unavailable"
-    );
+  it("allows one of two racing claims to create a run and start its workflow", async () => {
+    signedIn = true;
+    assignmentAvailable = true;
+    limit.mockResolvedValueOnce([repoRow]);
+    limit.mockResolvedValueOnce([repoRow]);
+    limit.mockResolvedValueOnce([]);
+    limit.mockResolvedValueOnce([]);
+    limit.mockResolvedValueOnce([{ githubUsername: "contributor" }]);
+    limit.mockResolvedValueOnce([{ githubUsername: "contributor" }]);
+
+    const responses = await Promise.all([
+      claim(request(), { params: Promise.resolve(params) }),
+      claim(request(), { params: Promise.resolve(params) }),
+    ]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 409]);
+    expect(startRunWorkflow).toHaveBeenCalledTimes(1);
+    expect(runPending).toBe(true);
+    expect(assignment).toBe(userId);
+  });
+
+  it("releases the issue assignment when the workflow request was never dispatched", async () => {
+    prepareClaim();
+    startRunWorkflow.mockRejectedValueOnce(new RunWorkflowNotDispatchedError());
+
+    const response = await claim(request(), { params: Promise.resolve(params) });
+
+    expect(response.status).toBe(503);
     expect(runPending).toBe(false);
     expect(assignment).toBeNull();
+  });
+
+  it("keeps the assignment when deleting an undispatched run fails", async () => {
+    prepareClaim();
+    runDeletionFails = true;
+    startRunWorkflow.mockRejectedValueOnce(new RunWorkflowNotDispatchedError());
+
+    const response = await claim(request(), { params: Promise.resolve(params) });
+
+    expect(response.status).toBe(500);
+    expect(runPending).toBe(true);
+    expect(assignment).toBe(userId);
+  });
+
+  it("keeps the run and assignment when workflow start times out", async () => {
+    prepareClaim();
+    startRunWorkflow.mockRejectedValueOnce(new Error("Workflow start deadline exceeded"));
+
+    const response = await claim(request(), { params: Promise.resolve(params) });
+
+    expect(runPending).toBe(true);
+    expect(assignment).toBe(userId);
+    expect(response.status).toBe(503);
+  });
+
+  it("keeps the run and assignment when persisting the started workflow fails", async () => {
+    prepareClaim();
+    workflowPersistenceFails = true;
+
+    const response = await claim(request(), { params: Promise.resolve(params) });
+
+    expect(startRunWorkflow).toHaveBeenCalledTimes(1);
+    expect(runPending).toBe(true);
+    expect(assignment).toBe(userId);
+    expect(response.status).toBe(500);
   });
 });
 
