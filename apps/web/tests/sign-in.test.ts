@@ -2,7 +2,7 @@ import { describe, expect, it, mock, spyOn, afterEach } from "bun:test";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
 import * as navigation from "next/navigation";
-import { motion } from "motion/react";
+import * as button from "@/components/ui/button";
 import SignInPage from "../src/app/sign-in/page";
 import { GET, POST } from "../src/app/api/auth/[...all]/route";
 import { auth } from "../src/lib/auth";
@@ -12,7 +12,7 @@ const githubSignIn = {
 };
 mock.module("@/lib/auth-client", () => ({ signIn: githubSignIn }));
 
-describe("Sign-In Page Redesign (Theme-Adaptive Specular)", () => {
+describe("Sign-in page", () => {
   let activeSpies: Array<{ mockRestore: () => void }> = [];
 
   afterEach(() => {
@@ -37,8 +37,13 @@ describe("Sign-In Page Redesign (Theme-Adaptive Specular)", () => {
     expect(html).toContain("Back to site");
     expect(html).toContain("Continue with GitHub");
 
-    // Developer footprint & status
-    expect(html).toContain("Autonomous Multi-Agent Mesh · Systems Online");
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    // The app layout supplies the main landmark.
+    expect(html).not.toMatch(/<main\b|role="main"/);
+    expect(html).not.toMatch(/#[\da-f]{3,8}(?![\da-f])/i);
+    expect(html).toContain('aria-keyshortcuts="G"');
+    expect(html).toContain("focus-visible:ring-ring");
+    expect(html).not.toMatch(/demo|type="password"/i);
     expect(html).toContain("Terms of Service");
     expect(html).toContain("Privacy Policy");
   });
@@ -51,6 +56,9 @@ describe("Sign-In Page Redesign (Theme-Adaptive Specular)", () => {
 
     const html = renderToString(React.createElement(SignInPage));
 
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('id="github-auth-error"');
+    expect(html).toContain('aria-describedby="github-auth-error"');
     expect(html).toContain("Authentication Alert");
     expect(html).toContain("GitHub authorization encountered an issue");
   });
@@ -80,16 +88,12 @@ describe("Sign-In Page Redesign (Theme-Adaptive Specular)", () => {
     );
 
     // Capture the rendered button's click handler without running a browser.
-    type ButtonProps = React.ComponentProps<typeof motion.button>;
-    const button = motion.button as unknown as {
-      render: (props: ButtonProps, ref: React.Ref<HTMLButtonElement>) => React.ReactNode;
-    };
-    const render = button.render;
-    let click: ButtonProps["onClick"];
+    const renderButton = button.Button;
+    let click: button.ButtonProps["onClick"];
     activeSpies.push(
-      spyOn(button, "render").mockImplementation((props, ref) => {
+      spyOn(button, "Button").mockImplementation((props) => {
         click = props.onClick;
-        return render(props, ref);
+        return renderButton(props);
       })
     );
     renderToString(React.createElement(SignInPage));
@@ -176,5 +180,56 @@ describe("Sign-In Page Redesign (Theme-Adaptive Specular)", () => {
 
     expect(response.status).toBe(302);
     expect(response.headers.get("location")).toBe(expected);
+  });
+
+  it("announces the loading and retry states when the GitHub shortcut is used", async () => {
+    const { GlobalRegistrator } = await import("@happy-dom/global-registrator");
+    GlobalRegistrator.register({ url: "http://localhost:3000" });
+    const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const previous = environment.IS_REACT_ACT_ENVIRONMENT;
+    environment.IS_REACT_ACT_ENVIRONMENT = true;
+
+    const { createRoot } = await import("react-dom/client");
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    let rejectSignIn: (error: Error) => void = () => {};
+    githubSignIn.social.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectSignIn = reject;
+        })
+    );
+    activeSpies.push(
+      spyOn(navigation, "useSearchParams").mockReturnValue(
+        new URLSearchParams() as ReturnType<typeof navigation.useSearchParams>
+      ),
+      spyOn(console, "error").mockImplementation(() => {})
+    );
+
+    try {
+      await React.act(async () => root.render(React.createElement(SignInPage)));
+      const action = host.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="G"]')!;
+      expect(action.disabled).toBe(false);
+      await React.act(async () => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "g" }));
+      });
+      expect(action.disabled).toBe(true);
+      expect(host.querySelector('[role="status"]')?.textContent).toBe("Connecting to GitHub…");
+      expect(
+        action.querySelector("svg:last-child")?.classList.contains("motion-safe:animate-spin")
+      ).toBe(true);
+
+      await React.act(async () => rejectSignIn(new Error("Network unavailable")));
+      const alert = host.querySelector('[role="alert"]')!;
+      expect(alert.textContent).toContain("Failed to initialize GitHub authentication");
+      expect(action.getAttribute("aria-describedby")).toBe(alert.id);
+      expect(action.disabled).toBe(false);
+      expect(action.textContent).toContain("Continue with GitHub");
+    } finally {
+      await React.act(async () => root.unmount());
+      host.remove();
+      environment.IS_REACT_ACT_ENVIRONMENT = previous;
+      await GlobalRegistrator.unregister();
+    }
   });
 });
