@@ -266,6 +266,12 @@ describe("Batch 2: Cost Control, BYOK & Model Selection Suite (Tasks 110–117)"
         spyOn(auditLoggerModule, "logAuditAction").mockResolvedValue(undefined as never)
       );
 
+      trackSpy(spyOn(db, "select")).mockReturnValue({
+        from: () => ({
+          where: () => ({ limit: async () => [{ id: testRepoId }] }),
+        }),
+      } as never);
+
       trackSpy(spyOn(db, "insert")).mockReturnValue({
         values: () => ({
           onConflictDoUpdate: () => ({

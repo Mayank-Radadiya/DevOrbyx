@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { dump, load } from "js-yaml";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db, orgs, repos } from "@/db";
 import { getInstallationOctokit } from "@/lib/github";
 
@@ -137,6 +137,7 @@ export function mergeDevOrbitConfigs(
 
 export interface CreateConfigPrOptions {
   repoId: string;
+  orgId: string;
   incomingConfig: PartialDevOrbitConfig;
   title?: string;
   body?: string;
@@ -162,6 +163,7 @@ export interface ConfigPrResult {
  */
 export async function createConfigPullRequest({
   repoId,
+  orgId,
   incomingConfig,
   title,
   body,
@@ -178,7 +180,7 @@ export async function createConfigPullRequest({
     })
     .from(repos)
     .innerJoin(orgs, eq(repos.orgId, orgs.id))
-    .where(eq(repos.id, repoId))
+    .where(and(eq(repos.id, repoId), eq(repos.orgId, orgId)))
     .limit(1);
 
   if (!repo) {

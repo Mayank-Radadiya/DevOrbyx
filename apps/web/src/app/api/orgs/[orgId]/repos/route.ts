@@ -58,7 +58,7 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
   } = parseResult.data;
 
   const targetGithubRepoId = String(github_repo_id ?? githubRepoId).trim();
-  const targetFullName = (full_name ?? fullName)!.trim();
+  const requestedFullName = (full_name ?? fullName)!.trim();
   const targetDefaultBranch = (default_branch ?? defaultBranch ?? "main").trim();
   const targetTestCommand = test_command ?? testCommand ?? null;
   const targetLintCommand = lint_command ?? lintCommand ?? null;
@@ -93,15 +93,13 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
       { per_page: 100 }
     );
 
-    const isAccessible = (
-      accessibleRepos as Array<{ id: number | string; full_name?: string }>
-    ).some(
-      (r) =>
-        String(r.id) === targetGithubRepoId ||
-        (r.full_name && r.full_name.toLowerCase() === targetFullName.toLowerCase())
+    const accessibleRepo = accessibleRepos.find(
+      (repo) =>
+        String(repo.id) === targetGithubRepoId &&
+        repo.full_name.toLowerCase() === requestedFullName.toLowerCase()
     );
 
-    if (!isAccessible) {
+    if (!accessibleRepo) {
       return NextResponse.json(
         {
           error:
@@ -110,6 +108,11 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
         { status: 403 }
       );
     }
+
+    const targetFullName = accessibleRepo.full_name;
+    const isPrivate =
+      accessibleRepo.private !== false ||
+      (accessibleRepo.visibility !== undefined && accessibleRepo.visibility !== "public");
 
     // 2.5. Cross-org guard: github_repo_id is globally unique — a row owned by a
     // different org must never be overwritten via upsert (would steal the repo).
@@ -170,17 +173,20 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
         fullName: targetFullName,
         defaultBranch: targetDefaultBranch,
         isActive: true,
+        isPrivate,
         ingestionStatus: "pending",
         testCommand: targetTestCommand,
         lintCommand: targetLintCommand,
       })
       .onConflictDoUpdate({
         target: repos.githubRepoId,
+        // Keep the tenant check in the upsert for concurrent activations.
+        setWhere: eq(repos.orgId, orgId),
         set: {
-          orgId,
           fullName: targetFullName,
           defaultBranch: targetDefaultBranch,
           isActive: true,
+          ...(isPrivate ? { isPrivate: true } : {}),
           ingestionStatus: "pending",
           ...(targetTestCommand !== undefined ? { testCommand: targetTestCommand } : {}),
           ...(targetLintCommand !== undefined ? { lintCommand: targetLintCommand } : {}),
@@ -188,6 +194,13 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
         },
       })
       .returning();
+
+    if (!activatedRepo) {
+      return NextResponse.json(
+        { error: "Conflict: Repository is already connected to a different organization" },
+        { status: 409 }
+      );
+    }
 
     // 5. Update org_usage active_repos count
     await syncActiveReposCount(orgId);

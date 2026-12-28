@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { and, eq } from "drizzle-orm";
-import { db, repos } from "@/db";
-import { withRole } from "@/lib/api-middlewares";
+import { and, eq, isNull } from "drizzle-orm";
+import { db, orgMemberships, orgs, repos } from "@/db";
+import { createForbiddenResponse, withRole } from "@/lib/api-middlewares";
 import { isValidUuid } from "@/lib/rbac";
 import { logAuditAction } from "@/lib/audit-logger";
 import { z } from "zod";
@@ -14,9 +14,8 @@ const sponsorshipSchema = z.object({
 });
 
 /**
- * PATCH /api/orgs/[orgId]/repos/[repoId]/sponsorship — Task 169.
- * Maintainer+ only. Marks a repo as sponsored and links it to an org's
- * billing (defaults to the owning org = self-sponsored OSS).
+ * Updates sponsorship for repo-org maintainers and owners.
+ * External sponsorship also requires ownership of the active paying org.
  * Runs keep runs.orgId = owning org for governance; cost dashboards resolve
  * the billing org via getBillingOrgId (sponsor wins when set).
  */
@@ -36,23 +35,44 @@ export const PATCH = withRole("maintainer", async (req: NextRequest, { user, org
     );
   }
 
+  const sponsorOrgId = parsed.data.isSponsored
+    ? (parsed.data.sponsorOrgId ?? orgId).toLowerCase()
+    : null;
+
+  if (sponsorOrgId && sponsorOrgId !== orgId.toLowerCase()) {
+    // Check ownership on the primary so billing changes see current membership and org status.
+    const [payingOrg] = await db
+      .select({ id: orgs.id })
+      .from(orgMemberships)
+      .innerJoin(orgs, eq(orgMemberships.orgId, orgs.id))
+      .where(
+        and(
+          eq(orgMemberships.userId, user.id),
+          eq(orgMemberships.orgId, sponsorOrgId),
+          eq(orgMemberships.role, "owner"),
+          isNull(orgs.deletedAt)
+        )
+      )
+      .limit(1);
+
+    if (!payingOrg) {
+      return createForbiddenResponse(
+        "External sponsorship requires ownership of the paying organization"
+      );
+    }
+  }
+
   const [repo] = await db
-    .select({ id: repos.id })
-    .from(repos)
+    .update(repos)
+    .set({ isSponsored: parsed.data.isSponsored, sponsorOrgId })
     .where(and(eq(repos.id, rawRepo), eq(repos.orgId, orgId)))
-    .limit(1);
+    .returning({ id: repos.id });
   if (!repo) {
     return NextResponse.json(
       { error: "Repository not found in this organization" },
       { status: 404 }
     );
   }
-
-  const sponsorOrgId = parsed.data.isSponsored ? (parsed.data.sponsorOrgId ?? orgId) : null;
-  await db
-    .update(repos)
-    .set({ isSponsored: parsed.data.isSponsored, sponsorOrgId })
-    .where(eq(repos.id, rawRepo));
 
   await logAuditAction({
     orgId,

@@ -113,7 +113,10 @@ function normalizeConfigPayload(
  * - Enforces Maintainer+ role in the repository's organization (403 if unauthorized).
  * - Validates payload against Zod schema (400 if malformed).
  */
-export async function POST(req: NextRequest, routeProps?: any): Promise<Response> {
+export async function POST(
+  req: NextRequest,
+  routeProps?: { params?: Promise<{ repoId?: string | string[]; orgId?: string }> }
+): Promise<Response> {
   // 1. Session Authentication Check
   let user;
   try {
@@ -139,13 +142,17 @@ export async function POST(req: NextRequest, routeProps?: any): Promise<Response
     .where(eq(repos.id, repoId))
     .limit(1);
 
-  if (!repo) {
+  const expectedOrgId = resolvedParams.orgId;
+  if (!repo || (expectedOrgId !== undefined && expectedOrgId !== repo.orgId)) {
     return NextResponse.json({ error: "Repository not found" }, { status: 404 });
   }
 
-  // 4. Verify Maintainer+ role in owning organization
+  // Only organization members may learn whether the repository exists.
   const userRole = await getUserOrgRole(user.id, repo.orgId);
-  if (!userRole || !hasRequiredRole(userRole, "maintainer")) {
+  if (!userRole) {
+    return NextResponse.json({ error: "Repository not found" }, { status: 404 });
+  }
+  if (!hasRequiredRole(userRole, "maintainer")) {
     return createForbiddenResponse("Forbidden: Maintainer permission required");
   }
 
@@ -171,6 +178,7 @@ export async function POST(req: NextRequest, routeProps?: any): Promise<Response
   try {
     const result = await createConfigPullRequest({
       repoId: repo.id,
+      orgId: repo.orgId,
       incomingConfig: normalizedConfig,
       title: parsed.data.title,
       body: parsed.data.body,

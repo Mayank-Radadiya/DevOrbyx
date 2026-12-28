@@ -8,11 +8,11 @@ export const dynamic = "force-dynamic";
  * POST /api/orgs/[orgId]/repos/[repoId]/settings/config
  *
  * Org-scoped route alias for configuration PR creation.
- * Delegates directly to the primary repo-scoped route handler with Maintainer+ RBAC verification.
+ * Passes the authorized organization to the shared configuration handler.
  */
-export const POST = withRole("maintainer", async (req: NextRequest, { params }) => {
+export const POST = withRole("maintainer", async (req: NextRequest, { orgId, params }) => {
   const resolved = (await params) ?? {};
   return repoConfigPost(req, {
-    params: Promise.resolve({ repoId: resolved.repoId }),
+    params: Promise.resolve({ orgId, repoId: resolved.repoId }),
   });
 });
