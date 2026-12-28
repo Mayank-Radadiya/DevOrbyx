@@ -1,19 +1,16 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect, notFound } from "next/navigation";
 import { asc, desc, eq } from "drizzle-orm";
-import { FlaskConical, ShieldCheck } from "lucide-react";
 import { db, orgs, orgMemberships, featureFlags, orgFeatureOverrides } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
+import { AdminPageHeading } from "@/components/admin/admin-page-heading";
+import { AdminTable } from "@/components/admin/admin-table";
 import { FeatureToggleSwitch } from "@/components/features/feature-toggle-switch";
 import { toggleFeatureFlag, toggleOrgFeatureOverride } from "./actions";
 
@@ -47,6 +44,37 @@ export default async function AdminFeaturesPage() {
     notFound();
   }
 
+  return (
+    <div className="space-y-6">
+      <AdminPageHeading
+        title="Feature Previews"
+        description="Manage access to unreleased DevOrbyx features. Unknown flags are disabled, and organization overrides take precedence."
+      />
+      <Suspense fallback={<FeatureTablesSkeleton />}>
+        <FeatureTables />
+      </Suspense>
+    </div>
+  );
+}
+
+function FeatureTablesSkeleton() {
+  return (
+    <div role="status" className="space-y-6">
+      <span className="sr-only">Loading feature flags and organization overrides</span>
+      <div aria-hidden="true" className="space-y-6">
+        {["Global Flags", "Org Overrides"].map((label) => (
+          <Card key={label} className="space-y-4 p-4 sm:p-6">
+            <p className="font-semibold">{label}</p>
+            <Skeleton className="h-4 w-3/4 max-w-sm bg-background motion-reduce:animate-none" />
+            <Skeleton className="h-24 bg-background motion-reduce:animate-none" />
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+async function FeatureTables() {
   const [flags, overrides] = await Promise.all([
     db.select().from(featureFlags).orderBy(asc(featureFlags.key)),
     db
@@ -62,31 +90,26 @@ export default async function AdminFeaturesPage() {
   ]);
 
   return (
-    <div className="space-y-6">
-      <div className="border-border/60 flex flex-col gap-2 border-b pb-5">
-        <h1 className="text-foreground flex items-center gap-2 text-2xl font-bold tracking-tight">
-          <FlaskConical className="text-primary size-6" />
-          <span>Feature Previews</span>
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          Internal toggles for unreleased functionality. Unknown flags resolve to disabled; per-org
-          overrides win over the global value.
-        </p>
-      </div>
-
-      <Card className="border-border/80 shadow-sm">
+    <div className="min-w-0 space-y-6">
+      <Card>
         <CardHeader className="pb-4">
-          <CardTitle className="text-lg font-semibold">Global Flags</CardTitle>
+          <CardTitle role="heading" aria-level={2} className="text-lg">
+            Global Flags
+          </CardTitle>
           <CardDescription>
             Default state for every organization unless an override exists below.
           </CardDescription>
         </CardHeader>
         <CardContent>
           {flags.length === 0 ? (
-            <p className="text-muted-foreground text-sm">No feature flags registered yet.</p>
+            <EmptyState
+              heading="h3"
+              title="No feature flags registered yet."
+              description="Flags appear here when they are registered for the platform."
+            />
           ) : (
-            <Table>
-              <TableHeader>
+            <AdminTable label="Global Flags" className="min-w-xl">
+              <TableHeader className="bg-background">
                 <TableRow>
                   <TableHead>Key</TableHead>
                   <TableHead>Description</TableHead>
@@ -98,44 +121,48 @@ export default async function AdminFeaturesPage() {
                 {flags.map((flag) => (
                   <TableRow key={flag.key}>
                     <TableCell className="font-mono text-sm">{flag.key}</TableCell>
-                    <TableCell className="text-muted-foreground text-sm">
+                    <TableCell className="whitespace-normal text-sm leading-snug text-muted-foreground">
                       {flag.description ?? "—"}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={flag.isEnabled ? "default" : "secondary"}>
+                      <Badge variant={flag.isEnabled ? "success" : "secondary"}>
                         {flag.isEnabled ? "on" : "off"}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
                       <FeatureToggleSwitch
                         checked={flag.isEnabled}
-                        onToggle={(next) => toggleFeatureFlag(flag.key, next)}
+                        ariaLabel={`Toggle feature flag ${flag.key}`}
+                        toggleAction={toggleFeatureFlag.bind(null, flag.key)}
                       />
                     </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
-            </Table>
+            </AdminTable>
           )}
         </CardContent>
       </Card>
 
-      <Card className="border-border/80 shadow-sm">
+      <Card>
         <CardHeader className="pb-4">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="text-primary size-5" />
-            <CardTitle className="text-lg font-semibold">Org Overrides</CardTitle>
-          </div>
+          <CardTitle role="heading" aria-level={2} className="text-lg">
+            Org Overrides
+          </CardTitle>
           <CardDescription>
             Per-organization opt-ins that take precedence over the global flag value.
           </CardDescription>
         </CardHeader>
         <CardContent>
           {overrides.length === 0 ? (
-            <p className="text-muted-foreground text-sm">No organization overrides configured.</p>
+            <EmptyState
+              heading="h3"
+              title="No organization overrides configured."
+              description="Organizations use the global flag settings until an override exists."
+            />
           ) : (
-            <Table>
-              <TableHeader>
+            <AdminTable label="Org Overrides" className="min-w-lg">
+              <TableHeader className="bg-background">
                 <TableRow>
                   <TableHead>Organization</TableHead>
                   <TableHead>Feature</TableHead>
@@ -149,20 +176,21 @@ export default async function AdminFeaturesPage() {
                     <TableCell className="text-sm">{o.orgName}</TableCell>
                     <TableCell className="font-mono text-sm">{o.featureKey}</TableCell>
                     <TableCell>
-                      <Badge variant={o.isEnabled ? "default" : "secondary"}>
+                      <Badge variant={o.isEnabled ? "success" : "secondary"}>
                         {o.isEnabled ? "opted-in" : "opted-out"}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
                       <FeatureToggleSwitch
                         checked={o.isEnabled}
-                        onToggle={(next) => toggleOrgFeatureOverride(o.featureKey, o.orgId, next)}
+                        ariaLabel={`Toggle ${o.featureKey} for ${o.orgName} (${o.orgId})`}
+                        toggleAction={toggleOrgFeatureOverride.bind(null, o.featureKey, o.orgId)}
                       />
                     </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
-            </Table>
+            </AdminTable>
           )}
         </CardContent>
       </Card>
