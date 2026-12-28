@@ -2,7 +2,6 @@ import { useState } from "react";
 import { AlertTriangle, Check, Copy, ShieldCheck } from "lucide-react";
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toastManager } from "@/components/ui/toast";
 
@@ -48,63 +47,70 @@ export function ApiKeySecretDisplay({ rawKey, onDone }: { rawKey: string; onDone
   };
 
   return (
-    <div className="space-y-5" data-testid="api-key-secret-display-container">
-      <DialogHeader>
-        <DialogTitle className="flex items-center gap-2 font-semibold text-foreground">
-          <ShieldCheck className="size-5 text-emerald-500" />
+    <div
+      className="overflow-y-auto overscroll-contain"
+      data-testid="api-key-secret-display-container"
+    >
+      <DialogHeader className="pr-12">
+        <DialogTitle
+          tabIndex={-1}
+          ref={(title) => {
+            title?.focus();
+          }}
+          className="flex items-center gap-2 font-semibold text-foreground"
+        >
+          <ShieldCheck aria-hidden="true" className="size-5 text-success" />
           <span>API Key Generated</span>
         </DialogTitle>
         <DialogDescription>Your new organization API key has been generated.</DialogDescription>
       </DialogHeader>
 
-      {/* Crucial Security Warning */}
-      <Alert
-        variant="destructive"
-        className="border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300"
-        data-testid="api-key-secret-warning"
-      >
-        <AlertTriangle className="size-4 shrink-0 text-red-600 dark:text-red-400" />
-        <AlertDescription className="text-xs font-bold leading-snug sm:text-sm">
-          Make sure to copy your API key now. You won&apos;t be able to see it again!
-        </AlertDescription>
-      </Alert>
+      <div className="space-y-4 px-6 pb-6">
+        <Alert variant="destructive" data-testid="api-key-secret-warning">
+          <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+          <AlertDescription className="font-medium leading-snug">
+            Make sure to copy your API key now. You won&apos;t be able to see it again!
+          </AlertDescription>
+        </Alert>
 
-      {/* Heavily Styled Secret Container */}
-      <div className="space-y-2">
-        <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Raw API Key Secret
-        </Label>
-        <div
-          className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/60 p-3 shadow-inner"
-          data-testid="api-key-secret-box"
-        >
-          <pre
-            className="flex-1 select-all overflow-x-auto py-1 font-mono text-xs font-semibold text-foreground"
-            data-testid="raw-api-key-value"
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Raw API Key Secret</p>
+          <div
+            className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-[var(--radius-panel)] border border-border bg-surface p-3"
+            data-testid="api-key-secret-box"
           >
-            {rawKey}
-          </pre>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={handleCopy}
-            className="gap-1.5 shrink-0 font-medium shadow-xs"
-            data-testid="copy-api-key-button"
-          >
-            {copied ? (
-              <>
-                <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                <span>Copied!</span>
-              </>
-            ) : (
-              <>
-                <Copy className="size-3.5" />
-                <span>Copy</span>
-              </>
-            )}
-          </Button>
+            <code
+              className="min-w-0 flex-1 basis-36 select-all font-mono text-xs tabular-nums wrap-anywhere text-foreground"
+              data-testid="raw-api-key-value"
+            >
+              {rawKey}
+            </code>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleCopy}
+              aria-label={copied ? "Copied! API key" : "Copy API key"}
+              data-testid="copy-api-key-button"
+            >
+              {copied ? (
+                <>
+                  <Check aria-hidden="true" className="size-3.5 text-success" />
+                  <span>Copied!</span>
+                </>
+              ) : (
+                <>
+                  <Copy aria-hidden="true" className="size-3.5" />
+                  <span>Copy</span>
+                </>
+              )}
+            </Button>
+          </div>
         </div>
+
+        <span role="status" className="sr-only">
+          {copied ? "API key copied to clipboard." : ""}
+        </span>
       </div>
 
       <DialogFooter>

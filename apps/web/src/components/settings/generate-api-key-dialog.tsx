@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
@@ -39,11 +39,13 @@ export function GenerateApiKeyDialog({
   orgId,
   open,
   onOpenChange,
+  triggerRef,
   onKeyCreated,
 }: {
   orgId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  triggerRef: RefObject<HTMLButtonElement | null>;
   onKeyCreated: (key: OrgApiKeyResponse) => void;
 }) {
   const [step, setStep] = useState<"form" | "success">("form");
@@ -152,12 +154,19 @@ export function GenerateApiKeyDialog({
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && handleCleanClose()}>
-      <DialogContent className="sm:max-w-lg" data-testid="generate-api-key-dialog-content">
+      <DialogContent
+        className="motion-reduce:transition-none sm:max-w-lg"
+        finalFocus={triggerRef}
+        data-testid="generate-api-key-dialog-content"
+      >
         {step === "form" ? (
-          <form onSubmit={handleSubmit(handleSubmitForm)} className="space-y-4">
-            <DialogHeader>
+          <form
+            onSubmit={handleSubmit(handleSubmitForm)}
+            className="overflow-y-auto overscroll-contain"
+          >
+            <DialogHeader className="pr-12">
               <DialogTitle className="flex items-center gap-2 font-semibold text-foreground">
-                <KeyRound className="size-5 text-primary" />
+                <KeyRound aria-hidden="true" className="size-5 text-primary" />
                 <span>Generate New API Key</span>
               </DialogTitle>
               <DialogDescription>
@@ -167,14 +176,18 @@ export function GenerateApiKeyDialog({
             </DialogHeader>
 
             {errorMessage && (
-              <Alert variant="destructive" data-testid="generate-api-key-error">
-                <AlertTriangle className="size-4 shrink-0" />
-                <AlertTitle>Error</AlertTitle>
+              <Alert
+                variant="destructive"
+                className="mx-6 w-auto"
+                data-testid="generate-api-key-error"
+              >
+                <AlertTriangle aria-hidden="true" className="size-4 shrink-0" />
+                <AlertTitle>API key could not be generated</AlertTitle>
                 <AlertDescription>{errorMessage}</AlertDescription>
               </Alert>
             )}
 
-            <div className="space-y-4 py-2">
+            <div className="space-y-4 px-6 pb-6">
               {/* Key Name */}
               <div className="space-y-2">
                 <Label htmlFor="api-key-name" className="text-sm font-medium text-foreground">
@@ -185,6 +198,7 @@ export function GenerateApiKeyDialog({
                   placeholder='e.g., "GitHub Actions CI Runner"'
                   autoComplete="off"
                   disabled={isSubmitting}
+                  aria-required="true"
                   aria-invalid={Boolean(errors.name)}
                   aria-describedby={errors.name ? "api-key-name-error" : undefined}
                   data-testid="api-key-name-input"
@@ -199,7 +213,9 @@ export function GenerateApiKeyDialog({
 
               {/* Expiration */}
               <div className="space-y-2">
-                <Label className="text-sm font-medium text-foreground">Expiration</Label>
+                <p id="api-key-expiration-label" className="text-sm font-medium text-foreground">
+                  Expiration
+                </p>
                 <Select
                   value={expiresInDays ?? "90"}
                   disabled={isSubmitting}
@@ -208,6 +224,7 @@ export function GenerateApiKeyDialog({
                   }
                 >
                   <SelectTrigger
+                    aria-labelledby="api-key-expiration-label"
                     data-testid="api-key-expiration-trigger"
                     aria-label="Select API key expiration"
                     className="w-full"
@@ -224,42 +241,42 @@ export function GenerateApiKeyDialog({
                 </Select>
               </div>
 
-              {/* Scopes */}
-              <div className="space-y-2">
-                <Label className="text-sm font-medium text-foreground">
-                  Scopes <span className="text-destructive">*</span>
-                </Label>
-                <div className="space-y-2 rounded-lg border border-border/70 p-3">
+              <fieldset
+                className="min-w-0 space-y-2"
+                aria-describedby={errors.scopes ? "api-key-scopes-error" : undefined}
+              >
+                <legend className="text-sm font-medium text-foreground">
+                  Scopes{" "}
+                  <span aria-hidden="true" className="text-danger">
+                    *
+                  </span>
+                </legend>
+                <div className="space-y-3 rounded-[var(--radius-panel)] border border-border bg-surface p-3">
                   {ORG_API_KEY_SCOPE_OPTIONS.map((scope) => (
-                    <label
-                      key={scope.value}
-                      className="flex cursor-pointer items-start gap-2.5 rounded-md p-1.5 transition-colors hover:bg-muted/50"
-                      data-testid={`api-key-scope-option-${scope.value}`}
-                    >
+                    <div key={scope.value} data-testid={`api-key-scope-option-${scope.value}`}>
                       <Checkbox
                         checked={selectedScopes.includes(scope.value)}
                         onCheckedChange={() => toggleScope(scope.value)}
                         disabled={isSubmitting}
-                        className="mt-0.5"
+                        label={scope.label}
+                        aria-describedby={`api-key-scope-description-${scope.value}`}
                         data-testid={`api-key-scope-checkbox-${scope.value}`}
                       />
-                      <span className="space-y-0.5">
-                        <span className="block font-mono text-xs font-semibold text-foreground">
-                          {scope.label}
-                        </span>
-                        <span className="block text-xs text-muted-foreground">
-                          {scope.description}
-                        </span>
-                      </span>
-                    </label>
+                      <p
+                        id={`api-key-scope-description-${scope.value}`}
+                        className="pl-8 text-xs text-muted-foreground"
+                      >
+                        {scope.description}
+                      </p>
+                    </div>
                   ))}
                 </div>
                 {errors.scopes && (
-                  <p className="text-xs font-medium text-destructive">
+                  <p id="api-key-scopes-error" className="text-xs font-medium text-danger">
                     {errors.scopes.message as string}
                   </p>
                 )}
-              </div>
+              </fieldset>
             </div>
 
             <DialogFooter className="gap-2 sm:gap-0">
@@ -279,7 +296,7 @@ export function GenerateApiKeyDialog({
                 data-testid="submit-generate-api-key-button"
                 className="gap-1.5"
               >
-                <KeyRound className="size-3.5" />
+                <KeyRound aria-hidden="true" className="size-3.5" />
                 <span>Generate Key</span>
               </Button>
             </DialogFooter>
