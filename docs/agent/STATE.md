@@ -1,9 +1,16 @@
 # State
 
-- **Current phase:** Phase 3 (Stabilize — **paused on Codex usage limit; resets `2026-12-28T14:53:55Z` / 20:23 IST**)
-- **Base branch:** `v2.0.0` (`0e3c483` + this state update)
-- **Orca Run:** `run_6d30dd0cb7ed`
+- **Current phase:** Phase 3 stabilization and access-control review complete. **Closeout is paused pending owner approval before starting Phase 4.**
+- **Checkpoint:** `v2.0.0` at `83bd00a5`.
+- **Orca run:** `run_6d30dd0cb7ed`
 - **Last updated:** 2026-12-28
+
+## Phase 3 evidence
+
+- Reviewed all **155 access-control files** (149 API routes and six server-action files) across 13 batches. **0 unreviewed, 0 declined.** PRs #52–#65 are merged.
+- All nine Phase 3 code PRs (#66–#74) passed the required checks and merged into `v2.0.0`. The core CI jobs passed on each PR. Vercel preview status and live configuration verification are tracked in the rollout checklist.
+- CI ran four web test shards. The P0-02 run passed **2,629 web tests** and **880 Python tests**, with **3 Python skips**. The final #67 run passed 2,701 web tests across four shards and repeated the Python result. [CI test proof](https://github.com/Mayank-Radadiya/DevOrbyx/actions/runs/52320238177/job/161812826806)
+- CI exercised the `0085` upgrade, SQL replay and rollback on a live disposable PostgreSQL 16 instance. The final workflow PR also passed all 46 Playwright tests across Chromium, Firefox and WebKit. [Migration and CI jobs](https://github.com/Mayank-Radadiya/DevOrbyx/actions/runs/52328405185) · [Playwright E2E](https://github.com/Mayank-Radadiya/DevOrbyx/actions/runs/52328405289)
 
 ## Completed tasks
 
@@ -16,29 +23,20 @@
 | `task_8b2e8bea04f2` (P0-04b) | Auth & schema helper coverage inventory (149 routes + 6 actions)         | Succeeded (`ctx_adc2a0eafe01`) — added `P0-11`..`P0-16` to `PLAN.md`                                            |
 | `task_321aae7d53eb` (P0-01)  | Sync `bun.lock`, pin `@types/bun`, split CI jobs                         | **Merged PR #51** (`a1599b7e`) via one-time owner exception; worker dispatch `ctx_68be696d8f61` cleanly stopped |
 
-## PR #51 final CI breakdown (run `52288835288` — completed)
+## Merged PRs
 
-- `build`: **PASS**
-- `typecheck`: **PASS** (1m23s)
-- `docs-links`: **PASS** (35s)
-- `Database Schema Integrity`: **PASS** (1m2s)
-- `lint`: **FAIL** — only 1 unformatted file: `docs/superpowers/plans/2026-09-28-landing-redesign.md` (`prettier --write`); ESLint & Ruff step passed!
-- `test`: **FAIL** — all JS/TS suites passed; only `@devorbyx/api#test` failed with 10 pytest collection errors due to missing `langchain_text_splitters` module (`ModuleNotFoundError: No module named 'langchain_text_splitters'`).
+| Work                  | PRs and merge commits                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CI baseline           | [#51](https://github.com/Mayank-Radadiya/DevOrbyx/pull/51) `a1599b7e`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Access-control review | [#52](https://github.com/Mayank-Radadiya/DevOrbyx/pull/52) `11dc783d`, [#53](https://github.com/Mayank-Radadiya/DevOrbyx/pull/53) `b2756805`, [#54](https://github.com/Mayank-Radadiya/DevOrbyx/pull/54) `42040192`, [#55](https://github.com/Mayank-Radadiya/DevOrbyx/pull/55) `4f40b59c`, [#56](https://github.com/Mayank-Radadiya/DevOrbyx/pull/56) `6e6fb79d`, [#57](https://github.com/Mayank-Radadiya/DevOrbyx/pull/57) `1c8e217b`, [#58](https://github.com/Mayank-Radadiya/DevOrbyx/pull/58) `97e61dff`, [#59](https://github.com/Mayank-Radadiya/DevOrbyx/pull/59) `4ebea64c`, [#60](https://github.com/Mayank-Radadiya/DevOrbyx/pull/60) `5cf8f1c6`, [#61](https://github.com/Mayank-Radadiya/DevOrbyx/pull/61) `24137a73`, [#62](https://github.com/Mayank-Radadiya/DevOrbyx/pull/62) `6f3e932c`, [#63](https://github.com/Mayank-Radadiya/DevOrbyx/pull/63) `ca4cdc52`, [#64](https://github.com/Mayank-Radadiya/DevOrbyx/pull/64) `027ce1a6`, [#65](https://github.com/Mayank-Radadiya/DevOrbyx/pull/65) `35e335b3` |
+| Phase 3 code          | [#66](https://github.com/Mayank-Radadiya/DevOrbyx/pull/66) `3273191d`, [#67](https://github.com/Mayank-Radadiya/DevOrbyx/pull/67) `83bd00a5`, [#68](https://github.com/Mayank-Radadiya/DevOrbyx/pull/68) `2d6e3723`, [#69](https://github.com/Mayank-Radadiya/DevOrbyx/pull/69) `1906ccf0`, [#70](https://github.com/Mayank-Radadiya/DevOrbyx/pull/70) `c2d305ac`, [#71](https://github.com/Mayank-Radadiya/DevOrbyx/pull/71) `622cb96a`, [#72](https://github.com/Mayank-Radadiya/DevOrbyx/pull/72) `d556ddf7`, [#73](https://github.com/Mayank-Radadiya/DevOrbyx/pull/73) `1da427fe`, [#74](https://github.com/Mayank-Radadiya/DevOrbyx/pull/74) `f069d2fb`                                                                                                                                                                                                                                                                                                                                                                    |
 
-## In-flight tasks
+## Open rollout blockers
 
-| Task ID                                                                      | Title | Branch | Worker | Dispatch ID | PR  | Status |
-| ---------------------------------------------------------------------------- | ----- | ------ | ------ | ----------- | --- | ------ |
-| (none — waiting for Codex limit reset at `2026-12-28T14:53:55Z` / 20:23 IST) |       |        |        |             |     |        |
+- Keep inbound email intake disabled. Phase 4 P1-12 must deliver the outbound signed-token issuer and verify that a real staging Resend delivery exposes passing SPF, DKIM and DMARC in the provider's `authentication` object.
+- Configure GitHub `Production` environment protection and deployment-branch rules. Update default branch `main` workflow files so legacy deploys stop firing on pushes.
+- Confirm Vercel Git auto-deploy is disabled in the relevant projects and verify isolated DB credentials and host settings on a manual preview.
+- Inventory and rotate any real credentials corresponding to the historical values removed by PRs #68 and #71.
+- Complete the live DB migration and ownership checks, shared Redis and service credential checks, IdP validation, GitHub App and Marketplace checks, and browser QA in the [rollout checklist](ROLLOUT_CHECKLIST.md).
 
-## Next action
-
-After Codex limit resets at `2026-12-28T14:53:55Z` (20:23 IST), dispatch in parallel (max 2 Codex workers, fresh `worker-1` & `worker-2` worktrees; do NOT pass `--delete-branch` on `gh pr merge` when reusing worktrees):
-
-1. `P0-02`: Format `docs/superpowers/plans/2026-09-28-landing-redesign.md` and add/resolve missing `langchain-text-splitters` in `apps/api/pyproject.toml` + `uv.lock` (check first if repo intends `langchain-text-splitters` or an in-repo splitter). -> **turns ALL 6 CI jobs green!**
-2. `P0-03`: Fix `pr.yml`/`e2e.yml` triggers for `v2.0.0`, fix `secrets.*`-in-`if:` errors in `gke-deploy.yml`/`production-deploy.yml`, and make all deploy workflows manual-only (`workflow_dispatch`).
-3. Then P0 security fixes (`P0-11`..`P0-16`, `P0-05`..`P0-10`), each with a failing-before-fix test.
-
-## Phase 4/5 UI follow-up
-
-- PR #54 retires direct member creation. `apps/web/src/components/orgs/invite-member-dialog.tsx:176` posts to `/api/orgs/[orgId]/members` in direct mode. `apps/web/src/components/orgs/members-table.tsx:310` uses that default. Switch the members table to the email invitation flow used by `apps/web/src/components/team/pending-invites-list.tsx:116`.
+After owner approval, follow the [proposed Phase 4 execution order](PLAN.md#proposed-phase-4-execution-order), including the Phase 4/5 email invitation follow-up.
