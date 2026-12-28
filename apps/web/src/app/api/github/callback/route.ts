@@ -9,6 +9,7 @@ import { bindGitHubInstallation } from "@/lib/github/installation-binding";
 import { takeGitHubInstallationContext } from "@/lib/github/installation-context";
 import { consumeGitHubInstallState, readGitHubInstallState } from "@/lib/github/installation-state";
 import { provisionGitHubMarketplaceOrg } from "@/lib/github/marketplace-provisioning";
+import { checkRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,9 @@ export async function GET(req: NextRequest): Promise<Response> {
     signInUrl.searchParams.set("callbackUrl", url.pathname + url.search);
     return NextResponse.redirect(signInUrl);
   }
+
+  const limit = await checkRateLimit(`github-install:${session.user.id}`, "sensitive");
+  if (!limit.allowed) return createRateLimitResponse(limit);
 
   const installations = params.getAll("installation_id");
   const installationId = installations[0];
@@ -66,6 +70,9 @@ export async function GET(req: NextRequest): Promise<Response> {
 export async function POST(req: NextRequest): Promise<Response> {
   const session = await getServerSession(req);
   if (!session?.user?.id) return createUnauthorizedResponse();
+
+  const limit = await checkRateLimit(`github-install:${session.user.id}`, "sensitive");
+  if (!limit.allowed) return createRateLimitResponse(limit);
 
   try {
     const form = await req.formData().catch(() => null);
