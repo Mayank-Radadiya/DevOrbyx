@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
+import { describe, expect, it, spyOn, mock, afterEach } from "bun:test";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { InstallGitHubAppButton } from "../src/components/orgs/install-github-app-button";
@@ -44,166 +44,106 @@ describe("Task 169: GitHub Installation UI Component & Settings Page", () => {
   });
 
   describe("GitHubSettingsPage Server Component (/dashboard/[slug]/settings/github)", () => {
-    let selectSpy: ReturnType<typeof spyOn>;
-
-    beforeEach(() => {
-      selectSpy = spyOn(db, "select").mockImplementation((() => {
-        const chain: any = {
-          from: () => chain,
-          where: () => chain,
-          limit: async () => [
-            {
-              id: testOrgId,
-              name: "Acme Corp",
-              slug: testOrgSlug,
-              githubInstallationId: "123456",
-              createdAt: new Date(),
-              role: "owner",
-            },
-          ],
-        };
-        return chain;
-      }) as any);
-    });
+    const params = Promise.resolve({ slug: testOrgSlug });
+    const repo = {
+      id: "repo-1",
+      githubRepoId: "987",
+      fullName: "acme-corp/web",
+      defaultBranch: "main",
+      isActive: true,
+      ingestionStatus: "ready",
+    };
 
     afterEach(() => {
-      selectSpy?.mockRestore();
+      mock.restore();
     });
 
-    it("generates correct metadata for the GitHub settings page", async () => {
-      const metadata = await generateMetadata({
-        params: Promise.resolve({ slug: testOrgSlug }),
-        searchParams: Promise.resolve({}),
+    function mockWorkspace({
+      role = "owner",
+      githubInstallationId = "123456",
+      repositories = [repo],
+    }: {
+      role?: "owner" | "maintainer";
+      githubInstallationId?: string | null;
+      repositories?: (typeof repo)[];
+    } = {}) {
+      const org = { id: testOrgId, name: "Acme Corp", slug: testOrgSlug, githubInstallationId };
+      const selectLimited = (row: typeof org | { role: string }) => ({
+        from: () => ({ where: () => ({ limit: async () => [row] }) }),
       });
+      const selectRepos = { from: () => ({ where: async () => repositories }) };
+      spyOn(authApi, "getSession").mockResolvedValue({ user: { id: testUserId } });
+      spyOn(db, "select")
+        .mockReturnValueOnce(selectLimited(org) as unknown as ReturnType<typeof db.select>)
+        .mockReturnValueOnce(selectLimited({ role }) as unknown as ReturnType<typeof db.select>)
+        .mockReturnValueOnce(selectRepos as unknown as ReturnType<typeof db.select>);
+    }
 
+    it("generates correct metadata for the GitHub settings page", async () => {
+      const metadata = await generateMetadata({ params, searchParams: Promise.resolve({}) });
       expect(metadata.title).toBe(`GitHub App Integration | ${testOrgSlug} | DevOrbyx`);
     });
 
     it("redirects unauthenticated users to /sign-in", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce(null);
-
-      try {
-        await GitHubSettingsPage({
-          params: Promise.resolve({ slug: testOrgSlug }),
-          searchParams: Promise.resolve({}),
-        });
-        expect(true).toBe(false); // Should have redirected
-      } catch (err: any) {
-        // Next.js redirect throws NEXT_REDIRECT
-        expect(err?.message).toContain("NEXT_REDIRECT");
-      } finally {
-        getSessionSpy.mockRestore();
-      }
+      spyOn(authApi, "getSession").mockResolvedValue(null);
+      await expect(
+        GitHubSettingsPage({ params, searchParams: Promise.resolve({}) })
+      ).rejects.toThrow("NEXT_REDIRECT");
     });
 
     it("renders sync success banner when sync=success query param is present", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: { id: testUserId },
+      mockWorkspace();
+      const page = await GitHubSettingsPage({
+        params,
+        searchParams: Promise.resolve({ sync: "success" }),
       });
+      const html = renderToString(page);
 
-      let callCount = 0;
-      selectSpy.mockRestore();
-      selectSpy = spyOn(db, "select").mockImplementation((() => {
-        callCount++;
-        const chain: any = {
-          from: () => chain,
-          where: () => chain,
-          limit: async () => {
-            if (callCount === 1) {
-              return [
-                {
-                  id: testOrgId,
-                  name: "Acme Corp",
-                  slug: testOrgSlug,
-                  githubInstallationId: "123456",
-                  createdAt: new Date(),
-                },
-              ];
-            }
-            if (callCount === 2) {
-              return [{ role: "owner" }];
-            }
-            return [];
-          },
-        };
-        if (callCount === 3) {
-          chain.then = (resolve: any) =>
-            resolve([
-              {
-                id: "repo-1",
-                githubRepoId: "987",
-                fullName: "acme-corp/web",
-                defaultBranch: "main",
-                isActive: true,
-                ingestionStatus: "ready",
-                createdAt: new Date(),
-              },
-            ]);
-        }
-        return chain;
-      }) as any);
-
-      try {
-        const page = await GitHubSettingsPage({
-          params: Promise.resolve({ slug: testOrgSlug }),
-          searchParams: Promise.resolve({ sync: "success" }),
-        });
-
-        const html = renderToString(page);
-        expect(html).toContain("sync-success-banner");
-        expect(html).toContain("GitHub App successfully installed and synced!");
-        expect(html).toContain("acme-corp/web");
-        expect(html).toContain("Installation ID: 123456");
-      } finally {
-        getSessionSpy.mockRestore();
-      }
+      expect(html).not.toMatch(/<main[ >]/);
+      expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+      expect(html).toContain(">GitHub App Integration</h1>");
+      expect(html).toContain('<nav aria-label="Breadcrumb">');
+      expect(html).toContain('role="status"');
+      expect(html).toContain("focus-visible:ring-ring");
+      expect(html).toContain("sync-success-banner");
+      expect(html).toContain('href="/dashboard/acme-corp/repos/connect"');
+      expect(html).toContain('href="/dashboard/acme-corp/repos/repo-1"');
+      expect(html).toContain("GitHub App successfully installed and synced!");
+      expect(html).toContain("acme-corp/web");
+      expect(html).toContain("Installation ID: 123456");
     });
 
     it("renders sync error banner when sync=error query param is present", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: { id: testUserId },
+      mockWorkspace({ repositories: [] });
+      const page = await GitHubSettingsPage({
+        params,
+        searchParams: Promise.resolve({ sync: "error" }),
       });
+      const html = renderToString(page);
 
-      let callCount = 0;
-      selectSpy.mockRestore();
-      selectSpy = spyOn(db, "select").mockImplementation((() => {
-        callCount++;
-        const chain: any = {
-          from: () => chain,
-          where: () => chain,
-          limit: async () => {
-            if (callCount === 1) {
-              return [
-                {
-                  id: testOrgId,
-                  name: "Acme Corp",
-                  slug: testOrgSlug,
-                  githubInstallationId: "123456",
-                  createdAt: new Date(),
-                },
-              ];
-            }
-            return [{ role: "owner" }];
-          },
-        };
-        if (callCount === 3) {
-          chain.then = (resolve: any) => resolve([]);
-        }
-        return chain;
-      }) as any);
-
-      try {
-        const page = await GitHubSettingsPage({
-          params: Promise.resolve({ slug: testOrgSlug }),
-          searchParams: Promise.resolve({ sync: "error" }),
-        });
-
-        const html = renderToString(page);
-        expect(html).toContain("sync-error-banner");
-        expect(html).toContain("Repository synchronization notice");
-      } finally {
-        getSessionSpy.mockRestore();
-      }
+      expect(html).toContain('role="alert"');
+      expect(html).toContain("sync-error-banner");
+      expect(html).toContain('data-slot="empty-state"');
+      expect(html).toContain("No repositories have been synchronized yet.");
+      expect(html).toContain("Repository synchronization notice");
     });
+
+    it.each(["owner", "maintainer"] as const)(
+      "keeps the install gate for an unconnected %s",
+      async (role) => {
+        mockWorkspace({ role, githubInstallationId: null, repositories: [] });
+        const page = await GitHubSettingsPage({ params, searchParams: Promise.resolve({}) });
+        const html = renderToString(page);
+
+        expect(html).toContain("Not Installed");
+        if (role === "owner") {
+          expect(html).toContain('data-testid="install-github-app-button"');
+          expect(html).toContain(`href="/api/github/install-state?orgId=${testOrgId}"`);
+        } else {
+          expect(html).not.toContain('data-testid="install-github-app-button"');
+          expect(html).toContain("Owner permissions required to install the GitHub App.");
+        }
+      }
+    );
   });
 });
