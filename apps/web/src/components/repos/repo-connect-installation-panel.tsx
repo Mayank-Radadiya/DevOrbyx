@@ -153,7 +153,7 @@ export function RepoConnectInstallationPanel({
             <p className="mt-2 font-sans text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed max-w-2xl">
               {isConnected
                 ? `GitHub App is active for ${orgName}. Activate repositories below to enable autonomous AST indexing, live PR reviews, and multi-agent triage.`
-                : "Grant DevOrbit read access to your repositories. Autonomous agents will extract AST symbols, track dependencies, and review incoming pull requests in real time."}
+                : "Grant DevOrbyx read access to your repositories. Autonomous agents will extract AST symbols, track dependencies, and review incoming pull requests in real time."}
             </p>
           </div>
         </div>

@@ -100,7 +100,7 @@ export function LegalConsentContent() {
             Terms of Service &amp; Privacy Policy
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-            To continue accessing your DevOrbit dashboard and developer workspaces, enterprise
+            To continue accessing your DevOrbyx dashboard and developer workspaces, enterprise
             compliance and data privacy regulations require explicit consent to our platform legal
             agreements.
           </p>
@@ -250,7 +250,7 @@ export default function LegalConsentPage() {
         <div className="flex items-center gap-2.5">
           <Image src="/icons/logo.svg" alt="DevOrbyx" width={24} height={24} />
           <span className="font-semibold text-sm tracking-tight text-zinc-900 dark:text-zinc-100">
-            DevOrbit
+            DevOrbyx
           </span>
         </div>
         <ThemeToggle

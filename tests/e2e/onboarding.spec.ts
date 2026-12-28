@@ -41,7 +41,7 @@ test.describe("onboarding (authenticated, creates first organization)", () => {
 
   test.beforeEach(({ page }) => mockExternalApis(page));
 
-  test("creates an organization and lands in its workspace", async ({ page }) => {
+  test("creates an organization and lands in its workspace", async ({ page }, testInfo) => {
     const suffix = randomUUID().slice(0, 6);
     const name = `E2E Create Org ${suffix}`;
     const slug = `e2e-create-org-${suffix}`;
@@ -61,8 +61,12 @@ test.describe("onboarding (authenticated, creates first organization)", () => {
 
     await expect(page).toHaveURL(new RegExp(`/dashboard/${slug}$`), { timeout: 15_000 });
     // Fresh orgs land in the workspace onboarding wizard (onboardingCompleted=false).
-    await expect(page.getByRole("heading", { name: /Welcome to DevOrbit/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Welcome to DevOrbyx/ })).toBeVisible();
     await expect(page.getByText(`Slug: ${slug}`)).toBeVisible();
+    await testInfo.attach("workspace-onboarding-brand", {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
   });
 });
 

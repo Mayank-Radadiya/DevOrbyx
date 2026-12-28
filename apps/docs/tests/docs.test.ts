@@ -5,8 +5,8 @@ import { validateDocs } from "../scripts/check-links";
 
 const DOCS_DIR = resolve(import.meta.dir, "..");
 
-describe("DevOrbit Documentation Suite (Task 179)", () => {
-  it("Configuration files exist with DevOrbit branding", () => {
+describe("DevOrbyx Documentation Suite (Task 179)", () => {
+  it("Configuration files exist with DevOrbyx branding", () => {
     const mintPath = join(DOCS_DIR, "mint.json");
     const docsPath = join(DOCS_DIR, "docs.json");
 
@@ -14,7 +14,7 @@ describe("DevOrbit Documentation Suite (Task 179)", () => {
     expect(existsSync(docsPath)).toBe(true);
 
     const mint = JSON.parse(readFileSync(mintPath, "utf-8"));
-    expect(mint.name).toBe("DevOrbit");
+    expect(mint.name).toBe("DevOrbyx");
     expect(mint.colors?.primary).toBe("#4D85FF");
     expect(mint.colors?.light).toBe("#70A3FF");
     expect(mint.colors?.dark).toBe("#2E62D9");
@@ -67,7 +67,7 @@ describe("DevOrbit Documentation Suite (Task 179)", () => {
     expect(existsSync(indexPath)).toBe(true);
 
     const content = readFileSync(indexPath, "utf-8");
-    expect(content).toContain("DevOrbit Documentation");
+    expect(content).toContain("DevOrbyx Documentation");
     expect(content).toContain("High-Level Architecture");
     expect(content).toContain("GitHub Issue");
     expect(content).toContain("AI Sandbox");
@@ -192,7 +192,7 @@ describe("Security Architecture & Zero-Trust Sandbox Whitepaper (Task 181)", () 
     expect(content).toContain("<AccordionGroup>");
     expect(content).toContain('title="Can the AI overwrite our production database?"');
     expect(content).toContain('title="What happens to the sandbox if a run crashes?"');
-    expect(content).toContain('title="Can another DevOrbit customer access my code?"');
+    expect(content).toContain('title="Can another DevOrbyx customer access my code?"');
     expect(content).toContain("teardown_sandbox_activity");
     expect(content).toContain("Row-Level Security");
   });

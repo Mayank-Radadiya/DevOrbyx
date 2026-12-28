@@ -199,7 +199,7 @@ export function ApprovalClient({
             <Alert variant="destructive" className="rounded-xl">
               <AlertTitle>Action Required</AlertTitle>
               <AlertDescription className="text-xs">
-                To approve or review this run, please log in directly to your DevOrbit dashboard.
+                To approve or review this run, please log in directly to your DevOrbyx dashboard.
               </AlertDescription>
             </Alert>
           </CardContent>

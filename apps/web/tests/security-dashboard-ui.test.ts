@@ -105,7 +105,7 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
         params: Promise.resolve({ slug: "acme-corp" }),
       });
 
-      expect(metadata.title).toBe("Security Insights | acme-corp | DevOrbit");
+      expect(metadata.title).toBe("Security Insights | acme-corp | DevOrbyx");
       expect(metadata.description).toContain("acme-corp");
     });
 

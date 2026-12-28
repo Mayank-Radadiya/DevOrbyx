@@ -10,13 +10,13 @@ import { Badge } from "@/components/ui/badge";
 import { Code2, BookOpen, Key, Layers, ExternalLink } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Developer API Reference | OpenAPI Specification | DevOrbit",
+  title: "Developer API Reference | OpenAPI Specification | DevOrbyx",
   description:
-    "Explore DevOrbit's public developer REST APIs, OpenAPI 3.0 specification, Personal Access Token authentication, and interactive playground.",
+    "Explore DevOrbyx's public developer REST APIs, OpenAPI 3.0 specification, Personal Access Token authentication, and interactive playground.",
   openGraph: {
-    title: "DevOrbit Developer API Reference",
+    title: "DevOrbyx Developer API Reference",
     description:
-      "Interactive OpenAPI 3.0 specification and Personal Access Token guides for the DevOrbit developer platform.",
+      "Interactive OpenAPI 3.0 specification and Personal Access Token guides for the DevOrbyx developer platform.",
   },
 };
 
@@ -33,7 +33,7 @@ export default function DeveloperApiPage() {
           <div className="space-y-4 border-b border-border/60 pb-8">
             <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
               <Link href="/dashboard" className="hover:text-foreground transition-colors">
-                DevOrbit
+                DevOrbyx
               </Link>
               <span>/</span>
               <span className="text-muted-foreground">Developers</span>
@@ -65,7 +65,7 @@ export default function DeveloperApiPage() {
                 </div>
 
                 <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                  Interact programmatically with DevOrbit. Query active repositories, inspect
+                  Interact programmatically with DevOrbyx. Query active repositories, inspect
                   security audit logs, monitor AI actions, and manage programmatic credentials with
                   Personal Access Tokens.
                 </p>

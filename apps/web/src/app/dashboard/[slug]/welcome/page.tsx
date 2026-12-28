@@ -16,8 +16,8 @@ interface WelcomePageProps {
 export async function generateMetadata({ params }: WelcomePageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Welcome | ${slug} | DevOrbit`,
-    description: "Name your new DevOrbit organization provisioned from GitHub.",
+    title: `Welcome | ${slug} | DevOrbyx`,
+    description: "Name your new DevOrbyx organization provisioned from GitHub.",
   };
 }
 

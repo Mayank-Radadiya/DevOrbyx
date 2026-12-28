@@ -58,7 +58,7 @@ export default async function ApproveMagicLinkPage(props: ApprovePageProps) {
 
       if (row) {
         const planObj = row.plan as { summary?: string } | null;
-        const title = planObj?.summary || row.repoName || "DevOrbit AI Run";
+        const title = planObj?.summary || row.repoName || "DevOrbyx AI Run";
         initialRunDetails = {
           id: row.id,
           title,

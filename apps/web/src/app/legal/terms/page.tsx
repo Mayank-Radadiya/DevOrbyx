@@ -6,7 +6,7 @@ import { ThemeToggle } from "@/components/motion/theme-toggle";
 export const metadata: Metadata = {
   title: "Terms of Service",
   description:
-    "DevOrbit Terms of Service — Rules, guidelines, and agreements for using our platform.",
+    "DevOrbyx Terms of Service — Rules, guidelines, and agreements for using our platform.",
 };
 
 const SECTIONS = [
@@ -79,8 +79,8 @@ export default function TermsOfServicePage() {
             </div>
             <p className="text-sm leading-relaxed text-muted-foreground">
               Please read these Terms of Service (&ldquo;Terms&rdquo;) carefully before using
-              DevOrbit (&ldquo;the Service&rdquo;, &ldquo;we&rdquo;, &ldquo;our&rdquo;, or
-              &ldquo;us&rdquo;). By accessing or connecting any repository to DevOrbit, you agree to
+              DevOrbyx (&ldquo;the Service&rdquo;, &ldquo;we&rdquo;, &ldquo;our&rdquo;, or
+              &ldquo;us&rdquo;). By accessing or connecting any repository to DevOrbyx, you agree to
               be bound by these Terms.
             </p>
           </header>
@@ -115,7 +115,7 @@ export default function TermsOfServicePage() {
               <span>Summary of Key Principles</span>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              You retain 100% ownership of your source code and repositories. DevOrbit accesses your
+              You retain 100% ownership of your source code and repositories. DevOrbyx accesses your
               code solely to execute automated pull request reviews, deterministic guardrails, and
               developer telemetry as configured by your organization administrators.
             </p>
@@ -129,7 +129,7 @@ export default function TermsOfServicePage() {
                 1. Acceptance of Terms
               </h2>
               <p>
-                By creating an account, authenticating through GitHub, or authorizing the DevOrbit
+                By creating an account, authenticating through GitHub, or authorizing the DevOrbyx
                 GitHub App for your repositories, you confirm that you are at least 18 years of age
                 (or the legal age of majority in your jurisdiction) and possess full authority to
                 bind yourself or the entity you represent to these Terms.
@@ -146,7 +146,7 @@ export default function TermsOfServicePage() {
                 2. User Accounts &amp; Organization Access
               </h2>
               <p>
-                Access to DevOrbit is provisioned via GitHub OAuth and organization memberships. You
+                Access to DevOrbyx is provisioned via GitHub OAuth and organization memberships. You
                 are responsible for maintaining the confidentiality of your credentials and API
                 tokens.
               </p>
@@ -172,12 +172,12 @@ export default function TermsOfServicePage() {
               <p>
                 <strong className="text-foreground">Your Code:</strong> You and your licensors
                 retain all right, title, and interest in and to your codebases, commit histories,
-                and proprietary algorithms. DevOrbit claims no intellectual property ownership over
+                and proprietary algorithms. DevOrbyx claims no intellectual property ownership over
                 your content.
               </p>
               <p>
                 <strong className="text-foreground">AI Review Suggestions:</strong> AI-generated
-                review comments, automated code modifications, and suggestions created by DevOrbit
+                review comments, automated code modifications, and suggestions created by DevOrbyx
                 in response to pull requests are provided as developer aids. You remain solely
                 responsible for validating and merging any suggested changes.
               </p>
@@ -188,7 +188,7 @@ export default function TermsOfServicePage() {
               <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
                 4. Acceptable Use Policy &amp; Guardrails
               </h2>
-              <p>When utilizing DevOrbit, you agree not to:</p>
+              <p>When utilizing DevOrbyx, you agree not to:</p>
               <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
                 <li>
                   Attempt to bypass, disable, or reverse-engineer deterministic security guardrails.
@@ -213,7 +213,7 @@ export default function TermsOfServicePage() {
                 5. Subscriptions, Usage Limits &amp; Billing
               </h2>
               <p>
-                DevOrbit provides free and paid subscription tiers (e.g. Pro, Enterprise). Usage
+                DevOrbyx provides free and paid subscription tiers (e.g. Pro, Enterprise). Usage
                 quotas including active repository counts, monthly AI PR review limits, and seat
                 allocations are enforced according to your active plan.
               </p>
@@ -235,7 +235,7 @@ export default function TermsOfServicePage() {
                 </div>
                 <p>
                   THE SERVICE IS PROVIDED &ldquo;AS IS&rdquo; AND &ldquo;AS AVAILABLE&rdquo; WITHOUT
-                  WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED. DEVORBIT DISCLAIMS ALL
+                  WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED. DEVORBYX DISCLAIMS ALL
                   WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND
                   NON-INFRINGEMENT.
                 </p>
@@ -277,7 +277,7 @@ export default function TermsOfServicePage() {
                 our governance team at:
               </p>
               <div className="rounded-lg border border-border bg-card p-4 font-mono text-xs text-foreground">
-                DevOrbit Governance &amp; Legal
+                DevOrbyx Governance &amp; Legal
                 <br />
                 Email: compliance@devorbit.internal
                 <br />
@@ -290,7 +290,7 @@ export default function TermsOfServicePage() {
           <footer className="border-t border-border pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="size-4 text-emerald-500" />
-              <span>DevOrbit Legal &amp; Compliance Standards Verified</span>
+              <span>DevOrbyx Legal &amp; Compliance Standards Verified</span>
             </div>
             <div className="flex items-center gap-4">
               <Link

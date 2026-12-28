@@ -82,7 +82,7 @@ export async function approveRunAction(
     }
 
     const planObj = run.plan as { summary?: string } | null;
-    const title = planObj?.summary || run.repoName || "DevOrbit AI Run";
+    const title = planObj?.summary || run.repoName || "DevOrbyx AI Run";
 
     if (run.status !== "awaiting_approval") {
       return {

@@ -4,11 +4,11 @@ import { MarketingFooter } from "@/components/marketing/marketing-footer";
 import { PricingView } from "./pricing-view";
 
 export const metadata: Metadata = {
-  title: "DevOrbit Pricing — Transparent Plans for Fast Teams",
+  title: "DevOrbyx Pricing — Transparent Plans for Fast Teams",
   description:
-    "Choose from transparent DevOrbit plans for your team. Free, Pro, and Enterprise options with predictable quotas, AI PR reviews, deterministic security guardrails, and analytics.",
+    "Choose from transparent DevOrbyx plans for your team. Free, Pro, and Enterprise options with predictable quotas, AI PR reviews, deterministic security guardrails, and analytics.",
   openGraph: {
-    title: "DevOrbit Pricing — Transparent Plans for Fast Teams",
+    title: "DevOrbyx Pricing — Transparent Plans for Fast Teams",
     description:
       "Simple, predictable pricing plans for autonomous AI code reviews, security guardrails, and engineering velocity analytics.",
   },

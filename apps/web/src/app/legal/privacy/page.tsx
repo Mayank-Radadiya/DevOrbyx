@@ -5,7 +5,7 @@ import { ThemeToggle } from "@/components/motion/theme-toggle";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
-  description: "DevOrbit Privacy Policy — GDPR, CCPA, and compliance data governance.",
+  description: "DevOrbyx Privacy Policy — GDPR, CCPA, and compliance data governance.",
 };
 
 const SECTIONS = [
@@ -77,7 +77,7 @@ export default function PrivacyPolicyPage() {
               <span>Governance Version: 3.1.0</span>
             </div>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              At DevOrbit, we take privacy, transparency, and data sovereignty seriously. This
+              At DevOrbyx, we take privacy, transparency, and data sovereignty seriously. This
               Privacy Policy outlines how we collect, process, and safeguard your data across our
               platform and developer tools.
             </p>
@@ -127,7 +127,7 @@ export default function PrivacyPolicyPage() {
                 1. Overview &amp; Privacy by Default
               </h2>
               <p>
-                DevOrbit operates on the principle of minimal data collection. We only ingest
+                DevOrbyx operates on the principle of minimal data collection. We only ingest
                 repository metadata, pull request diffs, and developer interactions necessary to
                 perform AI code reviews, guardrail evaluations, and team collaboration workflows.
               </p>
@@ -170,7 +170,7 @@ export default function PrivacyPolicyPage() {
                 <span>3. Cookie Consent &amp; Telemetry</span>
               </h2>
               <p>
-                DevOrbit uses essential cookies strictly necessary for authentication and session
+                DevOrbyx uses essential cookies strictly necessary for authentication and session
                 integrity. Non-essential product analytics cookies are strictly opt-in:
               </p>
               <div className="rounded-lg border border-border/80 bg-muted/40 p-4 text-xs space-y-2">
@@ -222,7 +222,7 @@ export default function PrivacyPolicyPage() {
                 5. Third-Party Subprocessors
               </h2>
               <p className="text-muted-foreground">
-                DevOrbit partners with industry-leading infrastructure and AI providers under strict
+                DevOrbyx partners with industry-leading infrastructure and AI providers under strict
                 Data Processing Agreements (DPAs):
               </p>
               <div className="grid gap-2 sm:grid-cols-3 text-xs">
@@ -256,7 +256,7 @@ export default function PrivacyPolicyPage() {
               <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
                 <li>
                   <strong className="text-foreground">Right of Access:</strong> Request a full copy
-                  of your personal data held by DevOrbit.
+                  of your personal data held by DevOrbyx.
                 </li>
                 <li>
                   <strong className="text-foreground">Right to Rectification:</strong> Correct any
@@ -309,7 +309,7 @@ export default function PrivacyPolicyPage() {
                 contact our Data Protection Officer:
               </p>
               <div className="rounded-lg border border-border bg-card p-4 font-mono text-xs text-foreground">
-                DevOrbit Data Privacy Office
+                DevOrbyx Data Privacy Office
                 <br />
                 Email: privacy@devorbit.internal
                 <br />
@@ -322,7 +322,7 @@ export default function PrivacyPolicyPage() {
           <footer className="border-t border-border pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="size-4 text-emerald-500" />
-              <span>DevOrbit GDPR/CCPA Privacy Controls Active</span>
+              <span>DevOrbyx GDPR/CCPA Privacy Controls Active</span>
             </div>
             <div className="flex items-center gap-4">
               <Link

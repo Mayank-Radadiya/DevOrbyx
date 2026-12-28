@@ -101,7 +101,7 @@ describe("Task 61: Custom Guardrails UI Management Page", () => {
         params: Promise.resolve({ slug: "acme-corp" }),
       });
 
-      expect(metadata.title).toBe("Custom Guardrails | acme-corp | DevOrbit");
+      expect(metadata.title).toBe("Custom Guardrails | acme-corp | DevOrbyx");
       expect(metadata.description).toContain("acme-corp");
     });
 

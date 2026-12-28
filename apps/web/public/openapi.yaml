@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
-  title: DevOrbit Developer API
+  title: DevOrbyx Developer API
   description: |
-    # DevOrbit Public Developer API Reference
+    # DevOrbyx Public Developer API Reference
 
-    Welcome to the **DevOrbit REST API**. The DevOrbit API allows developers to integrate programmatically with their organizations, manage repositories, audit security events, and inspect autonomous AI actions.
+    Welcome to the **DevOrbyx REST API**. The DevOrbyx API allows developers to integrate programmatically with their organizations, manage repositories, audit security events, and inspect autonomous AI actions.
 
     ## Authentication
     All API endpoints require authentication using a **Personal Access Token (PAT)**. 
@@ -20,7 +20,7 @@ info:
     - Tokens inherit the roles assigned to the generating user across organizations.
   version: 1.0.0
   contact:
-    name: DevOrbit Developer Platform
+    name: DevOrbyx Developer Platform
     url: https://devorbit.dev
     email: api-support@devorbit.dev
   license:
@@ -441,7 +441,7 @@ components:
       scheme: bearer
       bearerFormat: PAT
       description: |
-        Authenticate requests using a DevOrbit Personal Access Token (PAT).
+        Authenticate requests using a DevOrbyx Personal Access Token (PAT).
         Provide the token in the `Authorization` header prefixed with `Bearer `.
         Example: `Authorization: Bearer do_pat_...`
 

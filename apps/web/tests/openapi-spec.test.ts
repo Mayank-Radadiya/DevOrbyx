@@ -29,7 +29,7 @@ describe("Task 100: OpenAPI 3.0 Specification Validation (/apps/web/public/opena
 
     // 2. Info Block
     expect(doc.info).toBeDefined();
-    expect(doc.info.title).toContain("DevOrbit");
+    expect(doc.info.title).toContain("DevOrbyx");
     expect(doc.info.version).toBeDefined();
     expect(doc.info.description).toContain("Personal Access Token");
     expect(doc.info.description).toContain("do_pat_");

@@ -16,8 +16,8 @@ interface RepoConnectPageProps {
 export async function generateMetadata({ params }: RepoConnectPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Connect Repositories | ${slug} | DevOrbit`,
-    description: `Connect, activate, and monitor codebase ingestion for ${slug} on DevOrbit.`,
+    title: `Connect Repositories | ${slug} | DevOrbyx`,
+    description: `Connect, activate, and monitor codebase ingestion for ${slug} on DevOrbyx.`,
   };
 }
 

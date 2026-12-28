@@ -20,7 +20,7 @@ import { toggleFeatureFlag, toggleOrgFeatureOverride } from "./actions";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Feature Previews | Admin | DevOrbit",
+  title: "Feature Previews | Admin | DevOrbyx",
   description: "Internal feature preview flags and per-org overrides.",
 };
 

@@ -32,10 +32,11 @@ interface ActivityFeedProps {
   repos: ActivityRepoOption[];
 }
 
+/** Shows the paginated workspace activity feed with URL-driven filters. */
 export function ActivityFeed({ orgId, orgSlug, repos }: ActivityFeedProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const filters = parseActivityFilters(searchParams);
+  const { page, repoId, actionType } = parseActivityFilters(searchParams);
 
   const [actions, setActions] = useState<AiActionEntry[] | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -45,12 +46,12 @@ export function ActivityFeed({ orgId, orgSlug, repos }: ActivityFeedProps) {
   const [retryToken, setRetryToken] = useState(0);
 
   // The URL query params are the single source of truth: changing a filter
-  // pushes a new URL, which re-renders with new `filters` and refetches below.
+  // pushes a new URL, which re-renders with new filters and refetches below.
   useEffect(() => {
     let cancelled = false;
     setIsLoading(true);
     setError(null);
-    fetch(buildAiActionsRequestUrl(orgId, filters))
+    fetch(buildAiActionsRequestUrl(orgId, { page, repoId, actionType }))
       .then(async (res) => {
         if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
         return res.json();
@@ -75,26 +76,25 @@ export function ActivityFeed({ orgId, orgSlug, repos }: ActivityFeedProps) {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- filters is derived from searchParams
-  }, [orgId, filters.page, filters.repoId, filters.actionType, retryToken]);
+  }, [orgId, page, repoId, actionType, retryToken]);
 
   /** Pushes updated filter state into the URL; resets to page 1 on filter change. */
   const updateParams = useCallback(
     (updates: Partial<{ repoId: string; actionType: string; page: number }>) => {
-      const next = { ...filters, ...updates };
+      const next = { page, repoId, actionType, ...updates };
       if (updates.repoId !== undefined || updates.actionType !== undefined) next.page = 1;
       router.push(buildActivityPath(orgSlug, next), { scroll: false });
     },
-    [filters, orgSlug, router]
+    [page, repoId, actionType, orgSlug, router]
   );
 
-  const hasActiveFilters = filters.repoId !== "all" || filters.actionType !== "all";
+  const hasActiveFilters = repoId !== "all" || actionType !== "all";
 
   return (
     <div className="space-y-4">
       {/* Filtering controls */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <Select value={filters.repoId} onValueChange={(value) => updateParams({ repoId: value })}>
+        <Select value={repoId} onValueChange={(value) => updateParams({ repoId: value })}>
           <SelectTrigger className="w-full sm:w-56" aria-label="Filter by repository">
             <SelectValue placeholder="All Repositories" />
           </SelectTrigger>
@@ -108,10 +108,7 @@ export function ActivityFeed({ orgId, orgSlug, repos }: ActivityFeedProps) {
           </SelectContent>
         </Select>
 
-        <Select
-          value={filters.actionType}
-          onValueChange={(value) => updateParams({ actionType: value })}
-        >
+        <Select value={actionType} onValueChange={(value) => updateParams({ actionType: value })}>
           <SelectTrigger className="w-full sm:w-44" aria-label="Filter by action type">
             <SelectValue placeholder="All Actions" />
           </SelectTrigger>
@@ -173,14 +170,14 @@ export function ActivityFeed({ orgId, orgSlug, repos }: ActivityFeedProps) {
       {!error && !isLoading && (actions?.length ?? 0) > 0 ? (
         <div className="flex items-center justify-between border-t border-border/60 pt-3">
           <span className="text-muted-foreground text-xs">
-            Page {filters.page} · {total} total
+            Page {page} · {total} total
           </span>
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
               size="sm"
-              disabled={filters.page <= 1 || isLoading}
-              onClick={() => updateParams({ page: filters.page - 1 })}
+              disabled={page <= 1 || isLoading}
+              onClick={() => updateParams({ page: page - 1 })}
             >
               <ChevronLeft className="size-4" />
               Previous
@@ -192,7 +189,7 @@ export function ActivityFeed({ orgId, orgSlug, repos }: ActivityFeedProps) {
               variant="outline"
               size="sm"
               disabled={!hasMore || isLoading}
-              onClick={() => updateParams({ page: filters.page + 1 })}
+              onClick={() => updateParams({ page: page + 1 })}
             >
               Next
               <ChevronRight className="size-4" />

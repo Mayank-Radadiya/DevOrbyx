@@ -371,7 +371,7 @@ export function NotificationPreferences({
                   </Badge>
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Receive live alerts, approval requests, and telemetry feeds in DevOrbit's
+                  Receive live alerts, approval requests, and telemetry feeds in DevOrbyx's
                   notification inbox.
                 </p>
               </div>

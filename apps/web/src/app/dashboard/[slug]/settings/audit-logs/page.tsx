@@ -25,8 +25,8 @@ interface AuditLogsPageProps {
 export async function generateMetadata({ params }: AuditLogsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Audit Logs | ${slug} | DevOrbit`,
-    description: `Review the immutable audit trail of actions taken in ${slug} on DevOrbit.`,
+    title: `Audit Logs | ${slug} | DevOrbyx`,
+    description: `Review the immutable audit trail of actions taken in ${slug} on DevOrbyx.`,
   };
 }
 

@@ -32,7 +32,7 @@ export function Header({ className, children }: HeaderProps): React.ReactElement
             <span className="flex size-8 items-center justify-center rounded-lg border border-border/80 bg-card p-1 shadow-xs">
               <Image
                 src="/icons/logo.svg"
-                alt="DevOrbit Logo"
+                alt="DevOrbyx Logo"
                 width={20}
                 height={20}
                 priority
@@ -40,7 +40,7 @@ export function Header({ className, children }: HeaderProps): React.ReactElement
                 style={{ width: "auto", height: "auto" }}
               />
             </span>
-            <span className="text-sm font-semibold tracking-tight text-foreground">DevOrbit</span>
+            <span className="text-sm font-semibold tracking-tight text-foreground">DevOrbyx</span>
           </Link>
         </div>
 

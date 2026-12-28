@@ -38,7 +38,7 @@ export function StepFinish() {
             You&apos;re All Set!
           </h2>
           <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-            Your workspace is fully configured. DevOrbit is standing by to assist with pull request
+            Your workspace is fully configured. DevOrbyx is standing by to assist with pull request
             reviews, issue triages, and deep codebase inquiries.
           </p>
         </div>

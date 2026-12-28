@@ -233,7 +233,7 @@ export default async function InviteAcceptancePage(props: InvitePageProps) {
                     {inviteWithOrg.orgName}
                   </CardTitle>
                   <CardDescription className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
-                    You have been invited to join this organization on DevOrbit.
+                    You have been invited to join this organization on DevOrbyx.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="pt-4">

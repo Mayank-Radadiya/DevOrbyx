@@ -64,7 +64,7 @@ export function MarketingFooter({ className }: MarketingFooterProps) {
               <span className="flex size-8 items-center justify-center rounded-lg border border-border/80 bg-card p-1 shadow-xs">
                 <Image
                   src="/icons/logo.svg"
-                  alt="DevOrbit Logo"
+                  alt="DevOrbyx Logo"
                   width={20}
                   height={20}
                   priority
@@ -73,7 +73,7 @@ export function MarketingFooter({ className }: MarketingFooterProps) {
                 />
               </span>
               <span className="text-base font-bold tracking-tight text-foreground font-sans">
-                DevOrbit
+                DevOrbyx
               </span>
             </Link>
             <p className="text-sm text-muted-foreground max-w-sm leading-relaxed">
@@ -127,7 +127,7 @@ export function MarketingFooter({ className }: MarketingFooterProps) {
 
         {/* Bottom Bar */}
         <div className="mt-12 pt-8 border-t border-border/40 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
-          <p>© {new Date().getFullYear()} DevOrbit Inc. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} DevOrbyx Inc. All rights reserved.</p>
           <div className="flex items-center gap-6">
             <span className="flex items-center gap-1.5">
               <CheckCircle2 className="size-3.5 text-primary" />

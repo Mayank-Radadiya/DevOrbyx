@@ -34,7 +34,7 @@ describe("Task 100: Developer API Reference Page & Components (/developers/api)"
     expect(metadata.title).toContain("Developer API Reference");
     expect(metadata.title).toContain("OpenAPI");
     expect(metadata.description).toContain("Personal Access Token");
-    expect(metadata.openGraph?.title).toContain("DevOrbit Developer API Reference");
+    expect(metadata.openGraph?.title).toContain("DevOrbyx Developer API Reference");
   });
 
   it("renders the developer API page structure successfully with navigation and sections", () => {

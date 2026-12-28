@@ -34,7 +34,7 @@ export interface GitHubIntegrationCardProps {
 /**
  * GitHub Integration Settings Card.
  *
- * Provides the entry point for installing the DevOrbit GitHub App with org-scoped state linking.
+ * Provides the entry point for installing the DevOrbyx GitHub App with org-scoped state linking.
  * - Connected State: Displays active confirmation badge, installation ID, and repository management link.
  * - Unconnected State (Owner/Maintainer): Displays "Connect GitHub" button linking to GitHub App install flow with ?state=<orgId>.
  * - Unconnected State (Contributor/Viewer): Displays read-only message restricting installation actions.
@@ -72,7 +72,7 @@ export function GitHubIntegrationCard({
           )}
         </div>
         <CardDescription>
-          Connect your organization with the DevOrbit GitHub App to enable automated AI code
+          Connect your organization with the DevOrbyx GitHub App to enable automated AI code
           reviews, triage, and pull request workflows.
         </CardDescription>
       </CardHeader>

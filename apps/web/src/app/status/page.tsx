@@ -16,7 +16,7 @@ import {
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "System Status — DevOrbit",
+  title: "System Status — DevOrbyx",
 };
 
 const STATUS_BADGE_VARIANT: Record<ServiceStatus, "success" | "warning" | "info"> = {
@@ -41,7 +41,7 @@ export default async function StatusPage() {
       <div className="space-y-1">
         <h1 className="text-3xl font-semibold tracking-tight">System Status</h1>
         <p className="text-muted-foreground text-sm">
-          Service availability and scheduled maintenance for DevOrbit.
+          Service availability and scheduled maintenance for DevOrbyx.
         </p>
       </div>
 
@@ -50,7 +50,7 @@ export default async function StatusPage() {
           <Wrench className="size-4" />
           <AlertTitle>Scheduled maintenance in progress</AlertTitle>
           <AlertDescription>
-            DevOrbit is temporarily unavailable while we perform maintenance. This page stays
+            DevOrbyx is temporarily unavailable while we perform maintenance. This page stays
             reachable — check back shortly.
           </AlertDescription>
         </Alert>
@@ -94,7 +94,7 @@ export default async function StatusPage() {
 
       <div className="flex items-center justify-between gap-4">
         <p className="text-muted-foreground text-xs">
-          The DevOrbit team posts status updates here.
+          The DevOrbyx team posts status updates here.
         </p>
         {statusPageUrl ? (
           <Button

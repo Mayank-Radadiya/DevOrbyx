@@ -258,7 +258,7 @@ export function OnboardingProvider({
 
       toastManager.add({
         title: "Workspace Initialized",
-        description: "Welcome to DevOrbit! Your workspace is ready.",
+        description: "Welcome to DevOrbyx! Your workspace is ready.",
         type: "success",
       });
 

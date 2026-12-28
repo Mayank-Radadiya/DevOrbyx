@@ -9,7 +9,7 @@ describe("Database Migration Reversibility Suite (Check 1)", () => {
   const baseConnStr =
     process.env.DATABASE_URL && !process.env.DATABASE_URL.includes("******")
       ? process.env.DATABASE_URL
-      : "postgresql://postgres:postgres@localhost:5432/devorbyx";
+      : "postgresql://devorbyx:devorbyx@localhost:5432/devorbyx";
   let adminConnStr = "";
   let scratchConnStr = "";
   try {

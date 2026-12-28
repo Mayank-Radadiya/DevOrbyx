@@ -185,7 +185,7 @@ export function SlackIntegrationCard({
             <div className="space-y-1">
               <p className="text-sm font-medium text-foreground">Connect your Slack workspace</p>
               <p className="text-xs text-muted-foreground">
-                You will be redirected to Slack to authorize the DevOrbit app.
+                You will be redirected to Slack to authorize the DevOrbyx app.
               </p>
             </div>
             <Button

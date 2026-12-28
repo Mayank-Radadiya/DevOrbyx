@@ -80,7 +80,7 @@ async function createInProcessServer() {
     const postgresPkg = require("postgres");
     const postgres = postgresPkg.default || postgresPkg;
     const connectionString =
-      process.env.DATABASE_URL || "postgresql://devorbyx:devorbyx@localhost:5432/devorbyx_e2e";
+      process.env.DATABASE_URL || "postgresql://devorbyx:devorbyx@localhost:5432/devorbyx";
     dbPool = postgres(connectionString, {
       max: 10, // Matching serverless transaction pool config
       idle_timeout: 20,

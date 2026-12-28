@@ -42,7 +42,7 @@ describe("Task 117: SCIM Configuration UI & Settings Page", () => {
 
   it("generateMetadata returns accurate page title and description", async () => {
     const meta = await generateMetadata({ params: Promise.resolve({ slug: "acme-corp" }) });
-    expect(meta.title).toBe("SCIM 2.0 Directory Sync | acme-corp | DevOrbit");
+    expect(meta.title).toBe("SCIM 2.0 Directory Sync | acme-corp | DevOrbyx");
     expect(meta.description).toContain("SCIM 2.0 automated user provisioning");
   });
 

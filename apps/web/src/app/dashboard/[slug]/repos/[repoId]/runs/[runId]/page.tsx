@@ -37,7 +37,7 @@ interface RunDetailPageProps {
 export async function generateMetadata({ params }: RunDetailPageProps): Promise<Metadata> {
   const { slug, repoId, runId } = await params;
   return {
-    title: `Run ${runId.slice(0, 8)} | ${slug} | DevOrbit`,
+    title: `Run ${runId.slice(0, 8)} | ${slug} | DevOrbyx`,
     description: `Agent run detail for repository ${repoId}.`,
   };
 }

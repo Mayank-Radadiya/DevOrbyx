@@ -264,7 +264,7 @@ describe("Task 39: Org Creation UI & Onboarding Routing", () => {
 
     it("renders OrgDashboardPage and generates correct metadata", async () => {
       const metadata = await generateMetadata({ params: Promise.resolve({ slug: "acme-corp" }) });
-      expect(metadata.title).toBe("acme-corp | DevOrbit Dashboard");
+      expect(metadata.title).toBe("acme-corp | DevOrbyx Dashboard");
 
       // OrgDashboardPage guards on session; stub auth + db lookups.
       const authSpy = spyOn(authApi, "getSession").mockResolvedValue({

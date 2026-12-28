@@ -72,7 +72,7 @@ export function TokenList({ initialTokens = [], className }: TokenListProps) {
               <span>Active Access Tokens</span>
             </CardTitle>
             <CardDescription className="text-xs sm:text-sm text-muted-foreground mt-1">
-              Tokens you have generated to authenticate with the DevOrbit API, CLI tools, or
+              Tokens you have generated to authenticate with the DevOrbyx API, CLI tools, or
               external services.
             </CardDescription>
           </div>

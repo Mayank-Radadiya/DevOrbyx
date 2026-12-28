@@ -16,7 +16,7 @@ export function Footer({ className }: FooterProps) {
     >
       <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 sm:flex-row text-xs text-muted-foreground">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-foreground">DevOrbit</span>
+          <span className="font-semibold text-foreground">DevOrbyx</span>
           <span>© {new Date().getFullYear()} All rights reserved.</span>
           <span className="hidden sm:inline text-border">·</span>
           <span className="hidden sm:inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">

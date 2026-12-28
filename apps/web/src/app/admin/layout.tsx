@@ -8,7 +8,7 @@ import { AdminHeader } from "@/components/admin/admin-header";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Super-Admin Console | DevOrbit",
+  title: "Super-Admin Console | DevOrbyx",
   description: "Internal platform operations and system health dashboard.",
 };
 

@@ -39,7 +39,7 @@ async function fetchDevOrbitRepos() {
   });
 
   if (!response.ok) {
-    throw new Error(\`DevOrbit API error: \${response.statusText}\`);
+    throw new Error(\`DevOrbyx API error: \${response.statusText}\`);
   }
 
   const repos = await response.json();
@@ -115,7 +115,7 @@ export function AuthGuide() {
             </Badge>
           </div>
           <p className="text-sm text-muted-foreground max-w-2xl">
-            All programmatic requests to DevOrbit REST APIs authenticate via Personal Access Tokens
+            All programmatic requests to DevOrbyx REST APIs authenticate via Personal Access Tokens
             (PATs). Pass your secret token in the standard HTTP{" "}
             <code className="text-xs bg-muted px-1.5 py-0.5 rounded font-mono text-foreground">
               Authorization

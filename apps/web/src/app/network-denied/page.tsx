@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ShieldX } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Network Access Denied | DevOrbit",
+  title: "Network Access Denied | DevOrbyx",
 };
 
 /**

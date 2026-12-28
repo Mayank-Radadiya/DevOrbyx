@@ -237,7 +237,7 @@ export function OrgOverviewView({
           <CardContent className="flex flex-col items-center gap-2 py-10 text-center">
             <p className="text-sm font-medium">No activity yet</p>
             <p className="max-w-sm text-sm text-muted-foreground">
-              Connect a repository and run DevOrbit to see review and guardrail metrics here.
+              Connect a repository and run DevOrbyx to see review and guardrail metrics here.
             </p>
             <Link
               href={`/dashboard/${slug}/repos/connect`}

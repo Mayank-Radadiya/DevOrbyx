@@ -50,7 +50,7 @@ export function RepoDeactivateDialog({
                 ?
                 <span className="mt-2 block rounded-xl border border-red-500/15 bg-red-50/50 p-3 text-left font-sans text-[11px] text-red-700 dark:border-red-500/20 dark:bg-red-950/30 dark:text-red-300">
                   This will pause active ingestion pipelines, revoke autonomous AI workflow
-                  triggers, and soft-delete the repository record in DevOrbit.
+                  triggers, and soft-delete the repository record in DevOrbyx.
                 </span>
               </AlertDialogDescription>
             </AlertDialogHeader>

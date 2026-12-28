@@ -39,8 +39,8 @@ interface OrgSettingsPageProps {
 export async function generateMetadata({ params }: OrgSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Settings & Members | ${slug} | DevOrbit`,
-    description: `Manage team members, roles, and settings for ${slug} on DevOrbit.`,
+    title: `Settings & Members | ${slug} | DevOrbyx`,
+    description: `Manage team members, roles, and settings for ${slug} on DevOrbyx.`,
   };
 }
 

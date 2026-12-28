@@ -43,7 +43,7 @@ export function AdminOverviewView({
             <span>Platform Telemetry & System Health</span>
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Global operational dashboard for DevOrbit core engineers: tenant growth, AI compute
+            Global operational dashboard for DevOrbyx core engineers: tenant growth, AI compute
             usage, and worker pipelines.
           </p>
         </div>

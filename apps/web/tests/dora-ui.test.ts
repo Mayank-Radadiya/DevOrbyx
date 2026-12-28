@@ -181,7 +181,7 @@ describe("DORA Metrics Executive Dashboard UI Suite", () => {
         params: Promise.resolve({ slug: "acme-corp" }),
       });
 
-      expect(meta.title).toBe("DORA Metrics | acme-corp | DevOrbit");
+      expect(meta.title).toBe("DORA Metrics | acme-corp | DevOrbyx");
     });
   });
 });

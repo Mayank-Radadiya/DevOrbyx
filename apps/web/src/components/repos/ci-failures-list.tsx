@@ -19,7 +19,7 @@ export interface CiFailureSummary {
 }
 
 /**
- * Task 185 & 186 — unresolved external CI failures with a "Fix with DevOrbit"
+ * Task 185 & 186 — unresolved external CI failures with a "Fix with DevOrbyx"
  * action per run. Clicking dispatches CI log extraction, creates a synthetic issue,
  * and enters the standard autonomous run flow.
  */
@@ -65,7 +65,7 @@ export function CiFailuresList({ failures }: { failures: CiFailureSummary[] }) {
 
       setDispatchedIds((prev) => new Set(prev).add(failure.id));
       toastManager.add({
-        title: "Fix dispatched with DevOrbit",
+        title: "Fix dispatched with DevOrbyx",
         description: `Autonomous run initiated for failure in ${failure.jobName || failure.eventType}. Review plan once generated.`,
         type: "success",
       });
@@ -134,7 +134,7 @@ export function CiFailuresList({ failures }: { failures: CiFailureSummary[] }) {
               ) : (
                 <Wrench className="size-4" />
               )}
-              <span>{dispatchedIds.has(f.id) ? "Fix Dispatched" : "Fix with DevOrbit"}</span>
+              <span>{dispatchedIds.has(f.id) ? "Fix Dispatched" : "Fix with DevOrbyx"}</span>
             </Button>
           </div>
         ))}

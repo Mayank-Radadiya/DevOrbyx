@@ -59,7 +59,7 @@ export function StepGithub({ org, onNext, onBack }: StepGithubProps) {
       <div>
         <h2 className="text-lg font-semibold">Connect your codebase</h2>
         <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-          Install the DevOrbit GitHub App on <span className="font-medium">{org.name}</span> to
+          Install the DevOrbyx GitHub App on <span className="font-medium">{org.name}</span> to
           enable AST indexing and automated PR reviews.
         </p>
       </div>

@@ -18,8 +18,8 @@ interface ActivityPageProps {
 export async function generateMetadata({ params }: ActivityPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Activity | ${slug} | DevOrbit`,
-    description: `The historical ledger of AI actions (PR reviews, issue triage) across ${slug} on DevOrbit.`,
+    title: `Activity | ${slug} | DevOrbyx`,
+    description: `The historical ledger of AI actions (PR reviews, issue triage) across ${slug} on DevOrbyx.`,
   };
 }
 

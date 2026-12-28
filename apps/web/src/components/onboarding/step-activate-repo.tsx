@@ -218,7 +218,7 @@ export function StepActivateRepo() {
                 GitHub App Not Connected
               </h3>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Connect your organization to the DevOrbit GitHub App to grant read access to your
+                Connect your organization to the DevOrbyx GitHub App to grant read access to your
                 repositories for AST indexing and PR reviews.
               </p>
             </div>

@@ -99,7 +99,7 @@ describe("Task 99: Personal Access Tokens (PAT) UI Suite", () => {
 
     it("generates correct metadata for the Personal Access Tokens page", async () => {
       const meta = await generateMetadata();
-      expect(meta.title).toBe("Personal Access Tokens | DevOrbit");
+      expect(meta.title).toBe("Personal Access Tokens | DevOrbyx");
       expect(meta.description).toContain("personal access tokens");
     });
 
@@ -128,7 +128,7 @@ describe("Task 99: Personal Access Tokens (PAT) UI Suite", () => {
       expect(html).toContain("Personal Access Tokens");
       expect(html).toContain("Personal Settings");
       expect(html).toContain("Global");
-      expect(html).toContain("DevOrbit Core");
+      expect(html).toContain("DevOrbyx Core");
       expect(html).toContain("GitHub Actions CI");
       expect(html).toContain("do_pat_a1b2c3d4...");
       expect(html).toContain("Revoke");

@@ -32,8 +32,8 @@ interface GitHubSettingsPageProps {
 export async function generateMetadata({ params }: GitHubSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `GitHub App Integration | ${slug} | DevOrbit`,
-    description: `Manage the DevOrbit GitHub App integration and repository synchronization for ${slug}.`,
+    title: `GitHub App Integration | ${slug} | DevOrbyx`,
+    description: `Manage the DevOrbyx GitHub App integration and repository synchronization for ${slug}.`,
   };
 }
 
@@ -139,7 +139,7 @@ export default async function GitHubSettingsPage({
                 </Badge>
               </h1>
               <p className="text-muted-foreground text-sm">
-                Install and configure the DevOrbit GitHub App to enable automated repository sync,
+                Install and configure the DevOrbyx GitHub App to enable automated repository sync,
                 AI PR reviews, and code intelligence.
               </p>
             </div>
@@ -156,7 +156,7 @@ export default async function GitHubSettingsPage({
             <div className="text-sm">
               <p className="font-semibold">GitHub App successfully installed and synced!</p>
               <p className="text-xs opacity-90">
-                Authorized repositories have been ingested into your DevOrbit workspace.
+                Authorized repositories have been ingested into your DevOrbyx workspace.
               </p>
             </div>
           </div>
@@ -200,7 +200,7 @@ export default async function GitHubSettingsPage({
               )}
             </div>
             <CardDescription>
-              The DevOrbit GitHub App requires read/write access to code, pull requests, and issues.
+              The DevOrbyx GitHub App requires read/write access to code, pull requests, and issues.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -231,7 +231,7 @@ export default async function GitHubSettingsPage({
                     Connect your GitHub Organization
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    You will be redirected to GitHub to install the DevOrbit app and select
+                    You will be redirected to GitHub to install the DevOrbyx app and select
                     authorized repositories.
                   </p>
                 </div>

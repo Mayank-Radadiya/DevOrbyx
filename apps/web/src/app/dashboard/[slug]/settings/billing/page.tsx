@@ -28,8 +28,8 @@ interface BillingSettingsPageProps {
 export async function generateMetadata({ params }: BillingSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Billing | ${slug} | DevOrbit`,
-    description: `Manage the subscription plan and billing details for ${slug} on DevOrbit.`,
+    title: `Billing | ${slug} | DevOrbyx`,
+    description: `Manage the subscription plan and billing details for ${slug} on DevOrbyx.`,
   };
 }
 

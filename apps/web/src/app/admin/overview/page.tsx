@@ -11,7 +11,7 @@ import { AdminOverviewView } from "@/components/admin/admin-overview-view";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Telemetry & System Health | Super-Admin | DevOrbit",
+  title: "Telemetry & System Health | Super-Admin | DevOrbyx",
   description: "Global system health, tenant growth, and background worker queues telemetry.",
 };
 

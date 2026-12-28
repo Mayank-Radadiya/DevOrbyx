@@ -1,17 +1,17 @@
 ---
 title: "Quickstart Guide"
-description: "Get started with DevOrbit in under 5 minutes: install the GitHub App, configure your repository, and trigger your first autonomous run."
+description: "Get started with DevOrbyx in under 5 minutes: install the GitHub App, configure your repository, and trigger your first autonomous run."
 ---
 
 # Quickstart Guide
 
-This guide walks you through setting up DevOrbit for your organization and launching your first autonomous agent run.
+This guide walks you through setting up DevOrbyx for your organization and launching your first autonomous agent run.
 
 ---
 
 ## Step 1: Install the GitHub App
 
-1. Sign in to your DevOrbit dashboard at [app.devorbit.com](https://devorbit.com).
+1. Sign in to your DevOrbyx dashboard at [app.devorbit.com](https://devorbit.com).
 2. Navigate to **Workspace Settings > Repos** and click **Connect GitHub App**.
 3. Select your GitHub organization or user account.
 4. Choose either **All Repositories** or select specific target repositories.
@@ -42,7 +42,7 @@ notifications:
   slack_channel: "#devorbit-alerts"
 ```
 
-Commit and push this file to GitHub. DevOrbit's inbound webhook automatically ingests and validates the configuration.
+Commit and push this file to GitHub. DevOrbyx's inbound webhook automatically ingests and validates the configuration.
 
 Learn more about available fields in the [.devorbit.yml Reference](/docs/devorbit-yml).
 
@@ -52,7 +52,7 @@ Learn more about available fields in the [.devorbit.yml Reference](/docs/devorbi
 
 To ensure zero vendor lock-in and complete data privacy, configure your LLM provider keys:
 
-1. In the DevOrbit dashboard, visit **Settings > Keys**.
+1. In the DevOrbyx dashboard, visit **Settings > Keys**.
 2. Select your provider (**Anthropic**, **OpenAI**, or **AWS Bedrock**).
 3. Paste your API key. Keys are immediately encrypted and committed to HashiCorp Vault.
 
@@ -68,7 +68,7 @@ Open any issue in your connected GitHub repository and comment:
 /devorbit run Fix typo in README footer link
 ```
 
-DevOrbit will:
+DevOrbyx will:
 
 1. Validate Gate A pre-flight policies.
 2. Spin up an isolated Docker sandbox.

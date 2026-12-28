@@ -23,8 +23,8 @@ interface ApiKeysSettingsPageProps {
 export async function generateMetadata({ params }: ApiKeysSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `API Keys | ${slug} | DevOrbit`,
-    description: `Manage organization API keys for the public REST API of ${slug} on DevOrbit.`,
+    title: `API Keys | ${slug} | DevOrbyx`,
+    description: `Manage organization API keys for the public REST API of ${slug} on DevOrbyx.`,
   };
 }
 

@@ -39,7 +39,7 @@ const TYPE_ICONS: Record<UserFeedbackType, React.ElementType> = {
 const TYPE_DESCRIPTIONS: Record<UserFeedbackType, string> = {
   bug: "Report unexpected behavior, UI glitches, or broken workflows.",
   feature_request: "Suggest new features or improvements to the developer experience.",
-  general: "Share thoughts, questions, or general feedback about DevOrbit.",
+  general: "Share thoughts, questions, or general feedback about DevOrbyx.",
 };
 
 export interface FeedbackSuccessStateProps {
@@ -61,7 +61,7 @@ export function FeedbackSuccessState({ onClose }: FeedbackSuccessStateProps) {
         </DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground max-w-sm">
           Your message has been sent directly to the engineering team. We appreciate your
-          contribution to making DevOrbit better.
+          contribution to making DevOrbyx better.
         </DialogDescription>
       </div>
       <p className="text-xs text-muted-foreground/80 font-mono">Closing in 3 seconds...</p>
@@ -118,7 +118,7 @@ export function FeedbackForm({
               Send Feedback &amp; Bug Reports
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              Help us improve DevOrbit. Tell us about bugs or feature ideas.
+              Help us improve DevOrbyx. Tell us about bugs or feature ideas.
             </DialogDescription>
           </div>
         </div>
@@ -203,7 +203,7 @@ export function FeedbackForm({
               type === "bug"
                 ? "What happened? What did you expect instead?"
                 : type === "feature_request"
-                  ? "What would you like DevOrbit to support and why?"
+                  ? "What would you like DevOrbyx to support and why?"
                   : "Tell us what's on your mind..."
             }
             rows={4}

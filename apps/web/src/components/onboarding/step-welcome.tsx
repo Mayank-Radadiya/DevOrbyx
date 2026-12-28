@@ -62,18 +62,18 @@ export function StepWelcome() {
         <div className="relative z-10 max-w-3xl mx-auto text-center space-y-4">
           <div className="inline-flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/10 px-3.5 py-1 text-xs font-semibold text-blue-600 dark:text-blue-400 shadow-xs">
             <Sparkles className="size-3.5" />
-            <span>DevOrbit Workspace Onboarding</span>
+            <span>DevOrbyx Workspace Onboarding</span>
           </div>
 
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 leading-tight">
             Welcome to{" "}
             <span className="text-transparent bg-clip-text bg-linear-to-r from-blue-600 via-indigo-500 to-cyan-500 dark:from-blue-400 dark:via-indigo-300 dark:to-cyan-300">
-              DevOrbit
+              DevOrbyx
             </span>
           </h1>
 
           <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl mx-auto">
-            Your high-craft AI development companion. DevOrbit turns raw codebases into an
+            Your high-craft AI development companion. DevOrbyx turns raw codebases into an
             intelligent, living Project Brain that continuously reviews pull requests, triages
             issues, and answers deep architectural questions.
           </p>

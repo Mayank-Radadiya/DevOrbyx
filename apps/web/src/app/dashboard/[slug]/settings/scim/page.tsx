@@ -21,8 +21,8 @@ interface ScimSettingsPageProps {
 export async function generateMetadata({ params }: ScimSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `SCIM 2.0 Directory Sync | ${slug} | DevOrbit`,
-    description: `Configure SCIM 2.0 automated user provisioning and directory sync for ${slug} on DevOrbit.`,
+    title: `SCIM 2.0 Directory Sync | ${slug} | DevOrbyx`,
+    description: `Configure SCIM 2.0 automated user provisioning and directory sync for ${slug} on DevOrbyx.`,
   };
 }
 
@@ -188,7 +188,7 @@ export default async function ScimSettingsPage({ params }: ScimSettingsPageProps
                   <span>Upgrade to Enterprise</span>
                 </Link>
                 <a
-                  href="mailto:sales@devorbit.io?subject=DevOrbit%20Enterprise%20SCIM%20Inquiry"
+                  href="mailto:sales@devorbit.io?subject=DevOrbyx%20Enterprise%20SCIM%20Inquiry"
                   className="w-full sm:w-auto inline-flex items-center justify-center rounded-lg border border-border bg-background px-4 py-2 text-sm font-semibold text-foreground shadow-xs transition-colors hover:bg-muted"
                 >
                   <span>Contact Sales</span>

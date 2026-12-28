@@ -23,7 +23,7 @@ interface RepoIssuesPageProps {
 export async function generateMetadata({ params }: RepoIssuesPageProps): Promise<Metadata> {
   const { slug, repoId } = await params;
   return {
-    title: `Repo Issues | ${slug} | DevOrbit`,
+    title: `Repo Issues | ${slug} | DevOrbyx`,
     description: `GitHub issues with AI triage for repository ${repoId}.`,
   };
 }

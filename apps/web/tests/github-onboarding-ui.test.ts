@@ -76,7 +76,7 @@ describe("Task 169: GitHub Installation UI Component & Settings Page", () => {
         searchParams: Promise.resolve({}),
       });
 
-      expect(metadata.title).toBe(`GitHub App Integration | ${testOrgSlug} | DevOrbit`);
+      expect(metadata.title).toBe(`GitHub App Integration | ${testOrgSlug} | DevOrbyx`);
     });
 
     it("redirects unauthenticated users to /sign-in", async () => {

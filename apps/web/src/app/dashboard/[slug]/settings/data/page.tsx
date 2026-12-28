@@ -16,7 +16,7 @@ interface DataSettingsPageProps {
 
 export async function generateMetadata({ params }: DataSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
-  return { title: `Data & Retention | ${slug} | DevOrbit` };
+  return { title: `Data & Retention | ${slug} | DevOrbyx` };
 }
 
 export default async function DataSettingsPage({ params }: DataSettingsPageProps) {
@@ -60,7 +60,7 @@ export default async function DataSettingsPage({ params }: DataSettingsPageProps
           <Database className="text-primary size-5" /> Data &amp; Retention
         </h1>
         <p className="text-muted-foreground mt-1 text-sm">
-          Transparent view of your organization&apos;s data footprint on DevOrbit, plus the manual
+          Transparent view of your organization&apos;s data footprint on DevOrbyx, plus the manual
           purge control for organization owners.
         </p>
         {currentUserRole === "owner" && (

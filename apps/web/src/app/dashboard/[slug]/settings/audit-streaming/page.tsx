@@ -38,8 +38,8 @@ interface AuditStreamingPageProps {
 export async function generateMetadata({ params }: AuditStreamingPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Audit Log Streaming (SIEM) | ${slug} | DevOrbit`,
-    description: `Configure real-time audit log streaming to SIEM providers for ${slug} on DevOrbit.`,
+    title: `Audit Log Streaming (SIEM) | ${slug} | DevOrbyx`,
+    description: `Configure real-time audit log streaming to SIEM providers for ${slug} on DevOrbyx.`,
   };
 }
 
@@ -104,7 +104,7 @@ export function EnterprisePaywallCard({ orgSlug }: { orgSlug: string }) {
           Real-Time Audit Log Streaming (SIEM Integration)
         </CardTitle>
         <CardDescription className="text-sm max-w-2xl pt-1">
-          Stream DevOrbit audit logs in real-time to your Security Information and Event Management
+          Stream DevOrbyx audit logs in real-time to your Security Information and Event Management
           (SIEM) tools including Datadog, Splunk HTTP Event Collector (HEC), or custom HTTPS
           webhooks.
         </CardDescription>

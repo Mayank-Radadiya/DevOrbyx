@@ -76,7 +76,7 @@ export function DeleteDestinationContent({
             {destinationUrl}
           </span>
           <span className="block text-destructive font-medium pt-1">
-            DevOrbit will immediately cease forwarding audit logs to this endpoint. The stored
+            DevOrbyx will immediately cease forwarding audit logs to this endpoint. The stored
             encrypted credentials will be permanently destroyed.
           </span>
         </DialogDescription>
