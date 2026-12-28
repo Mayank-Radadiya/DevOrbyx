@@ -14,6 +14,14 @@ Phase 3 covers PRs #52–#74. Phase 4 code is merged in PRs #76–#88. Phase 5 i
 - [ ] Deploy the updated worker before the web application sends `preserve_organizations` on self-service purges. Review queued and in-flight purge jobs without that field and confirm which can proceed. Restart affected exports that aggregated on the old worker so delivery uses the current membership checks (PR #53).
 - [ ] Reconcile existing duplicate Slack workspace rows and confirm that the retained installation belongs to the intended org (PR #62).
 
+## P3-01 live security verification
+
+- [ ] In staging, identify the actual runtime and replica/read DB roles, including inherited roles, and inspect superuser status, `BYPASSRLS`, table ownership and any owner bypass. Confirm that both read and write paths enforce tenant isolation with deployed credentials.
+- [ ] Verify that `current_app_org_id()` receives the correct transaction-local organization context on all tenant paths and clears it before a pooled connection is reused. Exercise scoped reads and writes, missing context, and cross-org access.
+- [ ] Verify SCIM, SSO, Slack and worker bootstrap paths that resolve an organization before entering tenant scope. Establish and test their intended access before removing `OR current_app_org_id() IS NULL` from the 19 existing tenant policies and enabling RLS with policies on the 30 uncovered tenant tables. Record staging evidence for both changes before production rollout.
+- [ ] Add and verify an idempotent forward SQL migration for `compliance_logs`. Verify clean schema application and upgrades, including preservation of existing data on installations where the table is already present.
+- [ ] Verify trusted ingress normalizes client IP metadata and strips client-supplied forwarding headers. Confirm a missing IP gets no loopback exemption and all replicas share Redis. Exercise a staging Redis outage and obtain owner sign-off on the rate limiter's fail-open behavior and outage monitoring.
+
 ## Environment and secret parity
 
 - [ ] Configure matching `INTERNAL_API_SECRET` across web, FastAPI and Temporal workers, including approval email, webhook and run operation callers. Confirm intended service-to-service calls succeed (PRs #59, #60, #63, #64, #71).
