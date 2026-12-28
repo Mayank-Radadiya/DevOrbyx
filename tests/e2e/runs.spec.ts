@@ -194,14 +194,16 @@ test.describe("Claim tracking outside the owning organization", () => {
     });
 
     await page.goto(`/track/${RUN_COMPLETED_ID}`);
-    await expect(page.getByRole("heading", { name: "My claim" })).toBeVisible();
-    await expect(page.getByText("Completed", { exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Pull request #42" })).toHaveAttribute(
+    // The global cookie consent banner is outside the application's main content.
+    const claim = page.getByRole("main").first();
+    await expect(claim.getByRole("heading", { name: "My claim" })).toBeVisible();
+    await expect(claim.getByText("Completed", { exact: true })).toBeVisible();
+    await expect(claim.getByRole("link", { name: "Pull request #42" })).toHaveAttribute(
       "href",
       "https://github.com/billing-org/sample-repo/pull/42"
     );
     await expect(page.getByText("Context Snapshots")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /approve|reject|regenerate/i })).toHaveCount(0);
+    await expect(claim.getByRole("button")).toHaveCount(0);
     await testInfo.attach("claim-tracking", {
       body: await page.screenshot(),
       contentType: "image/png",
