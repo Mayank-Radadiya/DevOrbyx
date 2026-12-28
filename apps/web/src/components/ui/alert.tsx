@@ -8,13 +8,10 @@ export const alertVariants = cva(
     variants: {
       variant: {
         default: "bg-background text-foreground border-border",
-        destructive:
-          "border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300 [&>svg]:text-red-500",
-        warning:
-          "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300 [&>svg]:text-amber-500",
-        info: "border-blue-500/30 bg-blue-500/10 text-blue-800 dark:text-blue-300 [&>svg]:text-blue-500",
-        success:
-          "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 [&>svg]:text-emerald-500",
+        destructive: "border-danger bg-surface text-danger [&>svg]:text-danger",
+        warning: "border-warning bg-surface text-warning [&>svg]:text-warning",
+        success: "border-success bg-surface text-success [&>svg]:text-success",
+        info: "border-info-foreground bg-surface text-info-foreground [&>svg]:text-info-foreground",
       },
     },
     defaultVariants: {
@@ -54,7 +51,7 @@ export function AlertDescription({
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
     <div
-      className={cn("text-sm [&_p]:leading-relaxed opacity-90", className)}
+      className={cn("text-sm [&_p]:leading-relaxed", className)}
       data-slot="alert-description"
       {...props}
     />

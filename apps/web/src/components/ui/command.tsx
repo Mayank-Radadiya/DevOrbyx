@@ -51,7 +51,7 @@ function CommandDialog({
         showCloseButton={false}
         portalProps={{ keepMounted: true }}
         className={cn(
-          "overflow-hidden p-0 max-w-xl sm:max-w-2xl border-border/80 bg-popover/95 shadow-2xl backdrop-blur-md",
+          "overflow-hidden p-0 max-w-xl sm:max-w-2xl border-border/80 bg-popover shadow-floating backdrop-blur-md",
           className
         )}
       >
@@ -77,7 +77,7 @@ const CommandInput = React.forwardRef<
       ref={ref}
       data-slot="command-input"
       className={cn(
-        "flex h-12 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-12 w-full rounded-md bg-transparent py-3 text-sm outline-hidden focus-visible:inset-ring-2 focus-visible:inset-ring-ring placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50",
         className
       )}
       {...props}
@@ -149,7 +149,7 @@ const CommandItem = React.forwardRef<
     ref={ref}
     data-slot="command-item"
     className={cn(
-      "relative flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm outline-none transition-colors data-[disabled=true]:pointer-events-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+      "relative flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm outline-hidden data-[disabled=true]:pointer-events-none data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground data-[selected=true]:inset-ring-2 data-[selected=true]:inset-ring-ring data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
       className
     )}
     {...props}

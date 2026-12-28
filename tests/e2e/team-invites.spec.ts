@@ -23,6 +23,10 @@ test("creates one pending email invitation from team settings", async ({ page },
   await inviteButton.click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Email address").fill("team-invite@example.com");
+  await testInfo.attach("invitation-controls", {
+    body: await page.screenshot(),
+    contentType: "image/png",
+  });
   const submitted = page.waitForRequest(
     (request) => request.method() === "POST" && /\/api\/orgs\/[^/]+\/invites$/.test(request.url())
   );

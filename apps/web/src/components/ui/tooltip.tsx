@@ -15,7 +15,6 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { EASE_OUT } from "@/lib/ease";
 import { useHoverCapable } from "@/lib/hooks/use-hover-capable";
 import { cn } from "@/lib/utils";
 
@@ -86,45 +85,27 @@ const offsetFrom: Record<Side, { x?: number; y?: number }> = {
 };
 
 function buildVariants(side: Side): Variants {
-  const o = offsetFrom[side];
+  const offset = offsetFrom[side];
   return {
-    initial: {
-      opacity: 0,
-      scale: 0.9,
-      filter: "blur(5px)",
-      x: o.x ?? 0,
-      y: o.y ?? 0,
-    },
+    initial: { opacity: 0, ...offset },
     animate: {
       opacity: 1,
-      scale: 1,
-      filter: "blur(0px)",
       x: 0,
       y: 0,
-      transition: {
-        type: "spring",
-        stiffness: 380,
-        damping: 30,
-        mass: 0.7,
-        opacity: { duration: 0.14, ease: EASE_OUT },
-        filter: { duration: 0.18, ease: EASE_OUT },
-      },
+      transition: { duration: 0.16, ease: [0.2, 0, 0, 1] },
     },
     exit: {
       opacity: 0,
-      scale: 0.94,
-      filter: "blur(3px)",
-      x: (o.x ?? 0) * 0.6,
-      y: (o.y ?? 0) * 0.6,
-      transition: { duration: 0.12, ease: EASE_OUT },
+      ...offset,
+      transition: { duration: 0.16, ease: [0.4, 0, 1, 1] },
     },
   };
 }
 
 const REDUCED_VARIANTS: Variants = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1, transition: { duration: 0.14, ease: EASE_OUT } },
-  exit: { opacity: 0, transition: { duration: 0.1, ease: EASE_OUT } },
+  initial: { opacity: 1 },
+  animate: { opacity: 1 },
+  exit: { opacity: 0, transition: { duration: 0 } },
 };
 
 // Once any tooltip has just closed, neighbouring tooltips open without the
@@ -132,6 +113,7 @@ const REDUCED_VARIANTS: Variants = {
 const WARM_WINDOW_MS = 300;
 let lastHiddenAt = 0;
 
+/** Positions an accessible description beside its trigger. */
 export function Tooltip({
   content: directContent,
   children,
@@ -153,11 +135,11 @@ export function Tooltip({
 
   if (Array.isArray(children)) {
     for (const child of children) {
-      if (isValidElement(child)) {
-        if (child.type === TooltipContent || (child.props as any)?.side !== undefined) {
-          resolvedContent = (child.props as any)?.children;
+      if (isValidElement<{ side?: Side; children?: ReactNode }>(child)) {
+        if (child.type === TooltipContent || child.props.side !== undefined) {
+          resolvedContent = child.props.children;
         } else if (child.type === TooltipTrigger) {
-          const triggerChild = (child.props as any)?.children;
+          const triggerChild = child.props.children;
           if (isValidElement(triggerChild)) {
             resolvedTriggerElement = triggerChild as ReactElement<Record<string, unknown>>;
           }
@@ -262,7 +244,7 @@ export function Tooltip({
                     exit="exit"
                     style={{ transformOrigin: transformOrigin[side] }}
                     className={cn(
-                      "block whitespace-nowrap rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-lg",
+                      "block whitespace-nowrap rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-floating",
                       className
                     )}
                   >

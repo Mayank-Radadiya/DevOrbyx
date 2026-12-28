@@ -7,7 +7,7 @@ import * as navigation from "next/navigation";
 mock.module("next/font/google", () => ({
   Geist: () => ({ variable: "font-sans", className: "font-sans" }),
   Instrument_Serif: () => ({ variable: "font-serif", className: "font-serif" }),
-  JetBrains_Mono: () => ({ variable: "font-mono", className: "font-mono" }),
+  Geist_Mono: () => ({ variable: "font-mono", className: "font-mono" }),
 }));
 
 import robots from "../src/app/robots";
