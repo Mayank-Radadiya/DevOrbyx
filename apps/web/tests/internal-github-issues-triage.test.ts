@@ -39,9 +39,11 @@ describe("Task 65: Internal GitHub Issue Triage Publisher API (/api/internal/git
     dbSpies.push(
       spyOn(dbMock, "select").mockReturnValue({
         from: () => ({
-          where: () => ({
-            limit: async () =>
-              opts.repoFound === false ? [] : [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
+          innerJoin: () => ({
+            where: () => ({
+              limit: async () =>
+                opts.repoFound === false ? [] : [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
+            }),
           }),
         }),
       } as MockDbChain)
@@ -238,8 +240,10 @@ describe("Task 65: Internal GitHub Issue Triage Publisher API (/api/internal/git
       dbSpies.push(
         spyOn(dbMock, "select").mockReturnValue({
           from: () => ({
-            where: () => ({
-              limit: async () => [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
+            innerJoin: () => ({
+              where: () => ({
+                limit: async () => [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
+              }),
             }),
           }),
         } as MockDbChain)

@@ -1,15 +1,29 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 
-import { db } from "@/db";
-import { aiActions, repos, type AiActionStatus, type AiActionType } from "@/db";
+import { aiActions, db, orgs, repos, type AiActionStatus, type AiActionType } from "@/db";
 
 export interface LogAiActionInput {
   repoFullName: string;
+  installationId: number;
   actionType: AiActionType;
   githubNumber: number;
   githubUrl: string;
   summary: string;
   status: AiActionStatus;
+}
+
+/** Resolves a synced repository for tenant-local writes by the given installation. */
+export async function findRepoForInstallation(repoFullName: string, installationId: number) {
+  const matches = await db
+    .select({ orgId: repos.orgId, id: repos.id })
+    .from(repos)
+    .innerJoin(orgs, eq(repos.orgId, orgs.id))
+    .where(
+      and(eq(repos.fullName, repoFullName), eq(orgs.githubInstallationId, String(installationId)))
+    )
+    .limit(2);
+  // A reused name can point to more than one local record. Skip ambiguous attribution.
+  return matches.length === 1 ? matches[0] : null;
 }
 
 /**
@@ -19,11 +33,7 @@ export interface LogAiActionInput {
  */
 export async function logAiAction(input: LogAiActionInput): Promise<void> {
   try {
-    const [repo] = await db
-      .select({ orgId: repos.orgId, id: repos.id })
-      .from(repos)
-      .where(eq(repos.fullName, input.repoFullName))
-      .limit(1);
+    const repo = await findRepoForInstallation(input.repoFullName, input.installationId);
 
     if (!repo) {
       console.warn(

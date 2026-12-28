@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 import { sweepNegotiationQueue } from "@/lib/pr_negotiation";
+import { verifyCronSecret } from "@/lib/internal-auth";
 
 export const dynamic = "force-dynamic";
 
-// Tasks 170-171: negotiation queue sweep cron. Guarded by CRON_SECRET;
-// retries rows the inline post-webhook drain missed.
+/** Retries pending negotiation jobs as the authenticated scheduler. */
 export async function POST(req: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (secret && req.headers.get("x-cron-secret") !== secret) {
+  if (!verifyCronSecret(req)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const outcomes = await sweepNegotiationQueue();
@@ -18,6 +17,7 @@ export async function POST(req: Request) {
   return NextResponse.json({ ok: true, processed: outcomes.length, byOutcome });
 }
 
+/** Accepts scheduled GET requests through the same credential gate. */
 export async function GET(req: Request) {
   return POST(req);
 }
