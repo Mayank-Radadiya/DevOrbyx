@@ -1,6 +1,6 @@
 # State
 
-- **Current phase:** Phase 4 code complete and merged. Phase 5 design tokens and base primitives (P2-01) are next, followed by the screen redesigns and visual verification in the [plan](PLAN.md).
+- **Current phase:** Phase 5 implementation (P2-01–P2-15) is complete. P2-16 is deferred to the [manual pre-release verification](ROLLOUT_CHECKLIST.md#manual-pre-release-verification). Phase 6 awaits the owner’s decision. Phase 7 P3-02 is complete.
 - **Phase 4 code checkpoint:** `v2.0.0` at `d39ed6dfc4c39cd9178fe3ddf91c6a635d616fd6`.
 - **Phase 3 Orca run:** `run_6d30dd0cb7ed`
 - **Last updated:** 2026-12-29
@@ -39,7 +39,7 @@
 - Confirm Vercel Git auto-deploy is disabled in the relevant projects and verify isolated DB credentials and host settings on a manual preview.
 - Inventory and rotate any real credentials corresponding to the historical values removed by PRs #68 and #71.
 - Complete the [rollout checklist](ROLLOUT_CHECKLIST.md), including database migration and ownership checks, shared Redis and service credentials, IdP and GitHub App checks, coordinated web/SSE rollout, E2B rollout, worker readiness, and preview and Temporal schedule verification.
-- Before release, reconcile GHCR publishing in `.github/workflows/deploy.yml` with the Kubernetes Artifact Registry images, and make the deploy gate consume successful manual CI evidence for the release commit. Make `sendInviteEmail` and `sendApprovalMagicLinkEmail` fail closed in production without `RESEND_API_KEY` and retain offline mocks only in non-production. See the [release follow-ups](PLAN.md#phase-4-release-follow-ups).
+- **Held for Phase 7:** The owner must confirm the target container registry before reconciling GHCR publishing in `.github/workflows/deploy.yml` with the Kubernetes Artifact Registry images. Update `ci_gate`, which filters for `--event push`, to consume successful manual CI evidence for the release commit. See the [release follow-ups](PLAN.md#phase-4-release-follow-ups).
 - Reserve the live Postgres/Redis checks and three-browser Playwright run for the [manual pre-release verification](ROLLOUT_CHECKLIST.md#manual-pre-release-verification). Remaining owner confirmations are listed in [Blockers](BLOCKERS.md).
 
 ## Phase 4 merge evidence
@@ -59,11 +59,30 @@ All 13 PRs below are squash-merged into `v2.0.0`. PRs #76–#85 and #88 passed 1
 | P1-08, P1-10          | [#84](https://github.com/Mayank-Radadiya/DevOrbyx/pull/84) | `3484436d9aa4109b11d56ad6719838b7837fdcf0` | `apps/web/src/lib/preview.ts`, `packages/db/src/migrations/0086_preview_cleanup_index.sql`, `apps/web/vercel.json` and `apps/api/app/core/schedule_config.py`. Tests cover provider receipts, bounded cleanup, cron authorization and schedule overrides.                                                           |
 | P1-15                 | [#85](https://github.com/Mayank-Radadiya/DevOrbyx/pull/85) | `0b01135e2fe43b7efadddba904ec202c1d43b815` | `apps/web/src/components/repos/repo-connect-view.tsx`, `apps/web/src/components/repos/run-review-view.tsx` and `apps/web/src/components/settings/api-keys-manager.tsx`. Focused repo, run, settings and chat tests cover splits and deferred chart/markdown rendering.                                              |
 | P1-07, P1-11          | [#86](https://github.com/Mayank-Radadiya/DevOrbyx/pull/86) | `2d369ac5a459d4e6be767858f96f38c387be7df7` | `apps/web/src/lib/webhooks/solvability.ts`, `apps/api/app/routers/solvability.py` and `apps/web/src/lib/explore-repos.ts`. Focused tests cover default-off scoring, throttling and stale edits, plus grouped counts and filtered cursor paging.                                                                     |
-| P1-14                 | [#87](https://github.com/Mayank-Radadiya/DevOrbyx/pull/87) | `d39ed6dfc4c39cd9178fe3ddf91c6a635d616fd6` | `apps/web/next.config.ts` now uses `packages/db/src/nonprod-db-guard.ts`. `packages/database/drizzle.config.ts` shares canonical settings. Targeted checks cover isolated primary/read URLs, shim compatibility, hygiene and branding.                                                                              |
+| P1-14                 | [#87](https://github.com/Mayank-Radadiya/DevOrbyx/pull/87) | `d39ed6dfc4c39cd9178fe3ddf91c6a635d616fd6` | `apps/web/next.config.ts` now uses `packages/db/src/nonprod-db-guard.ts`. At the Phase 4 checkpoint, `packages/database/drizzle.config.ts` shared canonical settings. PR #113 later removed that config. Targeted checks cover isolated primary/read URLs, shim compatibility, hygiene and branding.                |
 | Shared K8s probe test | [#88](https://github.com/Mayank-Radadiya/DevOrbyx/pull/88) | `082849aa1a083ccaae71fa461838f20e7ad6638b` | All 21 cases in `apps/web/tests/k8s-manifests.test.ts` passed after aligning the worker assertions with HTTP `/health/live` and `/health/ready` on the named health port.                                                                                                                                           |
 
 ## Verification gate for Phase 4 closeout and Phase 5
 
 The owner moved the merge gate to [$0 local verification](PLAN.md#0-local-verification-gate). Before squash-merging into `v2.0.0`, record passing web typecheck, ESLint, Prettier, docs-links for documentation changes and targeted Bun/pytest checks through `scripts/agent/light.sh`, with applicability recorded for docs/workflow-only changes. Use up to two workers on the 8 GB Mac. Run heavy builds only at milestone closeouts with one worker and sufficient memory. Keep Docker, Temporal, local databases, Vault scripts and migrations against real environments out of local verification.
 
-`ci.yml`, `pr.yml` and `e2e.yml` use only `workflow_dispatch` on `v2.0.0` after the closeout PR merges. Save the free monthly Actions quota for the final release candidate and proceed with local evidence for Phase 5 PRs.
+`ci.yml`, `pr.yml` and `e2e.yml` use only `workflow_dispatch` on `v2.0.0`. Reserve the free monthly Actions quota for the final release candidate.
+
+## Phase 5 merge evidence
+
+All 23 Phase 5 PRs (#90–#112) were squash-merged into `v2.0.0` through `2b4f01b63517586436bba9883a23e1ddf9a0cf3a`. The [Phase 5 local gate evidence](PLAN.md#phase-5-local-gate-evidence) lists every PR, merge SHA and focused test result.
+
+- Transactional email now fails closed in production when `RESEND_API_KEY` is missing. The code follow-up was resolved in PR [#96](https://github.com/Mayank-Radadiya/DevOrbyx/pull/96) (`cd4c8f8b`). Live staging configuration and signed-reply verification remain [rollout prerequisites](ROLLOUT_CHECKLIST.md#inbound-email).
+- Shared marketing navigation accessibility shipped in PR [#98](https://github.com/Mayank-Radadiya/DevOrbyx/pull/98). The four dashboard regression fixes shipped in PR [#110](https://github.com/Mayank-Radadiya/DevOrbyx/pull/110). The remaining data, GitHub and guardrail settings redesigns shipped in PR [#112](https://github.com/Mayank-Radadiya/DevOrbyx/pull/112).
+- P2-16 remains deferred. Verify screenshots for every Phase 5 screen at 375, 768, 1280 and 1440 px in light and dark during the single manual `workflow_dispatch` pre-release pass.
+
+### Phase 5 follow-ups
+
+- Guardrail templates: The template handler fills edit state with an empty rule ID, routing template creation through the edit submit path (PR [#112](https://github.com/Mayank-Radadiya/DevOrbyx/pull/112)).
+- Docs link: With `NEXT_PUBLIC_DOCS_URL` unset, the `https://docs.devorbit.com` fallback redirects to a parked domain returning HTTP 403 (PR [#92](https://github.com/Mayank-Radadiya/DevOrbyx/pull/92) finding).
+- Webhook delivery logs: The baseline has no resend or test action (PR [#109](https://github.com/Mayank-Radadiya/DevOrbyx/pull/109)).
+- Run review: The shared feed retains explicit smooth scrolling when pinned and the connection indicator class for the deferred SSE assertion (PR [#101](https://github.com/Mayank-Radadiya/DevOrbyx/pull/101)).
+
+## Phase 7 progress
+
+P3-02 completed in PR [#113](https://github.com/Mayank-Radadiya/DevOrbyx/pull/113) (`71dc8f40`). It removed `packages/database/drizzle.config.ts` and the four duplicate web and worker deployment and service YAML files under `k8s/deployments/` and `k8s/services/`. The GKE workflow now uses the canonical files under `k8s/`. The local gate passed 70 tests, including coverage for retained Artifact Registry references and worker HTTP probes. The `deploy.yml` registry and `ci_gate` changes remain held for owner confirmation.

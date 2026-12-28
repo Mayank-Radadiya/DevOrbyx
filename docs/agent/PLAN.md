@@ -7,7 +7,7 @@ Each task is one PR targeting `v2.0.0` (ideally < 400 changed lines).
 
 - Every security fix needs a test that fails before the fix.
 - Never run Docker, Temporal, local databases, Vault scripts, or migrations against real systems on this Mac.
-- Model tiers: `gpt-6-luna` (high), `gpt-6.2-sol` (medium), `gpt-6.1-terra` (medium), `gpt-6.3-astra` (medium).
+- Model routing: `gpt-6.2-sol` (high) for final testing, verification and UI/design. Use `gpt-6.3-astra` (high) for architecture, review and security audit. Earlier task assignments remain in the historical rows.
 
 ### $0 local verification gate
 
@@ -83,12 +83,12 @@ PR #84 wired two daily Vercel jobs and six Temporal worker schedules. The [rollo
 
 ### Phase 4 release follow-ups
 
-- **Reconcile the deployment registry before release.** `.github/workflows/deploy.yml` builds the worker and pushes `ghcr.io/mayank-radadiya/temporal-worker` with both the release commit SHA and `latest` tags. The web and worker manifests in `k8s/` and `k8s/deployments/` use `us-docker.pkg.dev/devorbit-prod/devorbit-registry/devorbit-web:latest` and `us-docker.pkg.dev/devorbit-prod/devorbit-registry/temporal-worker:latest`. `k8s/kustomization.yaml` also sets those Artifact Registry images to `latest`. Confirm the deploy path publishes and rolls out the intended images. The `ci_gate` in `deploy.yml` filters for `--event push` on the selected SHA. Update that gate before deploying a release candidate checked by manual CI.
-- **Fail closed on missing Resend credentials in production.** In `apps/web/src/lib/email.ts`, both `sendInviteEmail` and `sendApprovalMagicLinkEmail` currently return mock success when `RESEND_API_KEY` is missing, including in production. Keep the offline mock strictly non-production. Propagate delivery failure through `apps/web/src/app/api/orgs/[orgId]/invites/route.ts`, which currently discards the send result, and verify the failure handling in `apps/web/src/app/api/internal/email/approval/route.ts`.
+- **Held for Phase 7 pending owner confirmation of the target container registry.** `.github/workflows/deploy.yml` publishes the worker to GHCR with the commit SHA and `latest` tags. The canonical web and worker manifests and `k8s/kustomization.yaml` reference Artifact Registry. Confirm the registry and deployed digests, then update `deploy.yml` so `ci_gate` accepts successful manual CI for the selected SHA. The current gate filters for `--event push`.
+- **Resolved in Phase 5.** PR [#96](https://github.com/Mayank-Radadiya/DevOrbyx/pull/96) (`cd4c8f8b`) requires `RESEND_API_KEY` for production invitation and approval delivery, confines the offline mock to non-production, rolls back failed invitations, returns 502/500 for approval delivery failures, and applies a 10-second delivery deadline. Follow the [live staging verification](ROLLOUT_CHECKLIST.md#inbound-email).
 
 ## Phase 5: Design system & UI (`docs/DESIGN.md`, one task per screen, NO behaviour changes)
 
-Start with P2-01 and keep the existing per-screen scope below. Gather local design and interaction evidence for each PR under the $0 gate. Collect the CI screenshot artifacts for P2-16 and the listed screen checks during the manual pre-release run.
+P2-01–P2-15 are complete under the $0 local gate. The screenshot criteria in the table are deferred with P2-16 to the single [manual pre-release verification](ROLLOUT_CHECKLIST.md#manual-pre-release-verification) via `workflow_dispatch`.
 
 | ID    | Priority | Goal                                                                                                                                                                                       | Acceptance criteria                                                                | Files likely touched                                                                          | Depends on   | Model                    |
 | ----- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ------------ | ------------------------ |
@@ -107,7 +107,41 @@ Start with P2-01 and keep the existing per-screen scope below. Gather local desi
 | P2-13 | P2       | Redesign `/dashboard/[slug]/analytics` (incl. DORA/quality/ROI) screen                                                                                                                     | Same checklist + CI screenshots                                                    | `analytics/**`                                                                                | P2-07        | `gpt-6.2-sol` (medium)   |
 | P2-14 | P2       | Redesign `/dashboard/[slug]/settings` sub-screens (split into 1 PR per screen during dispatch: team, billing/budgets/costs, security/sso/scim, audit/webhooks, api-keys)                   | Zero raw hex, full keyboard focus, all 4 states                                    | `apps/web/src/app/dashboard/[slug]/settings/*`                                                | P2-07        | `gpt-6.2-sol` (medium)   |
 | P2-15 | P2       | Redesign `/admin` overview & feature-flag screens                                                                                                                                          | Same checklist + CI screenshots                                                    | `apps/web/src/app/admin/**`                                                                   | P2-07        | `gpt-6.2-sol` (medium)   |
-| P2-16 | P2       | Visual screenshot verification pass on CI artifacts                                                                                                                                        | Every screen verified at 375/768/1280/1440 light & dark                            | E2E screenshot specs                                                                          | P2-02..P2-15 | `gpt-6.1-terra` (medium) |
+| P2-16 | P2       | Deferred: visual screenshot verification on the release candidate                                                                                                                          | Every screen verified at 375/768/1280/1440 light & dark                            | E2E screenshot specs                                                                          | P2-02..P2-15 | `gpt-6.2-sol` (high)     |
+
+### Phase 5 local gate evidence
+
+The squash merges and focused results below cover P2-01–P2-15, including all five P2-14 settings slices. Counts come from the respective PRs’ local gates.
+
+| Work                                                 | PR                                                           | Merge SHA                                  | Focused tests passed |
+| ---------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------ | -------------------- |
+| P2-01: Design tokens and accessible primitives       | [#90](https://github.com/Mayank-Radadiya/DevOrbyx/pull/90)   | `e2ada487ed3f3e713e86d2bfb64369f71eed489b` | 695/695              |
+| P2-03: Pricing                                       | [#91](https://github.com/Mayank-Radadiya/DevOrbyx/pull/91)   | `df5e6f66ad320e409c3e44e71287b8590637ac7c` | 184/184              |
+| P2-02: Landing                                       | [#92](https://github.com/Mayank-Radadiya/DevOrbyx/pull/92)   | `68a060a11c7e292956a0b1b9ca4173be5180805a` | 108/108              |
+| P2-04: Explore                                       | [#93](https://github.com/Mayank-Radadiya/DevOrbyx/pull/93)   | `b485fffd8354d2d886e0f8a65a8efefb3be852f0` | 45/45                |
+| P2-06: Status                                        | [#94](https://github.com/Mayank-Radadiya/DevOrbyx/pull/94)   | `110f99ca786b7cceb225b128b5a8914ae336a6f5` | 89/89                |
+| P2-05: Sign-in and legal consent                     | [#95](https://github.com/Mayank-Radadiya/DevOrbyx/pull/95)   | `1eea6b92cd3b288754543fa4c8c201c36b6fb5a4` | 66/66                |
+| Follow-up: Transactional email fail-closed           | [#96](https://github.com/Mayank-Radadiya/DevOrbyx/pull/96)   | `cd4c8f8b5ea5381718bcffc20d376ae4449023e5` | 216/216              |
+| P2-07: Dashboard shell and command menu              | [#97](https://github.com/Mayank-Radadiya/DevOrbyx/pull/97)   | `5e84877c2f3c501132b67544ee545e399786a9b0` | 92/92                |
+| Follow-up: Shared marketing navigation accessibility | [#98](https://github.com/Mayank-Radadiya/DevOrbyx/pull/98)   | `218b92db0f3555e20ac445fae537c4fb26a5c5a0` | 65/65                |
+| P2-09: Workspace activity                            | [#99](https://github.com/Mayank-Radadiya/DevOrbyx/pull/99)   | `56999a786d9c14070952648f20546f3982168622` | 25/25                |
+| P2-08: Workspace overview                            | [#100](https://github.com/Mayank-Radadiya/DevOrbyx/pull/100) | `576a9a81b55a7523d4b3bb004cfc34c78d99cee6` | 83/83                |
+| P2-11: Run review                                    | [#101](https://github.com/Mayank-Radadiya/DevOrbyx/pull/101) | `37547766778336656fe4734e9738954b61f8f20a` | 125/125              |
+| P2-10: Repository connection                         | [#102](https://github.com/Mayank-Radadiya/DevOrbyx/pull/102) | `467403fe5351d86a19be22b8206de954d914603f` | 33/33                |
+| P2-12: Repository chat                               | [#103](https://github.com/Mayank-Radadiya/DevOrbyx/pull/103) | `1a888c14f00a62e904adaed06ec94a845e03780b` | 61/61                |
+| P2-13: Workspace analytics                           | [#104](https://github.com/Mayank-Radadiya/DevOrbyx/pull/104) | `d27f7b34f5beefdd2833e73800dfc3896759c4dc` | 83/83                |
+| P2-14a: Team and organization settings               | [#105](https://github.com/Mayank-Radadiya/DevOrbyx/pull/105) | `245378c0d60566dd2f180add580d5d2e94225680` | 101/101              |
+| P2-14b: Billing, budget and cost settings            | [#106](https://github.com/Mayank-Radadiya/DevOrbyx/pull/106) | `86bcd04aaa1f378175810e6e6cf3bf3e16239da4` | 67/67                |
+| P2-14c: Security, SSO and SCIM settings              | [#107](https://github.com/Mayank-Radadiya/DevOrbyx/pull/107) | `874e311077d5424a1d3089b2afe681866bb1fc19` | 51/51                |
+| P2-14e: API key settings                             | [#108](https://github.com/Mayank-Radadiya/DevOrbyx/pull/108) | `b914d63561945d5638bf9dcb6bbaa9d56a4d4e87` | 40/40                |
+| P2-14d: Audit and webhook settings                   | [#109](https://github.com/Mayank-Radadiya/DevOrbyx/pull/109) | `46967168e304352fe8d16f34c53ab6e479c9005d` | 118/118              |
+| Follow-up: Four dashboard regressions                | [#110](https://github.com/Mayank-Radadiya/DevOrbyx/pull/110) | `c893832bd88f0303c0d56ccf3fb58e07e344b9d3` | 236/236              |
+| P2-15: Admin overview and feature flags              | [#111](https://github.com/Mayank-Radadiya/DevOrbyx/pull/111) | `d4bfaabec5856238a832ee731e6b3819c527edbb` | 152/152              |
+| Follow-up: Data, GitHub and guardrail settings       | [#112](https://github.com/Mayank-Radadiya/DevOrbyx/pull/112) | `2b4f01b63517586436bba9883a23e1ddf9a0cf3a` | 42/42                |
+
+P2-01 recorded primary button contrast of 6.47:1 in light and 7.47:1 in dark. PRs #91–#112 reported zero lint errors and zero warnings, except PR #107, which recorded 18 pre-existing warnings. P2-13 preserved eight lazy-loaded Recharts views.
+
+PR [#110](https://github.com/Mayank-Radadiya/DevOrbyx/pull/110) added four failing regression tests and fixed duplicate action fields in Reject submissions, relative session links from bare `/chat`, server-rendered audit-log pagination (`hasMore`), and nested `<main>` landmarks on dependencies. All four regressions passed after the fixes.
 
 ## Phase 6: New features
 
@@ -115,8 +149,8 @@ _None approved yet. Ask owner after Phase 5 completes._
 
 ## Phase 7: Harden
 
-| ID    | Priority | Goal                                                                                                                                                | Acceptance criteria                                                             | Files likely touched                                                                   | Depends on   | Model                         |
-| ----- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------ | ----------------------------- |
-| P3-01 | P3       | RLS policy coverage verification (19 enabled vs 57 tables), CSP tightening (`next.config.ts:49` inline scripts), and rate-limit completeness check  | Zero open high-severity security findings; failing-before-fix tests for any gap | `packages/db/`, `next.config.ts`, tests                                                | Phase 5      | `gpt-6.3-astra` (medium)      |
-| P3-02 | P3       | Consolidate `packages/database` duplicate drizzle config & `gke-deploy.yml` duplicate manifests                                                     | Single canonical config/manifest source                                         | `packages/database/`, `.github/workflows/gke-deploy.yml`                               | Phase 5      | `gpt-6-luna` (high)           |
-| P3-03 | P3       | End-to-end Playwright smoke suite in CI saving screenshots as artifacts + a11y/perf pass + README & `.env.example` final pass + `RELEASE_REPORT.md` | CI green on final `v2.0.0` commit; `docs/agent/RELEASE_REPORT.md` written       | `tests/e2e/`, `.github/workflows/e2e.yml`, `README.md`, `docs/agent/RELEASE_REPORT.md` | P3-01, P3-02 | `gpt-6.1-terra` + coordinator |
+| ID    | Priority | Goal                                                                                                                                                | Acceptance criteria                                                                                             | Files likely touched                                                                   | Depends on   | Model                              |
+| ----- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------ | ---------------------------------- |
+| P3-01 | P3       | RLS policy coverage verification (19 enabled vs 57 tables), CSP tightening (`next.config.ts:49` inline scripts), and rate-limit completeness check  | Zero open high-severity security findings; failing-before-fix tests for any gap                                 | `packages/db/`, `next.config.ts`, tests                                                | Phase 5      | `gpt-6.3-astra` (high)             |
+| P3-02 | P3       | Complete in PR [#113](https://github.com/Mayank-Radadiya/DevOrbyx/pull/113) (`71dc8f40138460d60e0dacc5f158a3e221914a9a`)                            | 70 focused tests passed. Removed the unused Drizzle config and four duplicate deployment and service manifests. | `packages/database/drizzle.config.ts`, `k8s/`, `.github/workflows/gke-deploy.yml`      | Phase 5      | `gpt-6-luna` (high)                |
+| P3-03 | P3       | End-to-end Playwright smoke suite in CI saving screenshots as artifacts + a11y/perf pass + README & `.env.example` final pass + `RELEASE_REPORT.md` | CI green on final `v2.0.0` commit; `docs/agent/RELEASE_REPORT.md` written                                       | `tests/e2e/`, `.github/workflows/e2e.yml`, `README.md`, `docs/agent/RELEASE_REPORT.md` | P3-01, P3-02 | `gpt-6.2-sol` (high) + coordinator |
