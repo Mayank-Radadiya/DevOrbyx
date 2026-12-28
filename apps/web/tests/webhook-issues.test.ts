@@ -1,5 +1,9 @@
 import { describe, expect, it, beforeEach, afterEach, spyOn } from "bun:test";
 import { db } from "../src/db";
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { SQL } from "drizzle-orm";
+import * as rateLimiter from "../src/lib/rate-limit";
+import { solvabilityHash } from "../src/lib/solvability";
 import {
   extractLabelNames,
   enqueueAITriageJob,
@@ -120,9 +124,11 @@ describe("Task 51: GitHub Issues Webhook Handler & State Synchronization Suite",
 
     // In-memory issue store for testing upsert lifecycle
     let storedIssue: Record<string, unknown> | null = null;
+    let nextIssueId = mockIssueId;
 
     beforeEach(() => {
       storedIssue = null;
+      nextIssueId = mockIssueId;
 
       selectSpy = spyOn(db, "select").mockImplementation(((fieldsObj: any) => ({
         from: (tableObj: any) => ({
@@ -152,7 +158,7 @@ describe("Task 51: GitHub Issues Webhook Handler & State Synchronization Suite",
               } else {
                 // Insert new
                 storedIssue = {
-                  id: mockIssueId,
+                  id: nextIssueId,
                   ...valuesObj,
                 };
               }
@@ -169,6 +175,213 @@ describe("Task 51: GitHub Issues Webhook Handler & State Synchronization Suite",
       selectSpy.mockRestore();
       insertSpy.mockRestore();
       triageSpy.mockRestore();
+    });
+
+    describe("AI solvability scoring", () => {
+      const payload: GitHubIssuesPayload = {
+        action: "opened",
+        repository: { id: 987654321 },
+        issue: { id: 555001, number: 42, title: "Fix login", body: "Steps", state: "open" },
+      };
+      const env = { ...process.env };
+      const tokenBucket = rateLimiter.checkMultiRateLimit;
+      const dialect = new PgDialect();
+      const scoredAt = "2026-01-01T00:00:00.000Z";
+
+      function scoreFor(title: string, body?: string) {
+        return {
+          score: "high",
+          reasoning: "Reproduction provided",
+          content_hash: solvabilityHash(title, body),
+          scored_at: scoredAt,
+        };
+      }
+
+      let now = 0;
+
+      function stubFetch(respond: (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>) {
+        return spyOn(globalThis, "fetch").mockImplementation(
+          Object.assign(respond, { preconnect: () => undefined })
+        );
+      }
+
+      function mockScoring() {
+        spyOn(rateLimiter, "checkMultiRateLimit").mockImplementation((targets) =>
+          tokenBucket(targets, { now })
+        );
+        stubFetch(async (_url, init) => {
+          const { title, body } = JSON.parse(String(init?.body)) as { title: string; body: string };
+          return Response.json(scoreFor(title, body));
+        });
+        spyOn(db, "update").mockImplementation((() => ({
+          set: (score: Record<string, unknown>) => ({
+            where: async (condition: SQL) => {
+              const { sql, params } = dialect.sqlToQuery(condition);
+              expect(sql).toContain('"issues"."id"');
+              expect(sql).toContain('"issues"."title"');
+              expect(sql).toContain('"issues"."body"');
+              const [id, title, body] = params;
+              if (
+                storedIssue?.id === id &&
+                storedIssue?.title === title &&
+                storedIssue?.body === body
+              ) {
+                storedIssue = { ...storedIssue, ...score };
+              }
+            },
+          }),
+        })) as unknown as typeof db.update);
+      }
+
+      beforeEach(() => {
+        now = 0;
+        process.env.AI_SOLVABILITY_SCORING_ENABLED = "true";
+        process.env.INTERNAL_API_SECRET = "  test-secret  ";
+        process.env.DISABLE_REDIS_RATE_LIMIT = "true";
+        rateLimiter.resetRateLimitStore();
+        mockScoring();
+      });
+
+      afterEach(() => {
+        spyOn(rateLimiter, "checkMultiRateLimit").mockRestore();
+        spyOn(globalThis, "fetch").mockRestore();
+        spyOn(db, "update").mockRestore();
+        for (const key of [
+          "AI_SOLVABILITY_SCORING_ENABLED",
+          "INTERNAL_API_SECRET",
+          "DISABLE_REDIS_RATE_LIMIT",
+        ]) {
+          if (env[key] === undefined) delete process.env[key];
+          else process.env[key] = env[key];
+        }
+      });
+
+      it.each([undefined, "false", "TRUE", " true "])(
+        "skips scoring completely for switch value %s",
+        async (value) => {
+          if (value === undefined) delete process.env.AI_SOLVABILITY_SCORING_ENABLED;
+          else process.env.AI_SOLVABILITY_SCORING_ENABLED = value;
+          await handleIssuesEvent({ ...payload, action: "edited" });
+          expect(rateLimiter.checkMultiRateLimit).not.toHaveBeenCalled();
+          expect(globalThis.fetch).not.toHaveBeenCalled();
+          expect(db.select).toHaveBeenCalledTimes(2);
+        }
+      );
+
+      it.each([undefined, "", "   "])("fails closed for secret value %s", async (value) => {
+        if (value === undefined) delete process.env.INTERNAL_API_SECRET;
+        else process.env.INTERNAL_API_SECRET = value;
+        await handleIssuesEvent(payload);
+        expect(rateLimiter.checkMultiRateLimit).not.toHaveBeenCalled();
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+      });
+
+      it.each(["opened", "edited"])("persists a valid score for %s", async (action) => {
+        const result = await handleIssuesEvent({ ...payload, action });
+        expect(result.status).toBe("processed");
+        expect(globalThis.fetch).toHaveBeenCalledWith(
+          expect.stringMatching(/\/api\/internal\/issues\/solvability$/),
+          expect.objectContaining({
+            headers: expect.objectContaining({ "X-Internal-Secret": "test-secret" }),
+            method: "POST",
+          })
+        );
+        expect(storedIssue?.aiSolvability).toEqual(scoreFor("Fix login", "Steps"));
+      });
+
+      it("deduplicates concurrent dispatches and later deliveries of scored content", async () => {
+        let release!: (response: Response) => void;
+        let started!: () => void;
+        const dispatched = new Promise<void>((resolve) => (started = resolve));
+        stubFetch(
+          () =>
+            new Promise<Response>((resolve) => {
+              release = resolve;
+              started();
+            })
+        );
+        const first = handleIssuesEvent(payload);
+        await Promise.race([first, dispatched]);
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+        await handleIssuesEvent(payload);
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+        release(Response.json(scoreFor("Fix login", "Steps")));
+        await first;
+        now = 600_000;
+        spyOn(globalThis, "fetch").mockClear();
+        await handleIssuesEvent(payload);
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+        expect(storedIssue?.aiSolvability).toEqual(scoreFor("Fix login", "Steps"));
+      });
+
+      it("debounces edits to unscored content for 300 seconds after dispatch", async () => {
+        spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("Connection lost"));
+        await handleIssuesEvent(payload);
+        const edited = { ...payload, action: "edited", issue: { ...payload.issue, body: "New" } };
+        now = 299_999;
+        spyOn(globalThis, "fetch").mockClear();
+        await handleIssuesEvent(edited);
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+        now = 300_000;
+        await handleIssuesEvent(edited);
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      });
+
+      it("caps scoring across issues using the shared bucket", async () => {
+        for (let number = 1; number <= 6; number += 1) {
+          storedIssue = null;
+          nextIssueId = `d1111111-1111-1111-1111-${String(number).padStart(12, "0")}`;
+          await handleIssuesEvent({ ...payload, issue: { ...payload.issue, number } });
+        }
+        expect(globalThis.fetch).toHaveBeenCalledTimes(5);
+      });
+
+      it("skips scoring when the shared limiter is unavailable", async () => {
+        spyOn(rateLimiter, "checkMultiRateLimit").mockImplementation(tokenBucket);
+        await handleIssuesEvent(payload);
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+      });
+
+      it("does not overwrite the score when an edit changes content during scoring", async () => {
+        let release!: (response: Response) => void;
+        let started!: () => void;
+        const dispatched = new Promise<void>((resolve) => (started = resolve));
+        stubFetch(
+          () =>
+            new Promise<Response>((resolve) => {
+              release = resolve;
+              started();
+            })
+        );
+        const opened = handleIssuesEvent(payload);
+        await Promise.race([opened, dispatched]);
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+        await handleIssuesEvent({
+          ...payload,
+          action: "edited",
+          issue: { ...payload.issue, title: "Fix registration" },
+        });
+        release(Response.json(scoreFor("Fix login", "Steps")));
+        await opened;
+        expect(storedIssue?.title).toBe("Fix registration");
+        expect(storedIssue?.aiSolvability).toBeUndefined();
+      });
+
+      it("does not persist a score for the wrong response hash", async () => {
+        spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json(scoreFor("Other")));
+        await handleIssuesEvent(payload);
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+        expect(db.update).not.toHaveBeenCalled();
+      });
+
+      it("keeps scoring deferred for draft intake issues", async () => {
+        const result = await handleIssuesEvent({
+          ...payload,
+          issue: { ...payload.issue, labels: [{ name: "devorbit-intake" }] },
+        });
+        expect(result.triageEnqueued).toBe(false);
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+      });
     });
 
     it("The Upsert Lifecycle Test: handles opened -> edited -> closed sequence idempotently and triggers triage only on opened", async () => {

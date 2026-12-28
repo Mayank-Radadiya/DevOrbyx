@@ -103,6 +103,7 @@ export interface MultiTierTarget {
 export interface CheckRateLimitOptions {
   cost?: number;
   now?: number; // Epoch ms for deterministic testing
+  requireRedis?: boolean; // Deny when the shared limiter is unavailable
 }
 
 // In-memory bucket state for fallback / test environments
@@ -431,11 +432,12 @@ export async function checkMultiRateLimit(
 
   const redis = getRedisClient();
 
-  if (!redis) {
+  if (!redis && !options.requireRedis) {
     return checkInMemoryMulti(resolvedTargets, cost, nowMs);
   }
 
   try {
+    if (!redis) throw new Error("Redis rate limiting is disabled");
     const keys = resolvedTargets.map((t) => t.key);
     const args: string[] = [nowSec.toString(), cost.toString()];
 
@@ -486,18 +488,18 @@ export async function checkMultiRateLimit(
     return await Promise.race([redisPromise(), timeoutPromise]);
   } catch (error) {
     console.warn(
-      `[RateLimit] Redis fail-open triggered for targets '${resolvedTargets.map((t) => t.key).join(", ")}':`,
+      `[RateLimit] Redis failure for targets '${resolvedTargets.map((t) => t.key).join(", ")}':`,
       error instanceof Error ? error.message : error
     );
 
     const minCap = Math.min(...resolvedTargets.map((t) => t.config.capacity));
     return {
-      allowed: true,
+      allowed: !options.requireRedis,
       limit: minCap,
-      remaining: minCap,
+      remaining: options.requireRedis ? 0 : minCap,
       reset: Math.ceil(nowSec + 60),
-      retryAfter: 0,
-      failedOpen: true,
+      retryAfter: options.requireRedis ? 60 : 0,
+      failedOpen: !options.requireRedis,
     };
   }
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   filterSortBySolvability,
+  parseScoredSolvability,
   parseSolvability,
   shouldRescoreSolvability,
   solvabilityHash,
@@ -35,5 +36,20 @@ describe("solvability enum + debounce + filter", () => {
     const sorted = filterSortBySolvability(rows, "all").map((r) => r.id);
     expect(sorted).toEqual(["h", "l", "u"]);
     expect(filterSortBySolvability(rows, "high").map((r) => r.id)).toEqual(["h"]);
+  });
+});
+
+describe("scoring API contract", () => {
+  it("accepts a complete score and rejects missing or malformed score fields", () => {
+    const valid = {
+      score: "high" as const,
+      reasoning: "Reproduction provided",
+      content_hash: solvabilityHash("Fix login", "Steps 🐛"),
+      scored_at: "2026-01-01T00:00:00+00:00",
+    };
+    expect(parseScoredSolvability(valid)).toEqual(valid);
+    expect(parseScoredSolvability({ score: "high" })).toBeNull();
+    expect(parseScoredSolvability({ ...valid, content_hash: "wrong" })).toBeNull();
+    expect(parseScoredSolvability({ ...valid, scored_at: "tomorrow" })).toBeNull();
   });
 });

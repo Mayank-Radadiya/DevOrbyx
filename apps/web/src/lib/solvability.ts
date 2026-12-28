@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { z } from "zod";
 
 // Tasks 163-165: enum validation + debounce + filter/sort helpers. NULL = unscored.
 
@@ -19,6 +20,19 @@ export function parseSolvability(raw: unknown): SolvabilityData | null {
   const score = (raw as Record<string, unknown>).score;
   if (score !== "high" && score !== "medium" && score !== "low") return null;
   return raw as SolvabilityData;
+}
+
+const scoredSolvabilitySchema = z.object({
+  score: z.enum(SOLVABILITY_SCORES),
+  reasoning: z.string().max(2000),
+  content_hash: z.string().regex(/^[0-9a-f]{16}$/),
+  scored_at: z.string().datetime({ offset: true }),
+});
+
+/** Validates the complete score contract returned by the internal API. */
+export function parseScoredSolvability(raw: unknown) {
+  const result = scoredSolvabilitySchema.safeParse(raw);
+  return result.success ? result.data : null;
 }
 
 export function solvabilityHash(title: string, body = ""): string {

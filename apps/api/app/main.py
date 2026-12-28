@@ -19,6 +19,7 @@ from app.routers.embed import router as embed_router
 from app.routers.repos import router as repos_router
 from app.routers.runs_internal import router as runs_internal_router
 from app.routers.search import router as search_router
+from app.routers.solvability import router as solvability_router
 
 init_sentry()
 
@@ -220,6 +221,7 @@ app.include_router(embed_router)
 app.include_router(search_router)
 app.include_router(runs_internal_router)
 app.include_router(byok_router)
+app.include_router(solvability_router)
 
 
 logger = logging.getLogger("devorbyx.health")
