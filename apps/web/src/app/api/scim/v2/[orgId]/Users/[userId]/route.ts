@@ -1,226 +1,150 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { and, eq, isNull } from "drizzle-orm";
-import { db, orgMemberships, users } from "@/db";
+import { z } from "zod";
+import { db, orgMemberships, users, type User } from "@/db";
+import { isValidUuid } from "@/lib/rbac";
 import {
   createScimError,
   createScimResponse,
   extractBearerToken,
   getScimBaseUrl,
-  parseScimUserPayload,
   toScimUser,
   verifyScimToken,
 } from "@/lib/scim";
+import {
+  reactivateScimMembership,
+  removeScimMembership,
+  scimRemovalError,
+} from "@/lib/scim-memberships";
 
 export const dynamic = "force-dynamic";
 
 interface RouteContext {
-  params: Promise<{
-    orgId: string;
-    userId: string;
-  }>;
+  params: Promise<{ orgId: string; userId: string }>;
 }
 
-/**
- * GET /api/scim/v2/[orgId]/Users/[userId]
- *
- * Fetches a single user's SCIM representation for the organization.
- */
+const patchSchema = z.object({
+  Operations: z
+    .array(z.object({ op: z.string(), path: z.string().optional(), value: z.unknown() }))
+    .default([]),
+});
+
+function userNotFound() {
+  return createScimError(404, "User not found in this organization", "notFound");
+}
+
+async function findDirectoryUser(orgId: string, userId: string): Promise<User | undefined> {
+  const [entry] = await db
+    .select({ user: users })
+    .from(orgMemberships)
+    .innerJoin(users, eq(orgMemberships.userId, users.id))
+    .where(
+      and(
+        eq(orgMemberships.orgId, orgId),
+        eq(orgMemberships.userId, userId),
+        isNull(users.deletedAt)
+      )
+    )
+    .limit(1);
+  return entry?.user;
+}
+
+/** Reads a SCIM user belonging to the authenticated organization's directory. */
 export async function GET(req: NextRequest, { params }: RouteContext) {
   const { orgId, userId } = await params;
-  const rawToken = extractBearerToken(req);
-
-  // 1. Authenticate SCIM Bearer token
-  const auth = await verifyScimToken(rawToken, orgId);
+  const auth = await verifyScimToken(extractBearerToken(req), orgId);
   if (!auth.valid || !auth.org) {
     return createScimError(auth.statusCode || 401, auth.error || "Unauthorized");
   }
-
-  const baseUrl = getScimBaseUrl(req);
+  if (!isValidUuid(userId)) return userNotFound();
 
   try {
-    // 2. Fetch user
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(and(eq(users.id, userId), isNull(users.deletedAt)))
-      .limit(1);
+    const user = await findDirectoryUser(orgId, userId);
+    if (!user) return userNotFound();
 
-    if (!user) {
-      return createScimError(404, `User with ID ${userId} not found`, "notFound");
-    }
-
-    // 3. Check membership in this organization
-    const [membership] = await db
-      .select()
-      .from(orgMemberships)
-      .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, userId)))
-      .limit(1);
-
-    const isActive = Boolean(membership);
-
-    return createScimResponse(toScimUser(user, orgId, baseUrl, isActive), 200);
+    return createScimResponse(toScimUser(user, orgId, getScimBaseUrl(req)), 200);
   } catch {
     return createScimError(500, "Internal error retrieving SCIM user");
   }
 }
 
-/**
- * PATCH /api/scim/v2/[orgId]/Users/[userId]
- *
- * SCIM 2.0 User Update & De-provisioning endpoint.
- * Handles operations like { op: "replace", path: "active", value: false } to immediately
- * revoke organization membership while preserving global user identity.
- */
+function patchedActiveState(operations: z.infer<typeof patchSchema>["Operations"]) {
+  let active: boolean | undefined;
+  for (const { op, path, value } of operations) {
+    const operation = op.toLowerCase();
+    const attribute = path?.trim().toLowerCase();
+    if (operation === "remove" && attribute === "active") {
+      active = false;
+    } else if (operation === "replace" || operation === "add") {
+      if (attribute === "active") {
+        active = String(value).toLowerCase() === "true";
+      } else if (!attribute && typeof value === "object" && value !== null && "active" in value) {
+        active = String(value.active).toLowerCase() === "true";
+      }
+    }
+  }
+  return active;
+}
+
+async function updateDirectoryUser(
+  req: NextRequest,
+  orgId: string,
+  userId: string,
+  active?: boolean
+) {
+  let user = await findDirectoryUser(orgId, userId);
+  if (!user && active === true) {
+    user = await reactivateScimMembership(orgId, userId);
+    // A concurrent SCIM request may already have consumed the deactivation.
+    user ??= await findDirectoryUser(orgId, userId);
+  }
+  if (!user) return userNotFound();
+
+  if (active === false) {
+    const result = await removeScimMembership(orgId, userId);
+    if (result !== "removed") return scimRemovalError(result);
+  }
+
+  return createScimResponse(toScimUser(user, orgId, getScimBaseUrl(req), active), 200);
+}
+
+/** Updates the active state of a user in the organization directory. */
 export async function PATCH(req: NextRequest, { params }: RouteContext) {
   const { orgId, userId } = await params;
-  const rawToken = extractBearerToken(req);
-
-  // 1. Authenticate SCIM Bearer token
-  const auth = await verifyScimToken(rawToken, orgId);
+  const auth = await verifyScimToken(extractBearerToken(req), orgId);
   if (!auth.valid || !auth.org) {
     return createScimError(auth.statusCode || 401, auth.error || "Unauthorized");
   }
+  if (!isValidUuid(userId)) return userNotFound();
 
-  const baseUrl = getScimBaseUrl(req);
-
-  // 2. Parse PATCH body
-  let body: any;
-  try {
-    body = await req.json();
-  } catch {
-    return createScimError(400, "Invalid JSON payload in SCIM PATCH request");
-  }
+  const body: unknown = await req.json().catch(() => null);
+  const parsed = patchSchema.safeParse(body);
+  if (!parsed.success) return createScimError(400, "Invalid SCIM PATCH payload", "invalidValue");
 
   try {
-    // 3. Verify user exists
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(and(eq(users.id, userId), isNull(users.deletedAt)))
-      .limit(1);
-
-    if (!user) {
-      return createScimError(404, `User with ID ${userId} not found`, "notFound");
-    }
-
-    // 4. Check existing org membership
-    const [membership] = await db
-      .select()
-      .from(orgMemberships)
-      .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, userId)))
-      .limit(1);
-
-    let isActive = Boolean(membership);
-
-    // 5. Process Operations array (RFC 7644 Section 3.5.2)
-    const operations = Array.isArray(body?.Operations) ? body.Operations : [];
-
-    for (const op of operations) {
-      const opType = (op.op || "").toLowerCase();
-      const path = (op.path || "").toLowerCase().trim();
-      const value = op.value;
-
-      if (opType === "replace" || opType === "add") {
-        // Case A: path is "active" -> value is boolean
-        if (path === "active") {
-          const targetActive =
-            typeof value === "boolean" ? value : String(value).toLowerCase() === "true";
-          if (targetActive === false) {
-            // Revoke organization membership (de-provision from org)
-            await db
-              .delete(orgMemberships)
-              .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, userId)));
-            isActive = false;
-          } else {
-            // Re-activate membership
-            if (!membership) {
-              await db.insert(orgMemberships).values({
-                orgId,
-                userId,
-                role: "viewer",
-              });
-            }
-            isActive = true;
-          }
-        }
-        // Case B: path is empty or omitted, value is an object { active: false, ... }
-        else if ((!path || path === "") && typeof value === "object" && value !== null) {
-          if ("active" in value) {
-            const targetActive =
-              typeof value.active === "boolean"
-                ? value.active
-                : String(value.active).toLowerCase() === "true";
-
-            if (targetActive === false) {
-              await db
-                .delete(orgMemberships)
-                .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, userId)));
-              isActive = false;
-            } else {
-              if (!membership) {
-                await db.insert(orgMemberships).values({
-                  orgId,
-                  userId,
-                  role: "viewer",
-                });
-              }
-              isActive = true;
-            }
-          }
-        }
-      } else if (opType === "remove") {
-        if (path === "active") {
-          // Setting active to false on removal
-          await db
-            .delete(orgMemberships)
-            .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, userId)));
-          isActive = false;
-        }
-      }
-    }
-
-    return createScimResponse(toScimUser(user, orgId, baseUrl, isActive), 200);
+    return await updateDirectoryUser(
+      req,
+      orgId,
+      userId,
+      patchedActiveState(parsed.data.Operations)
+    );
   } catch {
     return createScimError(500, "Internal error updating SCIM user");
   }
 }
 
-/**
- * DELETE /api/scim/v2/[orgId]/Users/[userId]
- *
- * SCIM 2.0 User De-provisioning endpoint.
- * Removes the user's membership strictly from the organization associated with the SCIM token.
- */
+/** Removes a user from the authenticated organization's directory. */
 export async function DELETE(req: NextRequest, { params }: RouteContext) {
   const { orgId, userId } = await params;
-  const rawToken = extractBearerToken(req);
-
-  // 1. Authenticate SCIM Bearer token
-  const auth = await verifyScimToken(rawToken, orgId);
+  const auth = await verifyScimToken(extractBearerToken(req), orgId);
   if (!auth.valid || !auth.org) {
     return createScimError(auth.statusCode || 401, auth.error || "Unauthorized");
   }
+  if (!isValidUuid(userId)) return userNotFound();
 
   try {
-    // 2. Remove org membership only
-    const deleted = await db
-      .delete(orgMemberships)
-      .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, userId)))
-      .returning({ id: orgMemberships.id });
-
-    if (deleted.length === 0) {
-      // User wasn't a member or already de-provisioned
-      // Check if user exists in DB at all to differentiate 404 from success
-      const [user] = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(and(eq(users.id, userId), isNull(users.deletedAt)))
-        .limit(1);
-
-      if (!user) {
-        return createScimError(404, `User with ID ${userId} not found`, "notFound");
-      }
-    }
+    const result = await removeScimMembership(orgId, userId);
+    if (result !== "removed") return scimRemovalError(result);
 
     return new NextResponse(null, { status: 204 });
   } catch {
@@ -228,68 +152,23 @@ export async function DELETE(req: NextRequest, { params }: RouteContext) {
   }
 }
 
-/**
- * PUT /api/scim/v2/[orgId]/Users/[userId]
- *
- * SCIM 2.0 User Full Replacement endpoint.
- */
+const replacementSchema = z.object({ active: z.boolean().optional() });
+
+/** Replaces the active state of a user in the organization directory. */
 export async function PUT(req: NextRequest, { params }: RouteContext) {
   const { orgId, userId } = await params;
-  const rawToken = extractBearerToken(req);
-
-  // 1. Authenticate SCIM Bearer token
-  const auth = await verifyScimToken(rawToken, orgId);
+  const auth = await verifyScimToken(extractBearerToken(req), orgId);
   if (!auth.valid || !auth.org) {
     return createScimError(auth.statusCode || 401, auth.error || "Unauthorized");
   }
+  if (!isValidUuid(userId)) return userNotFound();
 
-  const baseUrl = getScimBaseUrl(req);
-
-  let body: any;
-  try {
-    body = await req.json();
-  } catch {
-    return createScimError(400, "Invalid JSON payload in SCIM PUT request");
-  }
-
-  const parsed = parseScimUserPayload(body);
+  const body: unknown = await req.json().catch(() => null);
+  const parsed = replacementSchema.safeParse(body);
+  if (!parsed.success) return createScimError(400, "Invalid SCIM PUT payload", "invalidValue");
 
   try {
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(and(eq(users.id, userId), isNull(users.deletedAt)))
-      .limit(1);
-
-    if (!user) {
-      return createScimError(404, `User with ID ${userId} not found`, "notFound");
-    }
-
-    let isActive = parsed.active;
-
-    if (parsed.active === false) {
-      await db
-        .delete(orgMemberships)
-        .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, userId)));
-      isActive = false;
-    } else {
-      const [membership] = await db
-        .select()
-        .from(orgMemberships)
-        .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, userId)))
-        .limit(1);
-
-      if (!membership) {
-        await db.insert(orgMemberships).values({
-          orgId,
-          userId,
-          role: "viewer",
-        });
-      }
-      isActive = true;
-    }
-
-    return createScimResponse(toScimUser(user, orgId, baseUrl, isActive), 200);
+    return await updateDirectoryUser(req, orgId, userId, parsed.data.active);
   } catch {
     return createScimError(500, "Internal error updating SCIM user");
   }

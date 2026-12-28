@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach } from "bun:test";
 import crypto from "crypto";
 import { NextRequest } from "next/server";
 import { and, eq } from "drizzle-orm";
-import { db, orgs, orgMemberships, scimTokens, users } from "@/db";
+import { db, orgInvites, orgs, orgMemberships, scimTokens, users } from "@/db";
 import {
   createScimToken,
   SCIM_USER_SCHEMA,
@@ -31,6 +31,7 @@ describe("Task 117: SCIM 2.0 API Endpoints (/api/scim/v2/[orgId]/Users)", () => 
     // Reset test state
     await db.delete(scimTokens).where(eq(scimTokens.orgId, orgId));
     await db.delete(orgMemberships).where(eq(orgMemberships.orgId, orgId));
+    await db.delete(orgInvites).where(eq(orgInvites.orgId, orgId));
 
     // Seed enterprise organization
     await db
@@ -166,7 +167,7 @@ describe("Task 117: SCIM 2.0 API Endpoints (/api/scim/v2/[orgId]/Users)", () => 
       expect(membership.role).toBe("viewer");
     });
 
-    it("idempotently handles provisioning an existing DevOrbit user", async () => {
+    it("provisions an existing DevOrbit user with a pending organization invite", async () => {
       const email = `existing.${Date.now()}@example.com`;
 
       // Pre-seed user in DB
@@ -179,6 +180,14 @@ describe("Task 117: SCIM 2.0 API Endpoints (/api/scim/v2/[orgId]/Users)", () => 
           emailVerified: true,
         })
         .returning();
+
+      await db.insert(orgInvites).values({
+        orgId,
+        email,
+        role: "viewer",
+        token: crypto.randomUUID(),
+        expiresAt: new Date(Date.now() + 60_000),
+      });
 
       const payload = {
         schemas: [SCIM_USER_SCHEMA],

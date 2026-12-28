@@ -138,6 +138,23 @@ export type OrgRole = (typeof orgRoleEnum.enumValues)[number];
 export type OrgMembership = InferSelectModel<typeof orgMemberships>;
 export type NewOrgMembership = InferInsertModel<typeof orgMemberships>;
 
+/** SCIM reactivation records retained after a tenant membership is removed. */
+export const scimDeactivatedMembers = pgTable(
+  "scim_deactivated_members",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.userId] }),
+    index("scim_deactivated_members_user_id_idx").on(t.userId),
+  ]
+);
+
 /**
  * Organization Invites table — Pending email invitations with RBAC role and secure token.
  */
