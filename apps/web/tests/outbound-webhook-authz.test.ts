@@ -3,6 +3,7 @@ import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { NextRequest } from "next/server";
 import * as schema from "@devorbyx/db/schema";
+import { getInternalApiSecret } from "@/lib/internal-auth";
 
 const orgId = "11111111-1111-4111-8111-111111111111";
 const otherOrgId = "22222222-2222-4222-8222-222222222222";
@@ -181,9 +182,8 @@ describe("Internal webhook dispatch authorization", () => {
   it("fails closed when the worker secret is unconfigured", async () => {
     delete process.env.INTERNAL_API_SECRET;
 
-    const response = await dispatch(
-      dispatchRequest("devorbyx_dev_internal_api_secret_32chars_long!!")
-    );
+    expect(getInternalApiSecret()).toBeUndefined();
+    const response = await dispatch(dispatchRequest("valid-worker-secret"));
 
     expect(response.status).toBe(401);
     expect(dispatchWebhookEvent).not.toHaveBeenCalled();

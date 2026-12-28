@@ -14,7 +14,7 @@ const dbMock = db as unknown as Record<string, any>;
 
 describe("Task 63: Internal GitHub PR Summary Publisher API (/api/internal/github/pulls/review)", () => {
   const originalEnv = { ...process.env };
-  const VALID_SECRET = "devorbyx_dev_internal_api_secret_32chars_long!!";
+  const VALID_SECRET = "internal-github-pulls-review-test-credential";
   let octokitSpy: ReturnType<typeof spyOn> | null = null;
   const dbSpies: Array<ReturnType<typeof spyOn>> = [];
   let insertCalls: any[] = [];

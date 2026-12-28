@@ -9,7 +9,7 @@ const dbMock = db as unknown as Record<string, any>;
 
 describe("Task 65: Internal GitHub Issue Triage Publisher API (/api/internal/github/issues/triage)", () => {
   const originalEnv = { ...process.env };
-  const VALID_SECRET = "devorbyx_dev_internal_api_secret_32chars_long!!";
+  const VALID_SECRET = "internal-github-issues-triage-test-credential";
   let octokitSpy: ReturnType<typeof spyOn> | null = null;
   const dbSpies: Array<ReturnType<typeof spyOn>> = [];
   let insertCalls: any[] = [];

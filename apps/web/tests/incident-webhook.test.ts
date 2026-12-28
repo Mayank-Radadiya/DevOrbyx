@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
-  const INTERNAL_SECRET = "devorbyx_dev_internal_api_secret_32chars_long!!";
+  const INTERNAL_SECRET = "incident-webhook-test-credential";
   const AUTHED_HEADERS = {
     "Content-Type": "application/json",
     "X-Internal-Secret": INTERNAL_SECRET,
