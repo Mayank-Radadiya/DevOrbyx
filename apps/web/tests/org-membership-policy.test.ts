@@ -13,6 +13,7 @@ import { auth } from "@/lib/auth";
 import * as audit from "@/lib/audit-logger";
 import * as email from "@/lib/email";
 import * as rateLimit from "@/lib/rate-limit";
+import { mockPostgresMethod } from "./setup/postgres-method";
 
 const orgId = "a1111111-1111-4111-8111-111111111111";
 const userId = "b1111111-1111-4111-8111-111111111111";
@@ -25,6 +26,7 @@ const now = new Date();
 const expiresAt = new Date(now.getTime() + 60_000).toISOString();
 const ownerInvite = [inviteId, orgId, recipient, "owner", token, expiresAt, now.toISOString()];
 const spies: Array<{ mockRestore: () => void }> = [];
+const restoreDatabase: Array<() => void> = [];
 
 function request(path: string, method = "GET", data?: Record<string, unknown>) {
   return new NextRequest("http://localhost:3000" + path, {
@@ -76,11 +78,9 @@ function mockDatabase(
     const rows = Promise.resolve().then(() => execute(sql, params));
     return Object.assign(rows, { values: () => rows });
   };
-  spies.push(
-    spyOn(client, "unsafe").mockImplementation(query(run) as never),
-    spyOn(client, "begin").mockImplementation((async (
-      callback: (tx: unknown) => Promise<unknown>
-    ) => {
+  restoreDatabase.push(mockPostgresMethod(client, "unsafe", query(run) as never));
+  restoreDatabase.push(
+    mockPostgresMethod(client, "begin", (async (callback: (tx: unknown) => Promise<unknown>) => {
       const tx = startTransaction?.();
       try {
         return await callback({ unsafe: query(tx?.run ?? run) });
@@ -108,6 +108,7 @@ describe("Batch 1 membership policy", () => {
   });
 
   afterEach(() => {
+    while (restoreDatabase.length) restoreDatabase.pop()?.();
     while (spies.length) spies.pop()?.mockRestore();
   });
 
