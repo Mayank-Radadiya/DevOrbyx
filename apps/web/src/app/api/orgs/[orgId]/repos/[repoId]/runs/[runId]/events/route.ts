@@ -60,7 +60,13 @@ export const GET = withRole("viewer", async (_req: NextRequest, { orgId, params 
     const rows = await db
       .select()
       .from(agentEventLogs)
-      .where(eq(agentEventLogs.runId, runId))
+      .where(
+        and(
+          eq(agentEventLogs.runId, runId),
+          eq(agentEventLogs.orgId, orgId),
+          eq(agentEventLogs.repoId, targetRepoId)
+        )
+      )
       .orderBy(asc(agentEventLogs.timestamp))
       .limit(500);
 
