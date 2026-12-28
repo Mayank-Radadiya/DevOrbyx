@@ -1,7 +1,8 @@
-import { useState } from "react";
 import { ContextSnapshots, type SnapshotView } from "@/components/runs/context-snapshots";
 import { RunEventFeed } from "@/components/runs/run-event-feed";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { RunEvent } from "@/lib/hooks/use-run-events";
+import styles from "./run-review-activity.module.css";
 
 /** Switches between activity and snapshots while the parent keeps the event stream alive. */
 export function RunReviewActivity({
@@ -17,42 +18,26 @@ export function RunReviewActivity({
   snapshots: SnapshotView[];
   repoFullName: string;
 }) {
-  const [detailTab, setDetailTab] = useState<"activity" | "snapshots">("activity");
   return (
-    <>
-      <div className="flex gap-1 border-b" role="tablist" aria-label="Run detail views">
-        {(
-          [
-            ["activity", "Live Activity"],
-            ["snapshots", "Context Snapshots"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={detailTab === key}
-            onClick={() => setDetailTab(key)}
-            className={`rounded-t-md px-3 py-1.5 text-sm font-medium ${
-              detailTab === key
-                ? "border-b-2 border-primary text-primary"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {detailTab === "activity" ? (
+    <Tabs defaultValue="activity" className="min-w-0">
+      <TabsList aria-label="Run detail views" className="w-full border-border">
+        <TabsTrigger value="activity">Live Activity</TabsTrigger>
+        <TabsTrigger value="snapshots">Context Snapshots</TabsTrigger>
+      </TabsList>
+      <TabsContent value="activity" className={styles.activity}>
+        <span className="sr-only" role="status">
+          {connected ? "Receiving live updates." : "Live updates inactive."}
+        </span>
         <RunEventFeed
           events={events}
           connected={connected}
           loading={loading}
           className="max-h-96"
         />
-      ) : (
+      </TabsContent>
+      <TabsContent value="snapshots" className={styles.snapshots}>
         <ContextSnapshots snapshots={snapshots} repoFullName={repoFullName} />
-      )}
-    </>
+      </TabsContent>
+    </Tabs>
   );
 }

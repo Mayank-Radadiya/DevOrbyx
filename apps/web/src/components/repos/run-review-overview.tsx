@@ -1,6 +1,7 @@
 import type { CostEstimate } from "@/lib/cost-estimator";
 import { X } from "lucide-react";
-import { RunStatusBadge } from "@/components/runs/run-status-badge";
+import { Badge } from "@/components/ui/badge";
+import { getRunStatusMeta } from "@/lib/runs/status-meta";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import type { RunDetail } from "./run-review-types";
 
@@ -16,15 +17,29 @@ export function RunReviewOverview({
   costEstimate: CostEstimate | null;
   remainingBudget: number | null;
 }) {
+  const { label, variant } = getRunStatusMeta(run.status);
+  const statusVariant =
+    run.status === "completed"
+      ? "success"
+      : run.status === "awaiting_approval"
+        ? "warning"
+        : variant;
+
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3">
-        <RunStatusBadge status={run.status} />
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 wrap-anywhere">
+        <Badge variant={statusVariant} className="h-auto max-w-full py-0.5 whitespace-normal">
+          {label}
+        </Badge>
         {run.modelName && (
-          <span className="text-muted-foreground text-xs font-mono">model: {run.modelName}</span>
+          <span className="min-w-0 font-mono text-xs text-muted-foreground">
+            model: {run.modelName}
+          </span>
         )}
         {run.branchName && (
-          <span className="text-muted-foreground text-xs font-mono">branch: {run.branchName}</span>
+          <span className="min-w-0 font-mono text-xs text-muted-foreground">
+            branch: {run.branchName}
+          </span>
         )}
         {run.prUrl && (
           <a
@@ -32,7 +47,7 @@ export function RunReviewOverview({
             target="_blank"
             rel="noreferrer"
             data-testid="run-pr-link"
-            className="text-xs font-mono text-primary underline-offset-2 hover:underline"
+            className="rounded-md font-mono text-xs text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             PR#{run.prNumber ?? "?"} ↗
           </a>
@@ -43,7 +58,7 @@ export function RunReviewOverview({
             target="_blank"
             rel="noreferrer"
             data-testid="run-preview-link"
-            className="text-xs font-mono text-primary underline-offset-2 hover:underline"
+            className="rounded-md font-mono text-xs text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             Preview: [click to test] ↗
           </a>
@@ -53,15 +68,15 @@ export function RunReviewOverview({
       {costEstimate && costEstimate.totalMaxUsd > 0 && (
         <div
           data-testid="run-cost-estimate"
-          className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border/60 bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+          className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-surface px-4 py-3 text-xs wrap-anywhere text-muted-foreground tabular-nums"
         >
-          <span className="font-mono">
+          <span className="font-medium text-foreground">
             Estimated cost: ${costEstimate.totalMinUsd.toFixed(2)} – $
             {costEstimate.totalMaxUsd.toFixed(2)}
           </span>
           <span className="font-mono">model: {costEstimate.model}</span>
           {run.totalCost && Number(run.totalCost) > 0 && (
-            <span className="font-mono" data-testid="run-total-cost">
+            <span data-testid="run-total-cost">
               spent so far: ${Number(run.totalCost).toFixed(4)}
             </span>
           )}
@@ -69,9 +84,7 @@ export function RunReviewOverview({
             <span
               data-testid="run-remaining-budget"
               className={
-                costEstimate.totalMaxUsd > remainingBudget
-                  ? "font-mono font-semibold text-destructive"
-                  : "font-mono"
+                costEstimate.totalMaxUsd > remainingBudget ? "font-semibold text-danger" : undefined
               }
             >
               remaining budget: ${remainingBudget.toFixed(2)}
@@ -85,7 +98,7 @@ export function RunReviewOverview({
         <Alert variant="destructive">
           <X className="size-4" />
           <AlertTitle>Plan rejected</AlertTitle>
-          <AlertDescription>{run.rejectionReason}</AlertDescription>
+          <AlertDescription className="wrap-anywhere">{run.rejectionReason}</AlertDescription>
         </Alert>
       )}
 
@@ -93,7 +106,7 @@ export function RunReviewOverview({
         <Alert variant="destructive">
           <X className="size-4" />
           <AlertTitle>Auto-rejected by Gate A</AlertTitle>
-          <AlertDescription>
+          <AlertDescription className="wrap-anywhere">
             <ul className="list-disc pl-4">
               {run.plan!.gateAViolations!.map((v, i) => (
                 <li key={i}>{v.message}</li>

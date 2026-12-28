@@ -1,7 +1,8 @@
 "use client";
 
 import { Check, Loader2, RefreshCw, X } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Alert } from "@/components/ui/alert";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { AiReviewSummary } from "@/components/repos/ai-review-summary";
@@ -74,24 +75,13 @@ export function RunReviewView({
   } = getRunReviewPermissions(userRole, status, run.issueId);
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       <RunReviewOverview
         run={run}
         autoRejected={autoRejected}
         costEstimate={costEstimate}
         remainingBudget={remainingBudget}
       />
-      <RunReviewActivity
-        events={events}
-        connected={connected}
-        loading={loading}
-        snapshots={snapshots}
-        repoFullName={repoFullName}
-      />
-      <RunReviewPlan plan={run.plan} />
-      <RunReviewTesting status={status} testResults={testResults} />
-      {/* Task 182: AI Review card sits below Testing; live refresh wins over initial. */}
-      <AiReviewSummary findings={run.preflightReview ?? preflightReview ?? null} />
       <RunReviewInterventions
         status={status}
         run={run}
@@ -100,125 +90,158 @@ export function RunReviewView({
         actions={actions}
       />
 
-      {awaiting && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Steer the plan</CardTitle>
-            <CardDescription>
-              Describe what to change; the agent regenerates the plan before you decide.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Textarea
-              value={steerInstruction}
-              onChange={(e) => setSteerInstruction(e.target.value)}
-              placeholder="e.g. Skip the database migration; keep changes inside src/services only."
-              maxLength={2000}
-              disabled={!canSteer || busy !== null}
-            />
-            <Button onClick={() => void steer()} disabled={!canSteer || busy !== null}>
-              {busy === "steer" ? (
-                <Loader2 className="size-4 animate-spin" />
+      <div className="grid min-w-0 items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="min-w-0 space-y-4">
+          <RunReviewPlan plan={run.plan} />
+          {canSubmitDecision && (
+            <form
+              action={decisionAction}
+              className="flex min-w-0 flex-wrap items-start gap-3"
+              data-testid="run-decision-form"
+            >
+              <div className="min-w-0 space-y-2">
+                <input type="hidden" name="action" value="approve" />
+                <Button type="submit" disabled={decisionPending}>
+                  {decisionPending ? (
+                    <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+                  ) : (
+                    <Check className="size-4" />
+                  )}
+                  <span>Approve plan</span>
+                </Button>
+                {decisionState?.action === "approve" && decisionState.error && (
+                  <Alert
+                    variant="destructive"
+                    data-testid="approve-error"
+                    className="max-w-xs wrap-anywhere"
+                  >
+                    {decisionState.error}
+                  </Alert>
+                )}
+              </div>
+              <div className="min-w-0 space-y-2">
+                <input type="hidden" name="action" value="reject" />
+                <input type="hidden" name="reason" value="" />
+                <Button type="submit" variant="outline" disabled={decisionPending}>
+                  {decisionPending ? (
+                    <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+                  ) : (
+                    <X className="size-4" />
+                  )}
+                  <span>Reject</span>
+                </Button>
+                {decisionState?.action === "reject" && decisionState.error && (
+                  <Alert
+                    variant="destructive"
+                    data-testid="reject-error"
+                    className="max-w-xs wrap-anywhere"
+                  >
+                    {decisionState.error}
+                  </Alert>
+                )}
+              </div>
+            </form>
+          )}
+
+          {awaiting && (
+            <Card>
+              <CardHeader className="p-4 sm:p-6">
+                <h2 className="text-base font-semibold">Steer the plan</h2>
+                <CardDescription className="max-w-prose">
+                  Describe what to change; the agent regenerates the plan before you decide.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 px-4 pb-4 sm:px-6 sm:pb-6">
+                <Textarea
+                  value={steerInstruction}
+                  onChange={(e) => setSteerInstruction(e.target.value)}
+                  aria-label="Steering instructions"
+                  placeholder="e.g. Skip the database migration; keep changes inside src/services only."
+                  maxLength={2000}
+                  disabled={!canSteer || busy !== null}
+                />
+                <Button
+                  variant="outline"
+                  className="h-auto min-h-9 max-w-full py-1.5 whitespace-normal text-start"
+                  onClick={() => void steer()}
+                  disabled={!canSteer || busy !== null}
+                >
+                  {busy === "steer" ? (
+                    <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+                  ) : (
+                    <RefreshCw className="size-4" />
+                  )}
+                  <span>Regenerate with steering</span>
+                </Button>
+              </CardContent>
+            </Card>
+          )}
+
+          {autoRejected && canParticipate && (
+            <Button onClick={() => void regenerate()} disabled={busy !== null}>
+              {busy === "regen" ? (
+                <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
               ) : (
                 <RefreshCw className="size-4" />
               )}
-              <span>Regenerate with steering</span>
+              <span>Regenerate Plan</span>
             </Button>
-          </CardContent>
-        </Card>
-      )}
-
-      {autoRejected && canParticipate && (
-        <Button onClick={() => void regenerate()} disabled={busy !== null}>
-          {busy === "regen" ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <RefreshCw className="size-4" />
           )}
-          <span>Regenerate Plan</span>
-        </Button>
-      )}
 
-      {status === "test_failed" && canDecide && (
-        <Button onClick={() => void retryTests()} disabled={busy !== null}>
-          {busy === "retry" ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <RefreshCw className="size-4" />
-          )}
-          <span>Retry tests</span>
-        </Button>
-      )}
-
-      {canRerun && !awaiting && !autoRejected && (
-        <Button variant="outline" onClick={() => void rerun()} disabled={busy !== null}>
-          {busy === "rerun" ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : (
-            <RefreshCw className="size-4" />
-          )}
-          <span>Rerun from issue</span>
-        </Button>
-      )}
-
-      {canSubmitDecision && (
-        <form
-          action={decisionAction}
-          className="flex flex-wrap items-start gap-3"
-          data-testid="run-decision-form"
-        >
-          <div className="space-y-1">
-            <input type="hidden" name="action" value="approve" />
-            <Button type="submit" disabled={decisionPending}>
-              {decisionPending ? (
-                <Loader2 className="size-4 animate-spin" />
+          {status === "test_failed" && canDecide && (
+            <Button onClick={() => void retryTests()} disabled={busy !== null}>
+              {busy === "retry" ? (
+                <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
               ) : (
-                <Check className="size-4" />
+                <RefreshCw className="size-4" />
               )}
-              <span>Approve plan</span>
+              <span>Retry tests</span>
             </Button>
-            {decisionState?.action === "approve" && decisionState.error && (
-              <p data-testid="approve-error" className="max-w-xs text-xs text-destructive">
-                {decisionState.error}
-              </p>
-            )}
-          </div>
-          <div className="space-y-1">
-            <input type="hidden" name="action" value="reject" />
-            <input type="hidden" name="reason" value="" />
-            <Button type="submit" variant="outline" disabled={decisionPending}>
-              {decisionPending ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                <X className="size-4" />
-              )}
-              <span>Reject</span>
-            </Button>
-            {decisionState?.action === "reject" && decisionState.error && (
-              <p data-testid="reject-error" className="max-w-xs text-xs text-destructive">
-                {decisionState.error}
-              </p>
-            )}
-          </div>
-        </form>
-      )}
+          )}
 
-      {(run.planEditHistory?.length ?? 0) > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Edit history</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {run.planEditHistory!.map((h, i) => (
-              <p key={i} className="text-muted-foreground text-xs">
-                <span className="font-mono">{new Date(h.timestamp).toLocaleString()}</span>
-                {h.editorUserId ? ` — ${h.editorUserId.slice(0, 8)}` : ""}
-                {h.comment ? ` — ${h.comment}` : ""}
-              </p>
-            ))}
-          </CardContent>
-        </Card>
-      )}
+          {canRerun && !awaiting && !autoRejected && (
+            <Button variant="outline" onClick={() => void rerun()} disabled={busy !== null}>
+              {busy === "rerun" ? (
+                <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+              ) : (
+                <RefreshCw className="size-4" />
+              )}
+              <span>Rerun from issue</span>
+            </Button>
+          )}
+
+          {(run.planEditHistory?.length ?? 0) > 0 && (
+            <Card>
+              <CardHeader className="p-4 sm:p-6">
+                <h2 className="text-base font-semibold">Edit history</h2>
+              </CardHeader>
+              <CardContent className="space-y-2 px-4 pb-4 sm:px-6 sm:pb-6">
+                {run.planEditHistory!.map((h, i) => (
+                  <p key={i} className="text-xs wrap-anywhere text-muted-foreground">
+                    <span className="font-mono tabular-nums">
+                      {new Date(h.timestamp).toLocaleString()}
+                    </span>
+                    {h.editorUserId ? ` — ${h.editorUserId.slice(0, 8)}` : ""}
+                    {h.comment ? ` — ${h.comment}` : ""}
+                  </p>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+        </div>
+        <div className="min-w-0 space-y-6 wrap-anywhere">
+          <RunReviewActivity
+            events={events}
+            connected={connected}
+            loading={loading}
+            snapshots={snapshots}
+            repoFullName={repoFullName}
+          />
+          <RunReviewTesting status={status} testResults={testResults} />
+          {/* Task 182: AI Review card sits below Testing; live refresh wins over initial. */}
+          <AiReviewSummary findings={run.preflightReview ?? preflightReview ?? null} />
+        </div>
+      </div>
     </div>
   );
 }

@@ -45,27 +45,22 @@ export function RunReviewInterventions({
   return (
     <>
       {status === "paused_awaiting_clarification" && (
-        <Alert
-          data-testid="clarification-alert"
-          className="border-amber-500/50 bg-amber-500/10 dark:bg-amber-950/20"
-        >
-          <HelpCircle className="size-4 text-amber-500" />
-          <AlertTitle className="text-base font-semibold text-amber-700 dark:text-amber-400">
-            Agent Needs Clarification
-          </AlertTitle>
-          <AlertDescription className="mt-2 space-y-4">
-            <div className="rounded-md border border-amber-500/20 bg-background/80 p-3 font-medium text-foreground text-sm">
+        <Alert variant="warning" data-testid="clarification-alert">
+          <HelpCircle aria-hidden="true" className="size-4" />
+          <AlertTitle className="text-base font-semibold">Agent Needs Clarification</AlertTitle>
+          <AlertDescription className="mt-2 min-w-0 space-y-4">
+            <div className="rounded-lg border border-border bg-background p-3 text-sm font-medium wrap-anywhere text-foreground">
               {run.rejectionReason || "The agent paused execution and requested clarification."}
             </div>
             <div className="space-y-3">
               <Textarea
                 value={clarificationAnswer}
                 onChange={(e) => setClarificationAnswer(e.target.value)}
+                aria-label="Clarification answer"
                 placeholder="Provide clarification to resume execution…"
                 disabled={!canAnswer || busy !== null}
                 rows={3}
                 data-testid="clarification-answer-input"
-                className="bg-background"
               />
               <div className="flex justify-end">
                 <Button
@@ -75,7 +70,10 @@ export function RunReviewInterventions({
                 >
                   {busy === "answer" ? (
                     <>
-                      <Loader2 className="mr-2 size-4 animate-spin" />
+                      <Loader2
+                        aria-hidden="true"
+                        className="mr-2 size-4 motion-safe:animate-spin"
+                      />
                       Submitting…
                     </>
                   ) : (
@@ -91,12 +89,12 @@ export function RunReviewInterventions({
       {status === "paused_budget_exceeded" && (
         <Alert variant="destructive">
           <AlertTitle>Run paused — budget cap exceeded</AlertTitle>
-          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-foreground">
             <span>Spending hit the configured cap. Resume to continue this run.</span>
             {canDecide && (
               <Button size="sm" onClick={() => void resumeBudget()} disabled={busy !== null}>
                 {busy === "resume-budget" ? (
-                  <Loader2 className="size-4 animate-spin" />
+                  <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
                 ) : (
                   "Resume budget"
                 )}
@@ -109,7 +107,7 @@ export function RunReviewInterventions({
       {status === "paused_conflict_handoff" && (
         <Alert variant="destructive" data-testid="run-conflict-alert">
           <AlertTitle>Merge conflict — your move</AlertTitle>
-          <AlertDescription className="space-y-2">
+          <AlertDescription className="min-w-0 space-y-3 wrap-anywhere text-foreground">
             <span>
               Auto-rebase could not merge the base into {run.branchName}. Resolve locally, then mark
               resolved.
@@ -121,16 +119,21 @@ export function RunReviewInterventions({
                 ))}
               </ul>
             )}
-            <pre className="overflow-auto whitespace-pre-wrap rounded bg-muted/50 p-2 font-mono text-[11px]">
+            <pre
+              role="region"
+              tabIndex={0}
+              aria-label="Git conflict instructions"
+              className="max-w-full overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
               {`git fetch origin
 git checkout ${run.branchName ?? "<ai-branch>"}
 git merge origin/main  # resolve conflicts, then git push`}
             </pre>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               {canDecide && (
                 <Button size="sm" onClick={() => void markResolved()} disabled={busy !== null}>
                   {busy === "resolve-conflict" ? (
-                    <Loader2 className="size-4 animate-spin" />
+                    <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
                   ) : (
                     "Mark resolved"
                   )}
@@ -164,7 +167,12 @@ git merge origin/main  # resolve conflicts, then git push`}
           <X className="size-4" />
           <AlertTitle>Tests failed</AlertTitle>
           <AlertDescription>
-            <pre className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-xs">
+            <pre
+              role="region"
+              tabIndex={0}
+              aria-label="Test failure output"
+              className="max-h-64 max-w-full overflow-auto rounded-lg border border-border bg-background p-3 font-mono text-xs text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
               {run.rejectionReason}
             </pre>
           </AlertDescription>
