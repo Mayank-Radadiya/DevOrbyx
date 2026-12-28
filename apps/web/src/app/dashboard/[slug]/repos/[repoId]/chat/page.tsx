@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { Building2, BrainCircuit, ChevronRight, MessagesSquare } from "lucide-react";
+import { BrainCircuit, ChevronRight } from "lucide-react";
 import { db, orgs, orgMemberships, repos } from "@/db";
 import { getServerSession } from "@/lib/auth";
+import { EmptyState } from "@/components/ui/empty-state";
 import { NewChatButton } from "@/components/repos/new-chat-button";
 
 export const dynamic = "force-dynamic";
@@ -72,39 +73,34 @@ export default async function RepoChatPage({ params }: RepoChatPageProps) {
   }
 
   return (
-    <div className="flex h-full min-h-screen flex-col bg-background">
-      <div className="border-border/60 flex items-center gap-2 border-b px-4 py-2.5 text-muted-foreground text-sm">
-        <Link
-          href={`/dashboard/${org.slug}`}
-          className="hover:text-foreground flex items-center gap-1.5 transition-colors"
+    <div className="mx-auto flex min-h-[min(36rem,70dvh)] w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
+      <header className="space-y-2">
+        <nav
+          aria-label="Repository"
+          className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"
         >
-          <Building2 className="size-4" />
-          <span>{org.name}</span>
-        </Link>
-        <ChevronRight className="text-muted-foreground/60 size-3.5" />
-        <span className="font-mono">{repo.fullName}</span>
-      </div>
+          <Link
+            href={`/dashboard/${org.slug}`}
+            className="min-w-0 shrink-0 max-w-1/2 truncate rounded-md hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            {org.name}
+          </Link>
+          <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
+          <span className="min-w-0 wrap-anywhere">{repo.fullName}</span>
+        </nav>
+        <h1 className="text-2xl font-semibold tracking-tight">Project Brain</h1>
+      </header>
 
-      <div className="flex flex-1 items-center justify-center p-6">
-        <div className="border-border/60 bg-card/60 shadow-xs w-full max-w-md space-y-4 rounded-2xl border p-8 text-center backdrop-blur-xs">
-          <div className="bg-primary/10 text-primary border-primary/20 mx-auto flex size-14 items-center justify-center rounded-2xl border shadow-xs">
-            <BrainCircuit className="size-7" />
-          </div>
-          <div className="space-y-1.5">
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">
-              {repo.fullName || "Chat"}
-            </h1>
-            <p className="text-muted-foreground text-sm leading-relaxed">
-              Start a conversation grounded in this repository&apos;s indexed codebase — or pick up
-              a previous chat from the sidebar.
-            </p>
-          </div>
-          <div className="text-muted-foreground/70 flex items-center justify-center gap-1.5 text-[11px]">
-            <MessagesSquare className="size-3.5" />
-            <span>Every conversation is saved to your chat history</span>
-          </div>
-          <NewChatButton orgId={org.id} repoId={repo.id} size="default" className="w-full" />
+      <div className="flex flex-1 flex-col items-center justify-center rounded-[var(--radius-panel)] border border-border bg-surface px-4 py-8">
+        <div className="flex size-12 items-center justify-center rounded-[var(--radius-panel)] border border-border bg-background text-muted-foreground">
+          <BrainCircuit aria-hidden="true" className="size-6" />
         </div>
+        <EmptyState
+          className="max-w-md px-0 pt-4 pb-0"
+          title="Start a conversation"
+          description="Ask about this repository’s indexed code or pick up a previous conversation from chat history."
+          action={<NewChatButton orgId={org.id} repoId={repo.id} size="default" />}
+        />
       </div>
     </div>
   );

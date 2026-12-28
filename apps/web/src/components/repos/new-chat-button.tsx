@@ -52,9 +52,9 @@ export function NewChatButton({
       aria-label="Start new chat"
     >
       {pending ? (
-        <Loader2 className="size-3.5 animate-spin" aria-hidden />
+        <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
       ) : (
-        <Plus className="size-3.5" aria-hidden />
+        <Plus className="size-3.5" aria-hidden="true" />
       )}
       <span>{pending ? "Starting…" : "New chat"}</span>
     </Button>

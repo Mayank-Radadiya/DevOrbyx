@@ -15,7 +15,7 @@ interface ChatLayoutProps {
 }
 
 /**
- * Chat shell: session sidebar (hidden below md) beside the active chat pane.
+ * Chat shell: stacks history above the conversation on narrow screens.
  * Auth is enforced per page — the layout only resolves the sidebar's org scope.
  */
 export default async function ChatLayout({ children, params }: ChatLayoutProps) {
@@ -28,9 +28,9 @@ export default async function ChatLayout({ children, params }: ChatLayoutProps) 
   }
 
   return (
-    <div className="flex h-full">
+    <div className="flex min-w-0 flex-col bg-background md:flex-row">
       <SessionSidebar orgId={org.id} repoId={repoId} />
-      <div className="flex-1 min-w-0">{children}</div>
+      <div className="min-w-0 flex-1">{children}</div>
     </div>
   );
 }

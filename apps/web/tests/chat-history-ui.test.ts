@@ -93,14 +93,16 @@ describe("Task: persistent chat history UI (sidebar + sessions)", () => {
       expect(html).toContain("Chats");
     });
 
-    it("is hidden below the md breakpoint", () => {
+    it("keeps chat history available in the mobile stack and desktop sidebar", () => {
       mockNavigation();
       const html = renderToString(
         React.createElement(SessionSidebar, { orgId: "org-1", repoId: "repo-1" })
       );
 
-      expect(html).toContain("hidden");
-      expect(html).toContain("md:flex");
+      expect(html).toContain('aria-label="Chat history"');
+      expect(html).toContain("flex min-w-0 flex-col");
+      expect(html).toContain("md:w-48");
+      expect(html).toContain("motion-reduce:animate-none");
     });
   });
 
@@ -114,9 +116,10 @@ describe("Task: persistent chat history UI (sidebar + sessions)", () => {
         path.join(import.meta.dir, "..", "src/app/dashboard/[slug]/repos/[repoId]/chat/layout.tsx"),
         "utf8"
       );
-      expect(src).toContain('className="flex h-full"');
+      expect(src).toContain("flex-col bg-background md:flex-row");
+      expect(src).not.toMatch(/<main\b/);
       expect(src).toContain("<SessionSidebar");
-      expect(src).toContain('className="flex-1 min-w-0"');
+      expect(src).toContain('className="min-w-0 flex-1"');
     });
 
     it("exports the session page with ownership-scoped rendering", async () => {
@@ -135,6 +138,7 @@ describe("Task: persistent chat history UI (sidebar + sessions)", () => {
       expect(src).toContain("initialMessages");
       expect(src).toContain("sessionId={sessionId}");
       expect(src).toContain("notFound()");
+      expect(src).not.toMatch(/<main\b/);
     });
 
     it("keeps the welcome page free of any direct chat input", async () => {
@@ -146,6 +150,8 @@ describe("Task: persistent chat history UI (sidebar + sessions)", () => {
       );
       expect(src).toContain("<NewChatButton");
       expect(src).not.toContain("<RepoChatView");
+      expect(src.match(/<h1\b/g)).toHaveLength(1);
+      expect(src).not.toMatch(/<main\b/);
     });
 
     it("scopes chat streaming to the session via the request body", async () => {
