@@ -71,7 +71,9 @@ describe("Task 164: Slack OAuth routes", () => {
   describe("GET /api/slack/oauth/callback — state verification", () => {
     it("rejects a tampered state with 400 before any Slack/DB call", async () => {
       const valid = await signSlackState({ orgId: testOrgId, userId: testUserId });
-      const tampered = valid.slice(0, -1) + (valid.endsWith("a") ? "b" : "a");
+      const [header, payload, signature] = valid.split(".");
+      const alteredSignature = (signature.startsWith("a") ? "b" : "a") + signature.slice(1);
+      const tampered = `${header}.${payload}.${alteredSignature}`;
       const fetchSpy = spyOn(globalThis, "fetch");
 
       try {
