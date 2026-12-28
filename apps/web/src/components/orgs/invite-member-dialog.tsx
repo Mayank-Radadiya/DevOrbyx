@@ -28,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -83,13 +84,10 @@ export function InviteRoleSelect({
 
 function ErrorBanner({ message }: { message: string }) {
   return (
-    <div
-      role="alert"
-      className="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-destructive text-sm"
-    >
-      <AlertCircle className="mt-0.5 size-4 shrink-0" />
-      <p className="leading-tight">{message}</p>
-    </div>
+    <Alert variant="destructive">
+      <AlertCircle aria-hidden="true" />
+      <AlertDescription>{message}</AlertDescription>
+    </Alert>
   );
 }
 
@@ -167,10 +165,7 @@ function EmailInviteForm({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
       <DialogHeader>
-        <DialogTitle className="flex items-center gap-2">
-          <UserPlus className="size-5 text-primary" />
-          Invite Member
-        </DialogTitle>
+        <DialogTitle>Invite Member</DialogTitle>
         <DialogDescription>Send an email invitation to join this organization.</DialogDescription>
       </DialogHeader>
       {errorMessage && <ErrorBanner message={errorMessage} />}
@@ -192,7 +187,7 @@ function EmailInviteForm({
             {...register("email")}
           />
           {errors.email && (
-            <p id="invite-email-error" className="text-destructive text-xs font-medium">
+            <p id="invite-email-error" className="text-danger text-sm font-medium">
               {errors.email.message}
             </p>
           )}
@@ -211,7 +206,7 @@ function EmailInviteForm({
             onValueChange={(v) => setValue("role", v as OrgRole, { shouldValidate: true })}
           />
           {errors.role && (
-            <p id="invite-role-error" className="text-destructive text-xs font-medium">
+            <p id="invite-role-error" className="text-danger text-sm font-medium">
               {errors.role.message}
             </p>
           )}
@@ -263,12 +258,12 @@ export function InviteMemberDialog({
             disabled={disabled}
             data-testid="invite-member-button"
           >
-            <UserPlus className="size-4" />
+            <UserPlus aria-hidden="true" className="size-4" />
             <span>Invite Member</span>
           </Button>
         }
       />
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="motion-reduce:transition-none sm:max-w-md">
         <EmailInviteForm orgId={orgId} currentUserRole={currentUserRole} onCreated={onCreated} />
       </DialogContent>
     </Dialog>

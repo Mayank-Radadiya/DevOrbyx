@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, MessageSquare } from "lucide-react";
 import type { OrgRole } from "@/db";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -108,18 +109,15 @@ export function SlackIntegrationCard({
   }
 
   return (
-    <Card className="border-border/80 shadow-sm" data-slot="slack-integration-card">
+    <Card className="border-border" data-slot="slack-integration-card">
       <CardHeader className="pb-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <MessageSquare className="size-5 text-foreground" />
             <CardTitle className="text-lg font-semibold">Slack Integration</CardTitle>
           </div>
           {isConnected ? (
-            <Badge
-              variant="outline"
-              className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-medium flex items-center gap-1"
-            >
+            <Badge variant="success">
               <CheckCircle2 className="size-3" />
               Connected
             </Badge>
@@ -136,7 +134,7 @@ export function SlackIntegrationCard({
       </CardHeader>
       <CardContent>
         {isConnected && installation ? (
-          <div className="flex flex-col gap-4 rounded-lg border border-border/60 bg-muted/20 p-4">
+          <div className="flex flex-col gap-4 rounded-lg border border-border bg-background p-4">
             <div className="space-y-1">
               <p className="text-sm font-medium text-foreground">
                 Connected workspace: {installation.teamName}
@@ -153,7 +151,7 @@ export function SlackIntegrationCard({
                     onValueChange={saveChannel}
                     disabled={loadingChannels || saving}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="Default Slack channel">
                       <SelectValue
                         placeholder={loadingChannels ? "Loading channels…" : "Pick a channel"}
                       />
@@ -178,10 +176,14 @@ export function SlackIntegrationCard({
                 can change Slack settings.
               </p>
             )}
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
           </div>
         ) : canManage ? (
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border/60 bg-muted/20 p-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border bg-background p-4">
             <div className="space-y-1">
               <p className="text-sm font-medium text-foreground">Connect your Slack workspace</p>
               <p className="text-xs text-muted-foreground">
@@ -195,7 +197,7 @@ export function SlackIntegrationCard({
             </Button>
           </div>
         ) : (
-          <div className="rounded-lg border border-border/60 bg-muted/30 p-4 text-sm text-muted-foreground">
+          <div className="rounded-lg border border-border bg-background p-4 text-sm text-muted-foreground">
             Slack is not connected. Contact an org owner.
           </div>
         )}
