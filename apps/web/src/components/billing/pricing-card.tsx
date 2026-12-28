@@ -15,6 +15,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { PLANS, type PlanPricing, type PlanTier } from "@/lib/billing/plans";
+import { useHydrated } from "@/lib/hooks/use-hydrated";
 import { cn } from "@/lib/utils";
 
 const BILLING_ERROR_TOAST = {
@@ -30,7 +31,9 @@ interface PricingCardProps {
   isOwner: boolean;
 }
 
+/** Displays a plan and enables checkout for eligible owners once the button is interactive. */
 export function PricingCard({ plan, currentPlan, orgId, isOwner }: PricingCardProps) {
+  const isHydrated = useHydrated();
   const [isLoading, setIsLoading] = useState(false);
   const isCurrentPlan = currentPlan === plan.id;
   const canUpgrade =
@@ -104,7 +107,7 @@ export function PricingCard({ plan, currentPlan, orgId, isOwner }: PricingCardPr
       </CardContent>
       <CardFooter>
         {canUpgrade ? (
-          <Button onClick={handleUpgrade} disabled={isLoading} className="w-full">
+          <Button onClick={handleUpgrade} disabled={!isHydrated || isLoading} className="w-full">
             {isLoading ? (
               <>
                 <Spinner className="size-4" />

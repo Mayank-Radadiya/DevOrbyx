@@ -17,7 +17,7 @@ interface SeedUser {
 }
 
 const SEED_USERS: SeedUser[] = [
-  // No orgs → /dashboard must redirect to the create-organization flow.
+  // No orgs → /dashboard must redirect to the self-serve onboarding wizard.
   {
     email: "e2e-onboard@devorbit.test",
     username: "e2e-onboard",
@@ -60,16 +60,19 @@ async function recreateDatabase(adminUrl: string, dbName: string) {
   }
 }
 
-async function seed(databaseUrl: string, secret: string) {
+async function seed(databaseUrl: string, secret: string, legalVersion: string) {
   const sql = postgres(databaseUrl, { max: 1, prepare: false });
   try {
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const acceptedAt = new Date();
+    const expiresAt = new Date(acceptedAt.getTime() + 30 * 24 * 60 * 60 * 1000);
     let githubId = 990_001;
 
     for (const user of SEED_USERS) {
       const [row] = await sql<{ id: string }[]>`
-        INSERT INTO users (github_id, github_username, email)
-        VALUES (${String(githubId++)}, ${user.username}, ${user.email})
+        INSERT INTO users (
+          github_id, github_username, email, tos_accepted_at, privacy_accepted_at, legal_document_version
+        )
+        VALUES (${String(githubId++)}, ${user.username}, ${user.email}, ${acceptedAt}, ${acceptedAt}, ${legalVersion})
         RETURNING id`;
 
       await sql`
@@ -292,5 +295,9 @@ setup("seed ephemeral database and auth storage states", async () => {
   if (migrateResult.status !== 0)
     throw new Error(`Migrations failed (exit ${migrateResult.status})`);
 
-  await seed(databaseUrl, env.BETTER_AUTH_SECRET || env.AUTH_SECRET || "");
+  await seed(
+    databaseUrl,
+    env.BETTER_AUTH_SECRET || env.AUTH_SECRET || "",
+    env.NEXT_PUBLIC_CURRENT_LEGAL_VERSION
+  );
 });

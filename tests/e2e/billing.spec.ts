@@ -36,6 +36,7 @@ test.describe("billing (free plan org)", () => {
     await page.getByRole("button", { name: "Upgrade to Pro" }).click();
 
     await expect(page).toHaveURL(MOCK_CHECKOUT_URL);
+    await expect(page.getByText("Mock Checkout", { exact: true })).toBeVisible();
   });
 
   test("free-plan org sees the SSO enterprise paywall", async ({ page }) => {
