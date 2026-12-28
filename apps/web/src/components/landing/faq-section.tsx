@@ -1,8 +1,5 @@
-"use client";
-
-import { motion } from "motion/react";
+import { Minus, Plus } from "lucide-react";
 import { SectionHeader } from "@/components/landing/section-header";
-import { useSectionEnter } from "@/lib/hooks/use-section-enter";
 
 const FAQS = [
   {
@@ -27,53 +24,37 @@ const FAQS = [
   },
 ];
 
+/** Keeps each answer independently expandable through native disclosure controls. */
 export function FaqSection() {
-  // One owner for the whole section. The old version ran a `Reveal` on the
-  // header and another per FAQ row, which fought each other on the way in.
-  const { ref: sectionRef, enter } = useSectionEnter<HTMLElement>("dense");
-
   return (
-    <section ref={sectionRef} id="faq" className="scroll-mt-28 bg-ink py-24 lg:py-32">
-      {/*
-        A 4xl measure, not 3xl. The reading column was fine; the drop from 7xl
-        to 3xl between two full-width sections is what read as a mistake.
-      */}
+    <section id="faq" className="scroll-mt-28 bg-bg py-12 lg:py-16">
       <div className="mx-auto max-w-4xl px-6 lg:px-12">
-        <motion.div {...enter(0)}>
-          <SectionHeader
-            eyebrow="FAQ"
-            title={
-              <>
-                Questions,{" "}
-                <span className="font-serif font-normal italic text-white/70">answered.</span>
-              </>
-            }
-          />
-        </motion.div>
-
-        {/*
-          A ledger, not a stack of five identical rounded boxes. Height animates
-          via `::details-content` in globals.css, and the indicator morphs
-          plus → minus via the `.faq-toggle` pseudo bars.
-        */}
-        <motion.div
-          {...enter(1)}
-          className="mt-12 grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.06]"
-        >
-          {FAQS.map((faq, i) => (
-            <motion.details
-              key={faq.q}
-              {...enter(2 + i)}
-              className="faq-item group bg-ink transition-colors duration-500 ease-out hover:bg-white/[0.03] open:bg-white/[0.02]"
-            >
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-6 px-6 py-5 text-body font-medium text-white focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-amber-200 [&::-webkit-details-marker]:hidden">
+        <SectionHeader
+          eyebrow="FAQ"
+          title={
+            <>
+              Questions,{" "}
+              <span className="font-serif font-normal text-text-muted italic">answered.</span>
+            </>
+          }
+        />
+        <div className="mt-6 divide-y divide-border border-y border-border">
+          {FAQS.map((faq) => (
+            <details key={faq.q} className="group open:bg-surface">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-md px-4 py-4 text-base font-medium text-text hover:bg-surface focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">
                 {faq.q}
-                <span className="faq-toggle text-white/40 transition-colors duration-500 ease-out group-open:text-signal-amber" />
+                <Plus aria-hidden className="size-4 shrink-0 text-text-muted group-open:hidden" />
+                <Minus
+                  aria-hidden
+                  className="hidden size-4 shrink-0 text-text-muted group-open:block"
+                />
               </summary>
-              <div className="px-6 pb-6 text-body leading-relaxed text-white/50">{faq.a}</div>
-            </motion.details>
+              <p className="max-w-[65ch] px-4 pb-4 text-ui leading-relaxed text-text-muted">
+                {faq.a}
+              </p>
+            </details>
           ))}
-        </motion.div>
+        </div>
       </div>
     </section>
   );

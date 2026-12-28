@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
-import { ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
+import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -24,12 +24,14 @@ interface WaitlistFormProps {
   compact?: boolean;
 }
 
+/** Submits an email to the waitlist and reports its validation and request state. */
 export function WaitlistForm({
   source = "hero_banner",
   className,
   inputClassName,
   compact = false,
 }: WaitlistFormProps) {
+  const emailErrorId = useId();
   const [done, setDone] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -66,68 +68,65 @@ export function WaitlistForm({
     }
   };
 
-  if (done) {
-    return (
-      <p
-        data-testid="waitlist-success"
-        className={cn("flex items-center gap-2 text-sm", className)}
-      >
-        <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />
-        {WAITLIST_SUCCESS_MESSAGE}
-      </p>
-    );
-  }
-
   return (
-    <form
-      data-testid="waitlist-form"
-      onSubmit={handleSubmit(onSubmit)}
-      className={cn("w-full max-w-md", className)}
-      noValidate
-    >
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Input
-          type="email"
-          placeholder="you@company.com"
-          autoComplete="email"
-          disabled={isSubmitting}
-          aria-invalid={Boolean(errors.email)}
-          className={cn(compact ? "h-9" : "h-11", "flex-1", inputClassName)}
-          {...register("email")}
-        />
-        <Button
-          type="submit"
-          disabled={isSubmitting}
-          className={cn(compact ? "size-9 shrink-0 rounded-full" : "h-11 gap-1.5 px-5")}
-        >
-          {isSubmitting ? (
-            <Loader2 className="size-4 animate-spin" />
-          ) : compact ? (
-            <>
-              <span className="sr-only">Join waitlist</span>
-              <ArrowRight className="size-4" aria-hidden />
-            </>
-          ) : (
-            <>
-              Join waitlist
-              <ArrowRight className="size-4" />
-            </>
+    <div className={cn("w-full max-w-md", className)}>
+      {!done && (
+        <form data-testid="waitlist-form" onSubmit={handleSubmit(onSubmit)} noValidate>
+          <div className={cn("flex gap-2", !compact && "flex-col sm:flex-row")}>
+            <Input
+              type="email"
+              size="lg"
+              aria-label="Email address"
+              placeholder="you@company.com"
+              autoComplete="email"
+              disabled={isSubmitting}
+              aria-invalid={Boolean(errors.email)}
+              aria-describedby={errors.email ? emailErrorId : undefined}
+              className={cn("min-h-11 min-w-0 flex-1 items-center", inputClassName)}
+              {...register("email")}
+            />
+            <Button
+              type="submit"
+              size={compact ? "icon-xl" : "lg"}
+              loading={isSubmitting}
+              className="min-h-11 text-ui"
+            >
+              <span className={compact ? "sr-only" : undefined}>Join waitlist</span>
+              <ArrowRight aria-hidden className="size-4" />
+            </Button>
+          </div>
+          {/* Honeypot stays in the submission payload and out of the tab order. */}
+          <input
+            type="text"
+            tabIndex={-1}
+            autoComplete="off"
+            aria-hidden="true"
+            className="absolute! h-px w-px overflow-hidden opacity-0"
+            {...register("website")}
+          />
+          {errors.email && (
+            <p id={emailErrorId} role="alert" className="mt-2 text-caption font-medium text-danger">
+              {errors.email.message}
+            </p>
           )}
-        </Button>
-      </div>
-      {/* Honeypot: visually hidden from humans, traps bots */}
-      <input
-        type="text"
-        tabIndex={-1}
-        autoComplete="off"
-        aria-hidden="true"
-        className="absolute! h-px w-px overflow-hidden opacity-0"
-        {...register("website")}
-      />
-      {errors.email && (
-        <p className="mt-1.5 text-xs font-medium text-red-500">{errors.email.message}</p>
+          {serverError && (
+            <p role="alert" className="mt-2 text-caption font-medium text-danger">
+              {serverError}
+            </p>
+          )}
+        </form>
       )}
-      {serverError && <p className="mt-1.5 text-xs font-medium text-red-500">{serverError}</p>}
-    </form>
+      <div role="status">
+        {done && (
+          <p
+            data-testid="waitlist-success"
+            className="flex min-h-11 items-center gap-2 text-ui text-success"
+          >
+            <CheckCircle2 aria-hidden className="size-4 shrink-0" />
+            {WAITLIST_SUCCESS_MESSAGE}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }

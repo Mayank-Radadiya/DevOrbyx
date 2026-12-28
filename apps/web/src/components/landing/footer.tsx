@@ -1,13 +1,7 @@
 import Link from "next/link";
 
 const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || "https://docs.devorbit.com";
-
-// The hero's focus ring, verbatim. Ten links in here; hoisted so they cannot
-// drift apart from each other or from the sections above.
-const RING =
-  "focus-visible:ring-2 focus-visible:ring-amber-200 focus-visible:ring-offset-2 focus-visible:ring-offset-ink";
-const HOVER = "transition-colors duration-500 ease-out";
-const LABEL = "font-mono text-[11px] uppercase tracking-[0.15em] text-white/40";
+const LINK_CLASS = "w-fit rounded-md underline-offset-4 hover:text-text hover:underline";
 
 const COLUMNS = [
   {
@@ -35,43 +29,30 @@ const SOCIAL = [
   { text: "Twitter", href: "https://twitter.com" },
 ];
 
+/** Collects the landing page's navigation, legal, and social links. */
 export function Footer() {
   return (
-    <footer className="relative overflow-hidden border-t border-white/[0.06] bg-ink">
-      {/* Ember spill from the CTA above, so the page does not end on a hard
-          edge. Same device as the hero, no new vocabulary. */}
-      <div className="hero-ember pointer-events-none absolute inset-0 opacity-60" />
-      <div className="signin-noise pointer-events-none absolute inset-0" />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-signal-amber/25 to-transparent" />
-
-      <div className="relative mx-auto max-w-7xl px-6 lg:px-12">
-        <div className="grid gap-10 py-14 md:grid-cols-3">
+    <footer className="border-t border-border bg-surface text-text">
+      <div className="mx-auto max-w-7xl px-6 lg:px-12">
+        <div className="grid gap-8 py-12 sm:grid-cols-[2fr_1fr_1fr]">
           <div>
-            <p className="text-[17px] font-semibold tracking-tight text-white">
-              Dev
-              <span className="font-serif font-normal italic text-white/70">Orbyx</span>
+            <p className="text-base font-semibold tracking-tight">
+              Dev<span className="font-serif font-normal text-text-muted italic">Orbyx</span>
             </p>
-            <p className="mt-3 max-w-xs text-sm leading-relaxed text-white/50">
+            <p className="mt-3 max-w-xs text-ui leading-relaxed text-text-muted">
               Governance plane for AI coding agents. Give agents a role. Not the keys.
             </p>
-            <p className={`mt-4 flex items-center gap-2 ${LABEL} normal-case`}>
-              <span className="relative flex size-1.5">
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-signal-emerald opacity-60" />
-                <span className="relative inline-flex size-1.5 rounded-full bg-signal-emerald" />
-              </span>
+            <p className="mt-4 flex items-center gap-2 text-caption text-success">
+              <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-success" />
               all systems operational
             </p>
           </div>
 
           {COLUMNS.map((column) => (
-            <div key={column.label} className="flex flex-col gap-2 text-sm text-white/60">
-              <span className={LABEL}>{column.label}</span>
+            <div key={column.label} className="flex flex-col gap-2 text-ui text-text-muted">
+              <p className="font-medium text-text">{column.label}</p>
               {column.links.map((link) => (
-                <Link
-                  key={link.text}
-                  href={link.href}
-                  className={`rounded-sm hover:text-white focus-visible:outline-none ${RING} ${HOVER}`}
-                >
+                <Link key={link.text} href={link.href} className={LINK_CLASS}>
                   {link.text}
                 </Link>
               ))}
@@ -79,17 +60,11 @@ export function Footer() {
           ))}
         </div>
 
-        <div className="flex flex-col items-center justify-between gap-4 border-t border-white/5 py-6 sm:flex-row">
-          <p className="font-mono text-[11px] text-white/30">
-            © {new Date().getFullYear()} DevOrbyx. All rights reserved.
-          </p>
-          <div className="flex items-center gap-4">
+        <div className="flex flex-col justify-between gap-3 border-t border-border py-6 text-caption text-text-muted sm:flex-row">
+          <p>© {new Date().getFullYear()} DevOrbyx. All rights reserved.</p>
+          <div className="flex gap-4">
             {SOCIAL.map((link) => (
-              <Link
-                key={link.text}
-                href={link.href}
-                className={`rounded-sm text-sm text-white/30 hover:text-white/60 focus-visible:outline-none ${RING} ${HOVER}`}
-              >
+              <Link key={link.text} href={link.href} className={LINK_CLASS}>
                 {link.text}
               </Link>
             ))}
