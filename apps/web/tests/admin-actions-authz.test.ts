@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { featureFlags, orgFeatureOverrides } from "@devorbyx/db/schema";
 
 const getSession = mock(async (): Promise<{ user: { id: string } } | null> => null);
 const getAdminRecord = mock(async () => [{ isSuperAdmin: false }]);
-const setFeatureFlag = mock(async () => {});
-const setOrgFeatureOverride = mock(async () => {});
+const values = mock((_row: object) => ({ onConflictDoUpdate: async () => {} }));
+const insert = mock((_table: unknown) => ({ values }));
 const setMaintenanceMode = mock(async () => {});
 const searchOrganizations = mock(async () => []);
 const getPlatformKpis = mock(async () => ({}));
@@ -17,9 +18,12 @@ mock.module("@/lib/auth", () => ({
 mock.module("@/lib/pat", () => ({ verifyPersonalAccessToken: mock() }));
 const memberships = { userId: "user_id", role: "owner" };
 mock.module("@/db", () => ({
+  featureFlags,
+  orgFeatureOverrides,
   orgMemberships: memberships,
   users: { id: "user_id", isSuperAdmin: "is_super_admin" },
   db: {
+    insert,
     select: () => ({
       from: (table: unknown) => ({
         where: () =>
@@ -28,7 +32,6 @@ mock.module("@/db", () => ({
     }),
   },
 }));
-mock.module("@/lib/features", () => ({ setFeatureFlag, setOrgFeatureOverride }));
 mock.module("@/lib/maintenance", () => ({
   getMaintenanceMode: async () => false,
   setMaintenanceMode,
@@ -51,8 +54,8 @@ const targetOrgId = "00000000-0000-4000-8000-000000000001";
 
 beforeEach(() => {
   for (const fn of [
-    setFeatureFlag,
-    setOrgFeatureOverride,
+    insert,
+    values,
     setMaintenanceMode,
     searchOrganizations,
     getPlatformKpis,
@@ -73,12 +76,12 @@ describe.each([
 
   test("cannot change a global feature flag", async () => {
     expect(await toggleFeatureFlag("preview", true)).toEqual({ ok: false });
-    expect(setFeatureFlag).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
   });
 
   test("cannot change a feature override for the target organization", async () => {
     expect(await toggleOrgFeatureOverride("preview", targetOrgId, true)).toEqual({ ok: false });
-    expect(setOrgFeatureOverride).not.toHaveBeenCalled();
+    expect(insert).not.toHaveBeenCalled();
   });
 
   test.each([
@@ -106,6 +109,12 @@ test("a database-confirmed super admin can manage flags across organizations", a
 
   expect(await toggleFeatureFlag("preview", true)).toEqual({ ok: true });
   expect(await toggleOrgFeatureOverride("preview", targetOrgId, false)).toEqual({ ok: true });
-  expect(setFeatureFlag).toHaveBeenCalledWith("preview", true);
-  expect(setOrgFeatureOverride).toHaveBeenCalledWith("preview", targetOrgId, false);
+  expect(insert).toHaveBeenCalledWith(featureFlags);
+  expect(insert).toHaveBeenCalledWith(orgFeatureOverrides);
+  expect(values).toHaveBeenCalledWith({ key: "preview", isEnabled: true });
+  expect(values).toHaveBeenCalledWith({
+    featureKey: "preview",
+    orgId: targetOrgId,
+    isEnabled: false,
+  });
 });

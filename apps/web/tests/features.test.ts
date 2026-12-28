@@ -1,8 +1,14 @@
-import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
+import { describe, expect, it, mock, spyOn, beforeEach, afterEach } from "bun:test";
+import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { isFeatureEnabled, setFeatureFlag, resetFeatureFlagCache } from "../src/lib/features";
 import { POST as postToggle } from "../src/app/api/internal/features/toggle/route";
-import { db, featureFlags, orgFeatureOverrides } from "@/db";
+import { db, featureFlags, orgFeatureOverrides, users } from "@/db";
+
+const getSession = mock(async (): Promise<{ user: { id: string } } | null> => null);
+mock.module("next/headers", () => ({ headers: async () => new Headers() }));
+mock.module("@/lib/auth", () => ({ auth: { api: { getSession } } }));
+mock.module("@/lib/pat", () => ({ verifyPersonalAccessToken: mock() }));
 
 type MockDbClient = {
   select: (fields?: unknown) => unknown;
@@ -61,8 +67,11 @@ function internalRequest(init?: NextRequestInit): NextRequest {
 describe("Task 92: Feature Preview flags", () => {
   let activeSpies: Array<{ mockRestore: () => void }> = [];
   const savedSecret = process.env.INTERNAL_API_SECRET;
+  const serviceCredential = randomUUID();
 
   beforeEach(() => {
+    getSession.mockClear();
+    getSession.mockResolvedValue(null);
     resetFeatureFlagCache();
   });
 
@@ -157,13 +166,17 @@ describe("Task 92: Feature Preview flags", () => {
 
   describe("setFeatureFlag upsert", () => {
     it("writes the boolean keyed by feature key and invalidates cache", async () => {
+      getSession.mockResolvedValue({ user: { id: "platform-admin" } });
+      const selectSpy = spyOn(dbMock, "select").mockImplementation(
+        () => routedChain([{ table: users, rows: [{ isSuperAdmin: true }] }]) as never
+      );
       const capture: { values?: Record<string, unknown>; conflict?: Record<string, unknown> } = {};
       const insertSpy = spyOn(dbMock, "insert").mockImplementation(
         () => routedChain([], capture) as never
       );
-      activeSpies.push(insertSpy);
+      activeSpies.push(selectSpy, insertSpy);
 
-      await setFeatureFlag("new_ui", true);
+      await setFeatureFlag(" new_ui ", true);
 
       expect(capture.values?.key).toBe("new_ui");
       expect(capture.values?.isEnabled).toBe(true);
@@ -172,31 +185,67 @@ describe("Task 92: Feature Preview flags", () => {
   });
 
   describe("POST /api/internal/features/toggle", () => {
-    it("rejects requests without a valid X-Internal-Secret header (401)", async () => {
-      process.env.INTERNAL_API_SECRET = "test_secret_value_at_least_long_enough";
+    it.each([
+      { reason: "missing credential", configured: serviceCredential, provided: undefined },
+      { reason: "wrong credential", configured: serviceCredential, provided: randomUUID() },
+      { reason: "missing configuration", configured: undefined, provided: serviceCredential },
+      { reason: "blank configuration", configured: " ", provided: " " },
+    ])("denies a $reason even with a super-admin session", async ({ configured, provided }) => {
+      if (configured === undefined) delete process.env.INTERNAL_API_SECRET;
+      else process.env.INTERNAL_API_SECRET = configured;
+      getSession.mockResolvedValue({ user: { id: "platform-admin" } });
+      const selectSpy = spyOn(dbMock, "select").mockImplementation(
+        () => routedChain([{ table: users, rows: [{ isSuperAdmin: true }] }]) as never
+      );
+      const insertSpy = spyOn(dbMock, "insert").mockImplementation(() => routedChain([]));
+      activeSpies.push(selectSpy, insertSpy);
 
-      const res = await postToggle(internalRequest({ method: "POST" }));
+      const headers = new Headers();
+      if (provided !== undefined) headers.set("x-internal-secret", provided);
+      const res = await postToggle(
+        internalRequest({
+          method: "POST",
+          headers,
+          body: JSON.stringify({ feature_key: "new_ui", is_enabled: true }),
+        })
+      );
       expect(res.status).toBe(401);
+      expect(getSession).not.toHaveBeenCalled();
+      expect(selectSpy).not.toHaveBeenCalled();
+      expect(insertSpy).not.toHaveBeenCalled();
     });
 
-    it("rejects malformed payloads with 400", async () => {
-      process.env.INTERNAL_API_SECRET = "test_secret_value_at_least_long_enough";
+    it.each([
+      { label: "malformed JSON", body: "{" },
+      { label: "blank flag key", body: JSON.stringify({ feature_key: " ", is_enabled: true }) },
+      {
+        label: "non-boolean flag value",
+        body: JSON.stringify({ feature_key: "new_ui", is_enabled: "yes-please" }),
+      },
+      {
+        label: "invalid org ID",
+        body: JSON.stringify({ feature_key: "new_ui", is_enabled: true, org_id: "not-a-uuid" }),
+      },
+    ])("rejects $label before accessing flags", async ({ body }) => {
+      process.env.INTERNAL_API_SECRET = serviceCredential;
+      const selectSpy = spyOn(dbMock, "select").mockImplementation(() => routedChain([]));
+      const insertSpy = spyOn(dbMock, "insert").mockImplementation(() => routedChain([]));
+      activeSpies.push(selectSpy, insertSpy);
 
       const res = await postToggle(
         internalRequest({
           method: "POST",
-          headers: {
-            "content-type": "application/json",
-            "x-internal-secret": "test_secret_value_at_least_long_enough",
-          },
-          body: JSON.stringify({ feature_key: "new_ui", is_enabled: "yes-please" }),
+          headers: { "x-internal-secret": serviceCredential },
+          body,
         })
       );
       expect(res.status).toBe(400);
+      expect(selectSpy).not.toHaveBeenCalled();
+      expect(insertSpy).not.toHaveBeenCalled();
     });
 
     it("returns 404 when toggling an unknown flag for an org", async () => {
-      process.env.INTERNAL_API_SECRET = "test_secret_value_at_least_long_enough";
+      process.env.INTERNAL_API_SECRET = serviceCredential;
 
       const spy = spyOn(dbMock, "select").mockImplementation(
         () => routedChain([{ table: featureFlags, rows: [] }]) as never
@@ -208,7 +257,7 @@ describe("Task 92: Feature Preview flags", () => {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            "x-internal-secret": "test_secret_value_at_least_long_enough",
+            "x-internal-secret": serviceCredential,
           },
           body: JSON.stringify({ feature_key: "ghost_flag", is_enabled: true, org_id: ORG_A }),
         })
@@ -217,7 +266,7 @@ describe("Task 92: Feature Preview flags", () => {
     });
 
     it("toggles an org override via upsert and responds ok", async () => {
-      process.env.INTERNAL_API_SECRET = "test_secret_value_at_least_long_enough";
+      process.env.INTERNAL_API_SECRET = serviceCredential;
 
       const capture: { values?: Record<string, unknown>; conflict?: Record<string, unknown> } = {};
       const selectSpy = spyOn(dbMock, "select").mockImplementation(
@@ -233,13 +282,14 @@ describe("Task 92: Feature Preview flags", () => {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            "x-internal-secret": "test_secret_value_at_least_long_enough",
+            "x-internal-secret": serviceCredential,
           },
           body: JSON.stringify({ feature_key: "new_ui", is_enabled: true, org_id: ORG_A }),
         })
       );
 
       expect(res.status).toBe(200);
+      expect(getSession).not.toHaveBeenCalled();
       const data = await res.json();
       expect(data.ok).toBe(true);
       expect(capture.values?.featureKey).toBe("new_ui");
@@ -247,8 +297,8 @@ describe("Task 92: Feature Preview flags", () => {
       expect(capture.values?.isEnabled).toBe(true);
     });
 
-    it("toggles a global flag via upsert when org_id is omitted", async () => {
-      process.env.INTERNAL_API_SECRET = "test_secret_value_at_least_long_enough";
+    it.each([undefined, null])("upserts a global flag with org_id %s", async (orgId) => {
+      process.env.INTERNAL_API_SECRET = serviceCredential;
 
       const capture: { values?: Record<string, unknown>; conflict?: Record<string, unknown> } = {};
       const insertSpy = spyOn(dbMock, "insert").mockImplementation(
@@ -261,13 +311,14 @@ describe("Task 92: Feature Preview flags", () => {
           method: "POST",
           headers: {
             "content-type": "application/json",
-            "x-internal-secret": "test_secret_value_at_least_long_enough",
+            "x-internal-secret": serviceCredential,
           },
-          body: JSON.stringify({ feature_key: "new_ui", is_enabled: false }),
+          body: JSON.stringify({ feature_key: "new_ui", is_enabled: false, org_id: orgId }),
         })
       );
 
       expect(res.status).toBe(200);
+      expect(getSession).not.toHaveBeenCalled();
       expect(capture.values?.key).toBe("new_ui");
       expect(capture.values?.isEnabled).toBe(false);
     });

@@ -1,5 +1,5 @@
-import { describe, expect, it, beforeEach, afterEach, spyOn } from "bun:test";
-import { db, featureFlags, orgFeatureOverrides } from "../src/db";
+import { describe, expect, it, beforeEach, afterEach, mock, spyOn } from "bun:test";
+import { db, featureFlags, orgFeatureOverrides, users } from "../src/db";
 import {
   isFeatureEnabled,
   resetFeatureFlagCache,
@@ -7,6 +7,11 @@ import {
   setOrgFeatureOverride,
 } from "../src/lib/features";
 import { setCacheRedisClientForTesting, type CacheRedisClient } from "../src/lib/redis-cache";
+
+const getSession = mock(async (): Promise<{ user: { id: string } } | null> => null);
+mock.module("next/headers", () => ({ headers: async () => new Headers() }));
+mock.module("@/lib/auth", () => ({ auth: { api: { getSession } } }));
+mock.module("@/lib/pat", () => ({ verifyPersonalAccessToken: mock() }));
 
 const ORG_A = "11111111-1111-1111-1111-111111111111";
 
@@ -27,6 +32,7 @@ function makeFakeRedis(opts: { outage?: boolean } = {}): CacheRedisClient & {
       return store.get(key) ?? null;
     },
     async set(key, value) {
+      commands.push("SET");
       fail();
       store.set(key, value);
       return "OK";
@@ -82,6 +88,7 @@ describe("Task 106: feature flag Redis snapshot layer", () => {
   const fakeRedis = makeFakeRedis();
 
   beforeEach(() => {
+    getSession.mockResolvedValue(null);
     fakeRedis.store.clear();
     fakeRedis.commands.length = 0;
     setCacheRedisClientForTesting(fakeRedis);
@@ -159,10 +166,68 @@ describe("Task 106: feature flag Redis snapshot layer", () => {
     expect(await isFeatureEnabled("new_ui", ORG_A)).toBe(true);
   });
 
+  describe("direct flag mutations", () => {
+    const enableGlobal = () => setFeatureFlag("new_ui", true);
+    const enableOverride = () => setOrgFeatureOverride("new_ui", ORG_A, true);
+
+    it.each([
+      { actor: "a signed-out caller", session: null },
+      { actor: "an org owner", session: { user: { id: "other-org-owner" } } },
+    ])("denies $actor at both setters without touching storage", async ({ session }) => {
+      getSession.mockResolvedValue(session);
+      const select = spyOn(db, "select").mockImplementation(
+        () => routedChain([{ table: users, rows: [{ isSuperAdmin: false }] }]) as never
+      );
+      const insert = spyOn(db, "insert").mockImplementation(() => routedChain([]) as never);
+      activeSpies.push(select, insert);
+
+      const results = [await enableGlobal(), await enableOverride()];
+
+      expect(insert).not.toHaveBeenCalled();
+      expect(fakeRedis.commands).toEqual([]);
+      expect(results).toEqual([{ ok: false }, { ok: false }]);
+    });
+
+    it.each([
+      { field: "a blank global key", run: () => setFeatureFlag("  ", true) },
+      {
+        field: "an overlong org key",
+        run: () => setOrgFeatureOverride("k".repeat(65), ORG_A, true),
+      },
+      {
+        field: "an invalid org ID",
+        run: () => setOrgFeatureOverride("new_ui", "not-a-uuid", true),
+      },
+      {
+        field: "a non-boolean global value",
+        run: () => setFeatureFlag("new_ui", "true" as unknown as boolean),
+      },
+      {
+        field: "a non-boolean org value",
+        run: () => setOrgFeatureOverride("new_ui", ORG_A, 1 as unknown as boolean),
+      },
+    ])("rejects $field without touching storage", async ({ run }) => {
+      getSession.mockResolvedValue({ user: { id: "platform-admin" } });
+      const select = spyOn(db, "select").mockImplementation(
+        () => routedChain([{ table: users, rows: [{ isSuperAdmin: true }] }]) as never
+      );
+      const insert = spyOn(db, "insert").mockImplementation(() => routedChain([]) as never);
+      activeSpies.push(select, insert);
+
+      const result = await run();
+
+      expect(insert).not.toHaveBeenCalled();
+      expect(fakeRedis.commands).toEqual([]);
+      expect(result).toEqual({ ok: false });
+    });
+  });
+
   it("setOrgFeatureOverride invalidates that org's snapshot", async () => {
+    getSession.mockResolvedValue({ user: { id: "platform-admin" } });
     const selectSpy = spyOn(db, "select").mockImplementation(
       () =>
         routedChain([
+          { table: users, rows: [{ isSuperAdmin: true }] },
           { table: orgFeatureOverrides, rows: [] },
           { table: featureFlags, rows: [{ isEnabled: true }] },
         ]) as never
@@ -173,15 +238,18 @@ describe("Task 106: feature flag Redis snapshot layer", () => {
     await isFeatureEnabled("new_ui", ORG_A);
     expect(fakeRedis.store.has(`org:${ORG_A}:features`)).toBe(true);
 
-    await setOrgFeatureOverride("new_ui", ORG_A, false);
+    expect(await setOrgFeatureOverride("new_ui", ORG_A, false)).toEqual({ ok: true });
 
+    expect(insertSpy).toHaveBeenCalledWith(orgFeatureOverrides);
     expect(fakeRedis.store.has(`org:${ORG_A}:features`)).toBe(false);
   });
 
   it("setFeatureFlag sweeps every org snapshot (global flips affect all orgs)", async () => {
+    getSession.mockResolvedValue({ user: { id: "platform-admin" } });
     const selectSpy = spyOn(db, "select").mockImplementation(
       () =>
         routedChain([
+          { table: users, rows: [{ isSuperAdmin: true }] },
           { table: orgFeatureOverrides, rows: [] },
           { table: featureFlags, rows: [{ isEnabled: true }] },
         ]) as never
@@ -193,8 +261,9 @@ describe("Task 106: feature flag Redis snapshot layer", () => {
     await isFeatureEnabled("new_ui");
     expect(Object.keys(fakeRedis.store).length >= 2 || fakeRedis.store.size >= 2).toBe(true);
 
-    await setFeatureFlag("new_ui", false);
+    expect(await setFeatureFlag("new_ui", false)).toEqual({ ok: true });
 
+    expect(insertSpy).toHaveBeenCalledWith(featureFlags);
     expect([...fakeRedis.store.keys()].filter((k) => k.startsWith("org:"))).toEqual([]);
   });
 });
