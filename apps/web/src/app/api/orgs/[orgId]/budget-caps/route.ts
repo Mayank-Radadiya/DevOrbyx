@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { eq, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db, budgetCaps, issues, repos } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
-import { isValidUuid } from "@/lib/rbac";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +22,7 @@ const createCapSchema = z
 
 /** GET /api/orgs/[orgId]/budget-caps — list all caps with spend + scope labels. */
 export const GET = withRole("viewer", async (_req, { orgId }) => {
+  const issueRepo = alias(repos, "issue_repo");
   const rows = await db
     .select({
       id: budgetCaps.id,
@@ -37,9 +38,17 @@ export const GET = withRole("viewer", async (_req, { orgId }) => {
       createdAt: budgetCaps.createdAt,
     })
     .from(budgetCaps)
-    .leftJoin(repos, eq(budgetCaps.repoId, repos.id))
+    .leftJoin(repos, and(eq(budgetCaps.repoId, repos.id), eq(repos.orgId, orgId)))
     .leftJoin(issues, eq(budgetCaps.issueId, issues.id))
-    .where(eq(budgetCaps.orgId, orgId));
+    .leftJoin(issueRepo, and(eq(issues.repoId, issueRepo.id), eq(issueRepo.orgId, orgId)))
+    .where(
+      and(
+        eq(budgetCaps.orgId, orgId),
+        // Older caps can have cross-org references. Keep unscoped caps and omit invalid ones.
+        or(isNull(budgetCaps.repoId), isNotNull(repos.id)),
+        or(isNull(budgetCaps.issueId), isNotNull(issueRepo.id))
+      )
+    );
 
   return NextResponse.json({ success: true, data: rows });
 });
@@ -62,11 +71,36 @@ export const POST = withRole("owner", async (req: NextRequest, { orgId, user }) 
   }
   const { capType, capAmount, repoId, issueId } = parsed.data;
 
-  if (repoId && !isValidUuid(repoId)) {
-    return NextResponse.json({ error: "Invalid repository ID" }, { status: 400 });
-  }
-
   try {
+    if (issueId) {
+      const [issue] = await db
+        .select({ id: issues.id })
+        .from(issues)
+        .innerJoin(repos, eq(issues.repoId, repos.id))
+        .where(
+          and(
+            eq(issues.id, issueId),
+            eq(repos.orgId, orgId),
+            repoId ? eq(repos.id, repoId) : undefined
+          )
+        )
+        .limit(1);
+
+      if (!issue) {
+        return NextResponse.json({ error: "Issue not found in this scope" }, { status: 404 });
+      }
+    } else if (repoId) {
+      const [repo] = await db
+        .select({ id: repos.id })
+        .from(repos)
+        .where(and(eq(repos.id, repoId), eq(repos.orgId, orgId)))
+        .limit(1);
+
+      if (!repo) {
+        return NextResponse.json({ error: "Repository not found" }, { status: 404 });
+      }
+    }
+
     // Unique constraint is (org_id, repo_id, cap_type); org-wide rows have NULL repo
     // and are covered by the partial unique index (org_id, cap_type) WHERE repo_id IS NULL.
     const conflict = repoId
