@@ -1,18 +1,7 @@
 name: CI
 
 on:
-  push:
-    branches:
-      - main
-      - v2.0.0
-    paths-ignore:
-      - "docs/agent/**"
-  pull_request:
-    branches:
-      - main
-      - v2.0.0
-    paths-ignore:
-      - "docs/agent/**"
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

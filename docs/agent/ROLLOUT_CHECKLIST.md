@@ -1,4 +1,6 @@
-# Phase 3 pre-release checklist for PRs #52–#74
+# Phases 3–4 pre-release checklist
+
+Phase 3 covers PRs #52–#74. Phase 4 code is merged in PRs #76–#88. See [State](STATE.md#phase-4-merge-evidence) for checked-in evidence and [Plan](PLAN.md#0-local-verification-gate) for the $0 local PR gate used for Phase 4 closeout and Phase 5.
 
 ## Database and deployment order
 
@@ -8,14 +10,16 @@
   2. Before applying `0083_github_installation_unique`, audit duplicate non-null `github_installation_id` values, including soft-deleted orgs. Reconcile duplicates and confirm each installation belongs to one organization (PRs #62, #74).
   3. Apply `0084_scim_deactivated_members` before enabling SCIM reactivation (PR #52).
   4. Apply `0085_repair_0076_roi_metrics`. In staging, verify the upgrade and check the `roi_metrics` table, constraints, indexes and existing data. CI has upgrade, replay and data-preserving rollback proof on disposable PostgreSQL 16 (PR #70).
+  5. Apply `0086_preview_cleanup_index` after `0085_repair_0076_roi_metrics` and before enabling preview cleanup (PR #84). Verify the partial index and cleanup in staging.
 - [ ] Deploy the updated worker before the web application sends `preserve_organizations` on self-service purges. Review queued and in-flight purge jobs without that field and confirm which can proceed. Restart affected exports that aggregated on the old worker so delivery uses the current membership checks (PR #53).
 - [ ] Reconcile existing duplicate Slack workspace rows and confirm that the retained installation belongs to the intended org (PR #62).
 
 ## Environment and secret parity
 
 - [ ] Configure matching `INTERNAL_API_SECRET` across web, FastAPI and Temporal workers, including approval email, webhook and run operation callers. Confirm intended service-to-service calls succeed (PRs #59, #60, #63, #64, #71).
-- [ ] Configure matching `SSE_TOKEN_SECRET` in web and the SSE relay. Configure matching `CRON_SECRET` in web and the scheduler, then verify authorized cron calls.
-- [ ] Configure a dedicated `MAGIC_LINK_SECRET` for both issuance and verification. Reissue outstanding approval links after switching keys. Confirm all web replicas reach the same Redis store and replay claims are atomic between replicas (PRs #58, #71).
+- [ ] Roll out the web app and SSE relay together (P1-01, PR #76). Set matching `SSE_TOKEN_SECRET`, web `NEXT_PUBLIC_SSE_URL`, shared `REDIS_URL` and relay `ALLOWED_ORIGIN` for the web origin. Verify authorized member streams work and nonmember claimers are limited to read-only tracking without restricted events.
+- [ ] Configure matching `CRON_SECRET` in web and the scheduler. Verify authorized calls to both cron routes and 401 responses for missing or wrong credentials. Vercel uses `Authorization: Bearer`. The routes also accept `x-cron-secret` (PRs #59, #84).
+- [ ] Configure a dedicated `MAGIC_LINK_SECRET` for both issuance and verification. Reissue outstanding approval links after switching keys (PRs #58, #71). Verify shared Redis replay protection in the manual pre-release step.
 - [ ] Provision `AUTH_SECRET`, `JWT_SECRET`, `BETTER_AUTH_SECRET` and `ENCRYPTION_KEY` in the applicable services. Confirm the encryption key can decrypt existing records before deployment (PR #71).
 - [ ] Configure `VAULT_ADDR`, `VAULT_TOKEN` and the Vault bootstrap, production sync, development and staging inputs listed in the [root environment example](../../.env.example). Validate intended destinations and hosted deployment configuration (PR #68).
 - [ ] Inventory any real credentials corresponding to historical hardcoded or fixture values removed by PRs #68 and #71. Rotate affected credentials with the owning teams. Record only identifiers, owners and rotation status.
@@ -29,16 +33,49 @@
 - [ ] Set the Marketplace callback to `/api/github/callback` and verify an authorized user must explicitly choose **Create organization** to provision an org (PR #74).
 - [ ] Follow the uninstall or stale-install disconnect flow before replacing any org's linked installation ID (PR #74).
 - [ ] Configure GitHub's `Production` environment protection rules and allowed deployment branches. Confirm the deployment workflows are manual and use the intended policies (PR #67).
-- [ ] Disable Vercel Git auto-deploy hooks in the applicable projects. Promote the hardened workflow files to default branch `main` and confirm pushes there stop firing legacy auto-deploys (PR #67).
+- [ ] Disable Vercel Git auto-deploy hooks in the applicable projects. Have the owner promote the hardened workflow files to default branch `main` and confirm pushes there stop firing legacy auto-deploys (PR #67). Include the manual-only definitions of `ci.yml`, `pr.yml` and `e2e.yml` on the default branch so GitHub can dispatch them for the release ref. [GitHub manual workflow requirements](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+- [ ] Reconcile the deployment registry before release. `.github/workflows/deploy.yml` publishes `ghcr.io/mayank-radadiya/temporal-worker:<commit-SHA>` and `ghcr.io/mayank-radadiya/temporal-worker:latest`. `k8s/web-deployment.yaml` and `k8s/deployments/web-deployment.yaml` use `us-docker.pkg.dev/devorbit-prod/devorbit-registry/devorbit-web:latest`. `k8s/worker-deployment.yaml` and `k8s/deployments/worker-deployment.yaml` use `us-docker.pkg.dev/devorbit-prod/devorbit-registry/temporal-worker:latest`. `k8s/kustomization.yaml` also selects those Artifact Registry images with `latest` tags. Verify the selected registry and image digests match the deployed web and worker. Update the `deploy.yml` `ci_gate` to accept successful manual CI on the selected commit before release. It currently requires a successful `ci.yml` run with `--event push` for that SHA.
+
+## Sandbox, worker and previews
+
+- [ ] Drain legacy Docker-backed runs before the P1-09 rollout. On the intended remote execution environment, install the API's optional `e2b` extra and set `SANDBOX_PROVIDER=e2b` and `E2B_API_KEY`. Verify live checkout, publish, pause and takeover through E2B, plus clean refusal when remote execution is disabled or unavailable (PR #77).
+- [ ] Configure `PROD_WORKER_URL` and verify `PROD_WORKER_URL/health` returns worker readiness. Verify Kubernetes startup and liveness at `/health/live` and readiness at `/health/ready` on the named health port (default `WORKER_HEALTH_PORT=8080`). Confirm the deployed image uses `apps/workers/temporal/main.py` and schedules appear registered in readiness (PRs #81, #88).
+- [ ] Verify preview deploy and destroy against the staging `PREVIEW_PROVIDER_URL`. The provider must return a completed 2xx JSON receipt with `{"ok":true}` and confirm destroy for an already-absent run. Exercise failed destroy retry, verify cleanup counts only confirmed teardown, and reconcile historical active rows with no provider resource. Apply `0086_preview_cleanup_index` first and keep the preview DB isolated (PR #84).
+- [ ] Confirm deployed Temporal address, namespace, TLS, API key and task queue parity across callers and workers. `apps/api/app/workers/ingestion_worker.py` calls `Client.connect(address)`. `apps/web/src/lib/temporal.ts` also connects by address without specifying a namespace or Cloud credentials. The default queue in the code and env examples is `devorbyx-ingestion-queue`, while `k8s/configmap.yaml` specifies `TEMPORAL_NAMESPACE=devorbit.production` and `TEMPORAL_TASK_QUEUE=devorbit-tasks`. Prove the deployed worker polls the intended queue and registers or updates all six schedule IDs in the intended namespace before relying on hosted schedules.
+
+### P1-10 schedule configuration
+
+Vercel reads [`apps/web/vercel.json`](../../apps/web/vercel.json) at deploy time. From the repo root, set the applicable Vercel overrides in the shell and run `bun scripts/sync-vercel-crons.ts` to regenerate that file. `--print` previews the generated JSON. Vercel picks up the regenerated schedule on deployment. The committed jobs run once per day. Confirm the Vercel plan and timing limits before using more frequent overrides.
+
+The worker registers the six Temporal schedules at startup in [`ingestion_worker.py`](../../apps/api/app/workers/ingestion_worker.py). Their runtime overrides are read as five-field numeric UTC cron expressions by [`schedule_config.py`](../../apps/api/app/core/schedule_config.py).
+
+| Scheduler | Path or schedule ID           | Environment override              | Default UTC                     |
+| --------- | ----------------------------- | --------------------------------- | ------------------------------- |
+| Vercel    | `/api/cron/preview-cleanup`   | `CRON_PREVIEW_CLEANUP_SCHEDULE`   | `10 3 * * *` (daily 03:10)      |
+| Vercel    | `/api/cron/negotiation-sweep` | `CRON_NEGOTIATION_SWEEP_SCHEDULE` | `40 3 * * *` (daily 03:40)      |
+| Temporal  | `daily-repo-metrics`          | `TEMPORAL_METRICS_CRON`           | `0 0 * * *` (daily 00:00)       |
+| Temporal  | `daily-retention-sweep`       | `TEMPORAL_RETENTION_SWEEP_CRON`   | `0 0 * * *` (daily 00:00)       |
+| Temporal  | `audit-log-archive-daily`     | `TEMPORAL_AUDIT_ARCHIVE_CRON`     | `0 0 * * *` (daily 00:00)       |
+| Temporal  | `data-retention-daily`        | `TEMPORAL_DATA_RETENTION_CRON`    | `0 3 * * *` (daily 03:00)       |
+| Temporal  | `budget-period-rotation`      | `TEMPORAL_BUDGET_ROTATION_CRON`   | `15 0 * * *` (daily 00:15)      |
+| Temporal  | `bigquery-sync-hourly`        | `TEMPORAL_BIGQUERY_EXPORT_CRON`   | `0 * * * *` (top of every hour) |
 
 ## Inbound email
 
-- [ ] Keep intake disabled until Phase 4 P1-12 delivers the authenticated outbound issuer and passes staging delivery and reply verification.
-- [ ] Configure `RESEND_WEBHOOK_SECRET`, `RESEND_API_KEY` and dedicated `INBOUND_EMAIL_TOKEN_SECRET` in the intended environments (PR #60).
-- [ ] In staging, deliver a message using the real Resend webhook flow and confirm the Resend Receiving API returns a provider-supplied `authentication` object with `spf`, `dkim` and `dmarc` each set to `pass`. Confirm missing or failed verdicts and invalid or expired signed tokens block intake (PR #60).
+- [ ] Keep `INBOUND_EMAIL_INTAKE_ENABLED=false` by default. Enable it in staging for the live test of the authenticated outbound issuer from PR #82. Keep production disabled until staging delivery and reply verification pass.
+- [ ] Configure `RESEND_WEBHOOK_SECRET`, `RESEND_API_KEY`, dedicated `INBOUND_EMAIL_TOKEN_SECRET`, `INBOUND_EMAIL_FROM` and `INBOUND_EMAIL_REPLY_TO_DOMAIN` in the intended environments (PRs #60, #82).
+- [ ] In staging, send through `POST /api/orgs/[orgId]/intake/email`, reply through the real Resend webhook flow and confirm a pending intake. Verify the Resend Receiving API returns a provider-supplied `authentication` object with `spf`, `dkim` and `dmarc` each set to `pass`. Confirm missing or failed verdicts and invalid or expired signed tokens block intake (PRs #60, #82).
+
+## Invite and approval email delivery
+
+- [ ] Ensure `sendInviteEmail` and `sendApprovalMagicLinkEmail` in `apps/web/src/lib/email.ts` fail closed in production when `RESEND_API_KEY` is missing, with the offline success mock confined to non-production. Both currently enter the mock on a missing key regardless of environment. Verify the failure is surfaced by `apps/web/src/app/api/orgs/[orgId]/invites/route.ts`, which currently discards the result, and by `apps/web/src/app/api/internal/email/approval/route.ts` without reporting delivery success.
 
 ## Release QA
 
 - [ ] Exercise directory provisioning, budgets, repos and issues, metrics and provenance, and approvals using the intended roles and organizations (PRs #52, #55, #57, #61, #63).
 - [ ] Check the Marketplace confirmation page (PR #74) and pre-hydration button and avatar fixes (PR #67) at 375, 768, 1280 and 1440 px in light and dark themes.
-- [ ] Track UI caller issues for Phase 4/5 while retaining the authorization checks. The [plan](PLAN.md#phase-45-email-invitation-follow-up) tracks the retired direct-add member flow (PR #54).
+- [ ] Verify organization email invites, pending invites and acceptance with the intended roles after the member UI migration (PR #79). Preserve the authorization checks that retired the direct-add member flow (PR #54).
+
+## Manual pre-release verification
+
+- [ ] Run the live-service and browser verification once on the final `v2.0.0` release candidate using the free monthly Actions quota. After the owner enables the manual definitions on the default branch, dispatch `ci.yml` and `e2e.yml` with `workflow_dispatch` for the same release ref. Record the tested SHA and run links. `ci.yml` supplies disposable PostgreSQL 16 and Redis for database-backed integration, migration application and `0085` upgrade/replay/rollback verification. Record staging proof for the ordered migrations and representative cross-org data isolation, confirm all web replicas use the same Redis and approval replay claims are atomic, and verify shared Redis limits if AI solvability scoring is enabled. `e2e.yml` runs Playwright on Chromium, Firefox and WebKit with disposable PostgreSQL 16 and Redis. Record the Phase 5 viewport and theme screenshots as part of this release pass.
