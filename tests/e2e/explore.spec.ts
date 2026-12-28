@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { getTestEnv } from "./helpers/env";
+
+async function expectNoHorizontalOverflow(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(width);
+}
 
 test("public Explore counts every open issue and filters before paginating", async ({
   page,
@@ -42,6 +49,9 @@ test("public Explore counts every open issue and filters before paginating", asy
                case when i >= 623 then '{"score":"high"}'::jsonb end
         from generate_series(1, 624) as seq(i)
       `;
+      // Put the scored open issue inside the repository detail's 100-issue window.
+      await tx`update issues set updated_at = now() + interval '1 minute'
+        where repo_id = ${repoId} and github_issue_number = 623`;
     });
 
     const url = `/explore?q=${slug}`;
@@ -69,10 +79,35 @@ test("public Explore counts every open issue and filters before paginating", asy
     await expect(cards.first()).toContainText(repoName);
     await expect(cards.first()).toContainText("high 1");
     await expect(page.getByRole("link", { name: "Next page" })).toHaveCount(0);
+    const search = page.getByLabel("Repository name", { exact: true });
+    const difficulty = page.getByLabel("Difficulty", { exact: true });
+    await expect(search).toHaveValue(slug);
+    await expect(difficulty).toHaveValue("high");
+    await search.focus();
+    await page.keyboard.press("Tab");
+    await expect(difficulty).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Search", exact: true })).toBeFocused();
     await testInfo.attach("explore-high-solvability", {
       body: await page.screenshot(),
       contentType: "image/png",
     });
+
+    const widths = [375, 768, 1280, 1440];
+    for (const width of widths) await expectNoHorizontalOverflow(page, width);
+
+    await cards.first().click();
+    await expect(page.getByRole("heading", { level: 1, name: "Claim an issue" })).toBeVisible();
+    await expect(page.getByTestId("claim-issue-list").getByTestId("claim-button")).toBeEnabled();
+    for (const width of widths) {
+      await expectNoHorizontalOverflow(page, width);
+      if (width === 375) {
+        await testInfo.attach("explore-issue-mobile", {
+          body: await page.screenshot(),
+          contentType: "image/png",
+        });
+      }
+    }
   } finally {
     try {
       await sql`delete from orgs where id = ${orgId}`;
