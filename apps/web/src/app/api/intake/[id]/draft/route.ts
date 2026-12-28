@@ -1,12 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { and, eq } from "drizzle-orm";
-import { readDb, intakeRecords, orgMemberships } from "@/db";
+import { z } from "zod";
+import { and, eq, isNull } from "drizzle-orm";
+import { readDb, intakeRecords, orgMemberships, orgs } from "@/db";
 import { getServerSession } from "@/lib/auth-utils";
 import { verifyInternalApiSecret } from "@/lib/internal-auth";
 import { createDraftIssueFromIntake } from "@/lib/intake/draft-issue";
-import { isValidUuid } from "@/lib/rbac";
+import { hasRequiredRole, isValidUuid } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
+
+const draftSchema = z.object({
+  repoId: z.string().uuid().optional(),
+  title: z.string().optional(),
+  description: z.string().optional(),
+});
 
 /**
  * POST /api/intake/[id]/draft
@@ -48,35 +55,38 @@ export async function POST(
     .limit(1);
 
   if (!record) {
-    return NextResponse.json(
-      { error: `Intake record not found: "${intakeRecordId}"` },
-      { status: 404 }
-    );
+    return NextResponse.json({ error: "Intake record not found" }, { status: 404 });
   }
 
-  // If user session, ensure user is originating user or member of the org
+  // Intake actions write to GitHub and require current contributor access.
   if (session?.user) {
-    const isOriginator = session.user.id === record.userId;
-    if (!isOriginator) {
-      const [membership] = await readDb
-        .select()
-        .from(orgMemberships)
-        .where(
-          and(eq(orgMemberships.orgId, record.orgId), eq(orgMemberships.userId, session.user.id))
+    const [membership] = await readDb
+      .select({ role: orgMemberships.role })
+      .from(orgMemberships)
+      .innerJoin(orgs, eq(orgs.id, orgMemberships.orgId))
+      .where(
+        and(
+          eq(orgMemberships.orgId, record.orgId),
+          eq(orgMemberships.userId, session.user.id),
+          isNull(orgs.deletedAt)
         )
-        .limit(1);
+      )
+      .limit(1);
 
-      if (!membership) {
-        return NextResponse.json(
-          { error: "Forbidden: Access denied to this organization's intake records" },
-          { status: 403 }
-        );
-      }
+    if (!membership) {
+      return NextResponse.json({ error: "Intake record not found" }, { status: 404 });
+    }
+
+    if (!hasRequiredRole(membership.role, "contributor")) {
+      return NextResponse.json(
+        { error: "Forbidden: Contributor access to this organization is required" },
+        { status: 403 }
+      );
     }
   }
 
   // 3. Parse optional body parameters
-  let body: Record<string, any> = {};
+  let body: unknown = {};
   try {
     const text = await req.text();
     if (text.trim()) {
@@ -86,18 +96,23 @@ export async function POST(
     return NextResponse.json({ error: "Malformed JSON payload" }, { status: 400 });
   }
 
+  const parsed = draftSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid draft payload" }, { status: 400 });
+  }
+
   try {
     const result = await createDraftIssueFromIntake({
       intakeRecordId,
-      repoId: body.repoId,
-      customTitle: body.title,
-      customDescription: body.description,
+      repoId: parsed.data.repoId,
+      customTitle: parsed.data.title,
+      customDescription: parsed.data.description,
     });
 
     return NextResponse.json(result, { status: 201 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json(
-      { error: error.message || "Failed to create draft GitHub issue" },
+      { error: error instanceof Error ? error.message : "Failed to create draft GitHub issue" },
       { status: 400 }
     );
   }

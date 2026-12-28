@@ -1,10 +1,38 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { Resend } from "resend";
+import { z } from "zod";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, readDb, users, orgs, orgMemberships, repos, intakeRecords } from "@/db";
 import { hasRequiredRole } from "@/lib/rbac";
 import { extractIntakeContext } from "@/lib/intake/extractor";
+import { verifyIntakeEmailToken } from "@/lib/intake/email-token";
 
 export const dynamic = "force-dynamic";
+
+const inboundEventSchema = z.object({
+  type: z.string(),
+  data: z.unknown(),
+});
+
+const receivedEventDataSchema = z.object({ email_id: z.string().uuid() });
+
+const receivedEmailSchema = z.object({
+  id: z.string().uuid(),
+  from: z.string(),
+  to: z.array(z.string()),
+  subject: z.string(),
+  text: z.string().nullish(),
+  html: z.string().nullish(),
+  authentication: z.unknown(),
+});
+
+const passedAuthenticationSchema = z.object({
+  spf: z.literal("pass"),
+  dkim: z.literal("pass"),
+  dmarc: z.literal("pass"),
+});
+
+const emailSchema = z.string().email();
 
 // Flood guard: per-sender cap (ponytail: in-memory, Redis if multi-instance).
 const INTAKE_RATE_LIMIT = 20;
@@ -20,86 +48,93 @@ function isRateLimited(key: string): boolean {
 }
 
 /**
- * Extracts a normalized email address from raw "From" header values
- * like "Jane Doe <jane@company.com>" or "jane@company.com".
- */
-export function extractEmailAddress(rawFrom: unknown): string | null {
-  if (typeof rawFrom !== "string" || !rawFrom.trim()) return null;
-  const bracketMatch = rawFrom.match(/<([^>]+)>/);
-  if (bracketMatch && bracketMatch[1]) {
-    return bracketMatch[1].trim().toLowerCase();
-  }
-  const emailMatch = rawFrom.match(/[\w.+-]+@[\w-]+\.[\w.-]+/);
-  if (emailMatch) {
-    return emailMatch[0].trim().toLowerCase();
-  }
-  return rawFrom.trim().toLowerCase();
-}
-
-/**
- * POST /api/webhooks/inbound-email
- *
- * Resend Inbound Email Webhook ingestion endpoint.
- *
- * Workflow:
- * 1. Accepts and validates incoming Resend inbound email webhook payloads.
- * 2. Resolves sender email to a verified DevOrbit user.
- * 3. Enforces RBAC contributor permissions within an active DevOrbit organization.
- * 4. Extracts structured issue context via LiteLLM with secret/PII redaction and budget enforcement.
- * 5. Persists the record to `intake_records` with status = 'pending'.
- * 6. Strictly stops short of creating any GitHub issues or branches.
+ * Verifies a Resend delivery and creates a pending intake for the authorized contributor.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  let body: Record<string, any>;
+  const webhookSecret = process.env.RESEND_WEBHOOK_SECRET?.trim();
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const id = req.headers.get("svix-id");
+  const timestamp = req.headers.get("svix-timestamp");
+  const signature = req.headers.get("svix-signature");
 
-  try {
-    const rawText = await req.text();
-    if (!rawText.trim()) {
-      return NextResponse.json({ error: "Empty request payload" }, { status: 400 });
-    }
-    body = JSON.parse(rawText);
-  } catch {
-    return NextResponse.json({ error: "Malformed JSON payload" }, { status: 400 });
+  if (!webhookSecret || !apiKey || !id || !timestamp || !signature) {
+    return NextResponse.json({ error: "Unauthorized webhook" }, { status: 401 });
   }
 
-  // Resend inbound payloads can be wrapped under data or top-level
-  const emailData = body.data && typeof body.data === "object" ? body.data : body;
+  const resend = new Resend(apiKey);
+  let payload: unknown;
+  try {
+    payload = resend.webhooks.verify({
+      payload: await req.text(),
+      headers: { id, timestamp, signature },
+      webhookSecret,
+    });
+  } catch {
+    return NextResponse.json({ error: "Unauthorized webhook" }, { status: 401 });
+  }
 
-  const rawFrom = emailData.from || emailData.sender || body.from;
-  const senderEmail = extractEmailAddress(rawFrom);
+  const parsedEvent = inboundEventSchema.safeParse(payload);
+  if (!parsedEvent.success) {
+    return NextResponse.json({ error: "Invalid inbound email payload" }, { status: 400 });
+  }
 
-  if (!senderEmail) {
+  if (parsedEvent.data.type !== "email.received") {
+    return NextResponse.json({ status: "ignored" });
+  }
+  const eventData = receivedEventDataSchema.safeParse(parsedEvent.data.data);
+  if (!eventData.success) {
+    return NextResponse.json({ error: "Invalid inbound email payload" }, { status: 400 });
+  }
+  const sourceMessageId = eventData.data.email_id;
+
+  // The webhook omits verdicts. The receiving API exposes Resend's own verdicts
+  // in authentication, separate from the original email headers.
+  const { data, error } = await resend.emails.receiving.get(sourceMessageId, {
+    html_format: "cid",
+  });
+  if (error) {
+    console.warn("[Inbound Email] Resend retrieval failed", error.name, error.statusCode);
+    return NextResponse.json({ error: "Unable to retrieve inbound email" }, { status: 502 });
+  }
+  const received = receivedEmailSchema.safeParse(data);
+  if (!received.success || received.data.id !== sourceMessageId) {
+    return NextResponse.json({ error: "Invalid inbound email payload" }, { status: 400 });
+  }
+  if (!passedAuthenticationSchema.safeParse(received.data.authentication).success) {
+    return NextResponse.json({ error: "Email authentication failed" }, { status: 403 });
+  }
+
+  const sender = emailSchema.safeParse(received.data.from.trim().toLowerCase());
+  if (!sender.success) {
     return NextResponse.json(
       { error: "Missing or unparseable sender email address" },
       { status: 400 }
     );
   }
 
+  const senderEmail = sender.data;
+  const authorization = verifyIntakeEmailToken(received.data.subject);
+  if (!authorization || authorization.email.toLowerCase() !== senderEmail) {
+    return NextResponse.json({ error: "Invalid intake authorization" }, { status: 403 });
+  }
+
   if (isRateLimited(senderEmail)) {
     return NextResponse.json({ error: "Rate limit exceeded" }, { status: 429 });
   }
 
-  const subject = String(emailData.subject || body.subject || "").trim();
-  const rawTextContent = String(
-    emailData.text || body.text || emailData.html || body.html || subject || ""
-  ).trim();
-
-  const sourceMessageId =
-    emailData.email_id || emailData.id || body.email_id || body.message_id || body.id || null;
-
-  // 1. Sender & Tenant Resolution: Query users by email
   const [user] = await readDb
-    .select({
-      id: users.id,
-      email: users.email,
-      githubUsername: users.githubUsername,
-    })
+    .select({ id: users.id })
     .from(users)
-    .where(and(eq(sql`lower(${users.email})`, senderEmail), isNull(users.deletedAt)))
+    .where(
+      and(
+        eq(sql`lower(${users.email})`, senderEmail),
+        eq(users.emailVerified, true),
+        isNull(users.deletedAt)
+      )
+    )
     .limit(1);
 
   if (!user) {
-    // Unmapped sender test: returns 200 cleanly without creating an orphan record
     return NextResponse.json(
       {
         status: "ignored",
@@ -109,74 +144,70 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       { status: 200 }
     );
   }
+  if (user.id !== authorization.userId) {
+    return NextResponse.json({ error: "Invalid intake authorization" }, { status: 403 });
+  }
 
-  // 2. Query org memberships and verify contributor permissions
+  const targetOrgId = authorization.orgId;
   const memberships = await readDb
     .select({
       orgId: orgMemberships.orgId,
       role: orgMemberships.role,
-      orgName: orgs.name,
       orgSlug: orgs.slug,
     })
     .from(orgMemberships)
     .innerJoin(orgs, eq(orgMemberships.orgId, orgs.id))
-    .where(and(eq(orgMemberships.userId, user.id), isNull(orgs.deletedAt)));
+    .where(
+      and(
+        eq(orgMemberships.userId, user.id),
+        eq(orgMemberships.orgId, targetOrgId),
+        isNull(orgs.deletedAt)
+      )
+    );
 
-  const eligibleMemberships = memberships.filter((m) => hasRequiredRole(m.role, "contributor"));
-
-  if (eligibleMemberships.length === 0) {
+  const membership = memberships.find((entry) => entry.orgId === targetOrgId);
+  if (!membership) {
+    return NextResponse.json({ error: "Invalid intake authorization" }, { status: 403 });
+  }
+  if (!hasRequiredRole(membership.role, "contributor")) {
     return NextResponse.json(
       {
         status: "ignored",
         reason: "insufficient_permissions",
-        message: "User lacks contributor permissions in any organization.",
+        message: "User lacks contributor permissions in the authorized organization.",
       },
       { status: 200 }
     );
   }
 
-  // 3. Resolve Target Organization
-  // Check if "to" recipient contains an org slug tag (e.g. intake+slug@devorbit.io)
-  const rawTo = emailData.to || body.to;
-  const toList = Array.isArray(rawTo) ? rawTo : [String(rawTo || "")];
-  let targetOrg = eligibleMemberships[0];
-
-  for (const recipient of toList) {
-    const slugMatch = String(recipient).match(/intake[+_]([a-zA-Z0-9_-]+)@/);
-    if (slugMatch && slugMatch[1]) {
-      const matched = eligibleMemberships.find(
-        (m) => m.orgSlug.toLowerCase() === slugMatch[1].toLowerCase()
-      );
-      if (matched) {
-        targetOrg = matched;
-        break;
-      }
+  // A tagged address must agree with the organization signed into the token.
+  for (const recipient of received.data.to) {
+    const tag = recipient.trim().match(/^intake[+_]([a-zA-Z0-9_-]+)@/i)?.[1];
+    if (tag && tag.toLowerCase() !== membership.orgSlug.toLowerCase()) {
+      return NextResponse.json({ error: "Invalid intake authorization" }, { status: 403 });
     }
   }
 
-  const targetOrgId = targetOrg.orgId;
-
-  // 3b. Dedup: Resend may retry the same message; skip repeat intake.
-  if (sourceMessageId) {
-    const [existing] = await readDb
-      .select({ id: intakeRecords.id, status: intakeRecords.status })
-      .from(intakeRecords)
-      .where(
-        and(
-          eq(intakeRecords.orgId, targetOrgId),
-          eq(intakeRecords.sourceMessageId, String(sourceMessageId))
-        )
+  // Resend may retry the same message.
+  const [existing] = await readDb
+    .select({ id: intakeRecords.id, status: intakeRecords.status })
+    .from(intakeRecords)
+    .where(
+      and(
+        eq(intakeRecords.orgId, targetOrgId),
+        eq(intakeRecords.userId, user.id),
+        eq(intakeRecords.sourceMessageId, sourceMessageId)
       )
-      .limit(1);
-    if (existing) {
-      return NextResponse.json(
-        { status: "duplicate", recordId: existing.id, recordStatus: existing.status },
-        { status: 200 }
-      );
-    }
+    )
+    .limit(1);
+  if (existing) {
+    return NextResponse.json({
+      status: "duplicate",
+      recordId: existing.id,
+      recordStatus: existing.status,
+    });
   }
 
-  // 4. Query active repositories strictly scoped to this organization (Tenant Isolation)
   const availableRepos = await readDb
     .select({
       id: repos.id,
@@ -185,24 +216,29 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     .from(repos)
     .where(and(eq(repos.orgId, targetOrgId), eq(repos.isActive, true)));
 
-  // 5. LLM Context Extraction Prompt (routed through LiteLLM proxy)
+  const { subject, token } = authorization;
+  const rawText = (received.data.text || received.data.html || "")
+    .replaceAll(token, "[redacted]")
+    .trim();
   const { context, suggestedRepoId } = await extractIntakeContext({
-    rawText: rawTextContent || subject || "(Empty message)",
+    rawText: rawText || subject || "(Empty message)",
     subject,
     orgId: targetOrgId,
     userId: user.id,
     availableRepos,
   });
 
-  // 6. Persistence: Store in intake_records with status = 'pending'
   const [record] = await db
     .insert(intakeRecords)
     .values({
       orgId: targetOrgId,
       userId: user.id,
       source: "email",
-      sourceMessageId: sourceMessageId ? String(sourceMessageId) : null,
-      rawPayload: body,
+      sourceMessageId,
+      rawPayload: {
+        type: "email.received",
+        data: { email_id: sourceMessageId, from: senderEmail, subject, text: rawText },
+      },
       extractedTitle: context.title,
       extractedDescription: context.description,
       suggestedRepoId,

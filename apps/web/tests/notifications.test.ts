@@ -1,4 +1,6 @@
 import { describe, expect, it, spyOn, afterEach } from "bun:test";
+import { type SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { NextRequest } from "next/server";
 import { createNotification, createNotificationSchema } from "../src/lib/notifications";
 import {
@@ -57,6 +59,92 @@ describe("Task 41 / Task 78: Notification Delivery Service & API", () => {
   afterEach(() => {
     activeSpies.forEach((s) => s.mockRestore());
     activeSpies = [];
+  });
+
+  it.each([
+    ["/api/notifications", patchNotifications],
+    ["/api/notifications/mark-read", markReadEndpoint],
+  ] as const)("rejects signed-out writes to %s", async (url, handler) => {
+    activeSpies.push(spyOn(authApi, "getSession").mockResolvedValue(null));
+    expect(
+      (
+        await handler(
+          new NextRequest(`http://localhost:3000${url}`, {
+            method: "PATCH",
+          })
+        )
+      ).status
+    ).toBe(401);
+  });
+
+  it.each([
+    ["/api/notifications", patchNotifications],
+    ["/api/notifications/mark-read", markReadEndpoint],
+    ["/api/notifications/[id]/read", markNotificationAsRead],
+  ] as const)("scopes writes in %s to the recipient", async (url, handler) => {
+    activeSpies.push(
+      spyOn(authApi, "getSession").mockResolvedValue({
+        user: mockAuthUserB,
+        session: { id: "sess_b" },
+      })
+    );
+    const filters: SQL[] = [];
+    activeSpies.push(
+      spyOn(dbMock, "update").mockReturnValue({
+        set: () => ({
+          where: (condition: SQL) => {
+            filters.push(condition);
+            return { returning: async () => [] };
+          },
+        }),
+      })
+    );
+    const response = await handler(
+      new NextRequest(`http://localhost:3000${url.replace("[id]", notificationAId)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ id: notificationAId }),
+      }),
+      { params: { id: notificationAId } }
+    );
+    expect(response.status).toBe(404);
+    const [filter] = filters;
+    expect(filter).toBeDefined();
+    const query = new PgDialect().sqlToQuery(filter);
+    expect(query.sql).toContain('"notifications"."user_id" =');
+    expect(query.params).toContain(userBId);
+  });
+
+  it("keeps a filtered inbox and unread count scoped to the recipient", async () => {
+    activeSpies.push(
+      spyOn(authApi, "getSession").mockResolvedValue({
+        user: mockAuthUserB,
+        session: { id: "sess_b" },
+      })
+    );
+    const filters: SQL[] = [];
+    activeSpies.push(
+      spyOn(dbMock, "select").mockReturnValue({
+        from: () => ({
+          where: (condition: SQL) => {
+            filters.push(condition);
+            return Object.assign(Promise.resolve([]), {
+              orderBy: () => ({ limit: () => ({ offset: async () => [] }) }),
+            });
+          },
+        }),
+      })
+    );
+
+    const response = await getNotifications(
+      new NextRequest(`http://localhost:3000/api/notifications?orgId=${orgId}`)
+    );
+    expect(await response.json()).toMatchObject({ notifications: [], unreadCount: 0 });
+    expect(filters).toHaveLength(2);
+    for (const filter of filters) {
+      const query = new PgDialect().sqlToQuery(filter);
+      expect(query.sql).toContain('"notifications"."user_id" =');
+      expect(query.params).toContain(userBId);
+    }
   });
 
   describe("createNotification Internal Utility", () => {

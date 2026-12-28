@@ -216,11 +216,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     body.deploymentId;
 
   if (isValidUuid(explicitDepId)) {
-    // Verify deployment exists
+    // A deployment can only be associated with an incident in the same repository.
     const [dep] = await readDb
       .select({ id: deployments.id })
       .from(deployments)
-      .where(eq(deployments.id, String(explicitDepId)))
+      .where(and(eq(deployments.id, explicitDepId), eq(deployments.repoId, targetRepo.id)))
       .limit(1);
 
     if (dep) {
@@ -256,7 +256,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const [found] = await readDb
       .select()
       .from(incidents)
-      .where(eq(incidents.id, String(incidentIdCandidate)))
+      .where(and(eq(incidents.id, incidentIdCandidate), eq(incidents.repoId, targetRepo.id)))
       .limit(1);
     existingIncident = found;
   }
@@ -275,8 +275,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
             ? resolvedAt || new Date()
             : resolvedAt || existingIncident.resolvedAt,
       })
-      .where(eq(incidents.id, existingIncident.id))
+      .where(and(eq(incidents.id, existingIncident.id), eq(incidents.repoId, targetRepo.id)))
       .returning();
+
+    if (!updated) {
+      return NextResponse.json({ error: "Incident not found" }, { status: 404 });
+    }
 
     return NextResponse.json(
       {

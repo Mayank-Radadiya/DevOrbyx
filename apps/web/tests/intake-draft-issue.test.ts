@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
-import { getTableName } from "drizzle-orm";
+import { getTableName, type SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { db, readDb } from "../src/db";
 import {
   createDraftIssueFromIntake,
@@ -145,12 +146,17 @@ describe("Task 180: Auto-Draft GitHub Issue from Extracted Context", () => {
         }
 
         return {
-          where: () => {
+          where: (where: SQL) => {
             let rows: any[] = [];
             if (tableName === "intake_records") {
               rows = currentRecord ? [currentRecord] : [];
             } else if (tableName === "repos") {
-              rows = currentRepo && currentRepo.orgId === currentRecord?.orgId ? [currentRepo] : [];
+              const { sql } = new PgDialect().sqlToQuery(where);
+              const scoped = sql.includes('"repos"."org_id" =');
+              rows =
+                currentRepo && (!scoped || currentRepo.orgId === currentRecord?.orgId)
+                  ? [currentRepo]
+                  : [];
             } else if (tableName === "orgs") {
               rows = currentOrg ? [currentOrg] : [];
             } else if (tableName === "issues") {
@@ -203,6 +209,20 @@ describe("Task 180: Auto-Draft GitHub Issue from Extracted Context", () => {
   afterEach(() => {
     for (const mock of spies) mock.mockRestore();
     spies.length = 0;
+  });
+
+  it("requires the confirmation repository to belong to the intake organization", async () => {
+    currentRepo.orgId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+    await expect(
+      confirmDraftIssue({
+        intakeRecordId: mockRecordId,
+        repoId: mockRepoId,
+        githubIssueNumber: 42,
+      })
+    ).rejects.toThrow("does not belong");
+    expect(octokitRemoveLabelCalls).toHaveLength(0);
+    expect(triageWorkflowCalls).toHaveLength(0);
   });
 
   it("GitHub Issue Creation: creates draft GitHub issue via Octokit using extracted title and description", async () => {
