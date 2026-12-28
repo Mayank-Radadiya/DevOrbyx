@@ -182,7 +182,8 @@ from app.core.config import settings
 from app.core.sentry import SentryInterceptor, init_sentry
 from app.workers.worker_health import (
     mark_heartbeat,
-    mark_polling,
+    mark_schedule_result,
+    mark_started,
     mark_stopped,
     start_health_server,
 )
@@ -403,6 +404,8 @@ ALL_INGESTION_WORKFLOWS: list[Any] = [
 
 
 DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT: timedelta = timedelta(minutes=15)
+SCHEDULE_RETRY_INTERVAL_SECONDS = 60
+SCHEDULE_ATTEMPT_TIMEOUT_SECONDS = 10
 
 
 def create_ingestion_worker(
@@ -442,105 +445,80 @@ async def run_ingestion_worker(
     init_sentry()
     address = temporal_address or getattr(settings, "TEMPORAL_ADDRESS", "localhost:7233")
     tq = task_queue or getattr(settings, "TEMPORAL_TASK_QUEUE", INGESTION_TASK_QUEUE)
-
-    logger.info("Connecting Temporal worker client to %s...", address)
-    client = await Client.connect(address)
-
-    worker = create_ingestion_worker(
-        client,
-        task_queue=tq,
-        graceful_shutdown_timeout=graceful_shutdown_timeout,
-    )
-    logger.info("Ingestion worker active and listening on task queue: '%s'", tq)
-
-    # Task 152: health sidecar reports polling liveness on $WORKER_HEALTH_PORT/health.
-    try:
-        start_health_server()
-    except Exception as health_err:
-        logger.warning("Worker health sidecar failed to start; continuing: %s", health_err)
-    mark_polling(task_queue=tq, temporal_address=address)
+    stop = shutdown_event if shutdown_event is not None else asyncio.Event()
+    schedules = {
+        DAILY_METRICS_SCHEDULE_ID: ensure_daily_metrics_schedule,
+        RETENTION_SCHEDULE_ID: ensure_retention_schedule,
+        RETENTION_SWEEP_SCHEDULE_ID: ensure_daily_retention_sweep_schedule,
+        BUDGET_ROTATION_SCHEDULE_ID: ensure_budget_rotation_schedule,
+        AUDIT_ARCHIVE_SCHEDULE_ID: ensure_audit_archive_schedule,
+        BIGQUERY_SYNC_SCHEDULE_ID: ensure_bigquery_sync_schedule,
+    }
+    worker: Worker | None = None
 
     async def _heartbeat_loop() -> None:
         while True:
-            await asyncio.sleep(15)
-            mark_heartbeat()
+            # The SDK reports running only after its startup validation succeeds.
+            running = worker is not None and worker.is_running
+            mark_heartbeat(polling=running and not stop.is_set())
+            await asyncio.sleep(15 if running else 1)
 
-    heartbeat_task = asyncio.create_task(_heartbeat_loop())
+    async def _register_schedules(client: Client, pending: list[str]) -> list[str]:
+        failed = []
+        for schedule_id in pending:
+            if stop.is_set():
+                break
+            try:
+                async with asyncio.timeout(SCHEDULE_ATTEMPT_TIMEOUT_SECONDS):
+                    await schedules[schedule_id](client, task_queue=tq)
+            except Exception:
+                mark_schedule_result(schedule_id, registered=False)
+                failed.append(schedule_id)
+                logger.warning("Failed to ensure schedule '%s'", schedule_id, exc_info=True)
+            else:
+                mark_schedule_result(schedule_id, registered=True)
+                logger.info("Ensured schedule '%s'", schedule_id)
+        return failed
 
+    async def _retry_schedules(client: Client, failed: list[str]) -> None:
+        while failed and not stop.is_set():
+            await asyncio.sleep(SCHEDULE_RETRY_INTERVAL_SECONDS)
+            failed = await _register_schedules(client, failed)
+
+    async def _shutdown_watcher(active_worker: Worker) -> None:
+        await stop.wait()
+        mark_heartbeat(polling=False)
+        logger.info("Initiating graceful shutdown: stopping polling and draining active tasks...")
+        await active_worker.shutdown()
+
+    mark_started(schedules)
+    tasks = [asyncio.create_task(_heartbeat_loop())]
     try:
-        await ensure_daily_metrics_schedule(client, task_queue=tq)
-        logger.info("Daily repo-metrics cron schedule ensured ('%s')", DAILY_METRICS_SCHEDULE_ID)
-    except Exception as sched_err:
-        logger.warning(
-            "Failed to ensure daily repo-metrics schedule; continuing without it: %s",
-            sched_err,
+        start_health_server()
+        logger.info("Connecting Temporal worker client to %s...", address)
+        client = await Client.connect(address)
+        if stop.is_set():
+            return
+        worker = create_ingestion_worker(
+            client,
+            task_queue=tq,
+            graceful_shutdown_timeout=graceful_shutdown_timeout,
         )
+        failed = await _register_schedules(client, list(schedules))
+        if stop.is_set():
+            return
+        if failed:
+            tasks.append(asyncio.create_task(_retry_schedules(client, failed)))
+        tasks.append(asyncio.create_task(_shutdown_watcher(worker)))
 
-    try:
-        await ensure_retention_schedule(client, task_queue=tq)
-        logger.info("Data-retention cron schedule ensured ('%s')", RETENTION_SCHEDULE_ID)
-    except Exception as sched_err:
-        logger.warning(
-            "Failed to ensure data-retention schedule; continuing without it: %s",
-            sched_err,
-        )
-
-    try:
-        await ensure_daily_retention_sweep_schedule(client, task_queue=tq)
-        logger.info("Daily retention sweep schedule ensured ('%s')", RETENTION_SWEEP_SCHEDULE_ID)
-    except Exception as sched_err:
-        logger.warning(
-            "Failed to ensure daily retention sweep schedule; continuing without it: %s",
-            sched_err,
-        )
-
-    try:
-        await ensure_budget_rotation_schedule(client, task_queue=tq)
-        logger.info("Budget-rotation cron schedule ensured ('%s')", BUDGET_ROTATION_SCHEDULE_ID)
-    except Exception as sched_err:
-        logger.warning(
-            "Failed to ensure budget-rotation schedule; continuing without it: %s",
-            sched_err,
-        )
-
-    try:
-        await ensure_audit_archive_schedule(client, task_queue=tq)
-        logger.info("Audit-log-archive cron schedule ensured ('%s')", AUDIT_ARCHIVE_SCHEDULE_ID)
-    except Exception as sched_err:
-        logger.warning(
-            "Failed to ensure audit-log-archive schedule; continuing without it: %s",
-            sched_err,
-        )
-
-    try:
-        await ensure_bigquery_sync_schedule(client, task_queue=tq)
-        logger.info("BigQuery sync cron schedule ensured ('%s')", BIGQUERY_SYNC_SCHEDULE_ID)
-    except Exception as sched_err:
-        logger.warning(
-            "Failed to ensure BigQuery sync schedule; continuing without it: %s",
-            sched_err,
-        )
-
-    shutdown_task = None
-    if shutdown_event is not None:
-
-        async def _shutdown_watcher() -> None:
-            await shutdown_event.wait()
-            logger.info(
-                "Initiating graceful shutdown: stopping polling and draining active tasks..."
-            )
-            await worker.shutdown()
-
-        shutdown_task = asyncio.create_task(_shutdown_watcher())
-
-    try:
+        logger.info("Starting Temporal worker on task queue '%s'", tq)
         await worker.run()
-    finally:
-        if shutdown_task and not shutdown_task.done():
-            shutdown_task.cancel()
-        mark_stopped()
-        heartbeat_task.cancel()
         logger.info("Temporal worker shutdown complete. Clean exit achieved.")
+    finally:
+        mark_stopped()
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 if __name__ == "__main__":

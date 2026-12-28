@@ -179,11 +179,16 @@ def test_ensure_schedule_updates_when_already_running():
 
 
 @pytest.mark.asyncio
-async def test_run_ingestion_worker_survives_schedule_failure(monkeypatch):
+async def test_run_ingestion_worker_survives_schedule_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Downed schedule service logs a warning but never blocks worker startup."""
     import app.workers.ingestion_worker as iw
 
-    monkeypatch.setattr(iw.Client, "connect", AsyncMock(return_value=MagicMock()))
+    client = MagicMock()
+    client.create_schedule = AsyncMock()
+    monkeypatch.setattr(iw.Client, "connect", AsyncMock(return_value=client))
+    monkeypatch.setattr(iw, "start_health_server", MagicMock())
     monkeypatch.setattr(
         iw, "ensure_daily_metrics_schedule", AsyncMock(side_effect=RuntimeError("no svc"))
     )
@@ -193,7 +198,7 @@ async def test_run_ingestion_worker_survives_schedule_failure(monkeypatch):
 
     awaited = []
 
-    async def fake_run():
+    async def fake_run() -> None:
         awaited.append(True)
 
     fake_worker.run.side_effect = fake_run
