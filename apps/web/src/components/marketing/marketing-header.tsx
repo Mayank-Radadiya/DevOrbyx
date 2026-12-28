@@ -48,7 +48,7 @@ export function MarketingHeader({ className }: MarketingHeaderProps) {
             <span className="flex size-9 items-center justify-center rounded-xl border border-border/80 bg-card p-1.5 shadow-xs">
               <Image
                 src="/icons/logo.svg"
-                alt="DevOrbit Logo"
+                alt="DevOrbyx Logo"
                 width={22}
                 height={22}
                 priority
@@ -57,7 +57,7 @@ export function MarketingHeader({ className }: MarketingHeaderProps) {
               />
             </span>
             <span className="text-base font-bold tracking-tight text-foreground font-sans">
-              DevOrbit
+              DevOrbyx
             </span>
           </Link>
 

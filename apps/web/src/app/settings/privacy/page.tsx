@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: "Data & Privacy | GDPR Data Portability & Account Deletion | DevOrbit",
+    title: "Data & Privacy | GDPR Data Portability & Account Deletion | DevOrbyx",
     description:
       "Export your platform metadata in compliance with GDPR/CCPA or permanently delete your account.",
   };
@@ -92,7 +92,7 @@ export default async function DataAndPrivacySettingsPage() {
                 className="gap-1 text-xs border-primary/30 bg-primary/5 text-primary py-1 px-2.5 font-normal"
               >
                 <Sparkles className="size-3 text-primary" />
-                <span>DevOrbit Core</span>
+                <span>DevOrbyx Core</span>
               </Badge>
             </div>
           </div>

@@ -215,7 +215,7 @@ describe("Task 104: Organization Analytics Dashboard UI", () => {
       const metadata = await generateMetadata({
         params: Promise.resolve({ slug: "acme" }),
       });
-      expect(metadata.title).toBe("Analytics | acme | DevOrbit");
+      expect(metadata.title).toBe("Analytics | acme | DevOrbyx");
     });
 
     it("redirects unauthenticated callers to /sign-in", async () => {

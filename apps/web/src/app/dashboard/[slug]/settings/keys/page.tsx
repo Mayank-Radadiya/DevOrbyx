@@ -14,7 +14,7 @@ interface KeysSettingsPageProps {
 
 export async function generateMetadata({ params }: KeysSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
-  return { title: `Provider keys | ${slug} | DevOrbit` };
+  return { title: `Provider keys | ${slug} | DevOrbyx` };
 }
 
 export default async function KeysSettingsPage({ params }: KeysSettingsPageProps) {

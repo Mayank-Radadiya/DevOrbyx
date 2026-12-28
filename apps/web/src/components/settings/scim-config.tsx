@@ -167,7 +167,7 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
           </div>
           <CardDescription>
             Provide this endpoint URL in your Identity Provider (Okta, Azure AD, OneLogin) to
-            connect DevOrbit directory sync.
+            connect DevOrbyx directory sync.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -350,7 +350,7 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
             </h4>
             <ol className="list-decimal list-inside space-y-1.5 text-xs text-muted-foreground">
               <li>
-                In your Okta Admin Console, navigate to <strong>Applications &gt; DevOrbit</strong>.
+                In your Okta Admin Console, navigate to <strong>Applications &gt; DevOrbyx</strong>.
               </li>
               <li>
                 Under the <strong>Provisioning</strong> tab, click{" "}
@@ -383,7 +383,7 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
                 Go to <strong>Enterprise Applications</strong> in the Azure portal.
               </li>
               <li>
-                Select your DevOrbit application and navigate to{" "}
+                Select your DevOrbyx application and navigate to{" "}
                 <strong>Provisioning &gt; Admin Credentials</strong>.
               </li>
               <li>

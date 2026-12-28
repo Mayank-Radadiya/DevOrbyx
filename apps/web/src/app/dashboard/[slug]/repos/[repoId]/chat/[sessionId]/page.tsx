@@ -21,7 +21,7 @@ interface ChatSessionPageProps {
 export async function generateMetadata({ params }: ChatSessionPageProps): Promise<Metadata> {
   const { slug, repoId } = await params;
   return {
-    title: `Project Brain | ${slug} | DevOrbit`,
+    title: `Project Brain | ${slug} | DevOrbyx`,
     description: `Conversation in repository ${repoId}.`,
   };
 }

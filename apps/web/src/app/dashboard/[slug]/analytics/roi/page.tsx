@@ -25,8 +25,8 @@ interface RoiPageProps {
 export async function generateMetadata({ params }: RoiPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `ROI Analytics | ${slug} | DevOrbit`,
-    description: `AI execution throughput, estimated engineering hours saved, and LLM budget burn-down for ${slug} on DevOrbit.`,
+    title: `ROI Analytics | ${slug} | DevOrbyx`,
+    description: `AI execution throughput, estimated engineering hours saved, and LLM budget burn-down for ${slug} on DevOrbyx.`,
   };
 }
 

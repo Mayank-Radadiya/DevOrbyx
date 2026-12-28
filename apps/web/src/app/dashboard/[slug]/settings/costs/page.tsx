@@ -17,7 +17,7 @@ interface CostsSettingsPageProps {
 
 export async function generateMetadata({ params }: CostsSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
-  return { title: `Costs | ${slug} | DevOrbit` };
+  return { title: `Costs | ${slug} | DevOrbyx` };
 }
 
 export default async function CostsSettingsPage({ params }: CostsSettingsPageProps) {

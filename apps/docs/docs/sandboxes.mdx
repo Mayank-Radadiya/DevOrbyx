@@ -1,11 +1,11 @@
 ---
 title: "AI Sandboxes"
-description: "Learn how DevOrbit isolates autonomous coding agents inside ephemeral, resource-constrained container sandboxes."
+description: "Learn how DevOrbyx isolates autonomous coding agents inside ephemeral, resource-constrained container sandboxes."
 ---
 
 # AI Sandboxes
 
-Autonomous coding agents need the freedom to run compilers, install packages, and execute test suites—without placing your infrastructure at risk. DevOrbit executes all agent operations within **ephemeral Docker container sandboxes**.
+Autonomous coding agents need the freedom to run compilers, install packages, and execute test suites—without placing your infrastructure at risk. DevOrbyx executes all agent operations within **ephemeral Docker container sandboxes**.
 
 ---
 
@@ -31,7 +31,7 @@ flowchart LR
 
 ## Blast-Radius Enforcement
 
-DevOrbit monitors file mutations inside the sandbox in real-time. If an agent attempts to:
+DevOrbyx monitors file mutations inside the sandbox in real-time. If an agent attempts to:
 
 - Modify more files than allowed by `guardrails.max_files_modified`
 - Add more lines than allowed by `guardrails.max_lines_added`

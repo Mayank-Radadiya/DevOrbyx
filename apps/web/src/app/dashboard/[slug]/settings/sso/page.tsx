@@ -30,8 +30,8 @@ interface SsoSettingsPageProps {
 export async function generateMetadata({ params }: SsoSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Single Sign-On | ${slug} | DevOrbit`,
-    description: `Configure SAML and OIDC Single Sign-On for ${slug} on DevOrbit.`,
+    title: `Single Sign-On | ${slug} | DevOrbyx`,
+    description: `Configure SAML and OIDC Single Sign-On for ${slug} on DevOrbyx.`,
   };
 }
 
@@ -175,7 +175,7 @@ export default async function SsoSettingsPage({ params }: SsoSettingsPageProps) 
                     <span>Just-In-Time Provisioning</span>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Employees get a DevOrbit account on first sign-in and are attached to your
+                    Employees get a DevOrbyx account on first sign-in and are attached to your
                     organization automatically.
                   </p>
                 </div>
@@ -201,7 +201,7 @@ export default async function SsoSettingsPage({ params }: SsoSettingsPageProps) 
                   <span>Upgrade to Enterprise</span>
                 </Link>
                 <a
-                  href="mailto:sales@devorbit.io?subject=DevOrbit%20Enterprise%20SSO%20Inquiry"
+                  href="mailto:sales@devorbit.io?subject=DevOrbyx%20Enterprise%20SSO%20Inquiry"
                   className="w-full sm:w-auto inline-flex items-center justify-center rounded-lg border border-border bg-background px-4 py-2 text-sm font-semibold text-foreground shadow-xs transition-colors hover:bg-muted"
                 >
                   <span>Contact Sales</span>

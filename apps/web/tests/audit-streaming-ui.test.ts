@@ -171,7 +171,7 @@ describe("Task 118: Audit Log Streaming UI Suite", () => {
 
       expect(html).toContain("Remove SIEM Destination");
       expect(html).toContain(sampleDestinations[0].endpointUrl);
-      expect(html).toContain("DevOrbit will immediately cease forwarding audit logs");
+      expect(html).toContain("DevOrbyx will immediately cease forwarding audit logs");
       expect(html).toContain("Remove Endpoint");
     });
   });

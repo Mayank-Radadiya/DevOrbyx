@@ -7,7 +7,7 @@ import { listExploreRepos } from "@/lib/explore-repos";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Explore AI-Solvable Issues | DevOrbit",
+  title: "Explore AI-Solvable Issues | DevOrbyx",
   description:
     "Discover public repositories with AI-solvable issues. No sign-in required to browse.",
 };

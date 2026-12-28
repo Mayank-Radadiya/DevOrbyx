@@ -6,8 +6,8 @@ import { ThemeToggle } from "@/components/motion/theme-toggle";
 import { NewOrgCard } from "./new-org-card";
 
 export const metadata: Metadata = {
-  title: "Create Organization | DevOrbit",
-  description: "Create a new organization workspace for your engineering team on DevOrbit.",
+  title: "Create Organization | DevOrbyx",
+  description: "Create a new organization workspace for your engineering team on DevOrbyx.",
 };
 
 export default function NewOrganizationPage() {

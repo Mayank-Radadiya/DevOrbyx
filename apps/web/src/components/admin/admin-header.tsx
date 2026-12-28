@@ -49,7 +49,7 @@ export function AdminHeader({ user: _user }: AdminHeaderProps) {
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-bold tracking-tight text-foreground">DevOrbit Admin</span>
+                <span className="font-bold tracking-tight text-foreground">DevOrbyx Admin</span>
                 <Badge
                   variant="destructive"
                   className="px-1.5 py-0 text-[10px] font-mono uppercase tracking-wider"

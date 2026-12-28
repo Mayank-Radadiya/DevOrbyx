@@ -15,7 +15,7 @@ interface BudgetsSettingsPageProps {
 
 export async function generateMetadata({ params }: BudgetsSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
-  return { title: `Budgets | ${slug} | DevOrbit` };
+  return { title: `Budgets | ${slug} | DevOrbyx` };
 }
 
 export default async function BudgetsSettingsPage({ params }: BudgetsSettingsPageProps) {

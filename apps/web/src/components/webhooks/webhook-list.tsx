@@ -62,7 +62,7 @@ export function DeleteWebhookContent({
             {webhookUrl}
           </span>
           <span className="block text-destructive font-medium pt-1">
-            DevOrbit will stop delivering events immediately, and the signing secret and delivery
+            DevOrbyx will stop delivering events immediately, and the signing secret and delivery
             history will be permanently destroyed.
           </span>
         </DialogDescription>

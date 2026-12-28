@@ -195,10 +195,10 @@ export function SSOConfiguration({ orgId, initialConnections, spConfig }: SSOCon
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <Fingerprint className="size-4 text-primary" />
-            <span>Your DevOrbit Service Provider details</span>
+            <span>Your DevOrbyx Service Provider details</span>
           </CardTitle>
           <CardDescription>
-            Register these values in your Identity Provider when creating the DevOrbit SAML
+            Register these values in your Identity Provider when creating the DevOrbyx SAML
             application.
           </CardDescription>
         </CardHeader>

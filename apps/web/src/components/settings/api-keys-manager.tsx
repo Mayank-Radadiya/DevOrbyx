@@ -69,7 +69,7 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
           </div>
           <h3 className="text-base font-semibold text-foreground">No organization API keys</h3>
           <p className="mt-1 mb-5 max-w-sm text-sm text-muted-foreground">
-            Create a scoped key to connect CI/CD pipelines and automation to the DevOrbit public
+            Create a scoped key to connect CI/CD pipelines and automation to the DevOrbyx public
             API.
           </p>
         </div>

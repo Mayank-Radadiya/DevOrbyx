@@ -49,8 +49,8 @@ interface SecurityPageProps {
 export async function generateMetadata({ params }: SecurityPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Security Insights | ${slug} | DevOrbit`,
-    description: `Real-time security insights, policy violation trends, and guardrail observability for ${slug} on DevOrbit.`,
+    title: `Security Insights | ${slug} | DevOrbyx`,
+    description: `Real-time security insights, policy violation trends, and guardrail observability for ${slug} on DevOrbyx.`,
   };
 }
 

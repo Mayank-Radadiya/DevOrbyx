@@ -41,7 +41,7 @@ describe("Task 48: Repository Connection & Activation UI Suite", () => {
       const metadata = await generateMetadata({
         params: Promise.resolve({ slug: "acme-corp" }),
       });
-      expect(metadata.title).toBe("Connect Repositories | acme-corp | DevOrbit");
+      expect(metadata.title).toBe("Connect Repositories | acme-corp | DevOrbyx");
       expect(metadata.description).toContain("acme-corp");
     });
   });

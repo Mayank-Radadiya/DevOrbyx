@@ -28,8 +28,8 @@ interface GuardrailsSettingsPageProps {
 export async function generateMetadata({ params }: GuardrailsSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Custom Guardrails | ${slug} | DevOrbit`,
-    description: `Manage rules, compliance standards, and AI review guardrails for ${slug} on DevOrbit.`,
+    title: `Custom Guardrails | ${slug} | DevOrbyx`,
+    description: `Manage rules, compliance standards, and AI review guardrails for ${slug} on DevOrbyx.`,
   };
 }
 

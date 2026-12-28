@@ -20,8 +20,8 @@ interface AnalyticsPageProps {
 export async function generateMetadata({ params }: AnalyticsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Analytics | ${slug} | DevOrbit`,
-    description: `Organization-wide AI throughput, approval rates, and security health analytics across ${slug} on DevOrbit.`,
+    title: `Analytics | ${slug} | DevOrbyx`,
+    description: `Organization-wide AI throughput, approval rates, and security health analytics across ${slug} on DevOrbyx.`,
   };
 }
 

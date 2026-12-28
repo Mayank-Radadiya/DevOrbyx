@@ -104,7 +104,7 @@ export function RepoAskView({
             <BrainCircuit className="size-8 opacity-40" />
             <p className="font-medium">Ask anything about this codebase.</p>
             <p className="max-w-sm text-xs">
-              DevOrbit Project Brain searches indexed code chunks, definitions, and docs to provide
+              DevOrbyx Project Brain searches indexed code chunks, definitions, and docs to provide
               accurate, grounded answers.
             </p>
           </div>

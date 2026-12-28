@@ -17,8 +17,8 @@ type DashboardSlugPageProps = {
 export async function generateMetadata({ params }: DashboardSlugPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `${slug} | DevOrbit Dashboard`,
-    description: `Workspace overview for ${slug} on DevOrbit.`,
+    title: `${slug} | DevOrbyx Dashboard`,
+    description: `Workspace overview for ${slug} on DevOrbyx.`,
   };
 }
 

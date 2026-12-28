@@ -276,7 +276,7 @@ export function PricingView() {
 
             <CardFooter className="pt-4">
               <a
-                href="mailto:sales@devorbit.io?subject=DevOrbit%20Enterprise%20Inquiry"
+                href="mailto:sales@devorbit.io?subject=DevOrbyx%20Enterprise%20Inquiry"
                 className="w-full"
               >
                 <Button variant="outline" className="w-full">
@@ -409,7 +409,7 @@ export function PricingView() {
               <span>Do you train AI models on our proprietary code?</span>
             </h3>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed pl-6">
-              Never. DevOrbit maintains a strict zero-retention code privacy policy. Code snippets
+              Never. DevOrbyx maintains a strict zero-retention code privacy policy. Code snippets
               are processed in ephemeral memory for the duration of the review and never stored or
               used for model retraining.
             </p>
@@ -433,7 +433,7 @@ export function PricingView() {
               <span>How does GitHub App integration work?</span>
             </h3>
             <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed pl-6">
-              DevOrbit connects via standard GitHub Webhooks. When a pull request is opened or
+              DevOrbyx connects via standard GitHub Webhooks. When a pull request is opened or
               updated, our deterministic guardrails and AI agents automatically analyze the diff and
               leave comments.
             </p>

@@ -133,7 +133,7 @@ export function TooManyRequestsView({ initialRetryAfter = 60 }: TooManyRequestsV
               </div>
 
               <p className="text-xs text-muted-foreground">
-                Automatic rate limiting protects DevOrbit against runaway scripts and high-frequency
+                Automatic rate limiting protects DevOrbyx against runaway scripts and high-frequency
                 loops.
               </p>
             </div>

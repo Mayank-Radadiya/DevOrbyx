@@ -31,15 +31,15 @@ const baseUrl =
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
   title: {
-    default: "DevOrbit — Autonomous AI Software Engineering Platform",
-    template: "%s | DevOrbit",
+    default: "DevOrbyx — Autonomous AI Software Engineering Platform",
+    template: "%s | DevOrbyx",
   },
   description:
     "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
-  applicationName: "DevOrbit",
-  authors: [{ name: "DevOrbit Team", url: baseUrl }],
-  creator: "DevOrbit",
-  publisher: "DevOrbit",
+  applicationName: "DevOrbyx",
+  authors: [{ name: "DevOrbyx Team", url: baseUrl }],
+  creator: "DevOrbyx",
+  publisher: "DevOrbyx",
   keywords: [
     "AI Code Review",
     "Autonomous AI Agent",
@@ -50,14 +50,14 @@ export const metadata: Metadata = {
     "Developer Tools",
     "Engineering Analytics",
     "Code Quality",
-    "DevOrbit",
+    "DevOrbyx",
   ],
   openGraph: {
     type: "website",
     locale: "en_US",
     url: baseUrl,
-    siteName: "DevOrbit",
-    title: "DevOrbit — Autonomous AI Software Engineering Platform",
+    siteName: "DevOrbyx",
+    title: "DevOrbyx — Autonomous AI Software Engineering Platform",
     description:
       "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
     images: [
@@ -65,13 +65,13 @@ export const metadata: Metadata = {
         url: "/images/hero-beams.jpg",
         width: 1200,
         height: 630,
-        alt: "DevOrbit — Autonomous AI Software Engineering Platform",
+        alt: "DevOrbyx — Autonomous AI Software Engineering Platform",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "DevOrbit — Autonomous AI Software Engineering Platform",
+    title: "DevOrbyx — Autonomous AI Software Engineering Platform",
     description:
       "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
     images: ["/images/hero-beams.jpg"],

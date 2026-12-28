@@ -610,7 +610,7 @@ describe("Task 88: Getting Started Onboarding Flow Suite", () => {
 
       expect(html).toContain("onboarding-step-1");
       expect(html).toContain("Welcome to");
-      expect(html).toContain("DevOrbit");
+      expect(html).toContain("DevOrbyx");
       expect(html).toContain("AST Semantic Symbol Graph");
       expect(html).toContain("Autonomous PR Architecture Reviews");
       expect(html).toContain("Interactive Codebase Intelligence");

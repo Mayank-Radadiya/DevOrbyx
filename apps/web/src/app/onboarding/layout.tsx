@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { getServerSession } from "@/lib/auth";
 
 export const metadata: Metadata = {
-  title: "Get Started | DevOrbit",
+  title: "Get Started | DevOrbyx",
   description: "Create your organization, connect GitHub, and pick a plan.",
 };
 

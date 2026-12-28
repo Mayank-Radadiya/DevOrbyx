@@ -35,7 +35,7 @@ interface RepoDependenciesPageProps {
 export async function generateMetadata({ params }: RepoDependenciesPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Dependency Vulnerabilities (SCA) | ${slug} | DevOrbit`,
+    title: `Dependency Vulnerabilities (SCA) | ${slug} | DevOrbyx`,
     description: `Software Composition Analysis and CVE vulnerability scanning for repository dependencies.`,
   };
 }

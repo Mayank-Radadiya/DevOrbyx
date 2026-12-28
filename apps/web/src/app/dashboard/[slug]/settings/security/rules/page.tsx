@@ -29,8 +29,8 @@ export async function generateMetadata({
 }: CustomRulesSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Custom Policy Engine & Rules | ${slug} | DevOrbit`,
-    description: `Configure deterministic regex security rules and coding standards for ${slug} on DevOrbit.`,
+    title: `Custom Policy Engine & Rules | ${slug} | DevOrbyx`,
+    description: `Configure deterministic regex security rules and coding standards for ${slug} on DevOrbyx.`,
   };
 }
 

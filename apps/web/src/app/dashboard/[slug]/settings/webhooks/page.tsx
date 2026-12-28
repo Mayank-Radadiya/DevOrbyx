@@ -25,8 +25,8 @@ interface WebhooksSettingsPageProps {
 export async function generateMetadata({ params }: WebhooksSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Webhooks | ${slug} | DevOrbit`,
-    description: `Manage outbound webhook endpoints and delivery history for ${slug} on DevOrbit.`,
+    title: `Webhooks | ${slug} | DevOrbyx`,
+    description: `Manage outbound webhook endpoints and delivery history for ${slug} on DevOrbyx.`,
   };
 }
 

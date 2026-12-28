@@ -87,7 +87,7 @@ export function CreateWebhookForm({
           <span>Add Outbound Webhook</span>
         </DialogTitle>
         <DialogDescription>
-          DevOrbit will POST a signed JSON payload to this endpoint whenever a subscribed event
+          DevOrbyx will POST a signed JSON payload to this endpoint whenever a subscribed event
           occurs.
         </DialogDescription>
       </DialogHeader>

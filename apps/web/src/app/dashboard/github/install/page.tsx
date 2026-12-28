@@ -49,8 +49,8 @@ export default async function GitHubInstallPage({ searchParams }: GitHubInstallP
           <h1 className="font-semibold">Create an organization for GitHub</h1>
           <CardDescription>
             {state
-              ? `Create a DevOrbit organization and link GitHub installation ${installationId} to it.`
-              : "Create a DevOrbit organization and link your GitHub App installation to it."}
+              ? `Create a DevOrbyx organization and link GitHub installation ${installationId} to it.`
+              : "Create a DevOrbyx organization and link your GitHub App installation to it."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

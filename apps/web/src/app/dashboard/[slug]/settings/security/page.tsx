@@ -20,8 +20,8 @@ interface SecuritySettingsPageProps {
 export async function generateMetadata({ params }: SecuritySettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Security | ${slug} | DevOrbit`,
-    description: `Network access restrictions for ${slug} on DevOrbit.`,
+    title: `Security | ${slug} | DevOrbyx`,
+    description: `Network access restrictions for ${slug} on DevOrbyx.`,
   };
 }
 

@@ -66,7 +66,7 @@ describe("Privacy & Data Portability UI Suite (Task 126)", () => {
     it("generates compliant page metadata", async () => {
       const meta = await generateMetadata();
       expect(meta.title).toContain("Data & Privacy");
-      expect(meta.title).toContain("DevOrbit");
+      expect(meta.title).toContain("DevOrbyx");
       expect(meta.description).toContain("GDPR/CCPA");
     });
 

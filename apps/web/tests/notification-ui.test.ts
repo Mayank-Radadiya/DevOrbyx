@@ -80,7 +80,7 @@ describe("Task 78: Notification Bell UI, Dropdown, and Security Suite", () => {
       expect(isSafeRedirectUrl("/orgs/acme/runs/123")).toBe(true);
       expect(isSafeRedirectUrl("/")).toBe(true);
 
-      // Safe trusted DevOrbit domains
+      // Safe trusted DevOrbyx domains
       expect(isSafeRedirectUrl("https://devorbit.com/dashboard")).toBe(true);
       expect(isSafeRedirectUrl("https://app.devorbit.com/settings")).toBe(true);
       expect(isSafeRedirectUrl("http://localhost:3000/dashboard")).toBe(true);
@@ -405,7 +405,7 @@ describe("Task 78: Notification Bell UI, Dropdown, and Security Suite", () => {
 
       const headerHtml = renderToString(React.createElement(Header));
       expect(headerHtml).toContain("app-header");
-      expect(headerHtml).toContain("DevOrbit");
+      expect(headerHtml).toContain("DevOrbyx");
       expect(headerHtml).toContain("notification-bell-button");
     });
 

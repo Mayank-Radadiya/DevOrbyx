@@ -27,8 +27,8 @@ interface TeamSettingsPageProps {
 export async function generateMetadata({ params }: TeamSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Team & Members | ${slug} | DevOrbit`,
-    description: `Manage team members, roles, and access permissions for ${slug} on DevOrbit.`,
+    title: `Team & Members | ${slug} | DevOrbyx`,
+    description: `Manage team members, roles, and access permissions for ${slug} on DevOrbyx.`,
   };
 }
 

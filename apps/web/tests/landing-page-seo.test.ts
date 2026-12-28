@@ -121,13 +121,13 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
       // Title & template
       const titleObj = rootMetadata.title as { default?: string; template?: string } | null;
       if (titleObj && typeof titleObj === "object") {
-        expect(titleObj.default).toContain("DevOrbit");
-        expect(titleObj.template).toBe("%s | DevOrbit");
+        expect(titleObj.default).toContain("DevOrbyx");
+        expect(titleObj.template).toBe("%s | DevOrbyx");
       }
 
       // Descriptions & keywords
       expect(rootMetadata.description).toContain("autonomous AI");
-      expect(rootMetadata.applicationName).toBe("DevOrbit");
+      expect(rootMetadata.applicationName).toBe("DevOrbyx");
       expect(Array.isArray(rootMetadata.keywords)).toBe(true);
       expect(rootMetadata.keywords).toContain("AI Code Review");
       expect(rootMetadata.keywords).toContain("Security Guardrails");
@@ -136,7 +136,7 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
       const og = rootMetadata.openGraph as Record<string, any> | undefined;
       expect(og).toBeDefined();
       expect(og?.title).toBeDefined();
-      expect(og?.siteName).toBe("DevOrbit");
+      expect(og?.siteName).toBe("DevOrbyx");
       expect(og?.type).toBe("website");
 
       // Twitter Cards
@@ -152,7 +152,7 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
     it("validates public pricing page SEO metadata", () => {
       expect(pricingMetadata).toBeDefined();
       expect(pricingMetadata.title).toContain("Pricing");
-      expect(pricingMetadata.title).toContain("DevOrbit");
+      expect(pricingMetadata.title).toContain("DevOrbyx");
       expect(pricingMetadata.description).toContain("plan");
       expect(pricingMetadata.openGraph?.title).toContain("Pricing");
     });

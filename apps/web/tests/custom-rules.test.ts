@@ -156,7 +156,7 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
       const meta = await generateMetadata({
         params: Promise.resolve({ slug: "acme-corp" }),
       });
-      expect(meta.title).toBe("Custom Policy Engine & Rules | acme-corp | DevOrbit");
+      expect(meta.title).toBe("Custom Policy Engine & Rules | acme-corp | DevOrbyx");
       expect(meta.description).toContain("acme-corp");
     });
   });

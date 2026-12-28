@@ -21,8 +21,8 @@ interface AuditExportPageProps {
 export async function generateMetadata({ params }: AuditExportPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Audit Export | ${slug} | DevOrbit`,
-    description: `Preview and export the audit ledger for ${slug} on DevOrbit.`,
+    title: `Audit Export | ${slug} | DevOrbyx`,
+    description: `Preview and export the audit ledger for ${slug} on DevOrbyx.`,
   };
 }
 

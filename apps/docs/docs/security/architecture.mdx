@@ -1,23 +1,23 @@
 ---
 title: "Security Architecture & Zero-Trust Sandbox Model"
-description: "Architectural whitepaper detailing DevOrbit's isolated microVM sandboxes, network egress controls, BYOK secrets, and zero data retention guarantees."
+description: "Architectural whitepaper detailing DevOrbyx's isolated microVM sandboxes, network egress controls, BYOK secrets, and zero data retention guarantees."
 ---
 
 # Security Architecture & Zero-Trust Sandbox Model
 
-When evaluating autonomous AI software engineering platforms, **intellectual property protection, code isolation, and operational safety are paramount**. Because DevOrbit autonomously writes code, installs packages, and runs test suites, it is designed from first principles with a **Zero-Trust Sandbox Model**.
+When evaluating autonomous AI software engineering platforms, **intellectual property protection, code isolation, and operational safety are paramount**. Because DevOrbyx autonomously writes code, installs packages, and runs test suites, it is designed from first principles with a **Zero-Trust Sandbox Model**.
 
-DevOrbit guarantees that your proprietary source code is isolated in disposable, resource-bounded compute environments, that credentials never touch disk or databases in plaintext, and that foundational models are never trained on your code.
+DevOrbyx guarantees that your proprietary source code is isolated in disposable, resource-bounded compute environments, that credentials never touch disk or databases in plaintext, and that foundational models are never trained on your code.
 
 ---
 
 ## The Zero-Trust Security Paradigm
 
-Traditional developer tools often assume a trusted local environment. DevOrbit assumes the opposite: **every agent operation is inherently untrusted until proven otherwise**.
+Traditional developer tools often assume a trusted local environment. DevOrbyx assumes the opposite: **every agent operation is inherently untrusted until proven otherwise**.
 
 ```
                 ┌───────────────────────────────────────────────────────────┐
-                │               DevOrbit Control Plane (Host)               │
+                │               DevOrbyx Control Plane (Host)               │
                 │  - Temporal Durable Orchestrator                         │
                 │  - Octokit GitHub Client (Branch push / PR creation)     │
                 │  - HashiCorp Vault / Doppler (Dynamic BYOK Secrets)       │
@@ -42,7 +42,7 @@ Traditional developer tools often assume a trusted local environment. DevOrbit a
 
 ## 1. Ephemeral Compute Model
 
-Every AI run in DevOrbit executes within an isolated, single-use microVM or container sandbox (powered by E2B, Modal, or local Docker containerization via the unified `SandboxProvider` engine).
+Every AI run in DevOrbyx executes within an isolated, single-use microVM or container sandbox (powered by E2B, Modal, or local Docker containerization via the unified `SandboxProvider` engine).
 
 ### The Five-Stage Sandbox Lifecycle
 
@@ -78,7 +78,7 @@ To prevent sandbox breakout attacks from compromising GitHub repositories:
 
 ### Blast-Radius Sentinel
 
-During code modification, the DevOrbit supervisor actively monitors file changes. If an agent exceeds configured boundaries (such as modifying protected infrastructure files or exceeding line thresholds), execution is instantly terminated:
+During code modification, the DevOrbyx supervisor actively monitors file changes. If an agent exceeds configured boundaries (such as modifying protected infrastructure files or exceeding line thresholds), execution is instantly terminated:
 
 ```yaml
 # Configured via .devorbit.yml
@@ -95,12 +95,12 @@ guardrails:
 
 ## 2. Data & Intellectual Property Protection
 
-DevOrbit treats customer intellectual property as zero-trust confidential data.
+DevOrbyx treats customer intellectual property as zero-trust confidential data.
 
 ### Zero-Training Guarantee
 
 <Warning>
-  **DevOrbit does not train, fine-tune, or improve any foundational AI models on customer code,
+  **DevOrbyx does not train, fine-tune, or improve any foundational AI models on customer code,
   prompts, or execution outputs.**
 </Warning>
 
@@ -122,9 +122,9 @@ Every database query is bound to the organization's unique UUID, ensuring that c
 
 ### Provider Zero-Data-Retention (ZDR)
 
-Enterprises often worry about third-party model providers retaining prompts. DevOrbit enforces strict boundaries between what DevOrbit stores and what upstream LLM providers process:
+Enterprises often worry about third-party model providers retaining prompts. DevOrbyx enforces strict boundaries between what DevOrbyx stores and what upstream LLM providers process:
 
-| Data Type                  | DevOrbit Storage Mechanism                                   | Third-Party Provider Retention (Anthropic / OpenAI)                                         |
+| Data Type                  | DevOrbyx Storage Mechanism                                   | Third-Party Provider Retention (Anthropic / OpenAI)                                         |
 | :------------------------- | :----------------------------------------------------------- | :------------------------------------------------------------------------------------------ |
 | **Repository Source Code** | Cloned to ephemeral sandbox; purged upon run teardown        | **Zero retention**. Only relevant code snippets in prompt are processed in volatile memory. |
 | **Semantic Vector Index**  | Encrypted PostgreSQL with pgvector + RLS tenant isolation    | Not shared with LLM providers.                                                              |
@@ -133,7 +133,7 @@ Enterprises often worry about third-party model providers retaining prompts. Dev
 | **API Credentials**        | HashiCorp Vault / Doppler (plaintext never touches Postgres) | Processed strictly for request authentication.                                              |
 
 <Info>
-  **Zero-Data-Retention Agreements**: DevOrbit proxies all LLM traffic through an internal LiteLLM
+  **Zero-Data-Retention Agreements**: DevOrbyx proxies all LLM traffic through an internal LiteLLM
   gateway configured with enterprise Zero-Data-Retention (ZDR) headers. Model providers are
   contractually prohibited from logging prompts to persistent disk or utilizing them for future
   training runs.
@@ -154,11 +154,11 @@ Autonomous coding agents must run tools and compilers, but should never be allow
 2. **Restricted Egress Mode**:
    - In cloud sandboxes (E2B / Modal), egress firewall rules block arbitrary internet browsing.
    - Outbound traffic is restricted to authenticated package repositories (such as NPM, PyPI, Crates.io) required for builds and tests.
-   - All AI inference traffic must pass through the internal **DevOrbit LiteLLM Proxy** on port 4000.
+   - All AI inference traffic must pass through the internal **DevOrbyx LiteLLM Proxy** on port 4000.
 
 ### Outbound Payload Secret Redaction & Budget Sentinel
 
-Before any completion or embedding request leaves the DevOrbit control plane, it passes through the LiteLLM `SecretRedactionHook`:
+Before any completion or embedding request leaves the DevOrbyx control plane, it passes through the LiteLLM `SecretRedactionHook`:
 
 - **Automated PII & Secret Redaction**: Outbound prompt payloads are scanned for private keys, AWS tokens, JWTs, GitHub tokens, and sensitive PII using high-performance regex scanners. Any detected secrets are replaced with `[REDACTED_SECRET]` before hitting external APIs.
 - **Real-Time Budget Sentinel**: Prevents runaway loops or unexpected spend by verifying remaining organization and repository spend caps prior to issuing provider tokens. If a limit is reached, calls are rejected immediately (`BudgetLimitExceededException`).
@@ -167,7 +167,7 @@ Before any completion or embedding request leaves the DevOrbit control plane, it
 
 ## 4. Secrets Management (BYOK)
 
-DevOrbit adopts a **Zero Plaintext Secrets in Code and Database** architecture.
+DevOrbyx adopts a **Zero Plaintext Secrets in Code and Database** architecture.
 
 ```mermaid
 sequenceDiagram
@@ -202,23 +202,23 @@ To learn more about BYOK setup, read our [Bring Your Own Key Guide](/docs/byok) 
 
 <AccordionGroup>
   <Accordion title="Can the AI overwrite our production database?">
-    **No.** DevOrbit has no access to your production database, cloud infrastructure, or deployment environments.
+    **No.** DevOrbyx has no access to your production database, cloud infrastructure, or deployment environments.
 
-    The AI agent operates solely inside an isolated Git worktree. It cannot push directly to `main` or `master` branches; it is restricted to isolated topic branches (such as `devorbit/issue-123`). Furthermore, DevOrbit requires mandatory **Gate B human approval** via Slack or the web dashboard before any Pull Request can be published or merged.
+    The AI agent operates solely inside an isolated Git worktree. It cannot push directly to `main` or `master` branches; it is restricted to isolated topic branches (such as `devorbit/issue-123`). Furthermore, DevOrbyx requires mandatory **Gate B human approval** via Slack or the web dashboard before any Pull Request can be published or merged.
 
   </Accordion>
 
   <Accordion title="What happens to the sandbox if a run crashes?">
     **Temporal durable workflows guarantee complete sandbox teardown.**
 
-    DevOrbit execution is managed by Temporal orchestrators. Every workflow registers a reliable compensation activity (`teardown_sandbox_activity`) with automatic retry policies. Whether a run succeeds, fails, encounters an uncaught exception, or times out, the teardown activity is triggered unconditionally.
+    DevOrbyx execution is managed by Temporal orchestrators. Every workflow registers a reliable compensation activity (`teardown_sandbox_activity`) with automatic retry policies. Whether a run succeeds, fails, encounters an uncaught exception, or times out, the teardown activity is triggered unconditionally.
 
     The teardown activity forcefully terminates any lingering background processes, destroys the container/microVM, and deletes the temporary workspace directory from disk.
 
   </Accordion>
 
-  <Accordion title="Can another DevOrbit customer access my code?">
-    **No.** DevOrbit enforces strict multi-tenant isolation across both compute and data layers:
+  <Accordion title="Can another DevOrbyx customer access my code?">
+    **No.** DevOrbyx enforces strict multi-tenant isolation across both compute and data layers:
 
     1. **Compute Layer**: Every run executes in a dedicated single-tenant microVM or container. Sandboxes do not share memory, process spaces, or local filesystems with other runs or tenants.
     2. **Data Layer**: All relational tables and vector embeddings in PostgreSQL enforce **Row-Level Security (RLS)** using tenant organization UUIDs. A query from Organization A cannot return records from Organization B, even in the event of an application logic bug.
@@ -226,9 +226,9 @@ To learn more about BYOK setup, read our [Bring Your Own Key Guide](/docs/byok) 
   </Accordion>
 
   <Accordion title="Are third-party LLM providers retaining my source code?">
-    **No.** DevOrbit routes model interactions through an internal LiteLLM proxy under enterprise commercial terms with **Zero-Data-Retention (ZDR)** guarantees.
+    **No.** DevOrbyx routes model interactions through an internal LiteLLM proxy under enterprise commercial terms with **Zero-Data-Retention (ZDR)** guarantees.
 
-    Neither Anthropic, OpenAI, nor Google train their foundation models on data submitted through DevOrbit's enterprise API channels. Code is processed strictly in volatile RAM for the duration of inference and is not logged to disk by the upstream providers.
+    Neither Anthropic, OpenAI, nor Google train their foundation models on data submitted through DevOrbyx's enterprise API channels. Code is processed strictly in volatile RAM for the duration of inference and is not logged to disk by the upstream providers.
 
   </Accordion>
 </AccordionGroup>

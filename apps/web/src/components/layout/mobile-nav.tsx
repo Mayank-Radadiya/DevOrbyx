@@ -74,7 +74,7 @@ export function MobileNav({ orgSlug, orgName, className }: MobileNavProps): Reac
                 <span className="flex size-8 items-center justify-center rounded-lg border border-border/80 bg-card p-1 shadow-xs">
                   <Image
                     src="/icons/logo.svg"
-                    alt="DevOrbit Logo"
+                    alt="DevOrbyx Logo"
                     width={20}
                     height={20}
                     className="drop-shadow-[0_1px_4px_rgba(77,133,255,0.35)]"
@@ -145,7 +145,7 @@ export function MobileNav({ orgSlug, orgName, className }: MobileNavProps): Reac
           <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/80 bg-card p-1 shadow-xs">
             <Image
               src="/icons/logo.svg"
-              alt="DevOrbit Logo"
+              alt="DevOrbyx Logo"
               width={20}
               height={20}
               priority

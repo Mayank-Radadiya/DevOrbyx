@@ -155,7 +155,7 @@ describe("Task 40: Org Settings & Members Management UI", () => {
       const metadata = await generateMetadata({
         params: Promise.resolve({ slug: "acme-corp" }),
       });
-      expect(metadata.title).toBe("Settings & Members | acme-corp | DevOrbit");
+      expect(metadata.title).toBe("Settings & Members | acme-corp | DevOrbyx");
     });
 
     it("redirects unauthenticated callers to /sign-in with callbackUrl", async () => {

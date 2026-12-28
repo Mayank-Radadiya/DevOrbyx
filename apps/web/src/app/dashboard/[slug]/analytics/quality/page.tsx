@@ -19,8 +19,8 @@ interface QualityPageProps {
 export async function generateMetadata({ params }: QualityPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Code Quality | ${slug} | DevOrbit`,
-    description: `Code quality and tech-debt analytics (PR size, review turnaround, revert churn) for ${slug} on DevOrbit.`,
+    title: `Code Quality | ${slug} | DevOrbyx`,
+    description: `Code quality and tech-debt analytics (PR size, review turnaround, revert churn) for ${slug} on DevOrbyx.`,
   };
 }
 
