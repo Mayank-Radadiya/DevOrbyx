@@ -12,7 +12,7 @@
     "check:links": "bun run scripts/check-links.ts && mintlify broken-links"
   },
   "devDependencies": {
-    "@types/bun": "latest",
+    "@types/bun": "1.4.1",
     "mintlify": "^4.2.875"
   }
 }
