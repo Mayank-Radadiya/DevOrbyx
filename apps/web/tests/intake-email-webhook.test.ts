@@ -1,10 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { createHmac } from "node:crypto";
 import { NextRequest } from "next/server";
 import { getTableName, type Table } from "drizzle-orm";
 import type { GetReceivingEmailResponseSuccess } from "resend";
-import { POST as handleInboundEmail } from "../src/app/api/webhooks/inbound-email/route";
 import { db, intakeRecords, readDb } from "../src/db";
+
+mock.module("server-only", () => ({}));
+const { POST: handleInboundEmail } = await import("../src/app/api/webhooks/inbound-email/route");
 
 const endpoint = "http://localhost:3000/api/webhooks/inbound-email";
 const emailId = "56761188-7520-42d8-8898-ff6fc54ce618";
@@ -103,6 +105,7 @@ describe("Inbound email intake", () => {
     process.env.RESEND_API_KEY = "re_local_fixture";
     process.env.RESEND_WEBHOOK_SECRET = `whsec_${webhookKey.toString("base64")}`;
     process.env.INBOUND_EMAIL_TOKEN_SECRET = tokenSecret;
+    process.env.INBOUND_EMAIL_INTAKE_ENABLED = "true";
     process.env.LITELLM_PROXY_URL = "http://localhost:4000";
     process.env.LITELLM_MASTER_KEY = "test_key";
     delete process.env.RESEND_BASE_URL;
@@ -206,6 +209,21 @@ describe("Inbound email intake", () => {
   function expectNoIntake() {
     expect(insertedRecords).toHaveLength(0);
     expect(prompts).toHaveLength(0);
+  }
+
+  for (const flag of [undefined, "false", "", "TRUE", " true"]) {
+    it(`disables intake before reading a signed delivery when the feature flag is ${JSON.stringify(flag)}`, async () => {
+      if (flag === undefined) delete process.env.INBOUND_EMAIL_INTAKE_ENABLED;
+      else process.env.INBOUND_EMAIL_INTAKE_ENABLED = flag;
+
+      const request = delivery();
+      const response = await handleInboundEmail(request);
+      expect(response.status).toBe(503);
+      expect(request.bodyUsed).toBe(false);
+      expect(outboundRequests).toHaveLength(0);
+      expect(select).not.toHaveBeenCalled();
+      expectNoIntake();
+    });
   }
 
   it("rejects an invalid signature even when the email and token would authorize intake", async () => {
