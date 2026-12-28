@@ -8,6 +8,9 @@ import {
 import * as pullRequestModule from "../src/lib/webhooks/pull_request";
 import * as temporalModule from "../src/lib/temporal";
 import { processWebhookAsync } from "../src/lib/webhook-router";
+import { mockUnavailableTemporal } from "./setup/unavailable-temporal";
+
+mockUnavailableTemporal();
 
 describe("Task 63: GitHub Pull Request Webhook Handler & Temporal Dispatch Suite", () => {
   const mockRepoId = "c1111111-1111-1111-1111-111111111111";

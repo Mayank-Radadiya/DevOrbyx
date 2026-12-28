@@ -35,10 +35,12 @@
 ### Task 1: Paper tokens + CSS teardown
 
 **Files:**
+
 - Modify: `apps/web/src/app/globals.css`
 - Test: `apps/web/tests/landing-rhythm.test.ts` (rewrite in Task 10; this task keeps CSS compiling)
 
 **Interfaces:**
+
 - Consumes: nothing.
 - Produces: `--paper`, `--paper-sunk`, `--ink-line`, `--accent`, `--moss`, `--brick` tokens + `@theme` mappings (`bg-paper`, `text-ink`, etc.) used by Tasks 2–9.
 
@@ -61,11 +63,13 @@ git commit -m "feat(landing): paper tokens, remove hero ambience css"
 ### Task 2: Shared primitives go paper
 
 **Files:**
+
 - Modify: `apps/web/src/components/landing/surface.tsx`
 - Modify: `apps/web/src/components/landing/section-header.tsx`
 - Test: `apps/web/tests/landing-redesign.test.ts` (append)
 
 **Interfaces:**
+
 - Consumes: paper tokens from Task 1, `cn` from `@/lib/utils`.
 - Produces: `Surface({signal, interactive, tinted, raised, className, children})` paper card and `SectionHeader({eyebrow, n, title, lede, align, tone, className})` paper header used by Tasks 4–9. Same prop API, no caller signature changes.
 
@@ -126,11 +130,13 @@ git commit -m "feat(landing): flat paper surface and section header"
 ### Task 3: Nav + Footer go paper
 
 **Files:**
+
 - Modify: `apps/web/src/components/landing/nav.tsx`
 - Modify: `apps/web/src/components/landing/footer.tsx`
 - Test: `apps/web/tests/landing-redesign.test.ts` (append)
 
 **Interfaces:**
+
 - Consumes: paper tokens.
 - Produces: `Nav()`, `Footer()` consumed by page composition in Task 9.
 
@@ -188,11 +194,13 @@ git commit -m "feat(landing): paper nav and ink footer"
 ### Task 4: Hero rewrite + paper policy ticket
 
 **Files:**
+
 - Modify: `apps/web/src/components/landing/hero.tsx`
 - Modify: `apps/web/src/components/landing/policy-terminal.tsx`
 - Test: `apps/web/tests/landing-redesign.test.ts` (replace hero block)
 
 **Interfaces:**
+
 - Consumes: `Surface`/`SectionHeader` paper styles, `WaitlistForm`, `EASE_OUT`.
 - Produces: `Hero()` + `PolicyTerminal({className, filter, compact})` (same prop API) used by Task 7 card A.
 
@@ -254,11 +262,13 @@ git commit -m "feat(landing): paper hero and policy ticket"
 ### Task 5: Trust band replaces credibility bar
 
 **Files:**
+
 - Create: `apps/web/src/components/landing/trust-band.tsx`
 - Delete: `apps/web/src/components/landing/credibility-bar.tsx`
 - Test: `apps/web/tests/landing-redesign.test.ts` (append)
 
 **Interfaces:**
+
 - Consumes: `Surface` paper, `useSectionEnter`.
 - Produces: `TrustBand()` used in Task 9 composition.
 
@@ -305,11 +315,13 @@ git commit -m "feat(landing): trust band replaces credibility bar"
 ### Task 6: Problem 3-col + 4-step governance loop
 
 **Files:**
+
 - Modify: `apps/web/src/components/landing/problem-framing.tsx`
 - Modify: `apps/web/src/components/landing/governance-loop.tsx`
 - Test: `apps/web/tests/landing-redesign.test.ts` (append)
 
 **Interfaces:**
+
 - Consumes: `SectionHeader`, `useSectionEnter`.
 - Produces: `ProblemFraming()`, `GovernanceLoop()` for Task 9. Keeps `id="how-it-works"` + `scroll-mt-` on the loop.
 
@@ -367,11 +379,13 @@ git commit -m "feat(landing): problem trio and four-step loop"
 ### Task 7: Mechanics bento + showcase split
 
 **Files:**
+
 - Modify: `apps/web/src/components/landing/core-mechanics.tsx`
 - Modify: `apps/web/src/components/landing/policy-showcase.tsx`
 - Test: `apps/web/tests/landing-redesign.test.ts` (append)
 
 **Interfaces:**
+
 - Consumes: paper `Surface`, `PolicyTerminal` from Task 4.
 - Produces: `CoreMechanics()` (keeps `id="features"` + `scroll-mt-`), `PolicyShowcase()` for Task 9.
 
@@ -429,6 +443,7 @@ git commit -m "feat(landing): paper mechanics bento and showcase split"
 ### Task 8: Comparison + proof/pricing/FAQ band
 
 **Files:**
+
 - Modify: `apps/web/src/components/landing/differentiation-v2.tsx`
 - Modify: `apps/web/src/components/landing/social-proof.tsx`
 - Modify: `apps/web/src/components/landing/pricing-section.tsx`
@@ -436,6 +451,7 @@ git commit -m "feat(landing): paper mechanics bento and showcase split"
 - Test: `apps/web/tests/landing-redesign.test.ts` (append)
 
 **Interfaces:**
+
 - Consumes: paper `Surface`, `SectionHeader`.
 - Produces: `Differentiation()`, `SocialProof()`, `PricingSection()` (keeps `id="pricing"` + `scroll-mt-`), `FaqSection()` (keeps `id="faq"` + `scroll-mt-`) rendered inside one sunk band by Task 9.
 
@@ -506,11 +522,13 @@ git commit -m "feat(landing): paper comparison and closing band"
 ### Task 9: Final CTA panel + page composition + metadata
 
 **Files:**
+
 - Modify: `apps/web/src/components/landing/final-cta-section.tsx`
 - Modify: `apps/web/src/app/page.tsx`
 - Test: `apps/web/tests/landing-redesign.test.ts` (replace full-page block)
 
 **Interfaces:**
+
 - Consumes: all sections Tasks 3–8, `Nav`, `Footer`, `WaitlistForm`.
 - Produces: full `/` page. Must keep `force-static` + `revalidate` + metadata shape (title/description/OG/Twitter).
 
@@ -570,11 +588,13 @@ git commit -m "feat(landing): paper composition with dark closing panel"
 ### Task 10: Locked-test updates + verification gate
 
 **Files:**
+
 - Modify: `apps/web/tests/landing-page-seo.test.ts` (section 3 only)
 - Modify: `apps/web/tests/landing-rhythm.test.ts` (rewrite to paper rhythm)
 - Modify: `apps/web/tests/landing-redesign.test.ts` (final full run)
 
 **Interfaces:**
+
 - Consumes: finished Tasks 1–9.
 - Produces: green gate. No production code changes in this task — test-only.
 

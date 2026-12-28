@@ -11,8 +11,7 @@ import * as temporalModule from "../../src/lib/temporal";
 import * as webhookRouterModule from "../../src/lib/webhook-router";
 import * as notificationsModule from "../../src/lib/notifications";
 import * as auditLoggerModule from "../../src/lib/audit-logger";
-import { resetRateLimitStore } from "../../src/lib/rate-limit";
-import { installRedisMocks, resetRedisMocks } from "../setup/redis-mock";
+import { mockRedisForRouteTests } from "../setup/redis-mock";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -76,20 +75,18 @@ function webhookReq(body: string, event: string, delivery?: string): NextRequest
   });
 }
 
+mockRedisForRouteTests();
+
 beforeEach(() => {
   process.env.GITHUB_APP_WEBHOOK_SECRET = TEST_SECRET;
-  resetRateLimitStore();
-  resetRedisMocks();
-  installRedisMocks();
 });
 
 afterEach(() => {
-  process.env.GITHUB_APP_WEBHOOK_SECRET = originalSecret;
+  if (originalSecret === undefined) delete process.env.GITHUB_APP_WEBHOOK_SECRET;
+  else process.env.GITHUB_APP_WEBHOOK_SECRET = originalSecret;
   while (activeSpies.length > 0) {
     activeSpies.pop()?.mockRestore();
   }
-  resetRedisMocks();
-  resetRateLimitStore();
 });
 
 describe("Phase 1b hardening: config pipeline via webhook dedup", () => {
