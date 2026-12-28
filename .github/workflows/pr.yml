@@ -23,6 +23,7 @@ jobs:
   quality:
     name: Lint, Typecheck & Test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     services:
       postgres:
@@ -94,7 +95,16 @@ jobs:
         run: bun run --filter=@devorbyx/db db:migrate
 
       - name: Run unit tests (Bun test & Pytest)
-        run: bun run turbo test
+        run: bun run turbo test --filter='!@devorbyx/web'
+
+      - name: Run web tests in separate Bun processes
+        # Bun's per-file isolation retains compiled modules until the process exits.
+        run: |
+          status=0
+          for shard in 1 2 3 4; do
+            bun run turbo test --filter=@devorbyx/web -- "--shard=$shard/4" || status=$?
+          done
+          exit "$status"
 
       - name: Build applications and packages
         run: bun run turbo build
