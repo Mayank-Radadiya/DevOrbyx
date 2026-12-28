@@ -39,7 +39,7 @@ describe("security headers config", () => {
     expect(headers.get("Strict-Transport-Security")).toBe(
       "max-age=63072000; includeSubDomains; preload"
     );
-    expect(headers.get("X-Frame-Options")).toBe("SAMEORIGIN");
+    expect(headers.get("X-Frame-Options")).toBe("DENY");
     expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(headers.get("Referrer-Policy")).toBe("origin-when-cross-origin");
     expect(headers.get("Permissions-Policy")).toBe("camera=(), microphone=(), geolocation=()");
@@ -64,6 +64,33 @@ describe("security headers config", () => {
       "https://*.sentry.io",
     ]);
     expect(directiveValue(csp!, "object-src")).toEqual(["'none'"]);
+  });
+
+  it("blocks embedding and inline event handlers while retaining required sources", async () => {
+    const previous = process.env.NEXT_PUBLIC_SSE_URL;
+    process.env.NEXT_PUBLIC_SSE_URL = "https://relay.example.test";
+    try {
+      const csp = (await getHeaderMap("production")).get("Content-Security-Policy")!;
+      expect(directiveValue(csp, "frame-ancestors")).toEqual(["'none'"]);
+      expect(directiveValue(csp, "frame-src")).toEqual(["https://js.stripe.com"]);
+      expect(directiveValue(csp, "script-src-attr")).toEqual(["'none'"]);
+      expect(directiveValue(csp, "script-src")).toEqual([
+        "'self'",
+        "https://js.stripe.com",
+        "'unsafe-inline'",
+      ]);
+      expect(directiveValue(csp, "base-uri")).toEqual(["'self'"]);
+      expect(directiveValue(csp, "form-action")).toEqual(["'self'"]);
+      expect(directiveValue(csp, "img-src")).toEqual([
+        "'self'",
+        "data:",
+        "https://avatars.githubusercontent.com",
+      ]);
+      expect(directiveValue(csp, "connect-src")).toContain("https://relay.example.test");
+    } finally {
+      if (previous === undefined) delete process.env.NEXT_PUBLIC_SSE_URL;
+      else process.env.NEXT_PUBLIC_SSE_URL = previous;
+    }
   });
 
   it("adds unsafe-eval only in development", async () => {
