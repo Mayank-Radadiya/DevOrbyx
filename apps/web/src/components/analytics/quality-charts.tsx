@@ -1,21 +1,19 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useMemo } from "react";
-import {
-  ResponsiveContainer,
-  ScatterChart,
-  Scatter,
-  XAxis,
-  YAxis,
-  ZAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-} from "recharts";
 import { GitPullRequest } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatMinutesHuman } from "./dora-kpis";
 import type { QualityScatterPoint } from "@/lib/quality";
+import { ChartLoading } from "@/components/ui/chart-loading";
+
+const QualityChartPlot = dynamic(
+  () => import("./quality-chart-plot").then((module) => module.QualityChartPlot),
+  {
+    loading: ChartLoading,
+    ssr: false,
+  }
+);
 
 export interface QualityChartsProps {
   scatter?: QualityScatterPoint[];
@@ -24,19 +22,10 @@ export interface QualityChartsProps {
 
 const OUTLIER_PR_SIZE_THRESHOLD_LINES = 2000;
 
+/** Displays review quality data with loading and empty states. */
 export function QualityCharts({ scatter = [], isLoading = false }: QualityChartsProps) {
   const hasData = scatter.length > 0;
 
-  const maxReviewMinutes = useMemo(() => {
-    let max = 60;
-    for (const p of scatter) {
-      if (p.reviewMinutes > max) max = p.reviewMinutes;
-    }
-    return Math.ceil(max * 1.15);
-  }, [scatter]);
-
-  const normalPoints = useMemo(() => scatter.filter((p) => !p.isRevert), [scatter]);
-  const revertPoints = useMemo(() => scatter.filter((p) => p.isRevert), [scatter]);
   const outlierCount = useMemo(
     () => scatter.filter((p) => p.sizeLines > OUTLIER_PR_SIZE_THRESHOLD_LINES).length,
     [scatter]
@@ -80,53 +69,7 @@ export function QualityCharts({ scatter = [], isLoading = false }: QualityCharts
             </div>
           ) : (
             <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <ScatterChart margin={{ top: 10, right: 16, left: -8, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
-                  <XAxis
-                    type="number"
-                    dataKey="sizeLines"
-                    name="PR Size"
-                    tick={{ fontSize: 11 }}
-                    className="fill-muted-foreground"
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={(v: number) => `${v.toLocaleString()}L`}
-                  />
-                  <YAxis
-                    type="number"
-                    dataKey="reviewMinutes"
-                    name="Review Time"
-                    domain={[0, maxReviewMinutes]}
-                    tick={{ fontSize: 11 }}
-                    className="fill-muted-foreground"
-                    tickLine={false}
-                    axisLine={false}
-                    tickFormatter={(v: number) => (v >= 60 ? `${Math.round(v / 60)}h` : `${v}m`)}
-                  />
-                  <ZAxis range={[40, 40]} />
-                  <Tooltip
-                    cursor={{ strokeDasharray: "3 3" }}
-                    formatter={(value, name) => {
-                      if (name === "PR Size")
-                        return [`${Number(value).toLocaleString()} lines`, "PR Size"];
-                      if (name === "Review Time")
-                        return [formatMinutesHuman(Number(value)), "Review Time"];
-                      return [value, String(name)];
-                    }}
-                    labelFormatter={() => ""}
-                    contentStyle={{
-                      background: "hsl(var(--card))",
-                      border: "1px solid hsl(var(--border))",
-                      borderRadius: 8,
-                      fontSize: 12,
-                    }}
-                  />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
-                  <Scatter name="PRs" data={normalPoints} fill="#3b82f6" fillOpacity={0.7} />
-                  <Scatter name="Reverts" data={revertPoints} fill="#ef4444" fillOpacity={0.7} />
-                </ScatterChart>
-              </ResponsiveContainer>
+              <QualityChartPlot scatter={scatter} />
               {outlierCount > 0 && (
                 <p className="mt-1 text-center text-[11px] text-muted-foreground">
                   {outlierCount} PR{outlierCount === 1 ? "" : "s"} over{" "}

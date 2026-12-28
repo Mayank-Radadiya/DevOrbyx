@@ -1,6 +1,7 @@
-import { describe, expect, it } from "bun:test";
+import { beforeAll, describe, expect, it } from "bun:test";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
+import Loadable from "next/dist/shared/lib/loadable.shared-runtime";
 import { ChatMarkdown } from "../src/components/repos/chat-markdown";
 import { MessageBubble } from "../src/components/chat/message-bubble";
 
@@ -23,12 +24,21 @@ const MARKDOWN_FIXTURE = [
   ].join("\n"),
 ].join("\n\n");
 
+// Bun loads next/dynamic without Next's server preloading the registered components.
+beforeAll(async () => {
+  await Loadable.preloadAll();
+});
+
 function render(content: string): string {
   return renderToString(React.createElement(ChatMarkdown, { content }));
 }
 
 describe("ChatMarkdown (Task 67 / Task 112 markdown renderer)", () => {
-  const html = render(MARKDOWN_FIXTURE);
+  let html: string;
+
+  beforeAll(() => {
+    html = render(MARKDOWN_FIXTURE);
+  });
 
   it("renders gfm tables as bordered table markup", () => {
     expect(html).toContain("<table");
