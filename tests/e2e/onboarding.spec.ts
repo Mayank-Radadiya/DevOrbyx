@@ -12,7 +12,8 @@ test.describe("onboarding (authenticated, no orgs)", () => {
 
   test("redirects a fresh user to the create-organization flow", async ({ page }) => {
     await page.goto("/dashboard");
-    await expect(page).toHaveURL(/\/dashboard\/new$/);
+    await expect(page).toHaveURL(/\/onboarding$/);
+    await expect(page.getByTestId("step-org-name-input")).toBeVisible();
   });
 });
 

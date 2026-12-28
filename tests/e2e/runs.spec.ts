@@ -32,8 +32,13 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
     await page.goto("/dashboard/billing-org");
 
     // Repository is listed in org overview
-    await expect(page.getByText("billing-org/sample-repo")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText("Ready")).toBeVisible();
+    const activatedRepos = page.getByTestId("overview-activated-repos");
+    await expect(
+      activatedRepos.getByRole("link", { name: /billing-org\/sample-repo/ })
+    ).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(activatedRepos.getByText("Ready", { exact: true })).toBeVisible();
 
     // Visit the repo's issues page directly
     await page.goto(`/dashboard/billing-org/repos/${REPO_ID}/issues`);
