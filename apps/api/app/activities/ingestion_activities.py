@@ -11,6 +11,7 @@ Activities:
 5. update_repo_ingestion_status_activity: Updates repos.ingestion_status.
 """
 
+import asyncio
 import fnmatch
 import logging
 import os
@@ -37,9 +38,10 @@ from app.services.repo_cloner import (
     mask_git_credentials,
 )
 from app.services.sandbox.base import (
-    SandboxHandle,
     SandboxSpec,
     get_sandbox_provider,
+    provision_sandbox,
+    teardown_sandbox,
 )
 
 logger = logging.getLogger("devorbyx.activities.ingestion_activities")
@@ -303,54 +305,35 @@ async def provision_and_clone_activity(
         user_id=triggered_by_user_id or "system",
         image=settings.SANDBOX_IMAGE,
     )
-    sandbox_handle: SandboxHandle | None = None
+    sandbox_handle = await provision_sandbox(provider, spec)
     try:
-        sandbox_handle = await provider.provision(spec)
-    except Exception as exc:
-        logger.warning(
-            "Compute sandbox provisioning failed or unsupported in this environment (%s). "
-            "Proceeding with host isolated clone: %s",
-            provider.name,
-            exc,
-        )
-
-    # 2. Resolve installation access token
-    token = ""
-    if installation_id:
+        # The shallow checkout is read as static data by the parser.
+        token = await get_installation_access_token(installation_id) if installation_id else ""
         try:
-            token = await get_installation_access_token(installation_id)
-        except Exception as auth_err:
-            logger.warning(
-                "Failed to generate installation token for installation %s: %s",
-                installation_id,
-                auth_err,
+            clone_path = await asyncio.to_thread(
+                clone_repository,
+                repo_id=repo_id,
+                repo_full_name=repo_full_name,
+                branch=branch,
+                installation_token=token,
             )
-
-    # 3. Clone repository into isolated clone base directory
-    try:
-        clone_path = clone_repository(
-            repo_id=repo_id,
-            repo_full_name=repo_full_name,
-            branch=branch,
-            installation_token=token,
-        )
-    except Exception as clone_err:
-        masked_err = mask_git_credentials(str(clone_err), token)
-        logger.error("Clone failed for %s: %s", repo_full_name, masked_err)
-        if sandbox_handle:
-            try:
-                await provider.teardown(sandbox_handle)
-            except Exception:
-                pass
-        raise RuntimeError(f"Failed to clone repository: {masked_err}") from clone_err
-
-    commit_sha = _get_git_commit_sha(clone_path)
+        except Exception as exc:
+            raise RuntimeError(
+                f"Failed to clone repository: {mask_git_credentials(str(exc), token)}"
+            ) from None
+        commit_sha = await asyncio.to_thread(_get_git_commit_sha, clone_path)
+    except BaseException:
+        try:
+            await provider.teardown(sandbox_handle)
+        except Exception:
+            logger.warning("Sandbox teardown failed after ingestion setup error")
+        raise
 
     return {
         "clone_path": str(clone_path),
         "commit_sha": commit_sha,
-        "sandbox_id": sandbox_handle.name if sandbox_handle else None,
-        "provider": sandbox_handle.provider if sandbox_handle else provider.name,
+        "sandbox_id": sandbox_handle.name,
+        "provider": sandbox_handle.provider,
         "run_id": run_id,
     }
 
@@ -598,26 +581,16 @@ async def teardown_sandbox_and_cleanup_activity(
     """Destroys execution sandbox compute and deletes ephemeral clone directory."""
     logger.info("Tearing down sandbox %s and cleaning clone %s", sandbox_id, clone_path)
 
-    # 1. Teardown sandbox compute
-    if sandbox_id:
-        try:
-            handle = SandboxHandle(
-                provider=provider_name or "docker",
-                name=sandbox_id,
-                run_id=run_id,
-                user_id="",
-            )
-            provider = get_sandbox_provider()
-            await provider.teardown(handle)
-        except Exception as exc:
-            logger.warning("Sandbox teardown failed for %s: %s", sandbox_id, exc)
-
-    # 2. Cleanup clone directory
-    if clone_path:
-        try:
-            cleanup_clone(clone_path)
-        except Exception as exc:
-            logger.warning("Clone directory cleanup failed for %s: %s", clone_path, exc)
+    try:
+        if sandbox_id:
+            await teardown_sandbox(sandbox_id, run_id, provider_name)
+    finally:
+        if clone_path:
+            # run_id is minted from the repo ID during provisioning.
+            try:
+                await asyncio.to_thread(cleanup_clone, run_id.removeprefix("ingest-"), clone_path)
+            except FileNotFoundError:
+                pass  # A prior cleanup attempt already removed the clone.
 
     return {"cleaned": True, "cleaned_up": True}
 

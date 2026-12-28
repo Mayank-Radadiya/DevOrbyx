@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from temporalio.exceptions import ApplicationError
 
 from app.activities.ingestion_activities import (
     BudgetExhaustedError,
@@ -292,10 +293,10 @@ async def test_update_repo_ingestion_status_activity():
 async def test_provision_and_clone_activity():
     """Validates provisioning of sandbox and cloning repository."""
     mock_provider = AsyncMock()
-    mock_provider.name = "modal"
+    mock_provider.name = "e2b"
     mock_handle = MagicMock()
     mock_handle.name = "sb-123"
-    mock_handle.provider = "modal"
+    mock_handle.provider = "e2b"
     mock_provider.provision.return_value = mock_handle
 
     with (
@@ -329,23 +330,43 @@ async def test_provision_and_clone_activity():
 
 
 @pytest.mark.asyncio
+async def test_provision_failure_refuses_before_host_clone(caplog):
+    provider = AsyncMock(name="provider")
+    provider.name = "e2b"
+    provider.provision.side_effect = RuntimeError("Authorization: sensitive-token")
+    with (
+        patch("app.activities.ingestion_activities.get_sandbox_provider", return_value=provider),
+        patch("app.activities.ingestion_activities.clone_repository") as clone,
+    ):
+        with pytest.raises(ApplicationError, match="Sandbox execution refused") as exc:
+            await provision_and_clone_activity(str(uuid.uuid4()), "acme/test-repo")
+
+    clone.assert_not_called()
+    assert exc.value.non_retryable
+    assert "sensitive-token" not in caplog.text
+    assert "sensitive-token" not in str(exc.value)
+    assert caplog.records[-1].sandbox_reason == "provision_failed"
+
+
+@pytest.mark.asyncio
 async def test_teardown_sandbox_and_cleanup_activity():
     """Validates tearing down sandbox compute and cleaning up clone directory."""
-    mock_provider = AsyncMock()
     with (
         patch(
-            "app.activities.ingestion_activities.get_sandbox_provider",
-            return_value=mock_provider,
-        ),
+            "app.activities.ingestion_activities.teardown_sandbox",
+            new_callable=AsyncMock,
+        ) as teardown,
         patch(
             "app.activities.ingestion_activities.cleanup_clone",
         ) as mock_cleanup,
     ):
         res = await teardown_sandbox_and_cleanup_activity(
             sandbox_id="sb-123",
+            provider_name="e2b",
+            run_id="ingest-repo-id",
             clone_path="/tmp/mock_repo",
         )
 
         assert res["cleaned_up"] is True
-        mock_provider.teardown.assert_called_once()
-        mock_cleanup.assert_called_once_with("/tmp/mock_repo")
+        teardown.assert_awaited_once_with("sb-123", "ingest-repo-id", "e2b")
+        mock_cleanup.assert_called_once_with("repo-id", "/tmp/mock_repo")

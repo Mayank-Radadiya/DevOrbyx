@@ -1723,3 +1723,45 @@ async def test_workflow_human_takeover_from_budget_pause_preserves_branch():
             assert status_track[-1] == "human_takeover"
             assert len(takeover_track) == 1
             assert takeover_track[0]["notified_count"] == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "refused_activity",
+    ["provision_sandbox_activity", "preflight_review_activity", "create_pr_activity"],
+)
+async def test_sandbox_refusal_is_terminal_and_tears_down(monkeypatch, refused_activity):
+    from app.workflows import run_workflow as module
+
+    workflow_instance = RunWorkflow()
+    await workflow_instance.approve("approver")
+    calls = []
+    refusal = ApplicationError(
+        "Sandbox execution refused.", type="SandboxExecutionRefused", non_retryable=True
+    )
+
+    async def execute(fn, *, args, retry_policy=None, **kwargs):
+        name = fn.__name__
+        calls.append((name, args))
+        if name == refused_activity:
+            assert refusal.type in retry_policy.non_retryable_error_types
+            raise RuntimeError("activity failure") from refusal
+        if name == "generate_work_plan_activity":
+            return {"plan": _camel_payload()}
+        return {}
+
+    monkeypatch.setattr(module.workflow, "execute_activity", execute)
+    monkeypatch.setattr(module.workflow, "wait_condition", AsyncMock())
+    monkeypatch.setattr(module.workflow, "now", lambda: datetime.now(UTC))
+
+    with pytest.raises(ApplicationError, match="Sandbox execution refused") as exc:
+        await workflow_instance.run({"run_id": RUN_ID, "repo_id": REPO_ID, "org_id": ORG_ID})
+
+    assert exc.value.type == refusal.type
+    assert exc.value.non_retryable
+    assert sum(name == refused_activity for name, _ in calls) == 1
+    assert ("teardown_sandbox_activity", [RUN_ID]) in calls
+    assert calls[-1] == (
+        "update_run_status_activity",
+        [RUN_ID, "cancelled", "Failed: Sandbox execution refused."],
+    )

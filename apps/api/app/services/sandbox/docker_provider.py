@@ -1,4 +1,4 @@
-"""Local Docker sandbox provider (Task 82 fallback).
+"""Legacy Docker sandbox provider (Task 82).
 
 Security posture:
 - network_mode='none' — the container has NO egress at all. The agent loop
@@ -130,12 +130,10 @@ class DockerSandboxProvider(SandboxProvider):
         timer = self._lifetime_tasks.pop(handle.name, None)
         if timer and not timer.done():
             timer.cancel()
+        from docker.errors import NotFound
+
         try:
             container = await asyncio.to_thread(self._client.containers.get, handle.name)
-        except Exception:
+            await asyncio.to_thread(container.remove, force=True)
+        except NotFound:
             return  # already gone — idempotent teardown
-
-        def _remove():
-            container.remove(force=True)
-
-        await asyncio.to_thread(_remove)

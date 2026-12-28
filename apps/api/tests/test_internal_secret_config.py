@@ -17,6 +17,7 @@ from app.activities.secret_scan import dispatch_secret_alert_activity
 from app.activities.slack_notifications import send_slack_gate_notification_activity
 from app.core.config import Settings, settings
 from app.security.internal_auth import verify_internal_api_secret
+from app.services.sandbox.base import ExecResult, SandboxHandle
 
 ID = "11111111-1111-4111-8111-111111111111"
 
@@ -146,6 +147,14 @@ async def test_best_effort_activity_reports_missing_secret_without_http(
         }
     )
     connection.fetch = AsyncMock(return_value=[])
+    if module is run_publish:
+        provider = AsyncMock()
+        provider.exec.return_value = ExecResult(0, "---FILES---\n---STAT---\n")
+        monkeypatch.setattr(
+            module,
+            "get_sandbox_execution",
+            MagicMock(return_value=(provider, SandboxHandle("e2b", "sb-123", ID, ""))),
+        )
     monkeypatch.setattr(module, "get_db_pool", AsyncMock(return_value=pool))
     monkeypatch.setattr(settings, "INTERNAL_API_SECRET", "")
     client = MagicMock()

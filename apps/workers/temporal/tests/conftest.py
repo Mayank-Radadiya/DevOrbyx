@@ -33,14 +33,13 @@ for path in (str(_REPO_ROOT), str(_API_DIR), str(_TEMPORAL_DIR)):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from app.core.config import settings
 from app.services.sandbox.base import (
     ExecResult,
     SandboxHandle,
     SandboxProvider,
     SandboxSpec,
-    get_sandbox_provider,
 )
+from app.services.sandbox.docker_provider import DockerSandboxProvider
 
 
 def _is_docker_available() -> bool:
@@ -55,16 +54,9 @@ def _is_docker_available() -> bool:
         return False
 
 
-DOCKER_AVAILABLE = _is_docker_available()
-requires_docker = pytest.mark.skipif(
-    not DOCKER_AVAILABLE,
-    reason="Docker daemon is not available or not running in this environment",
-)
-
-
-@pytest.fixture
+@pytest.fixture(scope="session")
 def docker_available() -> bool:
-    return DOCKER_AVAILABLE
+    return _is_docker_available()
 
 
 @pytest.fixture
@@ -105,7 +97,7 @@ def tight_sandbox_spec(
     return SandboxSpec(
         run_id=adversarial_run_id,
         user_id=adversarial_user_id,
-        image=settings.SANDBOX_IMAGE,
+        image="python:3.12",
         cpus=1.0,
         memory_mb=128,
         pids_limit=32,
@@ -118,7 +110,7 @@ async def _sandbox_context(
     spec: SandboxSpec,
 ) -> AsyncGenerator[tuple[SandboxProvider, SandboxHandle, str], None]:
     """Async context manager helper ensuring sandbox teardown."""
-    provider = get_sandbox_provider()
+    provider = DockerSandboxProvider()
     handle = await provider.provision(spec)
     try:
         yield provider, handle, spec.workspace_dir or ""
@@ -138,13 +130,14 @@ def sandbox_runner():
 @pytest_asyncio.fixture(loop_scope="function")
 async def live_adversarial_sandbox(
     tight_sandbox_spec: SandboxSpec,
+    docker_available: bool,
 ) -> AsyncGenerator[tuple[SandboxProvider, SandboxHandle, str], None]:
     """Provisions a live isolated sandbox and guarantees cleanup upon test exit.
 
     Safety: Regardless of whether assertions pass or fail, the sandbox is
     force-removed so no orphaned processes or containers persist.
     """
-    if not DOCKER_AVAILABLE:
+    if not docker_available:
         pytest.skip("Docker daemon is not available for live sandbox tests")
 
     async with _sandbox_context(tight_sandbox_spec) as (provider, handle, workspace):
