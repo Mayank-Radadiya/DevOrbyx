@@ -45,7 +45,7 @@ export async function GET(req: NextRequest): Promise<Response> {
   const sessionData = await getServerSession(req);
   if (!sessionData || !sessionData.user || !sessionData.user.id) {
     const signInUrl = new URL("/sign-in", req.url);
-    signInUrl.searchParams.set("callbackUrl", req.url);
+    signInUrl.searchParams.set("callbackUrl", url.pathname + url.search);
     return NextResponse.redirect(signInUrl);
   }
 

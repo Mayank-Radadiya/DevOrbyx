@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { signIn } from "@/lib/auth-client";
+import { getLocalRedirectPath } from "@/lib/utils/url";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
 import { InfiniteGrid } from "@/components/motion/infinite-grid-integration";
@@ -37,7 +38,7 @@ type AuthStatus = "idle" | "loading" | "success" | "error";
 
 function SignInContent() {
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/dashboard";
+  const callbackUrl = getLocalRedirectPath(searchParams.get("callbackUrl")) ?? "/dashboard";
   const urlError = searchParams.get("error");
   const reducedMotion = useReducedMotion();
 

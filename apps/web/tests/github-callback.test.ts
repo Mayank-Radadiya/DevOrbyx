@@ -67,7 +67,7 @@ afterEach(() => authoritySpy.mockRestore());
 
 describe("Task 44: GitHub App Installation Callback Handler (/api/github/callback)", () => {
   describe("Authentication Enforcement", () => {
-    it("redirects unauthenticated caller to /sign-in preserving callbackUrl", async () => {
+    it("redirects to sign-in with a local callback path and its query", async () => {
       const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce(null);
 
       try {
@@ -77,9 +77,11 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
         const res = await githubCallbackGet(req);
 
         expect(res.status).toBe(307);
-        const location = res.headers.get("location");
-        expect(location).toContain("/sign-in");
-        expect(location).toContain("callbackUrl");
+        const location = new URL(res.headers.get("location") ?? "", req.url);
+        expect(location.pathname).toBe("/sign-in");
+        expect(location.searchParams.get("callbackUrl")).toBe(
+          `/api/github/callback?installation_id=${testInstallationId}&state=${testOrgId}`
+        );
       } finally {
         getSessionSpy.mockRestore();
       }

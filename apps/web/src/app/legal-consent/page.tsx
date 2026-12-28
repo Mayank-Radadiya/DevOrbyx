@@ -18,12 +18,13 @@ import { ThemeToggle } from "@/components/motion/theme-toggle";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { LEGAL_PATHS, getCurrentLegalVersion } from "@/lib/legal";
+import { getLocalRedirectPath } from "@/lib/utils/url";
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export function LegalConsentContent() {
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/dashboard";
+  const callbackUrl = getLocalRedirectPath(searchParams.get("callbackUrl")) ?? "/dashboard";
   const reducedMotion = useReducedMotion();
 
   const [tosAccepted, setTosAccepted] = useState(false);
