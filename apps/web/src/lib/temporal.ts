@@ -358,6 +358,14 @@ export interface StartRunWorkflowOptions {
   workflowIdReusePolicy?: WorkflowIdReusePolicy;
 }
 
+/** RunWorkflow could not be dispatched because acquiring the Temporal client failed. */
+export class RunWorkflowNotDispatchedError extends Error {
+  constructor(cause: unknown) {
+    super("Failed to acquire Temporal client before starting RunWorkflow", { cause });
+    this.name = "RunWorkflowNotDispatchedError";
+  }
+}
+
 /**
  * Starts the Epic-7 RunWorkflow for a created run row.
  *
@@ -396,7 +404,9 @@ export async function startRunWorkflow({
   };
 
   try {
-    const client = await getTemporalClient();
+    const client = await getTemporalClient().catch((cause: unknown) => {
+      throw new RunWorkflowNotDispatchedError(cause);
+    });
     return await client.workflow.start("RunWorkflow", {
       taskQueue,
       workflowId: wid,
