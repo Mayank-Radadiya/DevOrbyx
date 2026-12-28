@@ -704,6 +704,10 @@ export const runs = pgTable(
     previewUrl: text("preview_url"),
     previewStatus: text("preview_status").default("none").notNull(),
     previewCreatedAt: timestamp("preview_created_at", { withTimezone: true, mode: "date" }),
+    previewTeardownRetryAt: timestamp("preview_teardown_retry_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
     modelName: varchar("model_name", { length: 64 }).default("unassigned").notNull(),
     totalCost: numeric("total_cost", { precision: 10, scale: 6 }).default("0.000000").notNull(),
     // Task 163: BYOK runs bypass LiteLLM metering — flag so cost dashboards ignore them.
@@ -718,6 +722,12 @@ export const runs = pgTable(
     index("runs_repo_id_status_idx").on(t.repoId, t.status),
     index("runs_issue_id_idx").on(t.issueId),
     index("runs_status_idx").on(t.status),
+    index("runs_preview_cleanup_idx")
+      .on(t.previewCreatedAt, t.id)
+      .where(
+        sql`${t.previewCreatedAt} IS NOT NULL AND ${t.previewStatus}
+          IN ('active', 'pending', 'failed', 'teardown_pending')`
+      ),
   ]
 );
 

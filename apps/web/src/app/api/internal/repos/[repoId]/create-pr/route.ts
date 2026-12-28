@@ -152,25 +152,24 @@ export async function POST(req: Request) {
       base: row.defaultBranch,
     });
 
-    // Tasks 160-161: provision isolated preview, persist URL, surface in PR comment.
+    await db
+      .update(runs)
+      .set({ prUrl: pr.data.html_url, prNumber: pr.data.number })
+      .where(and(eq(runs.id, body.runId), eq(runs.repoId, repoId.data)));
+
     try {
       const { provisionPreview } = await import("@/lib/preview");
-      const { url } = await provisionPreview(body.runId, body.branchName);
-      await db
-        .update(runs)
-        .set({ prUrl: pr.data.html_url, prNumber: pr.data.number })
-        .where(and(eq(runs.id, body.runId), eq(runs.repoId, repoId.data)));
-      await octokit.issues.createComment({
-        owner,
-        repo: name,
-        issue_number: pr.data.number,
-        body: `Preview: [click to test](${url})\n\nLive branch \`${body.branchName}\` — isolated preview, no prod secrets.`,
-      });
-    } catch {
-      await db
-        .update(runs)
-        .set({ prUrl: pr.data.html_url, prNumber: pr.data.number })
-        .where(and(eq(runs.id, body.runId), eq(runs.repoId, repoId.data)));
+      const preview = await provisionPreview(body.runId, body.branchName);
+      if (preview.ok) {
+        await octokit.issues.createComment({
+          owner,
+          repo: name,
+          issue_number: pr.data.number,
+          body: `Preview: [click to test](${preview.url})\n\nLive branch \`${body.branchName}\` — isolated preview, no prod secrets.`,
+        });
+      }
+    } catch (error) {
+      console.error("[create-pr] Preview setup or comment failed", body.runId, error);
     }
 
     // Task 99: tag every agent PR with the `devorbit` label (create it when

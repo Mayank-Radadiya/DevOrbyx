@@ -37,6 +37,7 @@ with workflow.unsafe.imports_passed_through():
         transform_bigquery_deltas_activity,
     )
     from app.core.config import settings
+    from app.core.schedule_config import schedule_cron
 
 logger = logging.getLogger("devorbyx.workflows.bigquery_sync")
 
@@ -122,7 +123,9 @@ def _sync_schedule(task_queue: str) -> Schedule:
             id=f"{BIGQUERY_SYNC_SCHEDULE_ID}-workflow",
             task_queue=task_queue,
         ),
-        spec=ScheduleSpec(cron_expressions=[BIGQUERY_SYNC_CRON]),
+        spec=ScheduleSpec(
+            cron_expressions=[schedule_cron("TEMPORAL_BIGQUERY_EXPORT_CRON", BIGQUERY_SYNC_CRON)]
+        ),
         policy=_SKIP_OVERLAP,
     )
 
