@@ -22,7 +22,7 @@ const columns: Array<DataTableColumn<RoiPrRow>> = [
     id: "pr",
     header: "PR",
     cell: (row) => (
-      <span className="font-mono text-[11px]">
+      <span className="tabular-nums text-xs">
         #{row.prNumber} <span className="text-muted-foreground">{row.repoName}</span>
       </span>
     ),
@@ -31,7 +31,7 @@ const columns: Array<DataTableColumn<RoiPrRow>> = [
     id: "difficulty",
     header: "Difficulty",
     cell: (row) => (
-      <Badge variant="outline" className="text-[10px]">
+      <Badge variant="outline" className="text-xs">
         {row.difficulty}
       </Badge>
     ),
@@ -50,7 +50,7 @@ const columns: Array<DataTableColumn<RoiPrRow>> = [
     header: "Historical Median",
     cell: (row) =>
       row.baselineSeconds === null ? (
-        <Badge variant="secondary" className="text-[10px]">
+        <Badge variant="secondary" className="text-xs">
           needs baseline
         </Badge>
       ) : (
@@ -62,7 +62,7 @@ const columns: Array<DataTableColumn<RoiPrRow>> = [
   {
     id: "cost",
     header: "Cost",
-    cell: (row) => <span className="font-mono">${row.costUsd.toFixed(4)}</span>,
+    cell: (row) => <span className="tabular-nums">${row.costUsd.toFixed(4)}</span>,
   },
   {
     id: "saved",
@@ -71,7 +71,7 @@ const columns: Array<DataTableColumn<RoiPrRow>> = [
       row.hoursSaved === null ? (
         <span className="text-muted-foreground">—</span>
       ) : (
-        <span className="font-mono font-medium text-emerald-600 dark:text-emerald-400">
+        <span className="tabular-nums font-medium text-success dark:text-success">
           {`${row.hoursSaved}h`}
         </span>
       ),
@@ -84,11 +84,13 @@ const columns: Array<DataTableColumn<RoiPrRow>> = [
  */
 export function UnderlyingDataTable({ rows }: { rows: RoiPrRow[] }) {
   return (
-    <Card className="border-border/80 bg-card shadow-xs" data-testid="roi-underlying-card">
+    <Card className="min-w-0 bg-surface" data-testid="roi-underlying-card">
       <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <CardTitle className="text-base font-semibold">Underlying data & methodology</CardTitle>
+            <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+              Underlying data & methodology
+            </CardTitle>
             <CardDescription className="text-xs">{ROI_METHODOLOGY_TEXT}</CardDescription>
           </div>
           <Badge variant="outline" className="text-xs font-normal">
@@ -97,14 +99,19 @@ export function UnderlyingDataTable({ rows }: { rows: RoiPrRow[] }) {
         </div>
       </CardHeader>
       <CardContent className="p-0">
-        <div className="overflow-x-auto">
+        <div
+          role="region"
+          aria-label="Underlying data and methodology"
+          tabIndex={0}
+          className="min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_[data-slot=table-container]]:overflow-visible"
+        >
           <DataTable
             columns={columns}
             data={rows}
             rowKey={(row) => row.prId}
             emptyMessage="No merged AI PRs yet."
             variant="card"
-            className="text-xs"
+            className="text-xs tabular-nums"
           />
         </div>
       </CardContent>

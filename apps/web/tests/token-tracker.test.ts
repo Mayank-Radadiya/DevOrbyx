@@ -68,7 +68,7 @@ describe("Task 175: Token Tracker — Unit & Boundary Tests", () => {
 
       // Verify red/danger UI state
       expect(html).toContain('data-status="danger"');
-      expect(html).toContain("bg-rose-500");
+      expect(html).toContain("bg-danger");
       expect(html).toContain("width:99.99%");
 
       // Budget is not yet exceeded so warning banner is absent
@@ -116,7 +116,7 @@ describe("Task 175: Token Tracker — Unit & Boundary Tests", () => {
         })
       );
       expect(html).toContain('data-status="normal"');
-      expect(html).toContain("bg-emerald-500");
+      expect(html).toContain("bg-success");
     });
 
     it("yellow / warning state when 50% <= spend < 80%", () => {
@@ -133,7 +133,7 @@ describe("Task 175: Token Tracker — Unit & Boundary Tests", () => {
         })
       );
       expect(html).toContain('data-status="warning"');
-      expect(html).toContain("bg-amber-500");
+      expect(html).toContain("bg-warning");
     });
 
     it("red / danger state when spend >= 80%", () => {

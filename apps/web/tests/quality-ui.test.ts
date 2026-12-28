@@ -66,6 +66,9 @@ describe("Code Quality Dashboard UI Suite", () => {
       expect(html).toContain('data-testid="quality-charts"');
       expect(html).toContain('data-testid="chart-size-vs-review"');
       expect(html).toContain("PR Size vs Review Time");
+      expect(html).toContain("<figcaption");
+      expect(html).toContain("reviewed PRs shown, including");
+      expect(html).toContain('role="status"');
     });
 
     it("handles empty data gracefully with empty state", () => {
@@ -92,6 +95,9 @@ describe("Code Quality Dashboard UI Suite", () => {
       expect(html).toContain("90 Days");
       expect(html).toContain('data-testid="bot-filter-toggle"');
       expect(html).toContain("Include bot PRs");
+      expect(html).toContain('aria-pressed="false"');
+      expect(html).toContain('aria-pressed="true"');
+      expect(html).toContain('aria-label="Refresh code quality metrics"');
       expect(html).toContain('data-testid="quality-kpis"');
       expect(html).toContain('data-testid="quality-charts"');
     });

@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { GitPullRequest, ShieldAlert, TrendingUp, Calendar } from "lucide-react";
+import { useState, useMemo, type KeyboardEvent } from "react";
+import { GitPullRequest, ShieldAlert, TrendingUp } from "lucide-react";
+import { ChartLoading } from "@/components/ui/chart-loading";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 
@@ -19,6 +21,7 @@ export interface MacroChartsProps {
   isLoading?: boolean;
 }
 
+/** Shows workspace review and guardrail trends with keyboard-accessible daily values. */
 export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsProps) {
   const [activeHoverIndex, setActiveHoverIndex] = useState<number | null>(null);
 
@@ -43,55 +46,79 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
       ? timeSeries[activeHoverIndex]
       : timeSeries[timeSeries.length - 1] || null;
 
+  function handleChartKey(event: KeyboardEvent<SVGSVGElement>) {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+
+    event.preventDefault();
+    const lastIndex = timeSeries.length - 1;
+    const step = event.key === "ArrowLeft" ? -1 : 1;
+    setActiveHoverIndex((current) =>
+      Math.min(lastIndex, Math.max(0, (current ?? lastIndex) + step))
+    );
+  }
+
   return (
     <div className="space-y-6" data-testid="macro-charts">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* 1. PR Reviews & Approvals Throughput */}
-        <Card className="border-border/80 bg-card shadow-xs">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <Card className="min-w-0 bg-surface">
+          <CardHeader className="gap-2 px-4 pb-2 pt-4 sm:px-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-2">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-primary">
                   <GitPullRequest className="size-4" />
                 </div>
                 <div>
-                  <CardTitle className="text-base font-semibold">PR Reviews & Approvals</CardTitle>
+                  <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+                    PR Reviews & Approvals
+                  </CardTitle>
                   <CardDescription className="text-xs">
                     Daily AI pull request reviews and approved volumes
                   </CardDescription>
                 </div>
               </div>
-              <div className="flex items-center gap-2 text-xs">
+              <div className="flex min-w-0 items-start gap-2 text-xs">
                 <span className="flex items-center gap-1">
-                  <span className="size-2.5 rounded-full bg-primary" />
-                  <span className="text-muted-foreground text-[11px]">Total Reviews</span>
+                  <span className="w-4 border-t-2 border-primary" />
+                  <span className="text-muted-foreground text-xs">Total Reviews</span>
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="size-2.5 rounded-full bg-emerald-500" />
-                  <span className="text-muted-foreground text-[11px]">Approved</span>
+                  <span className="w-4 border-t-2 border-dashed border-success" />
+                  <span className="text-muted-foreground text-xs">Approved</span>
                 </span>
               </div>
             </div>
           </CardHeader>
-          <CardContent className="pt-4">
+          <CardContent className="px-4 pt-4 sm:px-6 [&_[data-slot=skeleton]]:bg-border">
             {isLoading ? (
-              <div className="h-60 w-full animate-pulse rounded-lg bg-muted/40" />
-            ) : timeSeries.length === 0 ? (
-              <div className="flex h-60 flex-col items-center justify-center gap-2 text-muted-foreground">
-                <Calendar className="size-8 text-muted-foreground/40" />
-                <p className="text-sm">No review history in this time range.</p>
+              <div className="h-68 pb-8">
+                <ChartLoading />
               </div>
+            ) : timeSeries.length === 0 ? (
+              <EmptyState
+                heading="h3"
+                className="h-68 justify-center"
+                title="No review history in this time range."
+              />
             ) : (
-              <div className="relative h-60 w-full" data-testid="chart-pr-reviews">
-                <svg className="size-full overflow-visible" viewBox="0 0 500 200">
+              <figure className="min-w-0" data-testid="chart-pr-reviews">
+                <svg
+                  className="h-60 w-full rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+                  viewBox="0 0 500 200"
+                  role="application"
+                  aria-label="Daily pull request reviews and approvals. Use the arrow keys to explore each day."
+                  tabIndex={0}
+                  onKeyDown={handleChartKey}
+                  onBlur={() => setActiveHoverIndex(null)}
+                >
                   <defs>
                     <linearGradient id="prReviewsGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity="0.3" />
-                      <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity="0.0" />
+                      <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.3" />
+                      <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.0" />
                     </linearGradient>
                     <linearGradient id="approvedGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#10b981" stopOpacity="0.25" />
-                      <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+                      <stop offset="0%" stopColor="var(--success)" stopOpacity="0.25" />
+                      <stop offset="100%" stopColor="var(--success)" stopOpacity="0.0" />
                     </linearGradient>
                   </defs>
 
@@ -112,7 +139,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                         <text
                           x="4"
                           y={y - 4}
-                          className="fill-muted-foreground text-[10px] font-mono"
+                          className="fill-muted-foreground text-[14px] tabular-nums"
                         >
                           {Math.round(pct * maxPrs)}
                         </text>
@@ -138,7 +165,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                   {timeSeries.length > 1 && (
                     <polyline
                       fill="none"
-                      stroke="hsl(var(--primary))"
+                      stroke="var(--accent)"
                       strokeWidth="2.5"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -156,7 +183,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                   {timeSeries.length > 1 && (
                     <polyline
                       fill="none"
-                      stroke="#10b981"
+                      stroke="var(--success)"
                       strokeWidth="2"
                       strokeDasharray="2 2"
                       strokeLinecap="round"
@@ -188,10 +215,8 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                           cx={x}
                           cy={y}
                           r={isHovered ? 5 : 3}
-                          className={`transition-all ${
-                            isHovered
-                              ? "fill-primary stroke-background stroke-2"
-                              : "fill-primary/80"
+                          className={`${
+                            isHovered ? "fill-primary stroke-background stroke-2" : "fill-primary"
                           }`}
                         />
                       </g>
@@ -201,39 +226,45 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
 
                 {/* Live Hover Tooltip Badge */}
                 {activePoint && (
-                  <div className="mt-2 flex items-center justify-between border-t border-border/50 pt-2 text-xs text-muted-foreground">
-                    <span className="font-mono">{activePoint.date}</span>
+                  <figcaption
+                    aria-live="polite"
+                    aria-atomic="true"
+                    className="mt-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground tabular-nums"
+                  >
+                    <span className="tabular-nums">{activePoint.date}</span>
                     <span className="flex items-center gap-3">
                       <span>
                         Total:{" "}
-                        <strong className="text-foreground font-mono">
+                        <strong className="text-foreground tabular-nums">
                           {activePoint.totalPrReviews}
                         </strong>
                       </span>
                       <span>
                         Approved:{" "}
-                        <strong className="text-emerald-500 font-mono">
+                        <strong className="text-success tabular-nums">
                           {activePoint.approvedPrs}
                         </strong>
                       </span>
                     </span>
-                  </div>
+                  </figcaption>
                 )}
-              </div>
+              </figure>
             )}
           </CardContent>
         </Card>
 
         {/* 2. AI Approval Rate Trend */}
-        <Card className="border-border/80 bg-card shadow-xs">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
+        <Card className="min-w-0 bg-surface">
+          <CardHeader className="gap-2 px-4 pb-2 pt-4 sm:px-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-2">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-success">
                   <TrendingUp className="size-4" />
                 </div>
                 <div>
-                  <CardTitle className="text-base font-semibold">AI Approval Rate Trend</CardTitle>
+                  <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+                    AI Approval Rate Trend
+                  </CardTitle>
                   <CardDescription className="text-xs">
                     Weighted daily percentage of accepted PRs
                   </CardDescription>
@@ -241,27 +272,38 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
               </div>
               <Badge
                 variant="outline"
-                className="font-mono text-xs text-emerald-500 border-emerald-500/30 bg-emerald-500/10"
+                className="tabular-nums text-xs text-success border-success/30 bg-success/10"
               >
                 Target: &ge; 80%
               </Badge>
             </div>
           </CardHeader>
-          <CardContent className="pt-4">
+          <CardContent className="px-4 pt-4 sm:px-6 [&_[data-slot=skeleton]]:bg-border">
             {isLoading ? (
-              <div className="h-60 w-full animate-pulse rounded-lg bg-muted/40" />
-            ) : timeSeries.length === 0 ? (
-              <div className="flex h-60 flex-col items-center justify-center gap-2 text-muted-foreground">
-                <Calendar className="size-8 text-muted-foreground/40" />
-                <p className="text-sm">No approval data in this time range.</p>
+              <div className="h-68 pb-8">
+                <ChartLoading />
               </div>
+            ) : timeSeries.length === 0 ? (
+              <EmptyState
+                heading="h3"
+                className="h-68 justify-center"
+                title="No approval data in this time range."
+              />
             ) : (
-              <div className="relative h-60 w-full" data-testid="chart-approval-rate">
-                <svg className="size-full overflow-visible" viewBox="0 0 500 200">
+              <figure className="min-w-0" data-testid="chart-approval-rate">
+                <svg
+                  className="h-60 w-full rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+                  viewBox="0 0 500 200"
+                  role="application"
+                  aria-label="Daily AI approval rate. Use the arrow keys to explore each day."
+                  tabIndex={0}
+                  onKeyDown={handleChartKey}
+                  onBlur={() => setActiveHoverIndex(null)}
+                >
                   <defs>
                     <linearGradient id="rateGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#10b981" stopOpacity="0.3" />
-                      <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+                      <stop offset="0%" stopColor="var(--success)" stopOpacity="0.3" />
+                      <stop offset="100%" stopColor="var(--success)" stopOpacity="0.0" />
                     </linearGradient>
                   </defs>
 
@@ -271,15 +313,14 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                     y1={180 - 0.8 * 160}
                     x2="500"
                     y2={180 - 0.8 * 160}
-                    stroke="#10b981"
+                    stroke="var(--success)"
                     strokeWidth="1"
                     strokeDasharray="4 4"
-                    opacity="0.6"
                   />
                   <text
-                    x="460"
+                    x="458"
                     y={180 - 0.8 * 160 - 4}
-                    className="fill-emerald-500 text-[10px] font-mono"
+                    className="fill-success text-[14px] tabular-nums"
                   >
                     80%
                   </text>
@@ -301,7 +342,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                         <text
                           x="4"
                           y={y - 4}
-                          className="fill-muted-foreground text-[10px] font-mono"
+                          className="fill-muted-foreground text-[14px] tabular-nums"
                         >
                           {pct * 100}%
                         </text>
@@ -327,7 +368,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                   {timeSeries.length > 1 && (
                     <polyline
                       fill="none"
-                      stroke="#10b981"
+                      stroke="var(--success)"
                       strokeWidth="2.5"
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -358,10 +399,8 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                           cx={x}
                           cy={y}
                           r={isHovered ? 5 : 3}
-                          className={`transition-all ${
-                            isHovered
-                              ? "fill-emerald-500 stroke-background stroke-2"
-                              : "fill-emerald-500/80"
+                          className={`${
+                            isHovered ? "fill-success stroke-background stroke-2" : "fill-success"
                           }`}
                         />
                       </g>
@@ -371,32 +410,36 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
 
                 {/* Live Hover Tooltip */}
                 {activePoint && (
-                  <div className="mt-2 flex items-center justify-between border-t border-border/50 pt-2 text-xs text-muted-foreground">
-                    <span className="font-mono">{activePoint.date}</span>
+                  <figcaption
+                    aria-live="polite"
+                    aria-atomic="true"
+                    className="mt-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground tabular-nums"
+                  >
+                    <span className="tabular-nums">{activePoint.date}</span>
                     <span>
                       Approval Rate:{" "}
-                      <strong className="text-emerald-500 font-mono font-semibold">
+                      <strong className="text-success tabular-nums font-semibold">
                         {activePoint.aiApprovalRate.toFixed(1)}%
                       </strong>
                     </span>
-                  </div>
+                  </figcaption>
                 )}
-              </div>
+              </figure>
             )}
           </CardContent>
         </Card>
       </div>
 
       {/* 3. Guardrail Violations Trend */}
-      <Card className="border-border/80 bg-card shadow-xs">
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="flex size-8 items-center justify-center rounded-lg bg-red-500/10 text-red-500">
+      <Card className="min-w-0 bg-surface">
+        <CardHeader className="gap-2 px-4 pb-2 pt-4 sm:px-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 items-start gap-2">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-danger">
                 <ShieldAlert className="size-4" />
               </div>
               <div>
-                <CardTitle className="text-base font-semibold">
+                <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
                   Guardrail Violations Trend
                 </CardTitle>
                 <CardDescription className="text-xs">
@@ -404,33 +447,44 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                 </CardDescription>
               </div>
             </div>
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex min-w-0 items-start gap-2 text-xs">
               <span className="flex items-center gap-1">
-                <span className="size-2.5 rounded-full bg-amber-500" />
-                <span className="text-muted-foreground text-[11px]">Total Violations</span>
+                <span className="w-4 border-t-2 border-warning" />
+                <span className="text-muted-foreground text-xs">Total Violations</span>
               </span>
               <span className="flex items-center gap-1">
-                <span className="size-2.5 rounded-full bg-red-500" />
-                <span className="text-muted-foreground text-[11px]">Critical</span>
+                <span className="w-4 border-t-2 border-dashed border-danger" />
+                <span className="text-muted-foreground text-xs">Critical</span>
               </span>
             </div>
           </div>
         </CardHeader>
-        <CardContent className="pt-4">
+        <CardContent className="px-4 pt-4 sm:px-6 [&_[data-slot=skeleton]]:bg-border">
           {isLoading ? (
-            <div className="h-48 w-full animate-pulse rounded-lg bg-muted/40" />
-          ) : timeSeries.length === 0 ? (
-            <div className="flex h-48 flex-col items-center justify-center gap-2 text-muted-foreground">
-              <Calendar className="size-8 text-muted-foreground/40" />
-              <p className="text-sm">No guardrail violations recorded in this time range.</p>
+            <div className="h-56 pb-8">
+              <ChartLoading />
             </div>
+          ) : timeSeries.length === 0 ? (
+            <EmptyState
+              heading="h3"
+              className="h-56 justify-center"
+              title="No guardrail violations recorded in this time range."
+            />
           ) : (
-            <div className="relative h-48 w-full" data-testid="chart-guardrail-violations">
-              <svg className="size-full overflow-visible" viewBox="0 0 500 160">
+            <figure className="min-w-0" data-testid="chart-guardrail-violations">
+              <svg
+                className="h-48 w-full rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+                viewBox="0 0 500 160"
+                role="application"
+                aria-label="Daily guardrail violations. Use the arrow keys to explore each day."
+                tabIndex={0}
+                onKeyDown={handleChartKey}
+                onBlur={() => setActiveHoverIndex(null)}
+              >
                 <defs>
                   <linearGradient id="violGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.25" />
-                    <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.0" />
+                    <stop offset="0%" stopColor="var(--warning)" stopOpacity="0.25" />
+                    <stop offset="100%" stopColor="var(--warning)" stopOpacity="0.0" />
                   </linearGradient>
                 </defs>
 
@@ -448,7 +502,11 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                         className="text-border/40"
                         strokeDasharray="4 4"
                       />
-                      <text x="4" y={y - 4} className="fill-muted-foreground text-[10px] font-mono">
+                      <text
+                        x="4"
+                        y={y - 4}
+                        className="fill-muted-foreground text-[14px] tabular-nums"
+                      >
                         {Math.round(pct * maxViolations)}
                       </text>
                     </g>
@@ -473,7 +531,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                 {timeSeries.length > 1 && (
                   <polyline
                     fill="none"
-                    stroke="#f59e0b"
+                    stroke="var(--warning)"
                     strokeWidth="2.5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -491,7 +549,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                 {timeSeries.length > 1 && (
                   <polyline
                     fill="none"
-                    stroke="#ef4444"
+                    stroke="var(--danger)"
                     strokeWidth="2"
                     strokeDasharray="3 3"
                     strokeLinecap="round"
@@ -523,10 +581,8 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                         cx={x}
                         cy={y}
                         r={isHovered ? 5 : 3}
-                        className={`transition-all ${
-                          isHovered
-                            ? "fill-amber-500 stroke-background stroke-2"
-                            : "fill-amber-500/80"
+                        className={`${
+                          isHovered ? "fill-warning stroke-background stroke-2" : "fill-warning"
                         }`}
                       />
                     </g>
@@ -536,25 +592,29 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
 
               {/* Live Hover Tooltip */}
               {activePoint && (
-                <div className="mt-2 flex items-center justify-between border-t border-border/50 pt-2 text-xs text-muted-foreground">
-                  <span className="font-mono">{activePoint.date}</span>
+                <figcaption
+                  aria-live="polite"
+                  aria-atomic="true"
+                  className="mt-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground tabular-nums"
+                >
+                  <span className="tabular-nums">{activePoint.date}</span>
                   <span className="flex items-center gap-3">
                     <span>
                       Total:{" "}
-                      <strong className="text-amber-500 font-mono">
+                      <strong className="text-warning tabular-nums">
                         {activePoint.totalGuardrailViolations}
                       </strong>
                     </span>
                     <span>
                       Critical:{" "}
-                      <strong className="text-red-500 font-mono">
+                      <strong className="text-danger tabular-nums">
                         {activePoint.criticalViolations}
                       </strong>
                     </span>
                   </span>
-                </div>
+                </figcaption>
               )}
-            </div>
+            </figure>
           )}
         </CardContent>
       </Card>

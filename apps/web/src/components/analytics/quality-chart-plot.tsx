@@ -11,6 +11,7 @@ import {
   Legend,
 } from "recharts";
 import { formatMinutesHuman } from "./dora-kpis";
+import { analyticsAxisTick, analyticsTooltipStyle } from "./analytics-chart-style";
 import type { QualityScatterPoint } from "@/lib/quality";
 /** Plots normal and reverted PRs against size and review duration. */
 export function QualityChartPlot({ scatter }: { scatter: QualityScatterPoint[] }) {
@@ -25,15 +26,17 @@ export function QualityChartPlot({ scatter }: { scatter: QualityScatterPoint[] }
   const normalPoints = useMemo(() => scatter.filter((p) => !p.isRevert), [scatter]);
   const revertPoints = useMemo(() => scatter.filter((p) => p.isRevert), [scatter]);
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <ScatterChart margin={{ top: 10, right: 16, left: -8, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" />
+    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+      <ScatterChart
+        title="Pull request size and review time"
+        margin={{ top: 10, right: 16, left: -8, bottom: 0 }}
+      >
+        <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
         <XAxis
           type="number"
           dataKey="sizeLines"
           name="PR Size"
-          tick={{ fontSize: 11 }}
-          className="fill-muted-foreground"
+          tick={analyticsAxisTick}
           tickLine={false}
           axisLine={false}
           tickFormatter={(v: number) => `${v.toLocaleString()}L`}
@@ -43,8 +46,7 @@ export function QualityChartPlot({ scatter }: { scatter: QualityScatterPoint[] }
           dataKey="reviewMinutes"
           name="Review Time"
           domain={[0, maxReviewMinutes]}
-          tick={{ fontSize: 11 }}
-          className="fill-muted-foreground"
+          tick={analyticsAxisTick}
           tickLine={false}
           axisLine={false}
           tickFormatter={(v: number) => (v >= 60 ? `${Math.round(v / 60)}h` : `${v}m`)}
@@ -58,16 +60,19 @@ export function QualityChartPlot({ scatter }: { scatter: QualityScatterPoint[] }
             return [value, String(name)];
           }}
           labelFormatter={() => ""}
-          contentStyle={{
-            background: "hsl(var(--card))",
-            border: "1px solid hsl(var(--border))",
-            borderRadius: 8,
-            fontSize: 12,
-          }}
+          contentStyle={analyticsTooltipStyle}
+          itemStyle={{ color: "var(--text)" }}
+          labelStyle={{ color: "var(--text-muted)" }}
         />
         <Legend wrapperStyle={{ fontSize: 11 }} />
-        <Scatter name="PRs" data={normalPoints} fill="#3b82f6" fillOpacity={0.7} />
-        <Scatter name="Reverts" data={revertPoints} fill="#ef4444" fillOpacity={0.7} />
+        <Scatter name="PRs" data={normalPoints} fill="var(--accent)" />
+        <Scatter
+          name="Reverts"
+          shape="diamond"
+          legendType="diamond"
+          data={revertPoints}
+          fill="var(--danger)"
+        />
       </ScatterChart>
     </ResponsiveContainer>
   );

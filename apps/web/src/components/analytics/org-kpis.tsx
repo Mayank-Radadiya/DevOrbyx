@@ -18,6 +18,7 @@ export interface OrgKpisProps {
   isLoading?: boolean;
 }
 
+/** Renders the KPI values and reserves space during refresh. */
 export function OrgKpis({ summary, isLoading = false }: OrgKpisProps) {
   const approvalRate = summary?.overallAiApprovalRate ?? 0;
   const isHealthyApproval = approvalRate >= 80;
@@ -29,33 +30,33 @@ export function OrgKpis({ summary, isLoading = false }: OrgKpisProps) {
       data-testid="org-kpis-grid"
     >
       {/* 1. Total Org-Wide PR Reviews */}
-      <Card className="border-border/80 bg-card shadow-xs transition-all hover:border-primary/40">
-        <CardHeader className="flex flex-row items-center justify-between pb-2">
+      <Card className="min-h-40 min-w-0 bg-surface">
+        <CardHeader className="flex flex-row items-start justify-between gap-2 pb-2">
           <CardTitle className="text-xs font-medium text-muted-foreground">
             Total Org-Wide PR Reviews
           </CardTitle>
-          <div className="flex size-8 items-center justify-center rounded-md bg-primary/10 text-primary">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-background text-primary">
             <GitPullRequest className="size-4" />
           </div>
         </CardHeader>
         <CardContent>
           {isLoading ? (
             <div className="space-y-2">
-              <div className="h-8 w-24 animate-pulse rounded bg-muted" />
-              <div className="h-4 w-32 animate-pulse rounded bg-muted" />
+              <div className="h-8 w-24 motion-safe:animate-pulse rounded bg-border" />
+              <div className="h-4 w-32 max-w-full motion-safe:animate-pulse rounded bg-border" />
             </div>
           ) : (
             <>
               <div
-                className="text-2xl font-bold tracking-tight text-foreground font-mono"
+                className="text-2xl font-semibold tracking-tight text-foreground tabular-nums"
                 data-testid="kpi-total-pr-reviews"
               >
                 {summary.totalPrReviews.toLocaleString()}
               </div>
-              <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1.5">
-                <CheckCircle2 className="size-3.5 text-emerald-500 shrink-0" />
+              <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
+                <CheckCircle2 className="size-3.5 text-success shrink-0" />
                 <span>
-                  <strong className="text-foreground font-mono">
+                  <strong className="text-foreground tabular-nums">
                     {summary.approvedPrs.toLocaleString()}
                   </strong>{" "}
                   approved PRs
@@ -67,42 +68,42 @@ export function OrgKpis({ summary, isLoading = false }: OrgKpisProps) {
       </Card>
 
       {/* 2. Overall AI Approval Rate */}
-      <Card className="border-border/80 bg-card shadow-xs transition-all hover:border-primary/40">
-        <CardHeader className="flex flex-row items-center justify-between pb-2">
+      <Card className="min-h-40 min-w-0 bg-surface">
+        <CardHeader className="flex flex-row items-start justify-between gap-2 pb-2">
           <CardTitle className="text-xs font-medium text-muted-foreground">
             Overall AI Approval Rate
           </CardTitle>
-          <div className="flex size-8 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-500">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-background text-success">
             <Bot className="size-4" />
           </div>
         </CardHeader>
         <CardContent>
           {isLoading ? (
             <div className="space-y-2">
-              <div className="h-8 w-24 animate-pulse rounded bg-muted" />
-              <div className="h-4 w-32 animate-pulse rounded bg-muted" />
+              <div className="h-8 w-24 motion-safe:animate-pulse rounded bg-border" />
+              <div className="h-4 w-32 max-w-full motion-safe:animate-pulse rounded bg-border" />
             </div>
           ) : (
             <>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className="text-2xl font-bold tracking-tight text-foreground font-mono"
+                  className="text-2xl font-semibold tracking-tight text-foreground tabular-nums"
                   data-testid="kpi-approval-rate"
                 >
                   {`${approvalRate.toFixed(1)}%`}
                 </span>
                 <Badge
                   variant="outline"
-                  className={`text-[10px] ${
+                  className={`text-xs ${
                     isHealthyApproval
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
-                      : "border-amber-500/30 bg-amber-500/10 text-amber-500"
+                      ? "border-success bg-surface text-success"
+                      : "border-warning bg-surface text-warning"
                   }`}
                 >
                   {isHealthyApproval ? "Optimal" : "Review Needed"}
                 </Badge>
               </div>
-              <p className="text-[11px] text-muted-foreground mt-1">
+              <p className="text-xs text-muted-foreground mt-1">
                 Weighted by PR volume across all repos
               </p>
             </>
@@ -111,47 +112,44 @@ export function OrgKpis({ summary, isLoading = false }: OrgKpisProps) {
       </Card>
 
       {/* 3. Total Guardrail Violations */}
-      <Card className="border-border/80 bg-card shadow-xs transition-all hover:border-primary/40">
-        <CardHeader className="flex flex-row items-center justify-between pb-2">
+      <Card className="min-h-40 min-w-0 bg-surface">
+        <CardHeader className="flex flex-row items-start justify-between gap-2 pb-2">
           <CardTitle className="text-xs font-medium text-muted-foreground">
             Total Guardrail Violations
           </CardTitle>
-          <div className="flex size-8 items-center justify-center rounded-md bg-red-500/10 text-red-500">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-background text-danger">
             <ShieldAlert className="size-4" />
           </div>
         </CardHeader>
         <CardContent>
           {isLoading ? (
             <div className="space-y-2">
-              <div className="h-8 w-24 animate-pulse rounded bg-muted" />
-              <div className="h-4 w-32 animate-pulse rounded bg-muted" />
+              <div className="h-8 w-24 motion-safe:animate-pulse rounded bg-border" />
+              <div className="h-4 w-32 max-w-full motion-safe:animate-pulse rounded bg-border" />
             </div>
           ) : (
             <>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className="text-2xl font-bold tracking-tight text-foreground font-mono"
+                  className="text-2xl font-semibold tracking-tight text-foreground tabular-nums"
                   data-testid="kpi-total-violations"
                 >
                   {summary.totalGuardrailViolations.toLocaleString()}
                 </span>
                 {hasCriticalViolations && (
-                  <Badge
-                    variant="outline"
-                    className="border-red-500/30 bg-red-500/10 text-red-500 text-[10px]"
-                  >
+                  <Badge variant="outline" className="border-danger bg-surface text-danger text-xs">
                     {`${summary.criticalViolations} Critical`}
                   </Badge>
                 )}
               </div>
-              <p className="text-[11px] text-muted-foreground mt-1 flex items-center gap-1.5">
+              <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
                 {hasCriticalViolations ? (
                   <>
-                    <AlertTriangle className="size-3.5 text-red-500 shrink-0" />
+                    <AlertTriangle className="size-3.5 text-danger shrink-0" />
                     <span>Requires security review in top repos</span>
                   </>
                 ) : (
-                  <span className="text-emerald-500">Zero critical security vulnerabilities</span>
+                  <span className="text-success">Zero critical security vulnerabilities</span>
                 )}
               </p>
             </>

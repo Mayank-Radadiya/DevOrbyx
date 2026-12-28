@@ -11,6 +11,7 @@ import {
   Tooltip,
 } from "recharts";
 import { formatMinutesHuman } from "./dora-kpis";
+import { analyticsAxisTick, analyticsTooltipStyle } from "./analytics-chart-style";
 import type { DoraTimeSeriesPoint } from "@/lib/dora";
 
 type PlotProps = { timeSeries: DoraTimeSeriesPoint[] };
@@ -57,28 +58,30 @@ export function RecoveryTimePlot({ timeSeries }: PlotProps) {
     return Math.ceil(max * 1.15);
   }, [timeSeries]);
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <AreaChart data={timeSeries} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+      <AreaChart
+        title="Mean time to recovery by day"
+        data={timeSeries}
+        margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+      >
         <defs>
           <linearGradient id="mttrGradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor="#ef4444" stopOpacity={0.4} />
-            <stop offset="95%" stopColor="#ef4444" stopOpacity={0.0} />
+            <stop offset="5%" stopColor="var(--danger)" stopOpacity={0.4} />
+            <stop offset="95%" stopColor="var(--danger)" stopOpacity={0.0} />
           </linearGradient>
         </defs>
-        <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" vertical={false} />
+        <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
         <XAxis
           dataKey="date"
           tickFormatter={formatDayLabel}
-          tick={{ fontSize: 11 }}
-          className="fill-muted-foreground"
+          tick={analyticsAxisTick}
           tickLine={false}
           axisLine={false}
           minTickGap={24}
         />
         <YAxis
           domain={[0, maxMttr]}
-          tick={{ fontSize: 11 }}
-          className="fill-muted-foreground"
+          tick={analyticsAxisTick}
           tickLine={false}
           axisLine={false}
           tickFormatter={(v: number) => (v >= 60 ? `${Math.round(v / 60)}h` : `${v}m`)}
@@ -91,17 +94,14 @@ export function RecoveryTimePlot({ timeSeries }: PlotProps) {
             }
             return [value, "Resolved Incidents"];
           }}
-          contentStyle={{
-            background: "hsl(var(--card))",
-            border: "1px solid hsl(var(--border))",
-            borderRadius: 8,
-            fontSize: 12,
-          }}
+          contentStyle={analyticsTooltipStyle}
+          itemStyle={{ color: "var(--text)" }}
+          labelStyle={{ color: "var(--text-muted)" }}
         />
         <Area
           type="monotone"
           dataKey="meanTimeToRecoveryMinutes"
-          stroke="#ef4444"
+          stroke="var(--danger)"
           strokeWidth={2}
           fill="url(#mttrGradient)"
           activeDot={{ r: 4 }}
@@ -121,14 +121,17 @@ export function ChangeFailurePlot({ timeSeries }: PlotProps) {
     return Math.ceil(max * 1.2);
   }, [timeSeries]);
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={timeSeries} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" vertical={false} />
+    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+      <BarChart
+        title="Total and failed deployments by day"
+        data={timeSeries}
+        margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+      >
+        <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
         <XAxis
           dataKey="date"
           tickFormatter={formatDayLabel}
-          tick={{ fontSize: 11 }}
-          className="fill-muted-foreground"
+          tick={analyticsAxisTick}
           tickLine={false}
           axisLine={false}
           minTickGap={24}
@@ -136,8 +139,7 @@ export function ChangeFailurePlot({ timeSeries }: PlotProps) {
         <YAxis
           domain={[0, maxDeployments]}
           allowDecimals={false}
-          tick={{ fontSize: 11 }}
-          className="fill-muted-foreground"
+          tick={analyticsAxisTick}
           tickLine={false}
           axisLine={false}
         />
@@ -149,15 +151,19 @@ export function ChangeFailurePlot({ timeSeries }: PlotProps) {
             if (name === "changeFailureRate") return [`${Number(value).toFixed(1)}%`, "CFR"];
             return [value, name];
           }}
-          contentStyle={{
-            background: "hsl(var(--card))",
-            border: "1px solid hsl(var(--border))",
-            borderRadius: 8,
-            fontSize: 12,
-          }}
+          contentStyle={analyticsTooltipStyle}
+          itemStyle={{ color: "var(--text)" }}
+          labelStyle={{ color: "var(--text-muted)" }}
         />
-        <Bar dataKey="deployments" fill="#3b82f6" radius={[4, 4, 0, 0]} maxBarSize={28} />
-        <Bar dataKey="failedDeployments" fill="#f43f5e" radius={[4, 4, 0, 0]} maxBarSize={28} />
+        <Bar dataKey="deployments" fill="var(--accent)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+        <Bar
+          dataKey="failedDeployments"
+          fill="var(--danger)"
+          stroke="var(--bg)"
+          strokeDasharray="2 2"
+          radius={[4, 4, 0, 0]}
+          maxBarSize={28}
+        />
       </BarChart>
     </ResponsiveContainer>
   );
@@ -175,22 +181,24 @@ export function LeadTimePlot({ timeSeries }: PlotProps) {
     return Math.ceil(max * 1.15);
   }, [timeSeries]);
   return (
-    <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={timeSeries} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-        <CartesianGrid strokeDasharray="3 3" className="stroke-border/40" vertical={false} />
+    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+      <BarChart
+        title="Median lead time for changes by day"
+        data={timeSeries}
+        margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
+      >
+        <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
         <XAxis
           dataKey="date"
           tickFormatter={formatDayLabel}
-          tick={{ fontSize: 11 }}
-          className="fill-muted-foreground"
+          tick={analyticsAxisTick}
           tickLine={false}
           axisLine={false}
           minTickGap={24}
         />
         <YAxis
           domain={[0, maxLeadTime]}
-          tick={{ fontSize: 11 }}
-          className="fill-muted-foreground"
+          tick={analyticsAxisTick}
           tickLine={false}
           axisLine={false}
           tickFormatter={(v: number) => (v >= 60 ? `${Math.round(v / 60)}h` : `${v}m`)}
@@ -198,14 +206,16 @@ export function LeadTimePlot({ timeSeries }: PlotProps) {
         <Tooltip
           labelFormatter={(label) => formatDayTooltip(String(label))}
           formatter={(value) => [formatMinutesHuman(Number(value)), "Median Lead Time"]}
-          contentStyle={{
-            background: "hsl(var(--card))",
-            border: "1px solid hsl(var(--border))",
-            borderRadius: 8,
-            fontSize: 12,
-          }}
+          contentStyle={analyticsTooltipStyle}
+          itemStyle={{ color: "var(--text)" }}
+          labelStyle={{ color: "var(--text-muted)" }}
         />
-        <Bar dataKey="medianLeadTimeMinutes" fill="#10b981" radius={[4, 4, 0, 0]} maxBarSize={32} />
+        <Bar
+          dataKey="medianLeadTimeMinutes"
+          fill="var(--success)"
+          radius={[4, 4, 0, 0]}
+          maxBarSize={32}
+        />
       </BarChart>
     </ResponsiveContainer>
   );
