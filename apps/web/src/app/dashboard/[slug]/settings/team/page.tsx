@@ -88,6 +88,7 @@ export async function TeamMembersSection({
       currentUserId={currentUserId}
       currentUserRole={currentUserRole}
       initialMembers={members}
+      showInvite={false}
     />
   );
 }
