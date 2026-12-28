@@ -57,8 +57,15 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
         issueBody: issues.body,
       })
       .from(repos)
-      .innerJoin(issues, eq(issues.id, rawIssue))
-      .where(and(eq(repos.id, rawRepo), eq(repos.orgId, orgId), eq(repos.isActive, true)))
+      .innerJoin(issues, eq(issues.repoId, repos.id))
+      .where(
+        and(
+          eq(issues.id, rawIssue),
+          eq(repos.id, rawRepo),
+          eq(repos.orgId, orgId),
+          eq(repos.isActive, true)
+        )
+      )
       .limit(1);
 
     if (!row) {
@@ -74,7 +81,11 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
       .select({ id: runs.id, status: runs.status })
       .from(runs)
       .where(
-        and(eq(runs.issueId, rawIssue), notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST]))
+        and(
+          eq(runs.issueId, rawIssue),
+          eq(runs.repoId, row.repoId),
+          notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST])
+        )
       )
       .orderBy(desc(runs.createdAt))
       .limit(1);
@@ -136,7 +147,11 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
           .select({ id: runs.id, status: runs.status })
           .from(runs)
           .where(
-            and(eq(runs.issueId, rawIssue), notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST]))
+            and(
+              eq(runs.issueId, rawIssue),
+              eq(runs.repoId, row.repoId),
+              notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST])
+            )
           )
           .orderBy(desc(runs.createdAt))
           .limit(1);

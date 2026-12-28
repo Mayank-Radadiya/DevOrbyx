@@ -54,7 +54,8 @@ export async function POST(
     .where(eq(ciFailures.id, failureId))
     .limit(1);
 
-  if (!failureRow || !failureRow.repoActive) {
+  const userRole = failureRow ? await getUserOrgRole(user.id, failureRow.orgId) : null;
+  if (!failureRow || !failureRow.repoActive || !userRole) {
     return NextResponse.json(
       { error: "CI failure record or repository not found" },
       { status: 404 }
@@ -62,8 +63,7 @@ export async function POST(
   }
 
   // 4. RBAC check: Contributor+ role required in the repo's organization
-  const userRole = await getUserOrgRole(user.id, failureRow.orgId);
-  if (!userRole || !hasRequiredRole(userRole, "contributor")) {
+  if (!hasRequiredRole(userRole, "contributor")) {
     return createForbiddenResponse(
       "Forbidden: Contributor permissions required to dispatch AI fixes"
     );

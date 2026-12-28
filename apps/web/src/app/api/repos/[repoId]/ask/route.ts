@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, repos } from "@/db";
 import { requireUser, createUnauthorizedResponse } from "@/lib/auth-utils";
-import { createForbiddenResponse } from "@/lib/api-middlewares";
+import { createForbiddenResponse, type RouteParams } from "@/lib/api-middlewares";
 import { getUserOrgRole, hasRequiredRole, isValidUuid } from "@/lib/rbac";
 import { POST as chatPost } from "@/app/api/orgs/[orgId]/repos/[repoId]/chat/route";
 
@@ -14,7 +14,10 @@ export const dynamic = "force-dynamic";
  * Spec-path route alias for the Ask Project Brain chat interface (Task 61 / D6).
  * Resolves repoId -> orgId and delegates to the primary chat handler.
  */
-export async function POST(req: NextRequest, routeProps?: any): Promise<Response> {
+export async function POST(
+  req: NextRequest,
+  routeProps?: { params?: RouteParams }
+): Promise<Response> {
   // 1. Session Authentication Check
   let user;
   try {
@@ -46,7 +49,10 @@ export async function POST(req: NextRequest, routeProps?: any): Promise<Response
 
   // 4. Verify user RBAC role in owning organization (>= contributor)
   const userRole = await getUserOrgRole(user.id, repo.orgId);
-  if (!userRole || !hasRequiredRole(userRole, "contributor")) {
+  if (!userRole) {
+    return NextResponse.json({ error: "Repository not found or inactive" }, { status: 404 });
+  }
+  if (!hasRequiredRole(userRole, "contributor")) {
     return createForbiddenResponse("Forbidden: Insufficient permissions");
   }
 

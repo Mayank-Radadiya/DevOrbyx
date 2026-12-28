@@ -49,7 +49,10 @@ export async function POST(
   }
 
   const userRole = await getUserOrgRole(user.id, repo.orgId);
-  if (!userRole || !hasRequiredRole(userRole, "contributor")) {
+  if (!userRole) {
+    return NextResponse.json({ error: "Repository not found or inactive" }, { status: 404 });
+  }
+  if (!hasRequiredRole(userRole, "contributor")) {
     return createForbiddenResponse("Forbidden: Insufficient permissions");
   }
 

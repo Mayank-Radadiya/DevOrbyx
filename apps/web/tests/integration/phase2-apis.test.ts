@@ -787,7 +787,7 @@ describe("Phase 2: public claim flow + sponsored budgets", () => {
         return {
           from: () => ({
             where: () => ({
-              orderBy: () => ({ limit: async () => (opts.activeRun ? [opts.activeRun] : []) }),
+              limit: async () => (opts.activeRun ? [opts.activeRun] : []),
             }),
           }),
         };
@@ -800,9 +800,11 @@ describe("Phase 2: public claim flow + sponsored budgets", () => {
     }) as never);
     trackSpy(spyOn(db, "update")).mockImplementation(((table: unknown) => ({
       set: (values: unknown) => ({
-        where: async () => {
+        where: () => {
           updates.push({ table, values });
-          return [];
+          return Object.assign(Promise.resolve([]), {
+            returning: async () => [{ id: testIssueId }],
+          });
         },
       }),
     })) as never);

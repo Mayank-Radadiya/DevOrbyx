@@ -91,7 +91,25 @@ export const POST = withRole("contributor", async (req, { user, orgId, params })
 
   const { messages, model: requestedModel, sessionId } = parseResult.data;
 
-  // 3. Enforce monthly chat queries quota
+  // 3. Verify the session belongs to this repo AND the caller — cross-user or
+  // foreign-repo sessions are indistinguishable from missing (404).
+  const [ownedSession] = await db
+    .select({ id: chatSessions.id, title: chatSessions.title })
+    .from(chatSessions)
+    .where(
+      and(
+        eq(chatSessions.id, sessionId),
+        eq(chatSessions.repoId, targetRepoId),
+        eq(chatSessions.userId, user.id)
+      )
+    )
+    .limit(1);
+
+  if (!ownedSession) {
+    return NextResponse.json({ error: "Chat session not found" }, { status: 404 });
+  }
+
+  // 3b. Enforce monthly chat queries quota
   try {
     await checkAndIncrementUsage(orgId, "chat_queries");
   } catch (usageError: unknown) {
@@ -109,24 +127,6 @@ export const POST = withRole("contributor", async (req, { user, orgId, params })
       );
     }
     throw usageError;
-  }
-
-  // 3b. Verify the session belongs to this repo AND the caller — cross-user or
-  // foreign-repo sessions are indistinguishable from missing (404).
-  const [ownedSession] = await db
-    .select({ id: chatSessions.id, title: chatSessions.title })
-    .from(chatSessions)
-    .where(
-      and(
-        eq(chatSessions.id, sessionId),
-        eq(chatSessions.repoId, targetRepoId),
-        eq(chatSessions.userId, user.id)
-      )
-    )
-    .limit(1);
-
-  if (!ownedSession) {
-    return NextResponse.json({ error: "Chat session not found" }, { status: 404 });
   }
 
   // 4. Extract last user message query for RAG
