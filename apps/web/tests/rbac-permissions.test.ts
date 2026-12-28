@@ -4,6 +4,9 @@ import { POST as approveRunPost } from "../src/app/api/orgs/[orgId]/repos/[repoI
 import { POST as createGuardrailPost } from "../src/app/api/orgs/[orgId]/guardrails/route";
 import { auth } from "../src/lib/auth";
 import { db } from "@/db";
+import { mockUnavailableTemporal } from "./setup/unavailable-temporal";
+
+mockUnavailableTemporal();
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;

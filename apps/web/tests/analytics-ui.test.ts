@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { AnalyticsView } from "../src/components/analytics/analytics-view";
@@ -31,6 +31,9 @@ const sample: RepoMetricPoint[] = [
   },
 ];
 
+beforeEach(() => setSystemTime(new Date("2026-08-25T12:00:00Z")));
+afterEach(() => setSystemTime());
+
 describe("Task 103: metric point parsing", () => {
   it("accepts the documented { metrics: [...] } shape", () => {
     expect(parseMetricPoints({ metrics: sample })).toEqual(sample);
@@ -52,28 +55,20 @@ describe("Task 103: sparse-day gap filling", () => {
   it("zero-fills missing days so the axis stays continuous", () => {
     const filled = fillDailyGaps(sample, 4);
     expect(filled).toHaveLength(4);
-    const today = new Date();
-    const expectedDates: string[] = [];
-    for (let i = 3; i >= 0; i--) {
-      const d = new Date(today);
-      d.setUTCDate(d.getUTCDate() - i);
-      expectedDates.push(d.toISOString().split("T")[0]);
-    }
-    expect(filled.map((p) => p.date)).toEqual(expectedDates);
-    const day22Index = filled.findIndex((p) => p.date === "2026-08-22");
-    if (day22Index >= 0) {
-      expect(filled[day22Index].totalPrReviews).toBe(4);
-    }
-    const day23 = filled.find((p) => p.date === "2026-08-23");
-    if (day23) {
-      expect(day23).toEqual({
-        date: "2026-08-23",
-        aiApprovalRate: 0,
-        totalPrReviews: 0,
-        totalGuardrailViolations: 0,
-        criticalViolations: 0,
-      });
-    }
+    expect(filled.map((p) => p.date)).toEqual([
+      "2026-08-22",
+      "2026-08-23",
+      "2026-08-24",
+      "2026-08-25",
+    ]);
+    expect(filled[0]).toEqual(sample[0]);
+    expect(filled[1]).toEqual({
+      date: "2026-08-23",
+      aiApprovalRate: 0,
+      totalPrReviews: 0,
+      totalGuardrailViolations: 0,
+      criticalViolations: 0,
+    });
   });
 
   it("produces a full window even from an empty rollup", () => {
@@ -144,6 +139,9 @@ describe("Task 103: AnalyticsView rendering", () => {
     expect(html).toContain("90%");
     expect(html).toContain("Total AI PR Reviews");
     expect(html).toContain("Critical Guardrail Violations");
+    expect(html).toContain('data-testid="chart-approval-rate"');
+    expect(html).toContain('data-testid="chart-review-volume"');
+    expect(html).toContain('data-testid="chart-security-trend"');
     expect(html).toContain('data-testid="time-range-selector"');
     expect(html).toContain("Last 30 Days");
   });

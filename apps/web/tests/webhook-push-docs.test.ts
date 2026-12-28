@@ -6,6 +6,9 @@ import {
   type GitHubPushPayload,
 } from "../src/lib/webhooks/push";
 import * as temporalModule from "../src/lib/temporal";
+import { mockUnavailableTemporal } from "./setup/unavailable-temporal";
+
+mockUnavailableTemporal();
 
 describe("Task 190: Docs drift refresh on push", () => {
   describe("isDocsDriftCandidate", () => {
