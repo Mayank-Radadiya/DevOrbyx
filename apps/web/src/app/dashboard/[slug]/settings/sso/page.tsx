@@ -15,6 +15,7 @@ import {
 import { db, orgs, orgMemberships, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { getSpConfig, listConnections, type PublicSsoConnection } from "@/lib/sso/connections";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { SSOConfiguration } from "@/components/settings/sso-configuration";
@@ -86,33 +87,39 @@ export default async function SsoSettingsPage({ params }: SsoSettingsPageProps) 
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8" data-testid="sso-settings-page">
-      <div className="mx-auto max-w-5xl space-y-6">
+    <div className="min-w-0 px-4 py-6 sm:px-6 sm:py-8" data-testid="sso-settings-page">
+      <div className="mx-auto w-full min-w-0 max-w-5xl space-y-6">
         {/* Breadcrumb & Navigation Header */}
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2.5 text-muted-foreground text-sm">
-            <span className="flex items-center gap-1.5 hover:text-foreground transition-colors">
+        <div className="flex flex-col gap-2 border-b border-border pb-5">
+          <nav
+            aria-label="Breadcrumb"
+            className="flex flex-wrap items-center gap-2.5 text-sm text-muted-foreground"
+          >
+            <span className="flex min-w-0 items-center gap-1.5 wrap-anywhere">
               <Building2 className="size-4" />
               <span>{org.name}</span>
             </span>
-            <span>/</span>
+            <span aria-hidden="true">/</span>
             <Link
               href={`/dashboard/${org.slug}/settings`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
+              className="flex items-center gap-1.5 hover:text-foreground focus-visible:rounded-(--radius-control) focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-(--duration-press) motion-reduce:transition-none"
             >
               <Settings className="size-4" />
               <span>Settings</span>
             </Link>
-            <span>/</span>
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
+            <span aria-hidden="true">/</span>
+            <span
+              aria-current="page"
+              className="flex items-center gap-1.5 font-medium text-foreground"
+            >
               <Fingerprint className="size-4" />
               <span>Single Sign-On</span>
             </span>
-          </div>
+          </nav>
 
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
+              <h1 className="flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight text-foreground">
                 <span>Single Sign-On (SAML / OIDC)</span>
                 <Badge
                   variant={isEnterprise ? "default" : "secondary"}
@@ -121,7 +128,7 @@ export default async function SsoSettingsPage({ params }: SsoSettingsPageProps) 
                   {isEnterprise ? "Enterprise" : "Upgrade Required"}
                 </Badge>
               </h1>
-              <p className="text-muted-foreground text-sm">
+              <p className="max-w-prose text-sm text-muted-foreground">
                 Let your team sign in through your corporate Identity Provider (Okta, Azure AD,
                 Google Workspace).
               </p>
@@ -129,7 +136,7 @@ export default async function SsoSettingsPage({ params }: SsoSettingsPageProps) 
 
             <Link
               href={`/dashboard/${org.slug}/settings`}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground focus-visible:rounded-(--radius-control) focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-(--duration-press) motion-reduce:transition-none"
             >
               <ChevronLeft className="size-3.5" />
               <span>Back to Settings</span>
@@ -139,17 +146,16 @@ export default async function SsoSettingsPage({ params }: SsoSettingsPageProps) 
 
         {/* Enterprise Upgrade Paywall Card (if not on enterprise tier) */}
         {!isEnterprise ? (
-          <Card
-            className="border-primary/20 bg-gradient-to-br from-card via-card to-primary/5 shadow-md"
-            data-testid="sso-upgrade-paywall"
-          >
+          <Card className="bg-surface" data-testid="sso-upgrade-paywall">
             <CardHeader className="pb-4">
               <div className="flex items-center gap-2">
                 <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
                   <Lock className="size-5" />
                 </span>
                 <div>
-                  <CardTitle className="text-xl font-bold">Enterprise Feature</CardTitle>
+                  <CardTitle className="text-xl font-semibold">
+                    <h2>Enterprise Feature</h2>
+                  </CardTitle>
                   <CardDescription>
                     SAML and OIDC Single Sign-On are exclusive to the Enterprise tier.
                   </CardDescription>
@@ -157,8 +163,8 @@ export default async function SsoSettingsPage({ params }: SsoSettingsPageProps) 
               </div>
             </CardHeader>
             <CardContent className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-                <div className="rounded-lg border border-border/80 bg-background/50 p-4 space-y-1.5">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 pt-2">
+                <div className="rounded-lg border border-border bg-background p-4 space-y-1.5">
                   <div className="flex items-center gap-2 text-primary font-medium text-sm">
                     <ShieldCheck className="size-4" />
                     <span>Corporate Identities</span>
@@ -169,7 +175,7 @@ export default async function SsoSettingsPage({ params }: SsoSettingsPageProps) 
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-border/80 bg-background/50 p-4 space-y-1.5">
+                <div className="rounded-lg border border-border bg-background p-4 space-y-1.5">
                   <div className="flex items-center gap-2 text-primary font-medium text-sm">
                     <Users className="size-4" />
                     <span>Just-In-Time Provisioning</span>
@@ -180,7 +186,7 @@ export default async function SsoSettingsPage({ params }: SsoSettingsPageProps) 
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-border/80 bg-background/50 p-4 space-y-1.5">
+                <div className="rounded-lg border border-border bg-background p-4 space-y-1.5">
                   <div className="flex items-center gap-2 text-primary font-medium text-sm">
                     <Sparkles className="size-4" />
                     <span>Domain Enforcement</span>
@@ -193,19 +199,22 @@ export default async function SsoSettingsPage({ params }: SsoSettingsPageProps) 
               </div>
 
               <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
-                <Link
-                  href={`/dashboard/${org.slug}/settings/billing`}
-                  className="w-full sm:w-auto inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
+                <Button
+                  render={<Link href={`/dashboard/${org.slug}/settings/billing`} />}
+                  className="w-full sm:w-auto"
                   data-testid="upgrade-billing-link"
                 >
                   <span>Upgrade to Enterprise</span>
-                </Link>
-                <a
-                  href="mailto:sales@devorbit.io?subject=DevOrbyx%20Enterprise%20SSO%20Inquiry"
-                  className="w-full sm:w-auto inline-flex items-center justify-center rounded-lg border border-border bg-background px-4 py-2 text-sm font-semibold text-foreground shadow-xs transition-colors hover:bg-muted"
+                </Button>
+                <Button
+                  variant="outline"
+                  render={
+                    <a href="mailto:sales@devorbit.io?subject=DevOrbyx%20Enterprise%20SSO%20Inquiry" />
+                  }
+                  className="w-full sm:w-auto"
                 >
-                  <span>Contact Sales</span>
-                </a>
+                  Contact Sales
+                </Button>
               </div>
             </CardContent>
           </Card>

@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Loader2, Network, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -106,11 +107,13 @@ export function IpAllowlistManager({ orgId, initialRules }: IpAllowlistManagerPr
   }
 
   return (
-    <Card className="border-border/80 shadow-sm">
+    <Card>
       <CardHeader className="pb-4">
         <div className="flex items-center gap-2">
           <Network className="text-primary size-5" />
-          <CardTitle className="text-lg font-semibold">Allowed Networks</CardTitle>
+          <CardTitle className="text-lg font-semibold">
+            <h2>Allowed Networks</h2>
+          </CardTitle>
         </div>
         <CardDescription>
           When at least one rule exists, dashboard and API access is restricted to these CIDR blocks
@@ -118,7 +121,10 @@ export function IpAllowlistManager({ orgId, initialRules }: IpAllowlistManagerPr
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
-        <form onSubmit={handleAdd} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <form
+          onSubmit={handleAdd}
+          className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end"
+        >
           <div className="space-y-1.5">
             <Label htmlFor="cidr-block">CIDR block</Label>
             <Input
@@ -141,7 +147,7 @@ export function IpAllowlistManager({ orgId, initialRules }: IpAllowlistManagerPr
           </div>
           <Button type="submit" disabled={isSubmitting || !cidrBlock.trim()}>
             {isSubmitting ? (
-              <Loader2 className="size-4 animate-spin" />
+              <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
             ) : (
               <Plus className="size-4" />
             )}
@@ -150,17 +156,19 @@ export function IpAllowlistManager({ orgId, initialRules }: IpAllowlistManagerPr
         </form>
 
         {rules.length === 0 ? (
-          <p className="text-muted-foreground rounded-lg border border-dashed border-border/80 p-4 text-sm">
-            No rules yet. The first rule must include your current IP address — otherwise saving it
-            would lock you out of this organization.
-          </p>
+          <EmptyState
+            heading="h3"
+            className="rounded-(--radius-panel) border border-dashed border-border bg-background"
+            title="No allowed networks yet"
+            description="Add a CIDR block above. The first rule must include your current IP address to retain access to this organization."
+          />
         ) : (
-          <ul className="divide-y divide-border/60 rounded-lg border border-border/80">
+          <ul className="divide-y divide-border rounded-lg border border-border">
             {rules.map((rule) => (
               <li key={rule.id} className="flex items-center justify-between gap-3 p-3">
                 <div className="min-w-0 space-y-0.5">
-                  <p className="truncate font-mono text-sm font-medium">{rule.cidrBlock}</p>
-                  <p className="text-muted-foreground truncate text-xs">
+                  <p className="wrap-anywhere font-mono text-sm font-medium">{rule.cidrBlock}</p>
+                  <p className="text-muted-foreground wrap-anywhere text-xs">
                     {rule.description || "No description"}
                   </p>
                 </div>
@@ -172,7 +180,7 @@ export function IpAllowlistManager({ orgId, initialRules }: IpAllowlistManagerPr
                   onClick={() => handleDelete(rule)}
                 >
                   {deletingId === rule.id ? (
-                    <Loader2 className="size-4 animate-spin" />
+                    <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
                   ) : (
                     <Trash2 className="size-4 text-destructive" />
                   )}

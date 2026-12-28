@@ -155,6 +155,8 @@ describe("Task 117: SCIM Configuration UI & Settings Page", () => {
     const jsx = await ScimSettingsPage({ params: Promise.resolve({ slug: "ent-org" }) });
     const html = renderToString(jsx);
 
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<main\b/);
     expect(html).toContain("SCIM 2.0 Base URL");
     expect(html).toContain(`/api/scim/v2/${entOrgId}`);
     expect(html).toContain("SCIM Authentication Token");
@@ -189,7 +191,8 @@ describe("Task 117: SCIM Configuration UI & Settings Page", () => {
     });
     const activeHtml = renderToString(activeJsx);
     expect(activeHtml).toContain("Active Bearer Token");
-    expect(activeHtml).toContain("do_scim_12345678");
+    expect(activeHtml).toContain("do_scim_12345678...");
+    expect(activeHtml).not.toContain("scim-token-secret-display");
     expect(activeHtml).toContain("Regenerate Token");
     expect(activeHtml).toContain("Revoke Token");
   });
