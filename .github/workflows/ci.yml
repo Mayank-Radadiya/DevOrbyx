@@ -28,8 +28,74 @@ env:
   BETTER_AUTH_SECRET: ci-dummy-auth-secret-32-chars-long-test
 
 jobs:
-  ci:
-    name: Lint, Typecheck & Test
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - name: Install Node dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Setup Python & uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "latest"
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install Python dependencies
+        run: uv sync --frozen --extra dev --project apps/api
+
+      - name: Setup Turborepo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ github.job }}-
+
+      - name: Verify code formatting
+        id: format
+        run: bun run format:check
+
+      - name: Run linters (ESLint & Ruff)
+        if: ${{ !cancelled() && steps.format.outcome != 'skipped' }}
+        run: bun run turbo lint
+
+  typecheck:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - name: Install Node dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Setup Turborepo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ github.job }}-
+
+      - name: Run type checking (tsc)
+        run: bun run turbo typecheck
+
+  test:
     runs-on: ubuntu-latest
 
     services:
@@ -60,13 +126,14 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 2
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.0
+
+      - name: Install Node dependencies
+        run: bun install --frozen-lockfile
 
       - name: Setup Python & uv
         uses: astral-sh/setup-uv@v5
@@ -75,28 +142,16 @@ jobs:
           python-version: "3.12"
           enable-cache: true
 
+      - name: Install Python dependencies
+        run: uv sync --frozen --extra dev --project apps/api
+
       - name: Setup Turborepo cache
         uses: actions/cache@v4
         with:
           path: .turbo
-          key: turbo-${{ runner.os }}-${{ github.sha }}
+          key: turbo-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
           restore-keys: |
-            turbo-${{ runner.os }}-
-
-      - name: Install Node dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Install Python dependencies
-        run: uv sync --frozen --extra dev --project apps/api
-
-      - name: Verify code formatting
-        run: bun run format:check
-
-      - name: Run linters (ESLint & Ruff)
-        run: bun run turbo lint
-
-      - name: Run type checking (tsc)
-        run: bun run turbo typecheck
+            turbo-${{ runner.os }}-${{ github.job }}-
 
       - name: Apply Database Schema
         run: bun run --filter=@devorbyx/db db:migrate
@@ -104,8 +159,46 @@ jobs:
       - name: Run unit tests (Bun test & Pytest)
         run: bun run turbo test
 
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - name: Install Node dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Setup Turborepo cache
+        uses: actions/cache@v4
+        with:
+          path: .turbo
+          key: turbo-${{ runner.os }}-${{ github.job }}-${{ github.sha }}
+          restore-keys: |
+            turbo-${{ runner.os }}-${{ github.job }}-
+
       - name: Build applications and packages
         run: bun run turbo build
+
+  docs-links:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - name: Install Node dependencies
+        run: bun install --frozen-lockfile
 
       - name: Verify Documentation Link Integrity
         run: bun run --filter=@devorbyx/docs test:links
