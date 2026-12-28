@@ -1,7 +1,8 @@
-import { describe, expect, it, afterEach, beforeEach, spyOn } from "bun:test";
+import { describe, expect, it, afterEach, beforeEach, mock, spyOn } from "bun:test";
 import { NextRequest } from "next/server";
 import { type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
+import { drizzle } from "drizzle-orm/pg-proxy";
 import { auth } from "../../src/lib/auth";
 import {
   db,
@@ -896,29 +897,19 @@ describe("Phase 2: public claim flow + sponsored budgets", () => {
 
 describe("Phase 2: public discovery page (no sign-in to browse)", () => {
   function mockExploreDb() {
-    let calls = 0;
-    trackSpy(spyOn(db, "select")).mockImplementation((() => {
-      calls++;
-      if (calls === 1) {
-        return {
-          from: () => ({
-            where: () => ({
-              orderBy: () => ({
-                limit: async () => [
-                  { id: "r1", fullName: "acme/demo", isSponsored: true },
-                  { id: "r2", fullName: "acme/docs", isSponsored: false },
-                ],
-              }),
-            }),
-          }),
-        };
-      }
-      const issueRows =
-        calls === 2
-          ? [{ aiSolvability: { score: "high" } }, { aiSolvability: null }]
-          : [{ aiSolvability: { score: "low" } }];
-      return { from: () => ({ where: () => ({ limit: async () => issueRows }) }) };
-    }) as never);
+    const updatedAt = "2026-01-01T12:00:00.000123Z";
+    const demo = [testRepoId, "acme/demo", true, updatedAt, "2", "1", "0", "0", "1"];
+    const docs = [testRunId, "acme/docs", false, updatedAt, "1", "0", "0", "1", "0"];
+    const query = mock(async (sql: string, params: unknown[]) => {
+      const highParam = sql.match(
+        / having count\("issues"\."id"\) filter \(where .*? = \$(\d+)\) > 0/
+      );
+      const filtersHigh = highParam && params[Number(highParam[1]) - 1] === "high";
+      return { rows: filtersHigh ? [demo] : [demo, docs] };
+    });
+    const reader = drizzle(query);
+    trackSpy(spyOn(db, "select")).mockImplementation(reader.select.bind(reader));
+    return query;
   }
 
   function findAll(
@@ -969,14 +960,18 @@ describe("Phase 2: public discovery page (no sign-in to browse)", () => {
   }
 
   it("lists public repos with solvable counts + sponsored badge, no auth needed", async () => {
-    mockExploreDb();
+    const query = mockExploreDb();
+    const session = trackSpy(spyOn(authApi, "getSession")).mockResolvedValue(null);
     const el = await ExplorePage({ searchParams: Promise.resolve({ q: "", difficulty: "all" }) });
 
-    const flat = treeText(el);
+    const flat = treeText(el).replace(/ +/g, " ");
     expect(flat).toContain("acme/demo");
     expect(flat).toContain("acme/docs");
     expect(flat).toContain("Sponsored compute");
-    expect(flat).toContain("AI-solvable");
+    expect(flat).toContain("2 open issues · 1 AI-solvable");
+    expect(flat).toContain("1 open issues · 1 AI-solvable");
+    expect(session).not.toHaveBeenCalled();
+    expect(query).toHaveBeenCalledTimes(1);
 
     const grids = findAll(
       el,
@@ -988,7 +983,7 @@ describe("Phase 2: public discovery page (no sign-in to browse)", () => {
   });
 
   it("difficulty filter keeps only repos with high-solvability issues", async () => {
-    mockExploreDb();
+    const query = mockExploreDb();
     const el = await ExplorePage({ searchParams: Promise.resolve({ q: "", difficulty: "high" }) });
 
     const grids = findAll(
@@ -999,6 +994,7 @@ describe("Phase 2: public discovery page (no sign-in to browse)", () => {
     const list = Array.isArray(cards) ? cards : [cards];
     expect(list).toHaveLength(1);
     expect(treeText(list[0])).toContain("acme/demo");
+    expect(query).toHaveBeenCalledTimes(1);
   });
 });
 
