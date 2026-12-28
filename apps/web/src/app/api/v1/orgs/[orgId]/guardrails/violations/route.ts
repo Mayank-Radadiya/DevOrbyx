@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { and, count, desc, eq } from "drizzle-orm";
-import { db, guardrailLogs } from "@/db";
+import { and, count, desc, eq, isNull } from "drizzle-orm";
+import { db, guardrailLogs, orgs } from "@/db";
 import { withApiKey } from "@/lib/api-auth";
 import { guardrailLogsQuerySchema } from "@/lib/validations/guardrail";
 
@@ -21,45 +21,58 @@ export const GET = withApiKey("read:guardrails", async (req: NextRequest, { orgI
   }
 
   const parsed = guardrailLogsQuerySchema.safeParse(rawParams);
-  if (!parsed.success) {
-    return NextResponse.json(
-      {
-        error: "Invalid query parameters",
-        details: parsed.error.flatten().fieldErrors,
-      },
-      { status: 400 }
-    );
-  }
-
-  const { limit, offset, severity } = parsed.data;
 
   try {
-    const conditions = [eq(guardrailLogs.orgId, orgId)];
-    if (severity) {
-      conditions.push(eq(guardrailLogs.severity, severity));
-    }
-    const whereClause = and(...conditions);
+    return await db.transaction(async (tx) => {
+      // Keep the organization active for both export queries.
+      const [org] = await tx
+        .select({ id: orgs.id })
+        .from(orgs)
+        .where(and(eq(orgs.id, orgId), isNull(orgs.deletedAt)))
+        .for("share");
+      if (!org) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-    const [{ total }] = await db.select({ total: count() }).from(guardrailLogs).where(whereClause);
+      if (!parsed.success) {
+        return NextResponse.json(
+          {
+            error: "Invalid query parameters",
+            details: parsed.error.flatten().fieldErrors,
+          },
+          { status: 400 }
+        );
+      }
 
-    const violations = await db
-      .select({
-        id: guardrailLogs.id,
-        repoId: guardrailLogs.repoId,
-        guardrailId: guardrailLogs.guardrailId,
-        pullRequestNumber: guardrailLogs.pullRequestNumber,
-        filePath: guardrailLogs.filePath,
-        severity: guardrailLogs.severity,
-        message: guardrailLogs.message,
-        createdAt: guardrailLogs.createdAt,
-      })
-      .from(guardrailLogs)
-      .where(whereClause)
-      .orderBy(desc(guardrailLogs.createdAt))
-      .limit(limit)
-      .offset(offset);
+      const { limit, offset, severity } = parsed.data;
+      const conditions = [eq(guardrailLogs.orgId, orgId)];
+      if (severity) {
+        conditions.push(eq(guardrailLogs.severity, severity));
+      }
+      const whereClause = and(...conditions);
 
-    return NextResponse.json({ data: violations, total }, { status: 200 });
+      const [{ total }] = await tx
+        .select({ total: count() })
+        .from(guardrailLogs)
+        .where(whereClause);
+
+      const violations = await tx
+        .select({
+          id: guardrailLogs.id,
+          repoId: guardrailLogs.repoId,
+          guardrailId: guardrailLogs.guardrailId,
+          pullRequestNumber: guardrailLogs.pullRequestNumber,
+          filePath: guardrailLogs.filePath,
+          severity: guardrailLogs.severity,
+          message: guardrailLogs.message,
+          createdAt: guardrailLogs.createdAt,
+        })
+        .from(guardrailLogs)
+        .where(whereClause)
+        .orderBy(desc(guardrailLogs.createdAt))
+        .limit(limit)
+        .offset(offset);
+
+      return NextResponse.json({ data: violations, total }, { status: 200 });
+    });
   } catch {
     return NextResponse.json({ error: "Failed to retrieve violations" }, { status: 500 });
   }

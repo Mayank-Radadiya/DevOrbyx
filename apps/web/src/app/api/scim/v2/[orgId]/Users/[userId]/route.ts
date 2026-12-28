@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { db, orgMemberships, users } from "@/db";
+import { db, orgMemberships, users, type User } from "@/db";
 import { isValidUuid } from "@/lib/rbac";
 import {
   createScimError,
@@ -11,7 +11,11 @@ import {
   toScimUser,
   verifyScimToken,
 } from "@/lib/scim";
-import { removeScimMembership, scimRemovalError } from "@/lib/scim-memberships";
+import {
+  reactivateScimMembership,
+  removeScimMembership,
+  scimRemovalError,
+} from "@/lib/scim-memberships";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +33,7 @@ function userNotFound() {
   return createScimError(404, "User not found in this organization", "notFound");
 }
 
-async function findDirectoryUser(orgId: string, userId: string) {
+async function findDirectoryUser(orgId: string, userId: string): Promise<User | undefined> {
   const [entry] = await db
     .select({ user: users })
     .from(orgMemberships)
@@ -65,7 +69,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
 }
 
 function patchedActiveState(operations: z.infer<typeof patchSchema>["Operations"]) {
-  let active = true;
+  let active: boolean | undefined;
   for (const { op, path, value } of operations) {
     const operation = op.toLowerCase();
     const attribute = path?.trim().toLowerCase();
@@ -86,12 +90,17 @@ async function updateDirectoryUser(
   req: NextRequest,
   orgId: string,
   userId: string,
-  active: boolean
+  active?: boolean
 ) {
-  const user = await findDirectoryUser(orgId, userId);
+  let user = await findDirectoryUser(orgId, userId);
+  if (!user && active === true) {
+    user = await reactivateScimMembership(orgId, userId);
+    // A concurrent SCIM request may already have consumed the deactivation.
+    user ??= await findDirectoryUser(orgId, userId);
+  }
   if (!user) return userNotFound();
 
-  if (!active) {
+  if (active === false) {
     const result = await removeScimMembership(orgId, userId);
     if (result !== "removed") return scimRemovalError(result);
   }
@@ -143,7 +152,7 @@ export async function DELETE(req: NextRequest, { params }: RouteContext) {
   }
 }
 
-const replacementSchema = z.object({ active: z.boolean().default(true) });
+const replacementSchema = z.object({ active: z.boolean().optional() });
 
 /** Replaces the active state of a user in the organization directory. */
 export async function PUT(req: NextRequest, { params }: RouteContext) {

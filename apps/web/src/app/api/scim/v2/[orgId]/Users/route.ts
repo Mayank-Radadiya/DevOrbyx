@@ -1,8 +1,8 @@
 import crypto from "crypto";
 import { z } from "zod";
 import { type NextRequest } from "next/server";
-import { and, asc, count, eq, ilike, isNull, or } from "drizzle-orm";
-import { db, orgMemberships, users, type User } from "@/db";
+import { and, asc, count, eq, gt, ilike, isNull, or, sql } from "drizzle-orm";
+import { db, orgInvites, orgMemberships, users } from "@/db";
 import {
   createScimError,
   createScimResponse,
@@ -14,7 +14,13 @@ import {
   SCIM_LIST_RESPONSE_SCHEMA,
 } from "@/lib/scim";
 import { invalidateUserMembershipsCache } from "@/lib/rbac";
-import { removeScimMembership, scimRemovalError } from "@/lib/scim-memberships";
+import {
+  grantScimMembership,
+  lockScimOrganization,
+  removeScimMembership,
+  scimRemovalError,
+} from "@/lib/scim-memberships";
+import { isSsoDomainApprovedForOrg } from "@/lib/sso/verified-domains";
 
 export const dynamic = "force-dynamic";
 
@@ -181,19 +187,51 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       return createScimResponse(resource, 201, { Location: resource.meta.location });
     }
 
-    // Active provisioning can link an existing account through its directory email.
-    const [existingUser] = await db
-      .select()
-      .from(users)
-      .where(and(eq(users.email, email), isNull(users.deletedAt)))
-      .limit(1);
+    const result = await db.transaction(async (tx) => {
+      if (!(await lockScimOrganization(tx, orgId))) {
+        return { error: createScimError(404, "Organization not found") };
+      }
 
-    let targetUser: User;
+      const matches = await tx
+        .select()
+        .from(users)
+        .where(and(eq(sql`lower(${users.email})`, email), isNull(users.deletedAt)))
+        .limit(2)
+        .for("update");
 
-    if (existingUser) {
-      targetUser = existingUser;
-    } else {
-      // Create new user profile in DevOrbit
+      const denied = () => createScimError(403, "Account linking is not authorized");
+      if (matches.length > 1) return { error: denied() };
+      const [existingUser] = matches;
+
+      if (existingUser) {
+        const [membership] = await tx
+          .select({ id: orgMemberships.id })
+          .from(orgMemberships)
+          .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, existingUser.id)))
+          .for("share");
+        if (membership) return { user: existingUser, joined: false };
+
+        const domain = email.slice(email.lastIndexOf("@") + 1);
+        if (!isSsoDomainApprovedForOrg(domain, orgId)) {
+          const [invite] = await tx
+            .select({ id: orgInvites.id })
+            .from(orgInvites)
+            .where(
+              and(
+                eq(orgInvites.orgId, orgId),
+                eq(sql`lower(${orgInvites.email})`, email),
+                gt(orgInvites.expiresAt, sql`now()`)
+              )
+            )
+            .limit(1)
+            .for("share");
+          if (!invite) return { error: denied() };
+        }
+
+        await grantScimMembership(tx, orgId, existingUser.id);
+        return { user: existingUser, joined: true };
+      }
+
       const usernameSeed =
         name?.formatted?.trim() ||
         displayName?.trim() ||
@@ -204,7 +242,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       const githubUsername = `${baseUsername}_${uniqueSuffix}`.slice(0, 39);
       const githubId = `scim_${crypto.randomUUID()}`;
 
-      const [createdUser] = await db
+      const [user] = await tx
         .insert(users)
         .values({
           githubId,
@@ -213,26 +251,14 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
           emailVerified: true,
         })
         .returning();
+      await grantScimMembership(tx, orgId, user.id);
+      return { user, joined: true };
+    });
 
-      targetUser = createdUser;
-    }
+    if (result.error) return result.error;
+    if (result.joined) await invalidateUserMembershipsCache(result.user.id);
 
-    // 4. Ensure Organization Membership
-    const [existingMembership] = await db
-      .select()
-      .from(orgMemberships)
-      .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, targetUser.id)))
-      .limit(1);
-
-    if (!existingMembership) {
-      await db
-        .insert(orgMemberships)
-        .values({ orgId, userId: targetUser.id, role: "viewer" })
-        .onConflictDoNothing({ target: [orgMemberships.orgId, orgMemberships.userId] });
-      await invalidateUserMembershipsCache(targetUser.id);
-    }
-
-    const resource = toScimUser(targetUser, orgId, baseUrl);
+    const resource = toScimUser(result.user, orgId, baseUrl);
     return createScimResponse(resource, 201, { Location: resource.meta.location });
   } catch {
     return createScimError(500, "Internal error provisioning user");

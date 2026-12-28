@@ -10,6 +10,7 @@ const otherOrgId = "00000000-0000-4000-8000-000000000002";
 const userId = "00000000-0000-4000-8000-000000000003";
 const session = { user: { id: userId }, session: { id: "test-session" } };
 const scimToken = "do_scim_" + "b".repeat(64);
+const otherScimToken = "do_scim_" + "d".repeat(64);
 const apiKey = "do_org_" + "c".repeat(64);
 const getSession = mock(async (): Promise<typeof session | null> => null);
 const getCache = mock(async (): Promise<UserMembership[] | null> => null);
@@ -17,9 +18,25 @@ const invalidateCache = mock(async (_key: string) => {});
 const queries: { sql: string; params: unknown[] }[] = [];
 
 let provisioner = false;
+let otherProvisioner = false;
 let apiKeyEnabled = false;
 let removeMember = false;
 let owner = false;
+let deletedOrg = false;
+let existingAccount = false;
+let pendingInvite: { orgId: string; expiresAt: Date } | undefined;
+let deactivatedIn: string | undefined;
+const directoryEmail = "directory@example.test";
+
+function directoryUser() {
+  return row(schema.users, {
+    id: userId,
+    githubUsername: "directory_user",
+    email: directoryEmail,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+}
 
 function row<T extends Parameters<typeof getTableColumns>[0]>(
   table: T,
@@ -33,15 +50,32 @@ const db = drizzle(async (sql, params) => {
   if (
     sql.startsWith("select") &&
     sql.includes('from "scim_tokens"') &&
-    provisioner &&
-    params.includes(orgId)
+    ((provisioner && params.includes(orgId) && params.includes(hashScimToken(scimToken))) ||
+      (otherProvisioner &&
+        params.includes(otherOrgId) &&
+        params.includes(hashScimToken(otherScimToken))))
   ) {
+    const tokenOrgId = params.includes(orgId) ? orgId : otherOrgId;
     return {
-      rows: [row(schema.scimTokens, { id: userId, orgId, tokenHash: hashScimToken(scimToken) })],
+      rows: [
+        row(schema.scimTokens, {
+          id: userId,
+          orgId: tokenOrgId,
+          tokenHash: hashScimToken(tokenOrgId === orgId ? scimToken : otherScimToken),
+        }),
+      ],
     };
   }
   if (sql.startsWith("select") && sql.includes('from "orgs"')) {
-    return { rows: [row(schema.orgs, { id: orgId, plan: "enterprise" })] };
+    if (deletedOrg && sql.includes('"orgs"."deleted_at" is null')) return { rows: [] };
+    const id = params.includes(otherOrgId) ? otherOrgId : orgId;
+    return {
+      rows: [
+        sql.startsWith('select "id" from')
+          ? [id]
+          : row(schema.orgs, { id, plan: "enterprise", deletedAt: deletedOrg ? new Date() : null }),
+      ],
+    };
   }
   if (sql.startsWith("select") && sql.includes('from "org_api_keys"') && apiKeyEnabled) {
     return {
@@ -55,25 +89,47 @@ const db = drizzle(async (sql, params) => {
       ],
     };
   }
-  if (sql.includes('inner join "users"') && removeMember) {
-    const now = new Date().toISOString();
-    return {
-      rows: [
-        row(schema.users, {
-          id: userId,
-          githubUsername: "directory_user",
-          email: "directory@example.test",
-          createdAt: new Date(now),
-          updatedAt: new Date(now),
-        }),
-      ],
-    };
+  if (sql.includes('from "guardrail_logs"')) {
+    return { rows: sql.startsWith("select count(") ? [[1]] : [] };
+  }
+  if (sql.includes('from "org_invites"') && pendingInvite) {
+    const matches =
+      params.includes(pendingInvite.orgId) &&
+      params.includes(directoryEmail) &&
+      (!sql.includes('"expires_at" >') || pendingInvite.expiresAt > new Date());
+    return { rows: matches ? [[userId]] : [] };
+  }
+  if (sql.includes('from "users"') && existingAccount && params.includes(directoryEmail)) {
+    return { rows: [directoryUser()] };
+  }
+  if (sql.includes('from "org_memberships"') && removeMember && params.includes(orgId)) {
+    if (sql.includes('inner join "users"')) return { rows: [directoryUser()] };
+    if (sql.startsWith('select "role"')) return { rows: [[owner ? "owner" : "viewer"]] };
+    if (sql.startsWith('select "id"') && !params.includes("owner")) {
+      return { rows: [[userId]] };
+    }
+  }
+  if (
+    sql.startsWith("select") &&
+    sql.includes('from "scim_deactivated_members"') &&
+    deactivatedIn &&
+    params.includes(deactivatedIn) &&
+    params.includes(userId)
+  ) {
+    return { rows: [directoryUser()] };
+  }
+  if (sql.startsWith('insert into "scim_deactivated_members"') && params.includes(userId)) {
+    deactivatedIn = params.includes(orgId) ? orgId : otherOrgId;
+  }
+  if (sql.startsWith('insert into "org_memberships"') && params.includes(orgId)) {
+    removeMember = true;
+  }
+  if (sql.startsWith('delete from "scim_deactivated_members"') && params.includes(deactivatedIn)) {
+    deactivatedIn = undefined;
   }
   if (sql.startsWith('delete from "org_memberships"') && removeMember) {
+    removeMember = false;
     return { rows: [[userId]] };
-  }
-  if (sql.startsWith('select "role" from "org_memberships"') && removeMember) {
-    return { rows: [[owner ? "owner" : "viewer"]] };
   }
   return { rows: [] };
 });
@@ -137,9 +193,14 @@ beforeEach(() => {
   invalidateCache.mockClear();
   queries.length = 0;
   provisioner = false;
+  otherProvisioner = false;
   apiKeyEnabled = false;
   removeMember = false;
   owner = false;
+  deletedOrg = false;
+  existingAccount = false;
+  pendingInvite = undefined;
+  deactivatedIn = undefined;
 });
 
 const sessionRoutes = [
@@ -244,7 +305,7 @@ test.each(scimRoutes.slice(2))(
     );
     expect(userQueries.length).toBeGreaterThan(0);
     for (const query of userQueries) {
-      expect(query.sql).toContain('"org_memberships"');
+      expect(query.sql).toMatch(/"(org_memberships|scim_deactivated_members)"/);
       expect(query.params).toContain(orgId);
       expect(query.params).toContain(userId);
     }
@@ -277,6 +338,21 @@ test("guardrail export requires a key for the requested organization", async () 
       })
     ).status
   ).toBe(404);
+  expect(queries.some(({ sql }) => sql.includes('"guardrail_logs"'))).toBe(false);
+});
+
+test("guardrail exports stop during the organization's purge grace period", async () => {
+  apiKeyEnabled = true;
+  expect((await violations.GET(request("GET", apiKey), orgContext)).status).toBe(200);
+  queries.length = 0;
+
+  deletedOrg = true;
+  const response = await violations.GET(request("GET", apiKey), orgContext);
+  expect([403, 404]).toContain(response.status);
+  const invalidQuery = new NextRequest("http://localhost/?limit=invalid", {
+    headers: { authorization: `Bearer ${apiKey}` },
+  });
+  expect([403, 404]).toContain((await violations.GET(invalidQuery, orgContext)).status);
   expect(queries.some(({ sql }) => sql.includes('"guardrail_logs"'))).toBe(false);
 });
 
@@ -324,5 +400,124 @@ test.each(deprovisions)(
     expect(response.status).toBe(status);
     expect(await response.json()).toMatchObject({ id: userId, active: false });
     expect(invalidateCache).toHaveBeenCalledWith(`user:${userId}:memberships`);
+  }
+);
+
+const activatePatch = { Operations: [{ op: "replace", path: "active", value: true }] };
+
+test.each([
+  ["PATCH", scimUser.PATCH, activatePatch],
+  ["PUT", scimUser.PUT, { active: true }],
+] as const)(
+  "SCIM %s reactivates a deactivated user by old ID in the same org",
+  async (method, handler, body) => {
+    provisioner = true;
+    otherProvisioner = true;
+    removeMember = true;
+
+    expect(
+      (
+        await scimUser.PATCH(
+          request("PATCH", scimToken, {
+            Operations: [{ op: "replace", path: "active", value: false }],
+          }),
+          scimContext
+        )
+      ).status
+    ).toBe(200);
+    expect((await scimUser.GET(request("GET", scimToken), scimContext)).status).toBe(404);
+    expect(
+      (
+        await handler(request(method, otherScimToken, body), {
+          params: Promise.resolve({ orgId: otherOrgId, userId }),
+        })
+      ).status
+    ).toBe(404);
+    expect(
+      (await scimUser.PATCH(request("PATCH", scimToken, { Operations: [] }), scimContext)).status
+    ).toBe(404);
+
+    invalidateCache.mockClear();
+    const response = await handler(request(method, scimToken, body), scimContext);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ id: userId, active: true });
+    expect(invalidateCache).toHaveBeenCalledWith(`user:${userId}:memberships`);
+    expect(
+      queries.find(({ sql }) => sql.startsWith('insert into "org_memberships"'))?.params.slice(0, 3)
+    ).toEqual([orgId, userId, "viewer"]);
+
+    // An ordinary membership removal after reactivation must not leave a reusable SCIM record.
+    removeMember = false;
+    expect((await handler(request(method, scimToken, body), scimContext)).status).toBe(404);
+  }
+);
+
+test.each([
+  ["no invite", undefined],
+  ["an expired invite", { orgId, expiresAt: new Date(0) }],
+  ["another org's invite", { orgId: otherOrgId, expiresAt: new Date("2099-01-01") }],
+] as const)("SCIM POST denies unverified account linking with %s", async (_label, invite) => {
+  provisioner = true;
+  existingAccount = true;
+  pendingInvite = invite;
+
+  const response = await scimUsers.POST(
+    request("POST", scimToken, { userName: directoryEmail }),
+    scimContext
+  );
+  expect([400, 403]).toContain(response.status);
+  expect(await response.text()).not.toContain(userId);
+  expect(removeMember).toBe(false);
+});
+
+test("SCIM POST links an existing account with an unexpired invite in this org", async () => {
+  provisioner = true;
+  existingAccount = true;
+  pendingInvite = { orgId, expiresAt: new Date("2099-01-01") };
+
+  const response = await scimUsers.POST(
+    request("POST", scimToken, { userName: directoryEmail.toUpperCase() }),
+    scimContext
+  );
+  expect(response.status).toBe(201);
+  expect(await response.json()).toMatchObject({ id: userId, active: true });
+  expect(removeMember).toBe(true);
+});
+
+test("SCIM POST remains idempotent for an account already in the directory", async () => {
+  provisioner = true;
+  existingAccount = true;
+  removeMember = true;
+
+  const response = await scimUsers.POST(
+    request("POST", scimToken, { userName: directoryEmail }),
+    scimContext
+  );
+  expect(response.status).toBe(201);
+  expect(await response.json()).toMatchObject({ id: userId, active: true });
+  expect(queries.some(({ sql }) => sql.startsWith('insert into "org_memberships"'))).toBe(false);
+});
+
+test.each([
+  [orgId, 201],
+  [otherOrgId, 403],
+] as const)(
+  "SCIM POST checks whether the domain was verified for org %s",
+  async (approvedOrgId, expectedStatus) => {
+    provisioner = true;
+    existingAccount = true;
+    const previous = process.env.SSO_VERIFIED_DOMAINS;
+    process.env.SSO_VERIFIED_DOMAINS = JSON.stringify({ "example.test": approvedOrgId });
+    try {
+      const response = await scimUsers.POST(
+        request("POST", scimToken, { userName: directoryEmail }),
+        scimContext
+      );
+      expect(response.status).toBe(expectedStatus);
+      expect(removeMember).toBe(expectedStatus === 201);
+    } finally {
+      if (previous === undefined) delete process.env.SSO_VERIFIED_DOMAINS;
+      else process.env.SSO_VERIFIED_DOMAINS = previous;
+    }
   }
 );
