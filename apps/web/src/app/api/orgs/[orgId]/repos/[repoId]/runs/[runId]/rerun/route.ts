@@ -70,7 +70,7 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, orgI
   const [issue] = await db
     .select({ id: issues.id, title: issues.title, body: issues.body })
     .from(issues)
-    .where(eq(issues.id, source.issueId))
+    .where(and(eq(issues.id, source.issueId), eq(issues.repoId, repoId)))
     .limit(1);
 
   if (!issue) {

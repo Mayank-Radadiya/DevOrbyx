@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, mock } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { NextRequest } from "next/server";
@@ -6,6 +6,7 @@ import { generateMagicLinkToken, resetMagicLinkStoreForTesting } from "@/lib/aut
 import { ApprovalClient } from "@/app/approve/[token]/approval-client";
 import { RejectionClient } from "@/app/reject/[token]/rejection-client";
 import { db } from "@/db";
+import * as rbac from "@/lib/rbac";
 
 const RUN_ID = "44444444-4444-4444-4444-444444444444";
 const ORG_ID = "55555555-5555-5555-5555-555555555555";
@@ -29,9 +30,22 @@ const { rejectRunAction } = await import("../src/app/reject/[token]/actions");
 const { POST: internalEmailPost } = await import("../src/app/api/internal/email/approval/route");
 
 describe("Task 178: Instant-Submit Approval & Rejection Flows", () => {
+  const originalSecret = process.env.MAGIC_LINK_SECRET;
+  const originalInternalSecret = process.env.INTERNAL_API_SECRET;
+
   beforeEach(() => {
+    process.env.MAGIC_LINK_SECRET = crypto.randomUUID();
+    spyOn(rbac, "getUserOrgRole").mockResolvedValue("maintainer");
     resetMagicLinkStoreForTesting();
     temporalSignals.length = 0;
+  });
+
+  afterEach(() => {
+    if (originalSecret === undefined) delete process.env.MAGIC_LINK_SECRET;
+    else process.env.MAGIC_LINK_SECRET = originalSecret;
+    if (originalInternalSecret === undefined) delete process.env.INTERNAL_API_SECRET;
+    else process.env.INTERNAL_API_SECRET = originalInternalSecret;
+    spyOn(rbac, "getUserOrgRole").mockRestore();
   });
 
   it("The Instant Action State Test: mounts ApprovalClient and asserts pending/loading state is rendered", async () => {

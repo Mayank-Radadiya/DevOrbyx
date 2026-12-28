@@ -1,5 +1,6 @@
 import { SignJWT, jwtVerify } from "jose";
-import { getCacheRedisClient } from "@/lib/redis-cache";
+import { canPerformAction, getUserOrgRole, isValidUuid } from "@/lib/rbac";
+import { ensureCacheRedisConnected, getCacheRedisClient } from "@/lib/redis-cache";
 
 /**
  * Magic Link Token Utilities (Task 178).
@@ -44,20 +45,35 @@ export const ExpiredOrInvalidToken = ExpiredOrInvalidTokenError;
 const DEFAULT_EXPIRATION_SECONDS = 24 * 60 * 60; // 24 hours
 const JTI_REDIS_PREFIX = "magic_link:used:";
 
-// In-memory fallback for test environments or when Redis is offline
+// Local development and tests can use a process-local replay store.
 const localUsedJtis = new Map<string, number>();
 
-/**
- * Returns the secret key for signing magic links.
- * Checks Doppler/Vault environment variables with safe fallbacks.
- */
+/** Returns the configured signing key for email decision links. */
 export function getMagicLinkSecret(): Uint8Array {
   const secret =
-    process.env.MAGIC_LINK_SECRET ||
-    process.env.INTERNAL_API_SECRET ||
-    process.env.BETTER_AUTH_SECRET ||
-    "devorbit-magic-link-signing-secret-key-32-chars";
+    process.env.MAGIC_LINK_SECRET?.trim() ||
+    process.env.INTERNAL_API_SECRET?.trim() ||
+    process.env.BETTER_AUTH_SECRET?.trim();
+  if (!secret) {
+    throw new Error("Magic link signing secret is not configured");
+  }
   return new TextEncoder().encode(secret);
+}
+
+function replayStore() {
+  const redis = getCacheRedisClient();
+  if (!redis && process.env.NODE_ENV === "production") {
+    throw new Error("Magic link replay store is unavailable");
+  }
+  return redis;
+}
+
+function isLocalTokenUsed(jti: string): boolean {
+  const exp = localUsedJtis.get(jti);
+  if (exp === undefined) return false;
+  if (Date.now() < exp) return true;
+  localUsedJtis.delete(jti);
+  return false;
 }
 
 /**
@@ -86,55 +102,37 @@ export async function generateMagicLinkToken(params: CreateMagicLinkTokenParams)
  * Checks whether a given JTI has already been marked as used.
  */
 export async function isTokenUsed(jti: string): Promise<boolean> {
-  // Check local fallback first
-  const localExp = localUsedJtis.get(jti);
-  if (localExp !== undefined) {
-    if (Date.now() < localExp) {
-      return true;
-    }
-    localUsedJtis.delete(jti);
-  }
-
-  // Check Redis if available
-  const redis = getCacheRedisClient();
-  if (redis) {
-    try {
-      const val = await redis.get(`${JTI_REDIS_PREFIX}${jti}`);
-      if (val !== null) {
-        return true;
-      }
-    } catch (err) {
-      console.warn("[MagicLinks] Redis check failed:", err);
-    }
-  }
-
-  return false;
+  const redis = replayStore();
+  if (!redis) return isLocalTokenUsed(jti);
+  await ensureCacheRedisConnected(redis);
+  return (await redis.get(`${JTI_REDIS_PREFIX}${jti}`)) !== null;
 }
 
 /**
- * Marks a JTI as consumed with a TTL corresponding to its expiration time.
+ * Claims a JTI once, with a TTL corresponding to its expiration time.
  */
 export async function markTokenUsed(
   jti: string,
   ttlSeconds: number = DEFAULT_EXPIRATION_SECONDS
 ): Promise<void> {
-  // Always store in memory fallback
-  localUsedJtis.set(jti, Date.now() + ttlSeconds * 1000);
-
-  // Store in Redis if available
-  const redis = getCacheRedisClient();
+  const redis = replayStore();
   if (redis) {
-    try {
-      await redis.set(`${JTI_REDIS_PREFIX}${jti}`, "1", "EX", ttlSeconds);
-    } catch (err) {
-      console.warn("[MagicLinks] Redis mark used failed:", err);
+    await ensureCacheRedisConnected(redis);
+    const result = await redis.set(`${JTI_REDIS_PREFIX}${jti}`, "1", "EX", ttlSeconds, "NX");
+    if (result !== "OK") {
+      throw new ExpiredOrInvalidTokenError("Token has already been used");
     }
+    return;
   }
+
+  if (isLocalTokenUsed(jti)) {
+    throw new ExpiredOrInvalidTokenError("Token has already been used");
+  }
+  localUsedJtis.set(jti, Date.now() + ttlSeconds * 1000);
 }
 
 /**
- * Verifies the token's cryptographic signature, expiration, and ensures
- * it has not already been used. Does NOT consume the token.
+ * Verifies the signature, expiry, current recipient role, and unused status without consuming the link.
  *
  * @throws ExpiredOrInvalidTokenError if signature is invalid, token is expired, or was already used.
  */
@@ -143,10 +141,9 @@ export async function verifyMagicLinkToken(token: string): Promise<MagicLinkPayl
     throw new ExpiredOrInvalidTokenError("Missing or invalid token format");
   }
 
-  const secret = getMagicLinkSecret();
   let verified;
   try {
-    verified = await jwtVerify(token, secret, {
+    verified = await jwtVerify(token, getMagicLinkSecret(), {
       algorithms: ["HS256"],
     });
   } catch {
@@ -161,7 +158,14 @@ export async function verifyMagicLinkToken(token: string): Promise<MagicLinkPayl
   const action = payload.action as MagicLinkAction | undefined;
   const exp = payload.exp as number | undefined;
 
-  if (!jti || !runId || !orgId || !userId || !action || !exp) {
+  if (
+    !jti ||
+    !isValidUuid(runId) ||
+    !isValidUuid(orgId) ||
+    !isValidUuid(userId) ||
+    !action ||
+    !exp
+  ) {
     throw new ExpiredOrInvalidTokenError("Token payload missing required fields");
   }
 
@@ -169,8 +173,18 @@ export async function verifyMagicLinkToken(token: string): Promise<MagicLinkPayl
     throw new ExpiredOrInvalidTokenError(`Invalid action in token: ${action}`);
   }
 
-  // Check if token was already consumed
-  const used = await isTokenUsed(jti);
+  const role = await getUserOrgRole(userId, orgId);
+  if (!role || !canPerformAction(role, "approve")) {
+    throw new ExpiredOrInvalidTokenError();
+  }
+
+  let used: boolean;
+  try {
+    used = await isTokenUsed(jti);
+  } catch (error) {
+    console.error("[MagicLinks] Replay store lookup failed:", error);
+    throw new ExpiredOrInvalidTokenError("Unable to validate this link");
+  }
   if (used) {
     throw new ExpiredOrInvalidTokenError("Token has already been used");
   }

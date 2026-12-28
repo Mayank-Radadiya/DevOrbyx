@@ -30,7 +30,7 @@ const approvalEmailDispatchSchema = z.object({
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   // 1. Authenticate internal worker request
-  if (!verifyInternalApiSecret(req)) {
+  if (!process.env.INTERNAL_API_SECRET?.trim() || !verifyInternalApiSecret(req)) {
     return NextResponse.json(
       { error: "Unauthorized: Missing or invalid X-Internal-Secret header" },
       { status: 401 }

@@ -1,0 +1,227 @@
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import type { AnyPgTable } from "drizzle-orm/pg-core";
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { SQL } from "drizzle-orm";
+import { NextRequest } from "next/server";
+import { db, issues, orgMemberships, runs, type OrgRole } from "@/db";
+import { auth } from "@/lib/auth";
+import { POST as approve } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/approve/route";
+import { POST as cancel } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/cancel/route";
+import { GET as events } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/events/route";
+import { POST as token } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/events/token/route";
+import { POST as edit } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/plan/edit/route";
+import { POST as regenerate } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/plan/regenerate/route";
+import { POST as reject } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/reject/route";
+import { POST as rerun } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/rerun/route";
+import { POST as resolve } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/resolve-conflict/route";
+import { POST as resumeBudget } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/resume-budget/route";
+import { POST as retry } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/retry-tests/route";
+import { GET as run } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/route";
+import { POST as takeover } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/takeover/route";
+import { POST as standaloneTakeover } from "@/app/api/runs/[runId]/takeover/route";
+
+const orgId = "11111111-1111-4111-8111-111111111111";
+const otherOrgId = "22222222-2222-4222-8222-222222222222";
+const repoId = "33333333-3333-4333-8333-333333333333";
+const otherRepoId = "44444444-4444-4444-8444-444444444444";
+const runId = "55555555-5555-4555-8555-555555555555";
+const issueId = "66666666-6666-4666-8666-666666666666";
+const userId = "77777777-7777-4777-8777-777777777777";
+
+const signal = mock(async () => {});
+const start = mock(async () => ({ workflowId: "test-workflow" }));
+mock.module("@/lib/temporal", () => ({
+  signalRunWorkflow: signal,
+  startRunWorkflow: start,
+  cancelRunWorkflow: mock(async () => {}),
+}));
+mock.module("@/lib/notifications", () => ({
+  notifyTakeover: mock(async () => ({ count: 0, summary: "", actionUrl: "" })),
+}));
+mock.module("@/lib/audit-logger", () => ({ logAuditAction: mock(async () => {}) }));
+mock.module("@/lib/litellm-admin", () => ({ provisionOrgKey: mock(async () => {}) }));
+mock.module("@/lib/rate-limit", () => ({
+  checkMultiRateLimit: mock(async () => ({ allowed: true })),
+  createRateLimitResponse: mock(() => new Response(null, { status: 429 })),
+}));
+
+const routes = [
+  ["approve", "POST", approve],
+  ["cancel", "POST", cancel],
+  ["events", "GET", events],
+  ["events/token", "POST", token],
+  ["plan/edit", "POST", edit],
+  ["plan/regenerate", "POST", regenerate],
+  ["reject", "POST", reject],
+  ["rerun", "POST", rerun],
+  ["resolve-conflict", "POST", resolve],
+  ["resume-budget", "POST", resumeBudget],
+  ["retry-tests", "POST", retry],
+  ["", "GET", run],
+  ["takeover", "POST", takeover],
+] as const;
+
+const dialect = new PgDialect();
+let signedIn: boolean;
+let membership: { orgId: string; role: OrgRole };
+let status: string;
+let issueRepoId: string;
+const ownRun = {
+  id: runId,
+  branchName: "test-branch",
+  temporalWorkflowId: "test-workflow",
+  orgId,
+  repoId,
+  issueId,
+};
+
+function fixtureSelect(table: AnyPgTable, filter: SQL) {
+  const values = dialect.sqlToQuery(filter).params;
+  if (table === orgMemberships && values.includes(userId)) return [membership];
+  if (table === runs && values.includes(runId)) {
+    if (values.some((value) => value === otherOrgId || value === otherRepoId)) return [];
+    return [{ ...ownRun, status }];
+  }
+  if (table === issues && values.includes(issueId)) {
+    if (values[1] !== undefined && values[1] !== issueRepoId) return [];
+    return [{ id: issueId, title: "Fixture issue", body: "", repoId: issueRepoId }];
+  }
+  return [];
+}
+
+type Handler = typeof run;
+
+function call(
+  handler: Handler,
+  method: string,
+  path: string,
+  params: Record<string, string> = { orgId, repoId, runId },
+  body = {}
+) {
+  const request = new NextRequest(`http://localhost/api/${path}`, {
+    method,
+    ...(method === "POST" && {
+      body: JSON.stringify(body),
+      headers: { "content-type": "application/json" },
+    }),
+  });
+  return handler(request, { params: Promise.resolve(params) });
+}
+
+function routePath(suffix: string) {
+  const base = `orgs/${orgId}/repos/${repoId}/runs/${runId}`;
+  return suffix ? `${base}/${suffix}` : base;
+}
+
+beforeEach(() => {
+  signedIn = false;
+  membership = { orgId: otherOrgId, role: "owner" };
+  status = "paused_budget_exceeded";
+  issueRepoId = repoId;
+  signal.mockClear();
+  start.mockClear();
+
+  spyOn(auth.api, "getSession").mockImplementation((async () =>
+    signedIn ? { user: { id: userId }, session: { userId } } : null) as typeof auth.api.getSession);
+  spyOn(db, "select").mockImplementation((() => ({
+    from: (table: AnyPgTable) => {
+      const where = (filter: SQL) => ({ limit: async () => fixtureSelect(table, filter) });
+      return { where, innerJoin: () => ({ where }) };
+    },
+  })) as unknown as typeof db.select);
+  spyOn(db, "update").mockImplementation((() => ({
+    set: () => ({ where: () => ({ returning: async () => [{ id: runId }] }) }),
+  })) as unknown as typeof db.update);
+  spyOn(db, "insert").mockImplementation((() => ({
+    values: () => ({ returning: async () => [{ id: runId }] }),
+  })) as unknown as typeof db.insert);
+  spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+});
+
+afterEach(() => mock.restore());
+
+describe("Organization run handlers", () => {
+  for (const [suffix, method, handler] of routes) {
+    test(`${method} ${suffix || "run"} requires sign-in`, async () => {
+      expect((await call(handler, method, routePath(suffix))).status).toBe(401);
+    });
+
+    test(`${method} ${suffix || "run"} requires membership in the target organization`, async () => {
+      signedIn = true;
+      expect((await call(handler, method, routePath(suffix))).status).toBe(403);
+    });
+  }
+
+  test("takeover checks that the run belongs to the authorized organization and repository", async () => {
+    signedIn = true;
+    const response = await call(takeover, "POST", routePath("takeover"), {
+      orgId: otherOrgId,
+      repoId: otherRepoId,
+      runId,
+    });
+    expect(response.status).toBe(404);
+    expect(signal).not.toHaveBeenCalled();
+  });
+
+  test("takeover checks the repository even within the same organization", async () => {
+    signedIn = true;
+    membership = { orgId, role: "maintainer" };
+    const response = await call(takeover, "POST", routePath("takeover"), {
+      orgId,
+      repoId: otherRepoId,
+      runId,
+    });
+    expect(response.status).toBe(404);
+    expect(signal).not.toHaveBeenCalled();
+  });
+
+  test("standalone takeover resolves authorization from the run's organization", async () => {
+    signedIn = true;
+    expect(
+      (await call(standaloneTakeover, "POST", `runs/${runId}/takeover`, { runId })).status
+    ).toBe(403);
+  });
+
+  test("resuming a run with a budget cap change requires an owner", async () => {
+    signedIn = true;
+    membership = { orgId, role: "maintainer" };
+    const response = await call(resumeBudget, "POST", routePath("resume-budget"), undefined, {
+      newCapAmount: 200,
+    });
+    expect(response.status).toBe(403);
+    expect(db.update).not.toHaveBeenCalled();
+    expect(signal).not.toHaveBeenCalled();
+  });
+
+  test("a maintainer may resume a run without modifying its budget cap", async () => {
+    signedIn = true;
+    membership = { orgId, role: "maintainer" };
+    expect((await call(resumeBudget, "POST", routePath("resume-budget"))).status).toBe(200);
+    expect(signal).toHaveBeenCalledWith(runId, "resume_budget", userId);
+  });
+
+  test("an owner may change the repository cap while resuming a run", async () => {
+    signedIn = true;
+    membership = { orgId, role: "owner" };
+    const response = await call(resumeBudget, "POST", routePath("resume-budget"), undefined, {
+      newCapAmount: 200,
+    });
+    expect(response.status).toBe(200);
+    expect(signal).toHaveBeenCalledWith(runId, "resume_budget", userId);
+  });
+
+  test("rerun refuses a stored issue association outside the repository", async () => {
+    signedIn = true;
+    membership = { orgId, role: "maintainer" };
+    issueRepoId = otherRepoId;
+    const response = await call(rerun, "POST", routePath("rerun"));
+    expect(response.status).toBe(409);
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  test("rerun still starts from an issue in the repository", async () => {
+    signedIn = true;
+    membership = { orgId, role: "maintainer" };
+    expect((await call(rerun, "POST", routePath("rerun"))).status).toBe(201);
+  });
+});
