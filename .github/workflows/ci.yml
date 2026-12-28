@@ -159,6 +159,9 @@ jobs:
       - name: Apply Database Schema
         run: bun run --filter=@devorbyx/db db:migrate
 
+      - name: Verify Migration 0085 Upgrade and Replay
+        run: bun run packages/db/tests/verify-0085-replay.ts
+
       - name: Run unit tests (Bun test & Pytest)
         run: bun run turbo test --filter='!@devorbyx/web'
 
