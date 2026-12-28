@@ -73,18 +73,18 @@ export function DoraKpis({ summary, isLoading = false }: DoraKpisProps) {
   if (isLoading) {
     return (
       <div
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
         data-testid="dora-kpis-loading"
       >
         {[1, 2, 3, 4].map((i) => (
-          <Card key={i} className="animate-pulse border-border/80 bg-card">
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <div className="h-4 w-28 rounded bg-muted/60" />
-              <div className="size-8 rounded-lg bg-muted/40" />
+          <Card key={i} className="min-h-40 min-w-0 bg-surface motion-safe:animate-pulse">
+            <CardHeader className="flex flex-row items-start justify-between gap-2 pb-2">
+              <div className="h-4 w-28 rounded bg-border" />
+              <div className="size-8 rounded-lg bg-background" />
             </CardHeader>
             <CardContent className="space-y-2">
-              <div className="h-8 w-24 rounded bg-muted/60" />
-              <div className="h-3 w-36 rounded bg-muted/40" />
+              <div className="h-8 w-24 rounded bg-border" />
+              <div className="h-3 w-36 max-w-full rounded bg-border" />
             </CardContent>
           </Card>
         ))}
@@ -98,28 +98,28 @@ export function DoraKpis({ summary, isLoading = false }: DoraKpisProps) {
   const leadTimeTier = getLeadTimeTier(summary.medianLeadTimeMinutes);
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="dora-kpis">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" data-testid="dora-kpis">
       {/* 1. Deployment Frequency */}
-      <Card className="border-border/80 bg-card shadow-xs">
-        <CardHeader className="flex flex-row items-center justify-between pb-2">
-          <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+      <Card className="min-h-40 min-w-0 bg-surface">
+        <CardHeader className="flex flex-row items-start justify-between gap-2 pb-2">
+          <CardTitle className="text-xs font-medium text-muted-foreground">
             Deployment Frequency
           </CardTitle>
-          <div className="flex size-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-500">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-primary">
             <Rocket className="size-4" />
           </div>
         </CardHeader>
         <CardContent>
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
             <div
-              className="text-2xl font-bold tracking-tight text-foreground"
+              className="text-2xl font-semibold tracking-tight text-foreground"
               data-testid="kpi-deployment-frequency"
             >
               {summary.dailyDeploymentFrequency > 0
                 ? `${summary.dailyDeploymentFrequency}/day`
                 : "0/day"}
             </div>
-            <Badge variant={freqTier.variant} className="text-[10px]">
+            <Badge variant={freqTier.variant} className="text-xs">
               {freqTier.label}
             </Badge>
           </div>
@@ -131,24 +131,24 @@ export function DoraKpis({ summary, isLoading = false }: DoraKpisProps) {
       </Card>
 
       {/* 2. Lead Time for Changes */}
-      <Card className="border-border/80 bg-card shadow-xs">
-        <CardHeader className="flex flex-row items-center justify-between pb-2">
-          <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+      <Card className="min-h-40 min-w-0 bg-surface">
+        <CardHeader className="flex flex-row items-start justify-between gap-2 pb-2">
+          <CardTitle className="text-xs font-medium text-muted-foreground">
             Lead Time for Changes
           </CardTitle>
-          <div className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-success">
             <Clock className="size-4" />
           </div>
         </CardHeader>
         <CardContent>
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
             <div
-              className="text-2xl font-bold tracking-tight text-foreground"
+              className="text-2xl font-semibold tracking-tight text-foreground"
               data-testid="kpi-lead-time"
             >
               {formatMinutesHuman(summary.medianLeadTimeMinutes)}
             </div>
-            <Badge variant={leadTimeTier.variant} className="text-[10px]">
+            <Badge variant={leadTimeTier.variant} className="text-xs">
               {leadTimeTier.label}
             </Badge>
           </div>
@@ -157,24 +157,24 @@ export function DoraKpis({ summary, isLoading = false }: DoraKpisProps) {
       </Card>
 
       {/* 3. Change Failure Rate (CFR) */}
-      <Card className="border-border/80 bg-card shadow-xs" data-testid="kpi-card-cfr">
-        <CardHeader className="flex flex-row items-center justify-between pb-2">
-          <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+      <Card className="min-h-40 min-w-0 bg-surface" data-testid="kpi-card-cfr">
+        <CardHeader className="flex flex-row items-start justify-between gap-2 pb-2">
+          <CardTitle className="text-xs font-medium text-muted-foreground">
             Change Failure Rate
           </CardTitle>
-          <div className="flex size-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-500">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-warning">
             <AlertTriangle className="size-4" />
           </div>
         </CardHeader>
         <CardContent>
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
             <div
-              className="text-2xl font-bold tracking-tight text-foreground"
+              className="text-2xl font-semibold tracking-tight text-foreground"
               data-testid="kpi-change-failure-rate"
             >
               {`${summary.changeFailureRate.toFixed(1)}%`}
             </div>
-            <Badge variant={cfrTier.variant} className="text-[10px]">
+            <Badge variant={cfrTier.variant} className="text-xs">
               {cfrTier.label}
             </Badge>
           </div>
@@ -186,24 +186,24 @@ export function DoraKpis({ summary, isLoading = false }: DoraKpisProps) {
       </Card>
 
       {/* 4. Mean Time to Recovery (MTTR) */}
-      <Card className="border-border/80 bg-card shadow-xs" data-testid="kpi-card-mttr">
-        <CardHeader className="flex flex-row items-center justify-between pb-2">
-          <CardTitle className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+      <Card className="min-h-40 min-w-0 bg-surface" data-testid="kpi-card-mttr">
+        <CardHeader className="flex flex-row items-start justify-between gap-2 pb-2">
+          <CardTitle className="text-xs font-medium text-muted-foreground">
             Mean Time to Recovery
           </CardTitle>
-          <div className="flex size-8 items-center justify-center rounded-lg bg-red-500/10 text-red-500">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-danger">
             <LifeBuoy className="size-4" />
           </div>
         </CardHeader>
         <CardContent>
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
             <div
-              className="text-2xl font-bold tracking-tight text-foreground"
+              className="text-2xl font-semibold tracking-tight text-foreground"
               data-testid="kpi-mttr"
             >
               {formatMinutesHuman(summary.meanTimeToRecoveryMinutes)}
             </div>
-            <Badge variant={mttrTier.variant} className="text-[10px]">
+            <Badge variant={mttrTier.variant} className="text-xs">
               {mttrTier.label}
             </Badge>
           </div>

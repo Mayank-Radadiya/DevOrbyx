@@ -6,6 +6,7 @@ import {
   UnderlyingDataTable,
   formatDurationShort,
 } from "../src/components/analytics/underlying-data-table";
+import { RoiRunsChart } from "../src/components/analytics/roi-runs-chart";
 import { RoiTrendChart } from "../src/components/analytics/roi-trend-chart";
 import { backfillWeeklyTrend, bucketWeekStart } from "../src/lib/roi/queries";
 import type { RoiPrRow } from "../src/lib/roi/queries";
@@ -43,6 +44,7 @@ describe("Task 198: ROI transparency render", () => {
     expect(tableHtml).toContain("AI Time (2h)");
     expect(tableHtml).toContain("Historical Median (10h)");
     expect(tableHtml).toContain("8h");
+    expect(tableHtml).toContain('aria-label="Underlying data and methodology"');
     expect(tableHtml).toContain("historical median for issues of the same difficulty");
   });
 
@@ -56,6 +58,18 @@ describe("Task 198: ROI transparency render", () => {
       })
     );
     expect(html).toContain('data-testid="roi-trend-chart"');
+    expect(html).toContain("<figcaption");
+    expect(html).toContain("hours saved across");
+    expect(html).toContain('role="status"');
+  });
+
+  it("renders an empty state for runs and per-PR savings", () => {
+    const runs = renderToString(React.createElement(RoiRunsChart, { trend: [] }));
+    const savings = renderToString(React.createElement(RoiTrendChart, { trend: [] }));
+    expect(runs).toContain('data-slot="empty-state"');
+    expect(savings).toContain('data-slot="empty-state"');
+    expect(runs).toContain("No runs in this time range.");
+    expect(savings).toContain("No hours-saved trend yet.");
   });
 
   it("formats durations compactly", () => {

@@ -16,16 +16,18 @@ export function RoiMetricCards({ roi }: RoiMetricCardsProps) {
   const warn = budget.percentUsed >= 80;
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3" data-testid="roi-metric-cards">
-      <Card className="border-border/80 bg-card shadow-xs">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-3" data-testid="roi-metric-cards">
+      <Card className="min-h-40 min-w-0 bg-surface">
+        <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-2">
           <CardTitle className="text-sm font-medium text-muted-foreground">Total Runs</CardTitle>
-          <div className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-primary">
             <Rocket className="size-4" />
           </div>
         </CardHeader>
         <CardContent>
-          <div className="font-mono text-2xl font-bold text-foreground">{breakdown.total}</div>
+          <div className="tabular-nums text-2xl font-semibold text-foreground">
+            {breakdown.total}
+          </div>
           <p className="mt-1 text-xs text-muted-foreground">
             {breakdown.completed} completed · {breakdown.testFailed} failed ·{" "}
             {breakdown.budgetPaused} budget-paused
@@ -33,35 +35,35 @@ export function RoiMetricCards({ roi }: RoiMetricCardsProps) {
         </CardContent>
       </Card>
 
-      <Card className="border-border/80 bg-card shadow-xs">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+      <Card className="min-h-40 min-w-0 bg-surface">
+        <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-2">
           <CardTitle className="text-sm font-medium text-muted-foreground">
             Est. Hours Saved
           </CardTitle>
-          <div className="flex size-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-success">
             <Clock3 className="size-4" />
           </div>
         </CardHeader>
         <CardContent>
-          <div className="font-mono text-2xl font-bold text-foreground">{hoursSaved}h</div>
+          <div className="tabular-nums text-2xl font-semibold text-foreground">{hoursSaved}h</div>
           <p className="mt-1 text-xs text-muted-foreground">
             {breakdown.completed} successful runs × 2.5h heuristic
           </p>
         </CardContent>
       </Card>
 
-      <Card className="border-border/80 bg-card shadow-xs">
-        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+      <Card className="min-h-40 min-w-0 bg-surface">
+        <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 pb-2">
           <CardTitle className="text-sm font-medium text-muted-foreground">
             Budget Consumed
           </CardTitle>
-          <div className="flex size-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-500">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-warning">
             <Coins className="size-4" />
           </div>
         </CardHeader>
         <CardContent>
           <div
-            className={`font-mono text-2xl font-bold ${warn ? "text-destructive" : "text-foreground"}`}
+            className={`tabular-nums text-2xl font-semibold ${warn ? "text-destructive" : "text-foreground"}`}
           >
             ${budget.spent.toFixed(4)}
           </div>
@@ -70,7 +72,7 @@ export function RoiMetricCards({ roi }: RoiMetricCardsProps) {
           </p>
           <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-muted">
             <div
-              className={`h-full rounded-full ${warn ? "bg-destructive" : "bg-emerald-500"}`}
+              className={`h-full rounded-full ${warn ? "bg-destructive" : "bg-success"}`}
               style={{ width: `${Math.max(Math.min(budget.percentUsed, 100), 1)}%` }}
             />
           </div>

@@ -150,18 +150,18 @@ export function TokenTrackerView({
 
   const statusConfig = {
     normal: {
-      barClass: "bg-emerald-500",
-      badgeClass: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20",
+      barClass: "bg-success",
+      badgeClass: "bg-surface text-success border-success",
       label: "Healthy",
     },
     warning: {
-      barClass: "bg-amber-500",
-      badgeClass: "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20",
+      barClass: "bg-warning",
+      badgeClass: "bg-surface text-warning border-warning",
       label: "Approaching Limit",
     },
     danger: {
-      barClass: "bg-rose-500",
-      badgeClass: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20",
+      barClass: "bg-danger",
+      badgeClass: "bg-surface text-danger border-danger",
       label: "Critical",
     },
     unlimited: {
@@ -176,21 +176,21 @@ export function TokenTrackerView({
   return (
     <div
       data-testid="token-tracker"
-      className={cn("rounded-xl border border-border bg-card p-5 shadow-xs space-y-4", className)}
+      className={cn("rounded-xl border border-border bg-surface p-5 space-y-4", className)}
     >
       {/* Header: Title, Badge & Spend / Budget */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-background text-primary">
             <Coins className="size-4" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <h3 className="font-semibold text-sm text-foreground">{title}</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-semibold text-sm text-foreground">{title}</h2>
               <span
                 data-testid="token-tracker-badge"
                 className={cn(
-                  "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium",
+                  "inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium tabular-nums",
                   currentConfig.badgeClass
                 )}
               >
@@ -206,7 +206,7 @@ export function TokenTrackerView({
         <div className="flex items-baseline gap-1.5 sm:text-right">
           <span
             data-testid="token-tracker-spend"
-            className="text-lg font-bold tracking-tight text-foreground tabular-nums"
+            className="text-lg font-semibold tracking-tight text-foreground tabular-nums"
           >
             {result.formattedSpend}
           </span>
@@ -224,19 +224,16 @@ export function TokenTrackerView({
       <div className="space-y-1.5">
         <div
           data-testid="token-tracker-progress"
-          className="h-2.5 w-full overflow-hidden rounded-full bg-muted/60"
+          className="h-2.5 w-full overflow-hidden rounded-full border border-input bg-background"
         >
           <div
             data-testid="token-tracker-indicator"
             data-status={result.status}
-            className={cn(
-              "h-full rounded-full transition-all duration-500",
-              currentConfig.barClass
-            )}
+            className={cn("h-full rounded-full", currentConfig.barClass)}
             style={{ width: `${result.clampedPercentage}%` }}
           />
         </div>
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums text-muted-foreground">
           <span>0%</span>
           {result.isUnlimited ? (
             <span data-testid="token-tracker-unlimited">
@@ -258,12 +255,12 @@ export function TokenTrackerView({
         <div
           role="alert"
           data-testid="token-tracker-warning"
-          className="flex items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3.5 text-sm text-destructive"
+          className="flex items-center gap-3 rounded-lg border border-destructive/40 bg-surface p-3.5 text-sm text-danger"
         >
           <AlertTriangle className="size-4.5 shrink-0 text-destructive" />
           <div className="flex-1">
             <span className="font-semibold">Monthly token budget exceeded.</span>{" "}
-            <span className="text-destructive/90">
+            <span className="text-danger">
               Agent runs are currently paused to prevent overage. Upgrade your plan or adjust budget
               limits to resume execution.
             </span>

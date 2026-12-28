@@ -318,7 +318,12 @@ describe("Task 104: Organization Analytics Dashboard UI", () => {
       });
       const html = renderToString(element as React.ReactElement);
 
-      expect(html).toContain("Organization Analytics &amp; Insights");
+      expect(html).toContain("Organization analytics");
+      expect(html.match(/<h1\b/g)).toHaveLength(1);
+      expect(html).not.toMatch(/<main\b|role="main"/);
+      expect(html).toContain('aria-current="page"');
+      expect(html).toContain('role="region"');
+      expect(html).toContain("Use the arrow keys");
       expect(html).toContain("Acme Corp");
       expect(html).toContain("100");
       expect(html).toContain("90");
