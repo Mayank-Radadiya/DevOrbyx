@@ -37,10 +37,11 @@ vault_env_payload() {
 
 # Keep Vault responses out of logs because they may contain secret values.
 write_vault_payload() {
-  local path=$1 payload=$2
-  if ! curl -q -fs -H "X-Vault-Token: ${VAULT_TOKEN}" \
+  local path=$1 payload=$2 status
+  if ! status=$(curl -q -fs -o /dev/null -w '%{http_code}' -H "X-Vault-Token: ${VAULT_TOKEN}" \
     -H "Content-Type: application/json" -X POST --data-binary @- \
-    "${VAULT_ADDR}/v1/secret/data/devorbyx/$path" <<< "$payload" > /dev/null 2>&1; then
+    "${VAULT_ADDR}/v1/secret/data/devorbyx/$path" <<< "$payload" 2>/dev/null) ||
+    [[ "$status" != 2[0-9][0-9] ]]; then
     printf 'Error: could not write Vault path secret/devorbyx/%s.\n' "$path" >&2
     return 1
   fi
