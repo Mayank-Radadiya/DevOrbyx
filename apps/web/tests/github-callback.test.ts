@@ -10,6 +10,7 @@ import {
 import { orgMemberships, orgs, orgUsage, db, type OrgRole } from "../src/db";
 import { auth } from "../src/lib/auth";
 import * as authority from "../src/lib/github/installation-authority";
+import { resetRateLimitStore } from "../src/lib/rate-limit";
 import { mockGitHubStateStore } from "./helpers/github-state";
 
 const authApi = auth.api as unknown as { getSession: () => Promise<unknown> };
@@ -44,6 +45,7 @@ describe("GitHub App Installation Callback Handler", () => {
   });
 
   beforeEach(() => {
+    resetRateLimitStore();
     stateStore = mockGitHubStateStore();
     role = "owner";
     orgSlug = "acme-corp";
@@ -164,6 +166,20 @@ describe("GitHub App Installation Callback Handler", () => {
       expect(transaction).not.toHaveBeenCalled();
     }
   );
+
+  it("limits linking and Marketplace provisioning together before consuming install state", async () => {
+    for (let i = 0; i < 5; i++) {
+      expect((await confirm()).status).toBe(403);
+    }
+    const request = await linkRequest();
+    const blocked = await githubCallbackGet(request);
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("Retry-After")).toBeTruthy();
+    expect((await confirm(await provisioningState())).status).toBe(429);
+    expect(transaction).not.toHaveBeenCalled();
+    resetRateLimitStore();
+    expect((await githubCallbackGet(request)).status).toBe(307);
+  });
 
   it("requires GitHub installation authority before changing an org binding", async () => {
     authoritySpy.mockResolvedValue(false);

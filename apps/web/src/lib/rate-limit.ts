@@ -567,12 +567,11 @@ export function isRateLimitExempt(pathname: string, clientIp?: string | null): b
     return true;
   }
 
-  // Whitelist GitHub, Stripe, and Slack webhook callbacks (automated events must never be rate-limited)
+  // GitHub checks installation or authenticated user quotas in the handlers.
   if (
     pathname === "/api/github/webhooks" ||
     pathname === "/api/github/callback" ||
-    pathname === "/api/stripe/webhook" ||
-    pathname === "/api/slack/actions"
+    pathname === "/api/stripe/webhook"
   ) {
     return true;
   }
@@ -602,38 +601,22 @@ export function isRateLimitExempt(pathname: string, clientIp?: string | null): b
   return false;
 }
 
-/**
- * Classifies a request path & method into a rate limiting tier.
- *
- * Sensitive/Expensive actions (5 req/min):
- * - POST /api/internal/github/pulls/review
- * - POST /api/internal/github/issues/triage
- * - POST /api/orgs/:orgId/billing/checkout
- * - Sensitive billing checkout / payment mutations
- *
- * General access (60 req/min):
- * - All other page views and API requests
- */
-/**
- * Classifies a request path & method into a rate limiting tier.
- *
- * High-impact endpoints:
- * - Webhook receiver: POST /api/github/webhooks -> webhook
- * - Plan generation: POST .../plan -> plan_generation
- * - Run creation: POST .../runs, POST .../rerun -> run_creation
- * - Sensitive mutations (triage, review, checkout) -> sensitive
- * - All other routes -> general
- */
+function isAuthPath(pathname: string): boolean {
+  return (
+    pathname === "/api/auth" ||
+    pathname.startsWith("/api/auth/") ||
+    pathname === "/api/v1/auth/verify" ||
+    pathname === "/sign-in" ||
+    pathname.startsWith("/api/test-auth")
+  );
+}
+
+/** Select the shared budget for a route and its aliases, leaving ordinary reads on general. */
 export function getRateLimitTier(pathname: string, method = "GET"): RateLimitTier {
   const normalizedMethod = method.toUpperCase();
 
   // 1. Auth endpoints (Task 186): Extremely strict (5 req/min per IP) to prevent brute-force attacks
-  if (
-    pathname === "/api/auth" ||
-    pathname.startsWith("/api/auth/") ||
-    pathname === "/sign-in" ||
-    pathname.startsWith("/api/test-auth")
-  ) {
+  if (isAuthPath(pathname)) {
     return "auth";
   }
 
@@ -646,29 +629,49 @@ export function getRateLimitTier(pathname: string, method = "GET"): RateLimitTie
     return "webhook";
   }
 
+  if (
+    (normalizedMethod === "GET" || normalizedMethod === "HEAD") &&
+    /^\/api\/orgs\/[^/]+\/(?:audit-export|audit-logs\/export)$/.test(pathname)
+  ) {
+    return "sensitive";
+  }
+
   if (normalizedMethod === "POST") {
-    // 3. Plan generation (Task 68 / 150)
+    // The plan budget protects both LLM calls and retrieval-augmented chat.
     if (
-      pathname.endsWith("/plan") &&
-      (pathname.includes("/issues/") || pathname.includes("/runs/") || pathname.includes("/repos/"))
+      (pathname.endsWith("/plan") &&
+        (pathname.includes("/issues/") ||
+          pathname.includes("/runs/") ||
+          pathname.includes("/repos/"))) ||
+      /^\/api\/orgs\/[^/]+\/repos\/[^/]+\/(?:chat|runs\/[^/]+\/plan\/(?:edit|regenerate))$/.test(
+        pathname
+      ) ||
+      /^\/api\/repos\/[^/]+\/(?:ask|docs\/generate)$/.test(pathname) ||
+      pathname === "/api/v1/scan/local"
     ) {
       return "plan_generation";
     }
 
-    // 4. Run creation / execution / dispatch (Task 150)
     if (
       (pathname.endsWith("/runs") && pathname.includes("/repos/")) ||
-      (pathname.includes("/runs/") && pathname.endsWith("/rerun"))
+      (pathname.includes("/runs/") && pathname.endsWith("/rerun")) ||
+      /^\/api\/orgs\/[^/]+\/repos\/[^/]+\/(?:index|remediations(?:\/[^/]+\/retry)?)$/.test(
+        pathname
+      ) ||
+      /^\/api\/repos\/[^/]+\/ingest$/.test(pathname) ||
+      /^\/api\/v1\/orgs\/[^/]+\/repos\/[^/]+\/sync$/.test(pathname)
     ) {
       return "run_creation";
     }
 
-    // 5. Sensitive actions (5 req/min)
     if (
       pathname === "/api/internal/github/pulls/review" ||
       pathname === "/api/internal/github/issues/triage" ||
       /\/api\/orgs\/[^/]+\/billing\/checkout/.test(pathname) ||
-      pathname === "/api/orgs/billing/checkout"
+      pathname === "/api/orgs/billing/checkout" ||
+      pathname === "/api/user/privacy/export" ||
+      /^\/api\/invites\/[^/]+\/accept$/.test(pathname) ||
+      /^\/api\/intake\/[^/]+\/(?:draft|confirm)$/.test(pathname)
     ) {
       return "sensitive";
     }
@@ -680,7 +683,10 @@ export function getRateLimitTier(pathname: string, method = "GET"): RateLimitTie
 /**
  * Extracts client IP from standard proxy headers.
  */
-export function extractClientIp(req: NextRequest | Headers | Record<string, string>): string {
+export function extractClientIp(
+  req: NextRequest | Headers | Record<string, string>,
+  fallback = "127.0.0.1"
+): string {
   const getHeader = (name: string): string | null => {
     if (
       typeof req === "object" &&
@@ -729,7 +735,12 @@ export function extractClientIp(req: NextRequest | Headers | Record<string, stri
     if (directIp) return directIp;
   }
 
-  return "127.0.0.1";
+  return fallback;
+}
+
+function getRateLimitOrg(req: NextRequest) {
+  const header = req.headers.get("x-org-id") || req.headers.get("x-organization-id");
+  return req.nextUrl.pathname.match(/^\/api\/(?:v1\/)?orgs\/([^/]+)/)?.[1] || header?.trim();
 }
 
 /**
@@ -743,13 +754,8 @@ export function getRateLimitIdentifier(req: NextRequest): string {
   const pathname = req.nextUrl?.pathname || "";
 
   // Auth endpoints (Task 186): Strictly IP-bound to prevent brute-force attacks
-  if (
-    pathname === "/api/auth" ||
-    pathname.startsWith("/api/auth/") ||
-    pathname === "/sign-in" ||
-    pathname.startsWith("/api/test-auth")
-  ) {
-    const clientIp = extractClientIp(req);
+  if (isAuthPath(pathname)) {
+    const clientIp = extractClientIp(req, "unknown");
     return `auth:ip:${clientIp}`;
   }
 
@@ -783,19 +789,11 @@ export function getRateLimitIdentifier(req: NextRequest): string {
     return `session:${sessionCookie.trim()}`;
   }
 
-  // 3. Organization context (from path or header)
-  const headerOrgId = req.headers.get("x-org-id") || req.headers.get("x-organization-id");
-  if (headerOrgId?.trim()) {
-    return `org:${headerOrgId.trim()}`;
-  }
-
-  const orgPathMatch = req.nextUrl?.pathname?.match(/\/api\/orgs\/([^/]+)/);
-  if (orgPathMatch && orgPathMatch[1]) {
-    return `org:${orgPathMatch[1]}`;
-  }
+  const orgId = getRateLimitOrg(req);
+  if (orgId) return `org:${orgId}`;
 
   // 4. Fallback to client IP address
-  const clientIp = extractClientIp(req);
+  const clientIp = extractClientIp(req, "unknown");
   return `ip:${clientIp}`;
 }
 
@@ -820,7 +818,8 @@ export async function rateLimit(
   }
 > {
   const { pathname } = req.nextUrl;
-  const clientIp = extractClientIp(req);
+  // An absent address is not evidence that this request came from loopback.
+  const clientIp = extractClientIp(req, "unknown");
 
   const exempt = isRateLimitExempt(pathname, clientIp);
   const tier = options.tier ?? getRateLimitTier(pathname, req.method);
@@ -891,7 +890,12 @@ export async function rateLimit(
       tier: RATE_LIMIT_TIERS.webhook,
       type: "webhook",
     };
-    const result = await checkMultiRateLimit([webhookTarget], options);
+    // A delivery signature changes with the payload. Keep the replay cap and bound the source too.
+    const webhookTargets = [webhookTarget];
+    if (signature?.trim()) {
+      webhookTargets.push({ ...webhookTarget, key: `webhook:ip:${clientIp}` });
+    }
+    const result = await checkMultiRateLimit(webhookTargets, options);
     return {
       ...result,
       tier,
@@ -903,49 +907,31 @@ export async function rateLimit(
   // Build simultaneous multi-tier targets for API and application traffic
   const targets: MultiTierTarget[] = [];
 
+  // A single bucket cannot safely alternate refill rates. Charge the general budget
+  // alongside the stricter budget so ordinary reads cannot refill a costly action.
+  function addActor(type: keyof typeof ACTOR_RATE_LIMITS, key: string) {
+    const limits = ACTOR_RATE_LIMITS[type];
+    targets.push({ type, key, tier: limits.general ?? "general" });
+    if (tier !== "general") {
+      // Plans and runs have always shared a dispatch budget.
+      const budget = tier === "plan_generation" ? "run_creation" : tier;
+      targets.push({ type, key: `${budget}:${key}`, tier: limits[tier] ?? tier });
+    }
+  }
+
   const headerUserId = req.headers.get("x-user-id")?.trim();
   const sessionToken =
     req.cookies.get("better-auth.session_token")?.value ||
     req.cookies.get("__Secure-better-auth.session_token")?.value;
 
-  if (headerUserId) {
-    const userConfig = ACTOR_RATE_LIMITS.user[tier] || RATE_LIMIT_TIERS[tier];
-    targets.push({
-      key: `user:${headerUserId}`,
-      tier: userConfig,
-      type: "user",
-    });
-  } else if (sessionToken?.trim()) {
-    const userConfig = ACTOR_RATE_LIMITS.user[tier] || RATE_LIMIT_TIERS[tier];
-    targets.push({
-      key: `session:${sessionToken.trim()}`,
-      tier: userConfig,
-      type: "user",
-    });
-  }
+  if (headerUserId) addActor("user", `user:${headerUserId}`);
+  else if (sessionToken?.trim()) addActor("user", `session:${sessionToken.trim()}`);
 
-  const headerOrgId = req.headers.get("x-org-id") || req.headers.get("x-organization-id");
-  const orgPathMatch = req.nextUrl?.pathname?.match(/\/api\/orgs\/([^/]+)/);
-  const orgId = headerOrgId?.trim() || (orgPathMatch ? orgPathMatch[1] : undefined);
+  const orgId = getRateLimitOrg(req);
+  if (orgId) addActor("org", `org:${orgId}`);
 
-  if (orgId) {
-    const orgConfig = ACTOR_RATE_LIMITS.org[tier] || RATE_LIMIT_TIERS[tier];
-    targets.push({
-      key: `org:${orgId}`,
-      tier: orgConfig,
-      type: "org",
-    });
-  }
-
-  // IP/Global boundary
-  if (targets.length === 0) {
-    // Unauthenticated: Global IP limit for this tier
-    const globalConfig = ACTOR_RATE_LIMITS.global[tier] || RATE_LIMIT_TIERS[tier];
-    targets.push({
-      key: `ip:${clientIp}`,
-      tier: globalConfig,
-      type: "global",
-    });
+  if (!headerUserId && !sessionToken?.trim()) {
+    addActor("global", `ip:${clientIp}`);
   } else {
     // Authenticated: Apply high global IP capacity to avoid NAT/VPN collisions
     targets.push({

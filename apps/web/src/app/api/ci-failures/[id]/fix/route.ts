@@ -5,7 +5,7 @@ import { requireUser, createUnauthorizedResponse } from "@/lib/auth-utils";
 import { createForbiddenResponse, type RouteParams } from "@/lib/api-middlewares";
 import { enforceOrgIpAllowlist } from "@/lib/ip-allowlist";
 import { getUserOrgRole, hasRequiredRole, isValidUuid } from "@/lib/rbac";
-import { checkMultiRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
+import { limitDispatch } from "@/lib/dispatch-rate-limit";
 import { dispatchCiFix } from "@/lib/ci/ci-fix-service";
 
 export const dynamic = "force-dynamic";
@@ -73,20 +73,8 @@ export async function POST(
   const denial = await enforceOrgIpAllowlist(req, failureRow.orgId);
   if (denial) return denial;
 
-  // 5. Rate limiting (Task 150)
-  if (req.headers.get("x-ratelimit-checked") !== "true") {
-    const rlResult = await checkMultiRateLimit([
-      { key: `user:${user.id}`, tier: "run_creation", type: "user" },
-      { key: `org:${failureRow.orgId}`, tier: "run_creation", type: "org" },
-    ]);
-
-    if (!rlResult.allowed) {
-      return createRateLimitResponse(
-        rlResult,
-        "Rate limit exceeded for run creation. Please wait before dispatching new fixes."
-      );
-    }
-  }
+  const limited = await limitDispatch(user.id, failureRow.orgId, "run_creation");
+  if (limited) return limited;
 
   // 6. Dispatch the CI fix (log extraction, truncation, synthetic issue, workflow start)
   const result = await dispatchCiFix({

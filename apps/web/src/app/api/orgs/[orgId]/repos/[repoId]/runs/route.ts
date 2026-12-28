@@ -6,7 +6,7 @@ import { isValidUuid } from "@/lib/rbac";
 import { startRunWorkflow, TERMINAL_RUN_STATUS_LIST, WorkflowIdReusePolicy } from "@/lib/temporal";
 import { createRunSchema } from "@/lib/validations/run";
 import { logAuditAction } from "@/lib/audit-logger";
-import { checkMultiRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
+import { limitDispatch } from "@/lib/dispatch-rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -28,20 +28,8 @@ async function resolveTargetRepoId(params?: RouteParams): Promise<string | null>
  * `awaiting_approval`.
  */
 export const POST = withRole("contributor", async (req: NextRequest, { user, orgId, params }) => {
-  // Rate limiting (Task 150): Restrict frequency of new run dispatch requests
-  if (req.headers.get("x-ratelimit-checked") !== "true") {
-    const rlResult = await checkMultiRateLimit([
-      { key: `user:${user.id}`, tier: "run_creation", type: "user" },
-      { key: `org:${orgId}`, tier: "run_creation", type: "org" },
-    ]);
-
-    if (!rlResult.allowed) {
-      return createRateLimitResponse(
-        rlResult,
-        "Rate limit exceeded for run creation. Please wait before dispatching new runs."
-      );
-    }
-  }
+  const limited = await limitDispatch(user.id, orgId, "run_creation");
+  if (limited) return limited;
 
   const targetRepoId = await resolveTargetRepoId(params);
   if (!targetRepoId) {
