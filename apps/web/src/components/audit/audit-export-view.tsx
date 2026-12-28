@@ -19,6 +19,7 @@ function defaultRange(): { from: string; to: string } {
   };
 }
 
+/** Connects the export controls to the ledger preview and download. */
 export function AuditExportView({ orgId }: { orgId: string }): React.ReactElement {
   const initial = useMemo(defaultRange, []);
   const [from, setFrom] = useState(initial.from);

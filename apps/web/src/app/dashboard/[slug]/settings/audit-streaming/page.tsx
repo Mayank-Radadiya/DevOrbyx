@@ -4,16 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
-import {
-  Building2,
-  ChevronLeft,
-  Radio,
-  Settings,
-  Shield,
-  Lock,
-  Sparkles,
-  ArrowRight,
-} from "lucide-react";
+import { ArrowRight, Lock, Radio, Shield } from "lucide-react";
 import { db, orgs, orgMemberships, auditDestinations, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
@@ -21,11 +12,16 @@ import {
   maskToken,
   type SerializedSafeAuditDestination,
 } from "@/lib/validations/audit-destination";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { Card, CardHeader, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { TableSkeleton } from "@/components/settings/table-skeleton";
+import {
+  AuditSettingsTableSkeleton,
+  AUDIT_STREAMING_COLUMNS,
+} from "@/components/audit/settings-table";
 import { AuditStreamingTable } from "@/components/audit-streaming/audit-streaming-table";
+
+import { AuditSettingsPanel, AuditSettingsScreen } from "@/components/audit/settings-screen";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +31,7 @@ interface AuditStreamingPageProps {
   }>;
 }
 
+/** Builds the DevOrbyx title and description for this settings route. */
 export async function generateMetadata({ params }: AuditStreamingPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
@@ -43,6 +40,7 @@ export async function generateMetadata({ params }: AuditStreamingPageProps): Pro
   };
 }
 
+/** Loads and masks the organization’s configured SIEM destinations. */
 export async function AuditStreamingSection({
   orgId,
   orgSlug,
@@ -85,36 +83,27 @@ export async function AuditStreamingSection({
   );
 }
 
+/** Shows the upgrade action for organizations without audit streaming. */
 export function EnterprisePaywallCard({ orgSlug }: { orgSlug: string }) {
   return (
-    <Card
-      className="border-border/80 shadow-md overflow-hidden relative"
-      data-testid="enterprise-paywall-card"
-    >
-      <div className="absolute top-0 right-0 h-40 w-40 bg-gradient-to-br from-primary/10 via-primary/5 to-transparent rounded-bl-full pointer-events-none" />
-
-      <CardHeader className="pb-4">
-        <div className="flex items-center gap-2">
-          <Badge variant="default" className="gap-1 px-2.5 py-0.5 text-xs font-semibold">
-            <Sparkles className="size-3" />
-            <span>Enterprise Feature</span>
-          </Badge>
-        </div>
-        <CardTitle className="text-xl font-bold pt-2">
-          Real-Time Audit Log Streaming (SIEM Integration)
-        </CardTitle>
-        <CardDescription className="text-sm max-w-2xl pt-1">
+    <Card data-testid="enterprise-paywall-card">
+      <CardHeader className="p-4 sm:p-6">
+        <Badge variant="secondary" className="w-fit">
+          Enterprise Feature
+        </Badge>
+        <h2 className="text-xl font-semibold">Real-Time Audit Log Streaming (SIEM Integration)</h2>
+        <CardDescription className="max-w-prose">
           Stream DevOrbyx audit logs in real-time to your Security Information and Event Management
           (SIEM) tools including Datadog, Splunk HTTP Event Collector (HEC), or custom HTTPS
           webhooks.
         </CardDescription>
       </CardHeader>
 
-      <CardContent className="space-y-6">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="rounded-lg border border-border/60 bg-muted/20 p-4 space-y-2">
+      <CardContent className="space-y-6 px-4 pb-4 sm:px-6 sm:pb-6">
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className="space-y-2 rounded-xl border border-border bg-background p-4">
             <div className="flex items-center gap-2 font-semibold text-sm text-foreground">
-              <Lock className="size-4 text-emerald-500" />
+              <Lock aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               <span>AES-256-GCM Encryption</span>
             </div>
             <p className="text-xs text-muted-foreground">
@@ -123,9 +112,9 @@ export function EnterprisePaywallCard({ orgSlug }: { orgSlug: string }) {
             </p>
           </div>
 
-          <div className="rounded-lg border border-border/60 bg-muted/20 p-4 space-y-2">
+          <div className="space-y-2 rounded-xl border border-border bg-background p-4">
             <div className="flex items-center gap-2 font-semibold text-sm text-foreground">
-              <Radio className="size-4 text-primary" />
+              <Radio aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               <span>Event-Driven Delivery</span>
             </div>
             <p className="text-xs text-muted-foreground">
@@ -134,9 +123,9 @@ export function EnterprisePaywallCard({ orgSlug }: { orgSlug: string }) {
             </p>
           </div>
 
-          <div className="rounded-lg border border-border/60 bg-muted/20 p-4 space-y-2">
+          <div className="space-y-2 rounded-xl border border-border bg-background p-4">
             <div className="flex items-center gap-2 font-semibold text-sm text-foreground">
-              <Shield className="size-4 text-indigo-500" />
+              <Shield aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
               <span>Failover & Circuit Breaking</span>
             </div>
             <p className="text-xs text-muted-foreground">
@@ -146,7 +135,7 @@ export function EnterprisePaywallCard({ orgSlug }: { orgSlug: string }) {
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-lg bg-primary/5 border border-primary/20 p-4">
+        <div className="flex flex-col items-start justify-between gap-4 border-t border-border pt-4 sm:flex-row sm:items-center">
           <div className="space-y-1">
             <div className="font-semibold text-sm text-foreground">
               Ready to connect your enterprise SIEM?
@@ -157,22 +146,20 @@ export function EnterprisePaywallCard({ orgSlug }: { orgSlug: string }) {
             </p>
           </div>
 
-          <Link href={`/dashboard/${orgSlug}/settings/billing`}>
-            <Button
-              size="sm"
-              className="gap-1.5 shrink-0"
-              data-testid="upgrade-to-enterprise-button"
-            >
-              <span>Upgrade Plan</span>
-              <ArrowRight className="size-3.5" />
-            </Button>
-          </Link>
+          <Button
+            render={<Link href={`/dashboard/${orgSlug}/settings/billing`} />}
+            data-testid="upgrade-to-enterprise-button"
+          >
+            Upgrade Plan
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Button>
         </div>
       </CardContent>
     </Card>
   );
 }
 
+/** Renders this settings route after checking organization membership and role. */
 export default async function AuditStreamingPage({ params }: AuditStreamingPageProps) {
   const { slug } = await params;
   const session = await getServerSession();
@@ -220,84 +207,28 @@ export default async function AuditStreamingPage({ params }: AuditStreamingPageP
   const isEnterprise = org.plan?.toLowerCase() === "enterprise";
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-5xl space-y-6">
-        {/* Page Header */}
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2.5 text-muted-foreground text-sm">
-            <span className="flex items-center gap-1.5 hover:text-foreground transition-colors">
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </span>
-            <span>/</span>
-            <Link
-              href={`/dashboard/${org.slug}/settings`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Settings className="size-4" />
-              <span>Settings</span>
-            </Link>
-            <span>/</span>
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <Radio className="size-4 text-emerald-500" />
-              <span>Audit Streaming (SIEM)</span>
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                <span>Audit Log Streaming</span>
-                {isEnterprise ? (
-                  <Badge variant="default" className="text-xs font-normal">
-                    Enterprise
-                  </Badge>
-                ) : (
-                  <Badge variant="secondary" className="text-xs font-normal">
-                    {org.plan || "Free"}
-                  </Badge>
-                )}
-              </h1>
-              <p className="text-muted-foreground text-sm">
-                Stream real-time security events to Splunk, Datadog, or custom SIEM HTTP endpoints.
-              </p>
-            </div>
-
-            <Link
-              href={`/dashboard/${org.slug}/settings`}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ChevronLeft className="size-3.5" />
-              <span>Back to Settings</span>
-            </Link>
-          </div>
-        </div>
-
-        {/* Enterprise Paywall vs Configured Destinations */}
-        {!isEnterprise ? (
-          <EnterprisePaywallCard orgSlug={org.slug} />
-        ) : (
-          <Card className="border-border/80 shadow-sm">
-            <CardHeader className="pb-4">
-              <div className="flex items-center gap-2">
-                <Radio className="text-primary size-5" />
-                <CardTitle className="text-lg font-semibold">
-                  Configured SIEM Destinations
-                </CardTitle>
-              </div>
-              <CardDescription>
-                Events (member logins, role modifications, repo synchronizations) are forwarded
-                asynchronously to these endpoints as they occur.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Suspense fallback={<TableSkeleton columns={5} />}>
-                <AuditStreamingSection orgId={org.id} orgSlug={org.slug} />
-              </Suspense>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-    </div>
+    <AuditSettingsScreen
+      title="Audit Log Streaming"
+      description="Stream real-time security events to Splunk, Datadog, or a custom HTTPS endpoint."
+      settingsHref={`/dashboard/${org.slug}/settings`}
+    >
+      {isEnterprise ? (
+        <AuditSettingsPanel title="Configured SIEM destinations">
+          <Suspense
+            fallback={
+              <AuditSettingsTableSkeleton
+                withToolbar
+                columns={AUDIT_STREAMING_COLUMNS}
+                label="Loading SIEM destinations…"
+              />
+            }
+          >
+            <AuditStreamingSection orgId={org.id} orgSlug={org.slug} />
+          </Suspense>
+        </AuditSettingsPanel>
+      ) : (
+        <EnterprisePaywallCard orgSlug={org.slug} />
+      )}
+    </AuditSettingsScreen>
   );
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
+import WebhooksError from "../src/app/dashboard/[slug]/settings/webhooks/error";
 import { Dialog } from "../src/components/ui/dialog";
 import {
   CreateWebhookDialog,
@@ -60,6 +61,9 @@ describe("CreateWebhookDialog UI", () => {
     );
 
     expect(html).toContain('id="webhook-url"');
+    expect(html).toContain('for="webhook-url"');
+    expect(html).toContain('aria-labelledby="webhook-event-group-label"');
+    expect(html).toContain('role="checkbox"');
     expect(html).toContain("Add Outbound Webhook");
     expect(html).toContain("webhook-event-checkbox-pr_review.completed");
     expect(html).toContain("webhook-event-checkbox-guardrail.violation");
@@ -80,6 +84,7 @@ describe("CreateWebhookDialog UI", () => {
     );
 
     expect(html).toContain("Validation failed");
+    expect(html).toContain('role="alert"');
   });
 
   it("displays the one-time signing secret with a stark warning and copy affordance", () => {
@@ -145,6 +150,9 @@ describe("DeliveryLogsContent UI", () => {
     expect(html).toContain("pr_review.completed");
     expect(html).toContain(">200<");
     expect(html).toContain(">500<");
+    expect(html).toContain("bg-surface text-success");
+    expect(html).toContain("bg-surface text-danger");
+    expect(html).toContain("tabular-nums");
   });
 
   it("expands a row to reveal the raw JSON payload and response body", () => {
@@ -157,6 +165,9 @@ describe("DeliveryLogsContent UI", () => {
     );
 
     expect(html).toContain(`delivery-detail-${sampleDeliveries[0].id}`);
+    expect(html).toContain(`aria-controls="delivery-detail-${sampleDeliveries[0].id}"`);
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain("focus-visible:outline-ring");
     expect(html).toContain("hardcoded-credential");
     expect(html).toContain("Internal Server Error");
     // Non-expanded row keeps its detail hidden
@@ -172,6 +183,7 @@ describe("DeliveryLogsContent UI", () => {
     );
 
     expect(html).toContain("No deliveries recorded yet.");
+    expect(html).toContain('data-slot="empty-state"');
   });
 
   it("truncates long webhook URLs in the header", () => {
@@ -202,6 +214,9 @@ describe("WebhookList UI", () => {
     expect(html).toContain(sampleWebhook.url);
     expect(html).toContain(`view-logs-${testWebhookId}`);
     expect(html).toContain("View Logs");
+    expect(html).toContain('aria-label="Outbound webhook endpoints table scroll area"');
+    expect(html).toContain('tabindex="0"');
+    expect(html).not.toContain("wh_sec_123");
     expect(html).toContain(`delete-webhook-${testWebhookId}`);
     expect(html).toContain("pr_review.completed");
     expect(html).toContain("guardrail.violation");
@@ -248,4 +263,26 @@ describe("WebhookList UI", () => {
     expect(html).toContain("permanently destroyed");
     expect(html).toContain("confirm-delete-webhook-button");
   });
+});
+
+it("renders delivery loading and failure with the existing retry selector", () => {
+  const props = { webhookUrl: sampleWebhook.url, deliveries: null, onRetry() {} };
+  const loading = renderToString(
+    React.createElement(DeliveryLogsContent, { ...props, isLoading: true })
+  );
+  expect(loading).toContain('role="status"');
+  expect(loading).toContain("Loading delivery history");
+  expect(loading).toContain("motion-reduce:animate-none");
+  const error = renderToString(
+    React.createElement(DeliveryLogsContent, { ...props, error: "Unable to load delivery logs." })
+  );
+  expect(error).toContain('role="alert"');
+  expect(error).toContain("retry-deliveries-button");
+});
+
+it("keeps the webhook error inside the workspace landmark", () => {
+  const html = renderToString(React.createElement(WebhooksError, { retry: () => {} }));
+  expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+  expect(html).not.toMatch(/<main[ >]/);
+  expect(html).toContain('role="alert"');
 });
