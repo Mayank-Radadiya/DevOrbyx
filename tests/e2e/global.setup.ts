@@ -13,7 +13,8 @@ interface SeedUser {
   token: string;
   /** storageState filename (without extension) written under tests/e2e/.auth/ */
   state: string;
-  orgs: { slug: string; name: string; plan: string }[];
+  orgs: { slug: string; name: string; plan: string; id?: string }[];
+  isSuperAdmin?: boolean;
 }
 
 const SEED_USERS: SeedUser[] = [
@@ -48,6 +49,21 @@ const SEED_USERS: SeedUser[] = [
     state: "sso",
     orgs: [{ slug: "sso-enterprise", name: "SSO Enterprise", plan: "enterprise" }],
   },
+  {
+    email: "e2e-admin@devorbit.test",
+    username: "e2e-admin",
+    token: "e2e-session-token-admin",
+    state: "admin",
+    isSuperAdmin: true,
+    orgs: [
+      {
+        id: "44444444-4444-4444-8444-444444444444",
+        slug: "admin-preview-org",
+        name: "Admin Preview Org",
+        plan: "free",
+      },
+    ],
+  },
 ];
 async function recreateDatabase(adminUrl: string, dbName: string) {
   const admin = postgres(adminUrl, { max: 1, prepare: false, onnotice: () => {} });
@@ -70,9 +86,9 @@ async function seed(databaseUrl: string, secret: string, legalVersion: string) {
     for (const user of SEED_USERS) {
       const [row] = await sql<{ id: string }[]>`
         INSERT INTO users (
-          github_id, github_username, email, tos_accepted_at, privacy_accepted_at, legal_document_version
+          github_id, github_username, email, tos_accepted_at, privacy_accepted_at, legal_document_version, is_super_admin
         )
-        VALUES (${String(githubId++)}, ${user.username}, ${user.email}, ${acceptedAt}, ${acceptedAt}, ${legalVersion})
+        VALUES (${String(githubId++)}, ${user.username}, ${user.email}, ${acceptedAt}, ${acceptedAt}, ${legalVersion}, ${user.isSuperAdmin ?? false})
         RETURNING id`;
 
       await sql`
@@ -81,9 +97,10 @@ async function seed(databaseUrl: string, secret: string, legalVersion: string) {
 
       for (const org of user.orgs) {
         const orgId =
-          org.slug === "billing-org"
+          org.id ??
+          (org.slug === "billing-org"
             ? "11111111-1111-1111-1111-111111111111"
-            : "22222222-2222-2222-2222-222222222222";
+            : "22222222-2222-2222-2222-222222222222");
 
         await sql`
           INSERT INTO orgs (id, name, slug, plan, onboarding_completed)
@@ -91,6 +108,15 @@ async function seed(databaseUrl: string, secret: string, legalVersion: string) {
         await sql`
           INSERT INTO org_memberships (org_id, user_id, role)
           VALUES (${orgId}, ${row.id}, 'owner')`;
+
+        if (org.slug === "admin-preview-org") {
+          await sql`
+            INSERT INTO feature_flags (key, description, is_enabled)
+            VALUES ('admin-smoke-preview', 'Preview flag for the admin UI smoke test.', true)`;
+          await sql`
+            INSERT INTO org_feature_overrides (org_id, feature_key, is_enabled)
+            VALUES (${orgId}, 'admin-smoke-preview', false)`;
+        }
 
         if (org.slug === "billing-org") {
           const repoId = "aaaaaaaa-bbbb-cccc-dddd-111111111111";

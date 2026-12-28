@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Activity, Cpu, Building2, RadioTower } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type {
   PlatformKpiMetrics,
   PlatformActivityItem,
@@ -22,6 +23,14 @@ export interface AdminOverviewViewProps {
   ops: OpsOverview;
 }
 
+const overviewSections = [
+  { id: "overview", label: "Overview & KPIs", icon: Activity, testId: "tab-overview" },
+  { id: "health", label: "System Health & Temporal", icon: Cpu, testId: "tab-health" },
+  { id: "tenants", label: "Organization Search", icon: Building2, testId: "tab-tenants" },
+  { id: "live", label: "Live Ops", icon: RadioTower, testId: "tab-live-ops" },
+] as const;
+
+/** Displays the selected telemetry section and keeps the section controls available. */
 export function AdminOverviewView({
   kpis,
   recentActivities,
@@ -29,80 +38,25 @@ export function AdminOverviewView({
   maintenanceMode,
   ops,
 }: AdminOverviewViewProps) {
-  const [activeTab, setActiveTab] = useState<"overview" | "health" | "tenants" | "live">(
-    "overview"
-  );
+  const [activeTab, setActiveTab] = useState<(typeof overviewSections)[number]["id"]>("overview");
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner / Welcome Row */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-border/60 pb-5">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
-            <Activity className="size-6 text-primary" />
-            <span>Platform Telemetry & System Health</span>
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Global operational dashboard for DevOrbyx core engineers: tenant growth, AI compute
-            usage, and worker pipelines.
-          </p>
-        </div>
-
-        {/* Tab Navigation Buttons */}
-        <div className="flex items-center gap-1.5 rounded-lg border border-border/80 bg-card p-1 self-start sm:self-auto shadow-xs">
-          <button
+    <div className="min-w-0 space-y-6">
+      <div role="group" aria-label="Telemetry sections" className="flex flex-wrap gap-2">
+        {overviewSections.map(({ id, label, icon: Icon, testId }) => (
+          <Button
+            key={id}
             type="button"
-            onClick={() => setActiveTab("overview")}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              activeTab === "overview"
-                ? "bg-primary text-primary-foreground font-semibold shadow-xs"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-            data-testid="tab-overview"
+            size="sm"
+            variant={activeTab === id ? "default" : "outline"}
+            aria-pressed={activeTab === id}
+            onClick={() => setActiveTab(id)}
+            data-testid={testId}
           >
-            <Activity className="size-3.5" />
-            <span>Overview & KPIs</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("health")}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              activeTab === "health"
-                ? "bg-primary text-primary-foreground font-semibold shadow-xs"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-            data-testid="tab-health"
-          >
-            <Cpu className="size-3.5" />
-            <span>System Health & Temporal</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("tenants")}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              activeTab === "tenants"
-                ? "bg-primary text-primary-foreground font-semibold shadow-xs"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-            data-testid="tab-tenants"
-          >
-            <Building2 className="size-3.5" />
-            <span>Organization Search</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("live")}
-            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              activeTab === "live"
-                ? "bg-primary text-primary-foreground font-semibold shadow-xs"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-            data-testid="tab-live-ops"
-          >
-            <RadioTower className="size-3.5" />
-            <span>Live Ops</span>
-          </button>
-        </div>
+            <Icon aria-hidden="true" className="size-4" />
+            {label}
+          </Button>
+        ))}
       </div>
 
       {/* Tab 1: Overview & Metrics */}

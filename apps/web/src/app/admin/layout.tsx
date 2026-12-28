@@ -40,11 +40,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      <AdminHeader user={session.user} />
-      <main className="flex-1 px-4 py-8 sm:px-8">
-        <div className="mx-auto max-w-7xl">{children}</div>
-      </main>
+    <div className="min-h-screen bg-background text-foreground">
+      <AdminHeader />
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-8 sm:py-8">{children}</div>
     </div>
   );
 }
