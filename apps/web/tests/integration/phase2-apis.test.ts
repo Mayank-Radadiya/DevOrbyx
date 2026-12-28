@@ -1,5 +1,6 @@
 import { describe, expect, it, afterEach, beforeEach, mock, spyOn } from "bun:test";
 import { NextRequest } from "next/server";
+import { renderToReadableStream } from "react-dom/server";
 import { type SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { drizzle } from "drizzle-orm/pg-proxy";
@@ -912,88 +913,36 @@ describe("Phase 2: public discovery page (no sign-in to browse)", () => {
     return query;
   }
 
-  function findAll(
-    node: unknown,
-    pred: (n: Record<string, unknown>) => boolean
-  ): Array<Record<string, unknown>> {
-    const out: Array<Record<string, unknown>> = [];
-    const seen = new Set<unknown>();
-    const walk = (n: unknown) => {
-      if (!n || typeof n !== "object") return;
-      if (seen.has(n)) return;
-      seen.add(n);
-      if (Array.isArray(n)) {
-        n.forEach(walk);
-        return;
-      }
-      const rec = n as Record<string, unknown>;
-      if (rec.props && typeof rec.props === "object") {
-        if (pred(rec)) out.push(rec);
-        walk((rec.props as Record<string, unknown>).children);
-      }
-    };
-    walk(node);
-    return out;
-  }
-
-  /** Cycle-safe text extraction from a React element tree. */
-  function treeText(node: unknown): string {
-    const parts: string[] = [];
-    const seen = new Set<unknown>();
-    const walk = (n: unknown) => {
-      if (typeof n === "string" || typeof n === "number") {
-        parts.push(String(n));
-        return;
-      }
-      if (!n || typeof n !== "object") return;
-      if (seen.has(n)) return;
-      seen.add(n);
-      if (Array.isArray(n)) {
-        n.forEach(walk);
-        return;
-      }
-      const props = (n as Record<string, unknown>).props;
-      if (props && typeof props === "object") walk((props as Record<string, unknown>).children);
-    };
-    walk(node);
-    return parts.join(" ");
+  async function renderDiscovery(difficulty: "all" | "high") {
+    const page = ExplorePage({ searchParams: Promise.resolve({ q: "", difficulty }) });
+    const stream = await renderToReadableStream(page);
+    await stream.allReady;
+    return (await new Response(stream).text()).replaceAll("<!-- -->", "");
   }
 
   it("lists public repos with solvable counts + sponsored badge, no auth needed", async () => {
     const query = mockExploreDb();
     const session = trackSpy(spyOn(authApi, "getSession")).mockResolvedValue(null);
-    const el = await ExplorePage({ searchParams: Promise.resolve({ q: "", difficulty: "all" }) });
+    const html = await renderDiscovery("all");
 
-    const flat = treeText(el).replace(/ +/g, " ");
-    expect(flat).toContain("acme/demo");
-    expect(flat).toContain("acme/docs");
-    expect(flat).toContain("Sponsored compute");
-    expect(flat).toContain("2 open issues · 1 AI-solvable");
-    expect(flat).toContain("1 open issues · 1 AI-solvable");
+    expect(html.match(/data-testid="explore-grid"/g)).toHaveLength(1);
+    expect(html.match(/<a[^>]+href="\/explore\/[^"]+"/g)).toHaveLength(2);
+    expect(html).toContain("acme/demo");
+    expect(html).toContain("acme/docs");
+    expect(html).toContain("Sponsored compute");
+    expect(html).toContain("2 open issues · 1 AI-solvable");
+    expect(html).toContain("1 open issues · 1 AI-solvable");
     expect(session).not.toHaveBeenCalled();
     expect(query).toHaveBeenCalledTimes(1);
-
-    const grids = findAll(
-      el,
-      (n) => (n.props as Record<string, unknown>)["data-testid"] === "explore-grid"
-    );
-    expect(grids).toHaveLength(1);
-    const cards = (grids[0].props as Record<string, unknown>).children;
-    expect(Array.isArray(cards) ? cards.length : 0).toBe(2);
   });
 
   it("difficulty filter keeps only repos with high-solvability issues", async () => {
     const query = mockExploreDb();
-    const el = await ExplorePage({ searchParams: Promise.resolve({ q: "", difficulty: "high" }) });
+    const html = await renderDiscovery("high");
 
-    const grids = findAll(
-      el,
-      (n) => (n.props as Record<string, unknown>)["data-testid"] === "explore-grid"
-    );
-    const cards = (grids[0].props as Record<string, unknown>).children;
-    const list = Array.isArray(cards) ? cards : [cards];
-    expect(list).toHaveLength(1);
-    expect(treeText(list[0])).toContain("acme/demo");
+    expect(html.match(/<a[^>]+href="\/explore\/[^"]+"/g)).toHaveLength(1);
+    expect(html).toContain("acme/demo");
+    expect(html).not.toContain("acme/docs");
     expect(query).toHaveBeenCalledTimes(1);
   });
 });
