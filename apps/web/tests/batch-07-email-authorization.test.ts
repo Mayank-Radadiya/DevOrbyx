@@ -25,13 +25,13 @@ const actionRows = [
 const signal = mock(async () => {});
 mock.module("@/lib/temporal", () => ({ signalRunWorkflow: signal }));
 mock.module("@/lib/audit-logger", () => ({ logAuditAction: mock(async () => {}) }));
-mock.module("@/lib/email", () => ({
-  sendApprovalMagicLinkEmail: mock(async () => ({ success: true })),
-}));
 
 let role: OrgRole | null;
+let recipients: Array<{ id: string; email: string; githubUsername: string; role: OrgRole }>;
 let databaseError: string | undefined;
 const env = {
+  NODE_ENV: process.env.NODE_ENV,
+  RESEND_API_KEY: process.env.RESEND_API_KEY,
   MAGIC_LINK_SECRET: process.env.MAGIC_LINK_SECRET,
   INTERNAL_API_SECRET: process.env.INTERNAL_API_SECRET,
   BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
@@ -51,6 +51,7 @@ function dispatchRequest(secret: string) {
 
 beforeEach(() => {
   role = "maintainer";
+  recipients = [];
   databaseError = undefined;
   signal.mockClear();
   resetMagicLinkStoreForTesting();
@@ -76,7 +77,8 @@ beforeEach(() => {
           }
           return [];
         },
-        then: (resolve: (rows: unknown[]) => void) => resolve([]),
+        then: (resolve: (rows: unknown[]) => void) =>
+          resolve(table === orgMemberships ? recipients : []),
       });
       return { where, innerJoin: () => ({ where }) };
     },
@@ -178,6 +180,64 @@ describe("Email run decisions", () => {
       consumeMagicLinkToken(credential),
     ]);
     expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+  });
+
+  test.each(["missing", "blank"])(
+    "the internal issuer returns 502 with a %s production key",
+    async (key) => {
+      Object.assign(process.env, { NODE_ENV: "production" });
+      delete process.env.RESEND_API_KEY;
+      if (key === "blank") process.env.RESEND_API_KEY = "  ";
+      recipients = [
+        {
+          id: userId,
+          email: "recipient@example.com",
+          githubUsername: "fixture",
+          role: "maintainer",
+        },
+      ];
+      const fetchSpy = spyOn(globalThis, "fetch").mockRejectedValue(
+        new Error("Unexpected HTTP request")
+      );
+
+      const response = await dispatchApproval(dispatchRequest(process.env.INTERNAL_API_SECRET!));
+
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({ error: "Failed to dispatch approval emails" });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    }
+  );
+
+  test("the internal issuer reports partial delivery without exposing provider details", async () => {
+    Object.assign(process.env, { NODE_ENV: "production", RESEND_API_KEY: "fixture-key" });
+    recipients = [
+      { id: userId, email: "delivered@example.com", githubUsername: "owner", role: "owner" },
+      { id: repoId, email: "failed@example.com", githubUsername: "maintainer", role: "maintainer" },
+    ];
+    spyOn(globalThis, "fetch")
+      .mockRejectedValue(new Error("Unexpected HTTP request"))
+      .mockResolvedValueOnce(Response.json({ id: "provider-id" }))
+      .mockResolvedValueOnce(
+        Response.json({ message: "Sensitive provider diagnostic" }, { status: 503 })
+      );
+
+    const response = await dispatchApproval(dispatchRequest(process.env.INTERNAL_API_SECRET!));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      success: true,
+      status: "partial",
+      recipientCount: 1,
+      recipients: ["delivered@example.com"],
+    });
+  });
+
+  test("the internal issuer keeps unexpected failure details out of the response", async () => {
+    databaseError = "Sensitive backend diagnostic";
+    const response = await dispatchApproval(dispatchRequest(process.env.INTERNAL_API_SECRET!));
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: "Failed to dispatch approval emails" });
   });
 
   test("the internal issuer refuses a bad secret", async () => {

@@ -1,4 +1,5 @@
-import { Resend } from "resend";
+import type { CreateEmailOptions } from "resend";
+import { z } from "zod";
 
 /**
  * Email Dispatch Utility for DevOrbit.
@@ -43,6 +44,52 @@ function getSenderEmail(): string {
   return process.env.EMAIL_FROM || "DevOrbit <notifications@devorbit.io>";
 }
 
+const acceptedEmailSchema = z.object({ id: z.string().min(1) });
+
+async function dispatchEmail(
+  message: Pick<CreateEmailOptions, "from" | "to" | "subject" | "text" | "html">,
+  kind: "invite" | "approval"
+): Promise<SendEmailResult> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const { NODE_ENV, ENVIRONMENT, VERCEL_ENV } = process.env;
+  const production = [NODE_ENV, ENVIRONMENT, VERCEL_ENV].includes("production");
+
+  if (!production && (NODE_ENV === "test" || (NODE_ENV === "development" && !apiKey))) {
+    const prefix = kind === "invite" ? "mock_msg" : "mock_approval_msg";
+    return { success: true, messageId: `${prefix}_${Date.now()}` };
+  }
+
+  if (!apiKey) {
+    console.error("[Email Service] RESEND_API_KEY is not configured");
+    return { success: false, error: "Email delivery is not configured" };
+  }
+
+  try {
+    // Bound the network wait while an invite transaction holds a row lock.
+    const baseUrl = process.env.RESEND_BASE_URL || "https://api.resend.com";
+    const response = await fetch(`${baseUrl.replace(/\/$/, "")}/emails`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "User-Agent": process.env.RESEND_USER_AGENT || "DevOrbit",
+      },
+      body: JSON.stringify(message),
+      redirect: "error",
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (response.ok) {
+      const parsed = acceptedEmailSchema.safeParse(await response.json());
+      if (parsed.success) return { success: true, messageId: parsed.data.id };
+    }
+  } catch {
+    // Provider exceptions can include request details and signed links.
+  }
+
+  console.error(`[Email Service] Failed to dispatch ${kind} email`);
+  return { success: false, error: "Email delivery failed" };
+}
+
 /**
  * Dispatches an organization invitation email to a prospective member.
  */
@@ -54,23 +101,10 @@ export async function sendInviteEmail(
   const baseUrl = getBaseAppUrl();
   const inviteUrl = `${baseUrl}/invites/${encodeURIComponent(token)}`;
 
-  if (process.env.NODE_ENV === "test" || !process.env.RESEND_API_KEY) {
-    if (process.env.NODE_ENV !== "test") {
-      console.log(
-        `[Email Service: Mock] Sent invitation email to ${email} for organization "${orgName}". Invite Link: ${inviteUrl}`
-      );
-    }
-    return {
-      success: true,
-      messageId: `mock_msg_${Date.now()}`,
-    };
-  }
-
-  try {
-    const resend = new Resend(process.env.RESEND_API_KEY);
-    const { data, error } = await resend.emails.send({
+  return dispatchEmail(
+    {
       from: getSenderEmail(),
-      to: email,
+      to: [email],
       subject: `Invitation to join ${orgName} on DevOrbit`,
       html: `
         <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #111;">
@@ -87,20 +121,9 @@ export async function sendInviteEmail(
         </div>
       `,
       text: `You've been invited to join ${orgName} on DevOrbit.\n\nAccept your invitation by opening this link:\n${inviteUrl}\n\nIf you were not expecting this invitation, you can ignore this email.`,
-    });
-
-    if (error) {
-      return { success: false, error: error.message };
-    }
-    return { success: true, messageId: data?.id };
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : "Failed to dispatch email";
-    console.error(`[Email Service] Failed to send invite email to ${email}:`, errorMsg);
-    return {
-      success: false,
-      error: errorMsg,
-    };
-  }
+    },
+    "invite"
+  );
 }
 
 /**
@@ -206,41 +229,14 @@ ACTION LINKS (Valid for ${expiresInHours} hours, single-use only):
 If you did not expect this request, you can safely ignore this email.
 `.trim();
 
-  // Test or offline fallback
-  if (process.env.NODE_ENV === "test" || !process.env.RESEND_API_KEY) {
-    if (process.env.NODE_ENV !== "test") {
-      console.log(
-        `[Email Service: Mock] Dispatched approval email to ${email} for Run "${runTitle}" (${runId}). Approve: ${approveUrl} | Reject: ${rejectUrl}`
-      );
-    }
-    return {
-      success: true,
-      messageId: `mock_approval_msg_${Date.now()}`,
-    };
-  }
-
-  try {
-    const resend = new Resend(process.env.RESEND_API_KEY);
-    const { data, error } = await resend.emails.send({
+  return dispatchEmail(
+    {
       from: getSenderEmail(),
-      to: email,
+      to: [email],
       subject: `[Approval Required] AI Plan for: ${runTitle}`,
       html: htmlContent,
       text: textContent,
-    });
-
-    if (error) {
-      console.error(`[Email Service] Resend error for ${email}:`, error);
-      return { success: false, error: error.message };
-    }
-
-    return { success: true, messageId: data?.id };
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : "Failed to dispatch approval email";
-    console.error(`[Email Service] Failed to send approval email to ${email}:`, errorMsg);
-    return {
-      success: false,
-      error: errorMsg,
-    };
-  }
+    },
+    "approval"
+  );
 }
