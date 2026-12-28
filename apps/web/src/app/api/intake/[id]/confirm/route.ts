@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { and, eq } from "drizzle-orm";
-import { readDb, intakeRecords, orgMemberships } from "@/db";
+import { and, eq, isNull } from "drizzle-orm";
+import { readDb, intakeRecords, orgMemberships, orgs } from "@/db";
 import { getServerSession } from "@/lib/auth-utils";
 import { verifyInternalApiSecret } from "@/lib/internal-auth";
 import { confirmDraftIssue } from "@/lib/intake/draft-issue";
-import { isValidUuid } from "@/lib/rbac";
+import { hasRequiredRole, isValidUuid } from "@/lib/rbac";
 
 export const dynamic = "force-dynamic";
 
@@ -48,30 +48,33 @@ export async function POST(
     .limit(1);
 
   if (!record) {
-    return NextResponse.json(
-      { error: `Intake record not found: "${intakeRecordId}"` },
-      { status: 404 }
-    );
+    return NextResponse.json({ error: "Intake record not found" }, { status: 404 });
   }
 
-  // If user session, ensure user is originating user or member of the org
+  // Intake actions write to GitHub and require current contributor access.
   if (session?.user) {
-    const isOriginator = session.user.id === record.userId;
-    if (!isOriginator) {
-      const [membership] = await readDb
-        .select()
-        .from(orgMemberships)
-        .where(
-          and(eq(orgMemberships.orgId, record.orgId), eq(orgMemberships.userId, session.user.id))
+    const [membership] = await readDb
+      .select({ role: orgMemberships.role })
+      .from(orgMemberships)
+      .innerJoin(orgs, eq(orgs.id, orgMemberships.orgId))
+      .where(
+        and(
+          eq(orgMemberships.orgId, record.orgId),
+          eq(orgMemberships.userId, session.user.id),
+          isNull(orgs.deletedAt)
         )
-        .limit(1);
+      )
+      .limit(1);
 
-      if (!membership) {
-        return NextResponse.json(
-          { error: "Forbidden: Access denied to this organization's intake records" },
-          { status: 403 }
-        );
-      }
+    if (!membership) {
+      return NextResponse.json({ error: "Intake record not found" }, { status: 404 });
+    }
+
+    if (!hasRequiredRole(membership.role, "contributor")) {
+      return NextResponse.json(
+        { error: "Forbidden: Contributor access to this organization is required" },
+        { status: 403 }
+      );
     }
   }
 
@@ -82,9 +85,9 @@ export async function POST(
     });
 
     return NextResponse.json(result, { status: 200 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return NextResponse.json(
-      { error: error.message || "Failed to confirm draft issue" },
+      { error: error instanceof Error ? error.message : "Failed to confirm draft issue" },
       { status: 400 }
     );
   }

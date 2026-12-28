@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { createHmac } from "node:crypto";
 import { NextRequest } from "next/server";
 import { getTableName } from "drizzle-orm";
 import { POST as handleInboundEmail } from "../src/app/api/webhooks/inbound-email/route";
@@ -39,6 +40,28 @@ describe("Task 179: Inbound Email Webhook (/api/webhooks/inbound-email)", () => 
     isActive: true,
   };
 
+  const originalEnv = { ...process.env };
+  const testSigningKey = Buffer.from("local-resend-signing-key");
+
+  function signedRequest(data: unknown): NextRequest {
+    const payload = JSON.stringify(data);
+    const id = "msg_local_fixture";
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac("sha256", testSigningKey)
+      .update(`${id}.${timestamp}.${payload}`)
+      .digest("base64");
+    return new NextRequest("http://localhost:3000/api/webhooks/inbound-email", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "svix-id": id,
+        "svix-timestamp": timestamp,
+        "svix-signature": `v1,${signature}`,
+      },
+      body: payload,
+    });
+  }
+
   let insertedRecords: any[] = [];
   let userFound: boolean = true;
   let userRole: string = "contributor";
@@ -52,6 +75,11 @@ describe("Task 179: Inbound Email Webhook (/api/webhooks/inbound-email)", () => 
     activeRepoFound = true;
 
     originalFetch = global.fetch;
+    global.fetch = (async () => {
+      throw new Error("Unexpected outbound fetch in webhook test");
+    }) as unknown as typeof fetch;
+    process.env.RESEND_API_KEY = "re_local_fixture";
+    process.env.RESEND_WEBHOOK_SECRET = `whsec_${testSigningKey.toString("base64")}`;
     process.env.LITELLM_PROXY_URL = "http://localhost:4000";
     process.env.LITELLM_MASTER_KEY = "test_key";
 
@@ -113,6 +141,52 @@ describe("Task 179: Inbound Email Webhook (/api/webhooks/inbound-email)", () => 
     for (const mock of spies) mock.mockRestore();
     spies.length = 0;
     global.fetch = originalFetch;
+    process.env = { ...originalEnv };
+  });
+
+  it("rejects an invalid signature before parsing the payload", async () => {
+    const response = await handleInboundEmail(
+      new NextRequest("http://localhost:3000/api/webhooks/inbound-email", {
+        method: "POST",
+        headers: {
+          "svix-id": "msg_local_test",
+          "svix-timestamp": String(Math.floor(Date.now() / 1000)),
+          "svix-signature": "v1,invalid",
+        },
+        body: "{",
+      })
+    );
+    expect(response.status).toBe(401);
+    expect(readDb.select).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unsigned request before sender lookup", async () => {
+    const response = await handleInboundEmail(
+      new NextRequest("http://localhost:3000/api/webhooks/inbound-email", { method: "POST" })
+    );
+    expect(response.status).toBe(401);
+    expect(readDb.select).not.toHaveBeenCalled();
+  });
+
+  it("rejects delivery when the signing secret is unset", async () => {
+    delete process.env.RESEND_WEBHOOK_SECRET;
+    const response = await handleInboundEmail(signedRequest({ type: "email.received" }));
+    expect(response.status).toBe(401);
+    expect(readDb.select).not.toHaveBeenCalled();
+  });
+
+  it("ignores a recipient tag outside the sender's organizations", async () => {
+    const response = await handleInboundEmail(
+      signedRequest({
+        type: "email.received",
+        data: { from: knownUser.email, to: ["intake+another-org@devorbit.io"] },
+      })
+    );
+    expect(await response.json()).toEqual({
+      status: "ignored",
+      reason: "insufficient_permissions",
+    });
+    expect(insertedRecords).toHaveLength(0);
   });
 
   it("The Inbound Email Intake Test: maps sender, extracts context via LLM, and creates pending intake record", async () => {
@@ -149,11 +223,7 @@ describe("Task 179: Inbound Email Webhook (/api/webhooks/inbound-email)", () => 
       },
     };
 
-    const req = new NextRequest("http://localhost:3000/api/webhooks/inbound-email", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(emailPayload),
-    });
+    const req = signedRequest(emailPayload);
 
     const res = await handleInboundEmail(req);
     expect(res.status).toBe(201);
@@ -190,11 +260,7 @@ describe("Task 179: Inbound Email Webhook (/api/webhooks/inbound-email)", () => 
       },
     };
 
-    const req = new NextRequest("http://localhost:3000/api/webhooks/inbound-email", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(emailPayload),
-    });
+    const req = signedRequest(emailPayload);
 
     const res = await handleInboundEmail(req);
     expect(res.status).toBe(200);
@@ -216,11 +282,7 @@ describe("Task 179: Inbound Email Webhook (/api/webhooks/inbound-email)", () => 
       text: "Viewing user trying to create intake",
     };
 
-    const req = new NextRequest("http://localhost:3000/api/webhooks/inbound-email", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(emailPayload),
-    });
+    const req = signedRequest(emailPayload);
 
     const res = await handleInboundEmail(req);
     expect(res.status).toBe(200);
@@ -260,11 +322,7 @@ describe("Task 179: Inbound Email Webhook (/api/webhooks/inbound-email)", () => 
       text: "Just checking",
     };
 
-    const req = new NextRequest("http://localhost:3000/api/webhooks/inbound-email", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(emailPayload),
-    });
+    const req = signedRequest(emailPayload);
 
     const res = await handleInboundEmail(req);
     expect(res.status).toBe(201);
@@ -275,11 +333,7 @@ describe("Task 179: Inbound Email Webhook (/api/webhooks/inbound-email)", () => 
   });
 
   it("Malformed Payload: returns 400 for empty or invalid sender", async () => {
-    const req = new NextRequest("http://localhost:3000/api/webhooks/inbound-email", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: "Missing sender" }),
-    });
+    const req = signedRequest({ text: "Missing sender" });
 
     const res = await handleInboundEmail(req);
     expect(res.status).toBe(400);
@@ -345,12 +399,7 @@ describe("Task 179: Inbound Email Webhook (/api/webhooks/inbound-email)", () => 
       text: "same message delivered twice",
       email_id: "msg_dup_999",
     };
-    const makeReq = () =>
-      new NextRequest("http://localhost:3000/api/webhooks/inbound-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(emailPayload),
-      });
+    const makeReq = () => signedRequest(emailPayload);
 
     const res = await handleInboundEmail(makeReq());
     expect(res.status).toBe(200);
@@ -384,15 +433,11 @@ describe("Task 179: Inbound Email Webhook (/api/webhooks/inbound-email)", () => 
 
     let lastStatus = 0;
     for (let i = 0; i < 21; i++) {
-      const req = new NextRequest("http://localhost:3000/api/webhooks/inbound-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          from: "flood-probe@company.com",
-          to: ["intake@devorbit.io"],
-          subject: `Flood ${i}`,
-          text: "bulk send",
-        }),
+      const req = signedRequest({
+        from: "flood-probe@company.com",
+        to: ["intake@devorbit.io"],
+        subject: `Flood ${i}`,
+        text: "bulk send",
       });
       const res = await handleInboundEmail(req);
       lastStatus = res.status;

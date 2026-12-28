@@ -252,6 +252,9 @@ export async function confirmDraftIssue(
       .from(intakeRecords)
       .where(eq(intakeRecords.id, intakeRecordId))
       .limit(1);
+    if (!found) {
+      throw new Error("Intake record not found");
+    }
     record = found;
   }
 
@@ -270,10 +273,14 @@ export async function confirmDraftIssue(
   }
 
   // 1. Fetch Repository and Organization
-  const [repo] = await readDb.select().from(repos).where(eq(repos.id, targetRepoId)).limit(1);
+  const [repo] = await readDb
+    .select()
+    .from(repos)
+    .where(and(eq(repos.id, targetRepoId), record ? eq(repos.orgId, record.orgId) : undefined))
+    .limit(1);
 
   if (!repo) {
-    throw new Error(`Repository not found: "${targetRepoId}"`);
+    throw new Error("Repository not found or does not belong to the intake organization");
   }
 
   const [org] = await readDb

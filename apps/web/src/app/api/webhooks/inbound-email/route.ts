@@ -1,10 +1,29 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { Resend } from "resend";
+import { z } from "zod";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, readDb, users, orgs, orgMemberships, repos, intakeRecords } from "@/db";
 import { hasRequiredRole } from "@/lib/rbac";
 import { extractIntakeContext } from "@/lib/intake/extractor";
 
 export const dynamic = "force-dynamic";
+
+const inboundEmailSchema = z.object({
+  from: z.string().optional(),
+  sender: z.string().optional(),
+  to: z.union([z.string(), z.array(z.string())]).optional(),
+  subject: z.string().optional(),
+  text: z.string().optional(),
+  html: z.string().optional(),
+  email_id: z.string().optional(),
+  message_id: z.string().optional(),
+  id: z.string().optional(),
+});
+
+const inboundEventSchema = inboundEmailSchema.extend({
+  type: z.string().optional(),
+  data: inboundEmailSchema.optional(),
+});
 
 // Flood guard: per-sender cap (ponytail: in-memory, Redis if multi-instance).
 const INTAKE_RATE_LIMIT = 20;
@@ -50,20 +69,37 @@ export function extractEmailAddress(rawFrom: unknown): string | null {
  * 6. Strictly stops short of creating any GitHub issues or branches.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
-  let body: Record<string, any>;
+  const webhookSecret = process.env.RESEND_WEBHOOK_SECRET?.trim();
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const id = req.headers.get("svix-id");
+  const timestamp = req.headers.get("svix-timestamp");
+  const signature = req.headers.get("svix-signature");
 
-  try {
-    const rawText = await req.text();
-    if (!rawText.trim()) {
-      return NextResponse.json({ error: "Empty request payload" }, { status: 400 });
-    }
-    body = JSON.parse(rawText);
-  } catch {
-    return NextResponse.json({ error: "Malformed JSON payload" }, { status: 400 });
+  if (!webhookSecret || !apiKey || !id || !timestamp || !signature) {
+    return NextResponse.json({ error: "Unauthorized webhook" }, { status: 401 });
   }
 
-  // Resend inbound payloads can be wrapped under data or top-level
-  const emailData = body.data && typeof body.data === "object" ? body.data : body;
+  let payload: unknown;
+  try {
+    payload = new Resend(apiKey).webhooks.verify({
+      payload: await req.text(),
+      headers: { id, timestamp, signature },
+      webhookSecret,
+    });
+  } catch {
+    return NextResponse.json({ error: "Unauthorized webhook" }, { status: 401 });
+  }
+
+  const parsedEvent = inboundEventSchema.safeParse(payload);
+  if (!parsedEvent.success) {
+    return NextResponse.json({ error: "Invalid inbound email payload" }, { status: 400 });
+  }
+
+  const body = parsedEvent.data;
+  if (body.type && body.type !== "email.received") {
+    return NextResponse.json({ status: "ignored" });
+  }
+  const emailData = body.data ?? body;
 
   const rawFrom = emailData.from || emailData.sender || body.from;
   const senderEmail = extractEmailAddress(rawFrom);
@@ -95,7 +131,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       githubUsername: users.githubUsername,
     })
     .from(users)
-    .where(and(eq(sql`lower(${users.email})`, senderEmail), isNull(users.deletedAt)))
+    .where(
+      and(
+        eq(sql`lower(${users.email})`, senderEmail),
+        eq(users.emailVerified, true),
+        isNull(users.deletedAt)
+      )
+    )
     .limit(1);
 
   if (!user) {
@@ -139,11 +181,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   // Check if "to" recipient contains an org slug tag (e.g. intake+slug@devorbit.io)
   const rawTo = emailData.to || body.to;
   const toList = Array.isArray(rawTo) ? rawTo : [String(rawTo || "")];
-  let targetOrg = eligibleMemberships[0];
+  let taggedRecipient = false;
+  let targetOrg: (typeof eligibleMemberships)[number] | undefined;
 
   for (const recipient of toList) {
     const slugMatch = String(recipient).match(/intake[+_]([a-zA-Z0-9_-]+)@/);
     if (slugMatch && slugMatch[1]) {
+      taggedRecipient = true;
       const matched = eligibleMemberships.find(
         (m) => m.orgSlug.toLowerCase() === slugMatch[1].toLowerCase()
       );
@@ -154,7 +198,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
   }
 
-  const targetOrgId = targetOrg.orgId;
+  if (taggedRecipient && !targetOrg) {
+    return NextResponse.json({ status: "ignored", reason: "insufficient_permissions" });
+  }
+  const targetOrgId = (targetOrg ?? eligibleMemberships[0]).orgId;
 
   // 3b. Dedup: Resend may retry the same message; skip repeat intake.
   if (sourceMessageId) {
@@ -164,6 +211,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       .where(
         and(
           eq(intakeRecords.orgId, targetOrgId),
+          eq(intakeRecords.userId, user.id),
           eq(intakeRecords.sourceMessageId, String(sourceMessageId))
         )
       )
