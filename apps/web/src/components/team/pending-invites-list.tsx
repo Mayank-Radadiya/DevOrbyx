@@ -12,6 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toastManager } from "@/components/ui/toast";
@@ -121,7 +122,7 @@ export function PendingInvitesList({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {canManage && (
         <div className="flex items-center justify-end">
           <InviteMemberDialog
@@ -132,29 +133,38 @@ export function PendingInvitesList({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Email</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead>Expires</TableHead>
-              {canManage && <TableHead className="text-right">Actions</TableHead>}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {invites.length === 0 ? (
+      {invites.length === 0 ? (
+        <EmptyState
+          heading="h3"
+          title="No pending invitations."
+          description="Email invitations appear here until they are accepted or revoked."
+          data-testid="no-pending-invites"
+          className="rounded-[var(--radius-panel)] border border-border bg-surface"
+        />
+      ) : (
+        <div className="rounded-[var(--radius-panel)] border border-border bg-background">
+          <Table
+            aria-label="Pending invitations"
+            className="min-w-[34rem]"
+            render={
+              <div
+                role="region"
+                aria-label="Invitation list"
+                tabIndex={0}
+                className="rounded-[var(--radius-panel)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              />
+            }
+          >
+            <TableHeader className="bg-surface">
               <TableRow>
-                <TableCell
-                  colSpan={canManage ? 4 : 3}
-                  className="text-muted-foreground h-20 text-center text-sm"
-                  data-testid="no-pending-invites"
-                >
-                  No pending invitations.
-                </TableCell>
+                <TableHead>Email</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Expires</TableHead>
+                {canManage && <TableHead className="text-right">Actions</TableHead>}
               </TableRow>
-            ) : (
-              invites.map((invite) => {
+            </TableHeader>
+            <TableBody>
+              {invites.map((invite) => {
                 const expiryLabel = invite.isExpired ? null : formatExpiry(invite.expiresAt);
                 const expired = expiryLabel === null;
 
@@ -163,20 +173,21 @@ export function PendingInvitesList({
                     key={invite.id}
                     data-testid="pending-invite-row"
                     data-invite-email={invite.email}
-                    className={expired ? "opacity-60" : undefined}
                   >
-                    <TableCell className="font-medium">{invite.email}</TableCell>
+                    <TableCell className="max-w-64 whitespace-normal wrap-anywhere font-medium">
+                      {invite.email}
+                    </TableCell>
                     <TableCell>
                       <RoleBadge role={invite.role} />
                     </TableCell>
                     <TableCell>
                       {expired ? (
-                        <Badge variant="destructive" size="sm" data-testid="expired-badge">
+                        <Badge variant="warning" size="sm" data-testid="expired-badge">
                           Expired
                         </Badge>
                       ) : (
-                        <span className="text-muted-foreground inline-flex items-center gap-1.5 text-sm">
-                          <Clock className="size-3.5" />
+                        <span className="text-muted-foreground inline-flex items-center gap-1.5 text-sm tabular-nums">
+                          <Clock aria-hidden="true" className="size-3.5" />
                           {expiryLabel}
                         </span>
                       )}
@@ -212,11 +223,11 @@ export function PendingInvitesList({
                     )}
                   </TableRow>
                 );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </div>
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
     </div>
   );
 }

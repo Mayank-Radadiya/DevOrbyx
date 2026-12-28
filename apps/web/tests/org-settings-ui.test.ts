@@ -1,7 +1,7 @@
 import { describe, expect, it, spyOn, afterEach } from "bun:test";
 import * as navigation from "next/navigation";
 import * as React from "react";
-import { renderToString } from "react-dom/server";
+import { renderToReadableStream, renderToString } from "react-dom/server";
 import { updateMemberRoleSchema, type MemberWithUser } from "../src/lib/validations/org";
 import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
@@ -158,6 +158,71 @@ describe("Task 40: Org Settings & Members Management UI", () => {
       expect(metadata.title).toBe("Settings & Members | acme-corp | DevOrbyx");
     });
 
+    it("streams settings details under one heading and keeps all settings destinations", async () => {
+      activeSpies.push(
+        spyOn(authApi, "getSession").mockResolvedValue({
+          user: { id: testUserId, email: "user@example.com" },
+          session: { id: "sess_1", userId: testUserId },
+        }),
+        spyOn(navigation, "useRouter").mockReturnValue({
+          push: () => {},
+          refresh: () => {},
+        } as unknown as ReturnType<typeof navigation.useRouter>)
+      );
+      let calls = 0;
+      activeSpies.push(
+        spyOn(dbMock, "select").mockImplementation(() => {
+          calls++;
+          const rows =
+            calls === 1
+              ? [
+                  {
+                    id: testOrgId,
+                    slug: "acme-corp",
+                    name: "Acme Corp",
+                    githubInstallationId: null,
+                  },
+                ]
+              : calls === 2
+                ? [{ role: "maintainer" }]
+                : [];
+          const chain = {
+            from: () => chain,
+            innerJoin: () => chain,
+            where: () => chain,
+            limit: async () => rows,
+            then: (resolve: (value: unknown[]) => void) => Promise.resolve(rows).then(resolve),
+          };
+          return chain;
+        })
+      );
+      const page = await OrgSettingsPage({ params: Promise.resolve({ slug: "acme-corp" }) });
+      expect(renderToString(page)).toContain("Loading members and integrations");
+      const stream = await renderToReadableStream(page);
+      await stream.allReady;
+      const html = await new Response(stream).text();
+      expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+      expect(html).not.toMatch(/<main[ >]/);
+      expect(html).toContain("No active members");
+      expect(html).toContain("Invite Member");
+      expect(html).toContain("GitHub Integration");
+      expect(html).toContain("Slack Integration");
+      for (const path of [
+        "github",
+        "guardrails",
+        "audit-logs",
+        "audit",
+        "security",
+        "security/rules",
+        "webhooks",
+        "scim",
+        "audit-streaming",
+        "data",
+      ]) {
+        expect(html).toContain(`href="/dashboard/acme-corp/settings/${path}"`);
+      }
+    });
+
     it("redirects unauthenticated callers to /sign-in with callbackUrl", async () => {
       const authSpy = spyOn(authApi, "getSession").mockResolvedValue(null);
       activeSpies.push(authSpy);
@@ -261,6 +326,31 @@ describe("Task 40: Org Settings & Members Management UI", () => {
       expect(html).toContain("owner@example.com");
       expect(html).toContain("maintainer@example.com");
       expect(html).toContain("dev@example.com");
+      expect(html).toContain('aria-label="Search members by username or email"');
+      expect(html).toContain('aria-label="Member roster"');
+      expect(html).toMatch(/tabindex="0"/i);
+      expect(html).toContain("overflow-x-auto");
+      expect(html).toContain("tabular-nums");
+    });
+
+    it("offers an empty roster message while keeping the invite action available", () => {
+      activeSpies.push(
+        spyOn(navigation, "useRouter").mockReturnValue({
+          push: () => {},
+          refresh: () => {},
+        } as unknown as ReturnType<typeof navigation.useRouter>)
+      );
+      const html = renderToString(
+        React.createElement(MembersTable, {
+          orgId: testOrgId,
+          orgSlug: "acme-corp",
+          currentUserId: testUserId,
+          currentUserRole: "owner",
+          initialMembers: [],
+        })
+      );
+      expect(html).toContain("No active members");
+      expect(html).toContain('data-testid="invite-member-button"');
     });
 
     it("The Last Owner UI Test: disables role select and remove button for sole owner", () => {
