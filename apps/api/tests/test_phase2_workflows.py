@@ -272,7 +272,8 @@ async def test_rebase_workflow_completes_and_echoes_run_id():
 
 
 @pytest.mark.asyncio
-async def test_negotiation_fetch_diff_then_publish_review():
+@pytest.mark.usefixtures("internal_service_credential")
+async def test_negotiation_fetch_diff_then_publish_review() -> None:
     """PR review comment flow: fetch sanitized diff -> publish review commit via API."""
     diff_text = (
         "diff --git a/src/auth.ts b/src/auth.ts\n"
