@@ -5,6 +5,8 @@
 
 export type ServiceStatus = "operational" | "degraded" | "maintenance";
 
+export const SERVICE_STATUS_SOURCE_LABEL = "Manual baseline";
+
 export const STATUS_LABELS: Record<ServiceStatus, string> = {
   operational: "Operational",
   degraded: "Degraded Performance",

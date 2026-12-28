@@ -2,9 +2,11 @@
 
 import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import {
   db,
   dependencyVulnerabilities,
+  dependencyVulnerabilityStatusZodSchema,
   orgMemberships,
   orgs,
   repos,
@@ -13,10 +15,19 @@ import {
 } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
+import { orgSlugSchema } from "@/lib/validations/org";
+
+const updateVulnerabilityStatusSchema = z.object({
+  vulnerabilityId: z.string().uuid(),
+  newStatus: dependencyVulnerabilityStatusZodSchema,
+  orgSlug: orgSlugSchema,
+  repoId: z.string().uuid(),
+});
 
 export interface UpdateVulnerabilityStatusResult {
   ok: boolean;
   error?: string;
+  fieldErrors?: Partial<Record<keyof z.infer<typeof updateVulnerabilityStatusSchema>, string[]>>;
 }
 
 /**
@@ -29,6 +40,20 @@ export async function updateVulnerabilityStatus(
   orgSlug: string,
   repoId: string
 ): Promise<UpdateVulnerabilityStatusResult> {
+  const parsed = updateVulnerabilityStatusSchema.safeParse({
+    vulnerabilityId,
+    newStatus,
+    orgSlug,
+    repoId,
+  });
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "Invalid vulnerability update.",
+      fieldErrors: parsed.error.flatten().fieldErrors,
+    };
+  }
+
   const session = await getServerSession();
   if (!session?.user?.id) {
     return { ok: false, error: "Unauthorized: Please sign in." };

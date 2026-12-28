@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import * as navigation from "next/navigation";
+import * as cache from "next/cache";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { auth } from "../src/lib/auth";
@@ -13,16 +14,16 @@ import {
   VulnerabilityTable,
 } from "../src/components/dependencies/vulnerability-table";
 import { updateVulnerabilityStatus } from "../src/app/dashboard/[slug]/repos/[repoId]/dependencies/actions";
-import type { DependencyVulnerability } from "../src/db";
+import { dependencyVulnerabilities, type DependencyVulnerability } from "../src/db";
 
 // bun spyOn mutates the shared module namespace; restore so mocks do not
 // leak into other test files during a full-suite run.
-const spies: any[] = [];
-const trackedSpyOn: typeof spyOn = ((obj: any, key: string) => {
+const spies: Array<{ mockRestore: () => void }> = [];
+function trackedSpyOn<T extends object, K extends keyof T>(obj: T, key: K) {
   const mock = spyOn(obj, key);
   spies.push(mock);
   return mock;
-}) as typeof spyOn;
+}
 
 afterEach(() => {
   for (const mock of spies) mock.mockRestore();
@@ -38,7 +39,7 @@ type MockDbChain = {
   from: (table?: unknown) => MockDbChain;
   leftJoin: (table?: unknown, condition?: unknown) => MockDbChain;
   where: (condition?: unknown) => MockDbChain;
-  orderBy: (order?: unknown) => any;
+  orderBy: (order?: unknown) => Promise<unknown[]>;
   limit: (n: number) => Promise<unknown[]>;
 };
 
@@ -49,8 +50,8 @@ const dbMock = db as unknown as MockDbClient;
 
 const testUserId = "u1111111-1111-1111-1111-111111111111";
 const testOrgId = "o1111111-1111-1111-1111-111111111111";
-const testRepoId = "r1111111-1111-1111-1111-111111111111";
-const testVulnId = "v1111111-1111-1111-1111-111111111111";
+const testRepoId = "a1111111-1111-4111-8111-111111111111";
+const testVulnId = "b1111111-1111-4111-8111-111111111111";
 
 const mockVulnerabilities: DependencyVulnerability[] = [
   {
@@ -238,7 +239,7 @@ describe("Task 131: Software Composition Analysis (SCA) Dashboard & Actions", ()
             from: () => chain,
             leftJoin: () => chain,
             where: () => chain,
-            orderBy: async () => [{ id: testOrgId, name: "Acme Corp", slug: "acme-corp" }] as any,
+            orderBy: async () => [{ id: testOrgId, name: "Acme Corp", slug: "acme-corp" }],
             limit: async () => [{ id: testOrgId, name: "Acme Corp", slug: "acme-corp" }],
           };
           return chain;
@@ -248,7 +249,7 @@ describe("Task 131: Software Composition Analysis (SCA) Dashboard & Actions", ()
             from: () => chain,
             leftJoin: () => chain,
             where: () => chain,
-            orderBy: async () => [{ role: "maintainer" }] as any,
+            orderBy: async () => [{ role: "maintainer" }],
             limit: async () => [{ role: "maintainer" }],
           };
           return chain;
@@ -258,7 +259,7 @@ describe("Task 131: Software Composition Analysis (SCA) Dashboard & Actions", ()
             from: () => chain,
             leftJoin: () => chain,
             where: () => chain,
-            orderBy: async () => [{ id: testRepoId, fullName: "acme/api", isActive: true }] as any,
+            orderBy: async () => [{ id: testRepoId, fullName: "acme/api", isActive: true }],
             limit: async () => [{ id: testRepoId, fullName: "acme/api", isActive: true }],
           };
           return chain;
@@ -268,7 +269,7 @@ describe("Task 131: Software Composition Analysis (SCA) Dashboard & Actions", ()
             from: () => chain,
             leftJoin: () => chain,
             where: () => chain,
-            orderBy: async () => mockVulnerabilities as any,
+            orderBy: async () => mockVulnerabilities,
             limit: async () => mockVulnerabilities,
           };
           return chain;
@@ -290,6 +291,75 @@ describe("Task 131: Software Composition Analysis (SCA) Dashboard & Actions", ()
   });
 
   describe("Server Action: updateVulnerabilityStatus", () => {
+    it.each([
+      ["vulnerabilityId", "invalid-id", "ignored", "acme-corp", testRepoId],
+      ["repoId", testVulnId, "ignored", "acme-corp", "invalid-id"],
+      ["orgSlug", testVulnId, "ignored", "acme/corp", testRepoId],
+      ["orgSlug", testVulnId, "ignored", " Acme-Corp ", testRepoId],
+      ["newStatus", testVulnId, "invalid-status", "acme-corp", testRepoId],
+    ] as const)(
+      "rejects invalid %s before any database access",
+      async (field, id, status, slug, repo) => {
+        trackedSpyOn(authApi, "getSession").mockResolvedValue({ user: { id: testUserId } });
+        const select = trackedSpyOn(dbMock, "select").mockImplementation(() => {
+          throw new Error("Invalid input reached a database query");
+        });
+        const update = trackedSpyOn(db, "update").mockImplementation(() => {
+          throw new Error("Invalid input reached a database write");
+        });
+
+        const result = await updateVulnerabilityStatus(
+          id,
+          status as DependencyVulnerability["status"],
+          slug,
+          repo
+        );
+
+        expect(result).toMatchObject({
+          ok: false,
+          error: "Invalid vulnerability update.",
+          fieldErrors: { [field]: [expect.any(String)] },
+        });
+        expect(select).not.toHaveBeenCalled();
+        expect(update).not.toHaveBeenCalled();
+      }
+    );
+
+    it("lets a contributor update a vulnerability in their repository", async () => {
+      trackedSpyOn(authApi, "getSession").mockResolvedValue({ user: { id: testUserId } });
+      const select = trackedSpyOn(dbMock, "select");
+      const rows = (result: unknown[]) =>
+        ({
+          from: () => ({ where: () => ({ limit: async () => result }) }),
+        }) as unknown as MockDbChain;
+      select
+        .mockReturnValueOnce(rows([{ id: testOrgId }]))
+        .mockReturnValueOnce(rows([{ role: "contributor" }]))
+        .mockReturnValueOnce(rows([{ id: testRepoId }]));
+
+      const set = trackedSpyOn(
+        {
+          set: (_data: { status: string; updatedAt: Date }) => ({
+            where: () => ({ returning: async () => [{ id: testVulnId }] }),
+          }),
+        },
+        "set"
+      );
+      const update = trackedSpyOn(db, "update").mockReturnValue({ set } as unknown as ReturnType<
+        typeof db.update
+      >);
+      const revalidate = trackedSpyOn(cache, "revalidatePath").mockImplementation(() => {});
+
+      expect(
+        await updateVulnerabilityStatus(testVulnId, "ignored", "acme-corp", testRepoId)
+      ).toEqual({ ok: true });
+      expect(update).toHaveBeenCalledWith(dependencyVulnerabilities);
+      expect(set).toHaveBeenCalledWith({ status: "ignored", updatedAt: expect.any(Date) });
+      expect(revalidate).toHaveBeenCalledWith(
+        `/dashboard/acme-corp/repos/${testRepoId}/dependencies`
+      );
+    });
+
     it("conceals organizations outside the caller’s memberships", async () => {
       trackedSpyOn(authApi, "getSession").mockResolvedValue({ user: { id: testUserId } });
       const select = trackedSpyOn(dbMock, "select");

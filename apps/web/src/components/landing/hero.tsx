@@ -208,7 +208,7 @@ export function Hero() {
             <Button
               size="lg"
               variant="outline"
-              render={<Link href="/developers" />}
+              render={<Link href="/developers/api" />}
               className="group/play rounded-full border-white/10 bg-white/8 px-6 text-[14px] font-medium text-white shadow-none backdrop-blur-sm hover:border-white/20 hover:bg-white/14 hover:text-white focus-visible:ring-2 focus-visible:ring-amber-200 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d0b0f] focus-visible:outline-none"
             >
               Watch the governance loop

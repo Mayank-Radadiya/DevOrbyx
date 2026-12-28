@@ -54,6 +54,8 @@ describe("Task 90: System status page", () => {
   it("renders operational indicators and success banner when maintenance is off", async () => {
     const html = await renderWithDbFlag(false);
     expect(html).toContain("All systems operational");
+    expect(html).toContain("Manual baseline");
+    expect(html).not.toContain("healthy and responding normally");
     expect(html).toContain("AI Chat");
     expect(html).toContain("GitHub Integration");
     expect(html).toContain("Billing");
@@ -64,6 +66,7 @@ describe("Task 90: System status page", () => {
   it("renders the maintenance banner when the flag is on", async () => {
     const html = await renderWithDbFlag(true);
     expect(html).toContain("Scheduled maintenance in progress");
+    expect(html).toContain("Manual baseline");
     expect(html).toContain(STATUS_LABELS.maintenance);
   });
 });
