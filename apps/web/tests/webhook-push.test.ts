@@ -9,6 +9,9 @@ import {
 import * as pushModule from "../src/lib/webhooks/push";
 import * as temporalModule from "../src/lib/temporal";
 import { processWebhookAsync } from "../src/lib/webhook-router";
+import { mockUnavailableTemporal } from "./setup/unavailable-temporal";
+
+mockUnavailableTemporal();
 
 describe("Task 50: GitHub Push Webhook Handler & File Extraction Pipeline", () => {
   const mockRepoId = "c1111111-1111-1111-1111-111111111111";

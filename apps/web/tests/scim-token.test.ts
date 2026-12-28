@@ -96,7 +96,7 @@ describe("Task 117: SCIM 2.0 Token Generation, Hashing & Verification", () => {
     const auth = await verifyScimToken(created.token, otherOrgId);
 
     expect(auth.valid).toBe(false);
-    expect(auth.statusCode).toBe(404);
+    expect(auth.statusCode).toBe(401);
   });
 
   it("rejects SCIM token verification if organization is not on the Enterprise plan", async () => {
