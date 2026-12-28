@@ -1,7 +1,9 @@
-# Blockers
+# Blockers & owner decisions
 
-Items requiring owner input or rotation:
+Items still awaiting owner confirmation (Phase 3 work proceeds on unblocked tasks):
 
-1. **Confirm synthetic prod secrets in `infra/scripts/init-vault.sh` and `infra/scripts/sync-production-secrets.sh`:** Both committed scripts contain hardcoded "live-looking" placeholder values (`STRIPE_SECRET_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `GITHUB_APP_PRIVATE_KEY`, `SLACK_SIGNING_SECRET`, `S3_SECRET_ACCESS_KEY`, `AUTH_SECRET`, `JWT_SECRET`, `ENCRYPTION_KEY`, etc.). They look synthetic (`StrictVerificationKey98765`, `devorbit10LaunchSafeRsaKey`, sequential hex), but please confirm none are real and none were ever seeded into production Vault. We should replace them with required env vars / placeholders in a P0 PR.
-2. **Baseline CI failure on `main`:** `bun install --frozen-lockfile` fails because `bun.lock` is out of sync with `package.json` (run `52283419711`). Will be captured in the Phase 0 CI baseline PR and fixed as P0 in Phase 3 after plan approval.
-3. **Uncommitted `devorbyx-agent-kit/` folder:** Left untracked at repo root after copying its files to their proper locations. Confirm if it can be deleted.
+1. **Secrets in `infra/scripts/init-vault.sh` & `sync-production-secrets.sh`:** Owner response kept placeholder text (`[all fake and never used in production / real ones are rotated]`). Proceeding with `P0-09` to remove all hardcoded literals and make scripts require env vars (exit non-zero if missing); please confirm explicitly if any real key still needs rotation.
+2. **Vercel plan for `vercel.json` crons (`P1-10`):** Owner response kept `[Hobby / Pro]`. Please confirm Hobby vs Pro before we pick cron cadence (Hobby restricts crons to once per day; Pro allows frequent schedules). `CRON_SECRET` will be required regardless.
+3. **Vercel preview failure text on PR #51:** Owner response kept `[paste it]`. Paste the build error log if you want us to investigate Vercel-specific build issues alongside `P0-10`.
+4. **Live CI / integration secrets:** Once `P0-01` unlocks all separate CI jobs, let us know if any GitHub Actions secrets are needed for E2E/integration tests.
+5. **Phase 6 (new features):** Revisit with owner after Phase 5 completes.
