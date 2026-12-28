@@ -2,23 +2,24 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const ACTIVITY_SKELETON_ROWS = 6;
 
-/**
- * Task 86 — placeholder stack for the Activity Dashboard (Task 82).
- * Each row mimics an Activity Card: icon/avatar circle, title bar,
- * full-width summary bar.
- */
+/** Mirrors the activity list while the route or feed loads. */
 export function ActivitySkeleton({ rows = ACTIVITY_SKELETON_ROWS }: { rows?: number }) {
   return (
-    <div className="space-y-4" aria-busy="true" aria-label="Loading activity">
-      {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="flex items-start gap-3">
-          <Skeleton className="size-10 shrink-0 rounded-full" />
-          <div className="flex-1 space-y-2 pt-1">
-            <Skeleton className="h-4 w-1/3" />
-            <Skeleton className="h-3 w-full" />
+    <div role="status" aria-label="Loading activity">
+      <div
+        aria-hidden="true"
+        className="divide-y divide-border rounded-xl border border-border bg-background"
+      >
+        {Array.from({ length: rows }).map((_, i) => (
+          <div key={i} className="flex min-h-28 items-start gap-3 px-4 py-4 sm:min-h-24">
+            <Skeleton className="size-9 shrink-0 rounded-full motion-reduce:animate-none" />
+            <div className="min-w-0 flex-1 space-y-2 pt-1">
+              <Skeleton className="h-4 w-1/2 max-w-48 motion-reduce:animate-none" />
+              <Skeleton className="h-4 w-full max-w-md motion-reduce:animate-none" />
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   );
 }
