@@ -61,16 +61,9 @@ describe("POST /api/user/privacy/export (GDPR Data Export Trigger)", () => {
   });
 
   it("triggers DataExportWorkflow and returns 202 Accepted with workflowId", async () => {
-    let capturedOptions: any = null;
-    const startWorkflowSpy = spyOn(temporalModule, "startDataExportWorkflow").mockImplementation(
-      async (options) => {
-        capturedOptions = options;
-        return {
-          workflowId: `data-export-${options.userId}-mock123`,
-          result: async () => ({ status: "completed" }),
-        } as any;
-      }
-    );
+    const startWorkflowSpy = spyOn(temporalModule, "startDataExportWorkflow").mockResolvedValue({
+      workflowId: `data-export-${testUserId}-mock123`,
+    } as Awaited<ReturnType<typeof temporalModule.startDataExportWorkflow>>);
 
     try {
       const req = new NextRequest("http://localhost:3000/api/user/privacy/export", {
@@ -84,15 +77,15 @@ describe("POST /api/user/privacy/export (GDPR Data Export Trigger)", () => {
       expect(data.workflowId).toBe(`data-export-${testUserId}-mock123`);
       expect(data.message).toContain("processing");
 
-      expect(capturedOptions).not.toBeNull();
-      expect(capturedOptions.userId).toBe(testUserId);
-      expect(capturedOptions.email).toBe("export-user@devorbit.com");
+      expect(startWorkflowSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: testUserId, email: "export-user@devorbit.com" })
+      );
     } finally {
       startWorkflowSpy.mockRestore();
     }
   });
 
-  it("returns 500 when Temporal workflow initialization fails", async () => {
+  it("returns a safe 500 response when Temporal workflow initialization fails", async () => {
     const startWorkflowSpy = spyOn(temporalModule, "startDataExportWorkflow").mockRejectedValueOnce(
       new Error("Temporal server connection timeout")
     );
@@ -105,8 +98,9 @@ describe("POST /api/user/privacy/export (GDPR Data Export Trigger)", () => {
 
       expect(res.status).toBe(500);
       const data = await res.json();
-      expect(data.error).toContain("Failed to initiate data export workflow");
-      expect(data.details).toContain("Temporal server connection timeout");
+      expect(data).toEqual({
+        error: "Failed to initiate data export workflow. Please retry later.",
+      });
     } finally {
       startWorkflowSpy.mockRestore();
     }

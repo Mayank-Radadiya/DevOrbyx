@@ -110,6 +110,68 @@ async def test_aggregate_user_data_activity_user_not_found():
             await aggregate_user_data_activity({"user_id": TEST_USER_ID})
 
 
+@pytest.mark.parametrize(
+    ("source", "required_clauses"),
+    [
+        (
+            "SELECT om.id, om.org_id",
+            ("om.user_id = $1 AND o.deleted_at IS NULL",),
+        ),
+        (
+            "FROM audit_logs",
+            (
+                "a.actor_id = $1 AND EXISTS",
+                "om.org_id = a.org_id AND om.user_id = $1 AND o.deleted_at IS NULL",
+            ),
+        ),
+        (
+            "FROM chat_sessions",
+            (
+                "s.user_id = $1 AND EXISTS",
+                "JOIN repos r ON r.id = s.repo_id",
+                "om.org_id = r.org_id AND om.user_id = $1 AND o.deleted_at IS NULL",
+            ),
+        ),
+        (
+            "FROM user_feedback",
+            (
+                "f.user_id = $1 AND (f.org_id IS NULL OR EXISTS",
+                "om.org_id = f.org_id AND om.user_id = $1 AND o.deleted_at IS NULL",
+            ),
+        ),
+        (
+            "FROM notifications",
+            (
+                "n.user_id = $1 AND (n.org_id IS NULL OR EXISTS",
+                "om.org_id = n.org_id AND om.user_id = $1 AND o.deleted_at IS NULL",
+            ),
+        ),
+    ],
+    ids=["memberships", "audit-metadata", "repository-chats", "feedback", "notifications"],
+)
+@pytest.mark.asyncio
+async def test_export_queries_require_current_org_membership(
+    source: str, required_clauses: tuple[str, ...]
+) -> None:
+    """Assert the database query authorizes each org-scoped record before exporting it."""
+    user_id = uuid.UUID(TEST_USER_ID)
+    conn = MagicMock()
+    conn.fetchrow = AsyncMock(side_effect=[{"id": user_id, "email": TEST_EMAIL}, None])
+    conn.fetch = AsyncMock(return_value=[])
+
+    pool = _mock_pool(conn)
+    with patch("app.activities.data_export.get_db_pool", new=AsyncMock(return_value=pool)):
+        await aggregate_user_data_activity({"user_id": TEST_USER_ID})
+
+    [(query, bound_user_id)] = [
+        call.args for call in conn.fetch.await_args_list if source in call.args[0]
+    ]
+    assert bound_user_id == user_id
+    normalized_query = " ".join(query.split())
+    for clause in required_clauses:
+        assert clause in normalized_query
+
+
 @pytest.mark.asyncio
 async def test_aggregate_user_data_activity_success():
     """Aggregates all user metadata across tables into compliant JSON-serializable payload."""

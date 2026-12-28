@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from asyncpg import Connection
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
@@ -252,12 +253,53 @@ async def purge_org_data_activity(payload: dict[str, Any]) -> dict[str, Any]:
     return {"status": "success", "org_id": org_id, "deleted": deleted}
 
 
+async def _delete_user_rows(conn: Connection, user_id: str) -> None:
+    await conn.execute("DELETE FROM org_memberships WHERE user_id = $1", user_id)
+    status = await conn.execute("DELETE FROM users WHERE id = $1", user_id)
+    if int(status.split()[-1]) == 0:
+        raise ApplicationError(f"User {user_id} not found")
+
+
+async def _purge_user_preserving_organizations(conn: Connection, user_id: str) -> None:
+    async with conn.transaction():
+        # Serialize departures from co-owned orgs before checking for a remaining owner.
+        await conn.fetch(
+            """SELECT o.id FROM orgs o
+               JOIN org_memberships m ON m.org_id = o.id
+               WHERE m.user_id = $1 AND m.role = 'owner' AND o.deleted_at IS NULL
+               ORDER BY o.id FOR UPDATE OF o""",
+            user_id,
+        )
+        sole_organizations = await conn.fetch(
+            """SELECT m.org_id FROM org_memberships m
+               JOIN orgs o ON o.id = m.org_id
+               WHERE m.user_id = $1 AND m.role = 'owner' AND o.deleted_at IS NULL
+               AND NOT EXISTS (
+                   SELECT 1 FROM org_memberships co
+                   JOIN users u ON co.user_id = u.id
+                   WHERE co.org_id = m.org_id AND co.role = 'owner'
+                   AND co.user_id <> m.user_id AND u.deleted_at IS NULL
+               )""",
+            user_id,
+        )
+        if sole_organizations:
+            raise ApplicationError("Cannot purge account while it is an active org's sole owner")
+
+        await _delete_user_rows(conn, user_id)
+
+
 @activity.defn(name="purge_user_data_activity")
 async def purge_user_data_activity(payload: dict[str, Any]) -> dict[str, Any]:
-    """Purges a user: sole-owned orgs cascade-purged, other memberships dropped."""
+    """Purges a user, with organization preservation for self-service requests."""
     user_id = payload["user_id"]
     pool = await get_db_pool()
 
+    if payload.get("preserve_organizations") is True:
+        async with pool.acquire() as conn:
+            await _purge_user_preserving_organizations(conn, user_id)
+        return {"status": "success", "user_id": user_id, "purged_orgs": []}
+
+    # Previously queued workflows retain their original behavior.
     async with pool.acquire() as conn:
         sole_rows = await conn.fetch(
             """SELECT m.org_id AS org_id FROM org_memberships m
@@ -276,10 +318,7 @@ async def purge_user_data_activity(payload: dict[str, Any]) -> dict[str, Any]:
 
     try:
         async with pool.acquire() as conn:
-            await conn.execute("DELETE FROM org_memberships WHERE user_id = $1", user_id)
-            status = await conn.execute("DELETE FROM users WHERE id = $1", user_id)
-            if int(status.split()[-1]) == 0:
-                raise ApplicationError(f"User {user_id} not found")
+            await _delete_user_rows(conn, user_id)
     except ApplicationError:
         raise
     except Exception as db_err:

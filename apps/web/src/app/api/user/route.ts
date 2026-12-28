@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { db, sessions, users } from "@/db";
+import { checkAccountDeletionOwnership } from "@/lib/account-deletion";
 import { withAuth } from "@/lib/auth";
 import { logAuditAction } from "@/lib/audit-logger";
 import { startUserPurgeWorkflow } from "@/lib/temporal";
@@ -18,6 +19,9 @@ export const dynamic = "force-dynamic";
  */
 export const DELETE = withAuth(async (_req: NextRequest, { user }) => {
   try {
+    const ownership = await checkAccountDeletionOwnership(user.id);
+    if (ownership.rejection) return ownership.rejection;
+
     const [deleted] = await db
       .update(users)
       .set({ deletedAt: new Date(), updatedAt: new Date() })
@@ -60,11 +64,10 @@ export const DELETE = withAuth(async (_req: NextRequest, { user }) => {
       { status: 202 }
     );
   } catch (error: unknown) {
-    const err = error as { message?: string };
+    console.error("[User Delete API] Failed to delete account:", error);
     return NextResponse.json(
       {
         error: "Failed to delete account",
-        details: err?.message || "Internal database error",
       },
       { status: 500 }
     );

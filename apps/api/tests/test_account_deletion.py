@@ -142,3 +142,29 @@ async def test_purge_user_cascades_sole_owned_orgs():
     assert purge_mock.await_args.args[0]["org_id"] == sole_org
     executed_sql = [c.args[0] for c in conn.execute.await_args_list]
     assert any("FROM users" in s for s in executed_sql)
+
+
+@pytest.mark.asyncio
+async def test_self_service_purge_refuses_when_ownership_changed_after_request():
+    """The worker must preserve an active org that would lose its only owner."""
+    from app.activities import retention_activities as ra
+
+    user_id = str(uuid.uuid4())
+    org_id = str(uuid.uuid4())
+    conn = MagicMock()
+    conn.transaction.return_value = AsyncMock()
+    conn.fetch = AsyncMock(return_value=[{"org_id": org_id}])
+    conn.execute = AsyncMock(return_value="DELETE 1")
+
+    with (
+        patch(
+            "app.activities.retention_activities.get_db_pool",
+            new=AsyncMock(return_value=_mock_pool(conn)),
+        ),
+        patch.object(ra, "purge_org_data_activity", new=AsyncMock()) as purge_org,
+        pytest.raises(ApplicationError, match="sole owner"),
+    ):
+        await ra.purge_user_data_activity({"user_id": user_id, "preserve_organizations": True})
+
+    purge_org.assert_not_awaited()
+    conn.execute.assert_not_awaited()
