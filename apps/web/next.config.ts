@@ -1,33 +1,10 @@
 import type { NextConfig } from "next";
 import path from "path";
 import { withSentryConfig } from "@sentry/nextjs";
+import { assertNonProductionDatabaseIsolation } from "@devorbyx/db/nonprod-db-guard";
 
-// Catch mismatched Vercel preview credentials before Next.js can prerender pages.
-if (process.env.VERCEL_ENV === "preview") {
-  const previewHost = process.env.PREVIEW_DATABASE_HOST;
-  if (!previewHost || !/^[a-z0-9.-]+(?::\d+)?$/i.test(previewHost)) {
-    throw new Error("Preview database requires PREVIEW_DATABASE_HOST to name the isolated host.");
-  }
-
-  if (process.env.PROD_DATABASE_URL) {
-    throw new Error("Preview database environment must exclude PROD_DATABASE_URL.");
-  }
-
-  for (const key of ["DATABASE_URL", "DATABASE_READ_URL", "DATABASE_POOLED_URL"] as const) {
-    const value = process.env[key];
-    if (!value && key !== "DATABASE_URL") continue;
-    const url = value && URL.canParse(value) ? new URL(value) : null;
-    if (
-      !url ||
-      !["postgres:", "postgresql:"].includes(url.protocol) ||
-      url.host !== previewHost ||
-      url.searchParams.has("host") ||
-      url.searchParams.has("hostaddr")
-    ) {
-      throw new Error(`Preview database ${key} must point to PREVIEW_DATABASE_HOST.`);
-    }
-  }
-}
+// Reject unsafe Vercel database targets before Next.js can prerender pages.
+assertNonProductionDatabaseIsolation(process.env);
 
 /**
  * Task 110 & Task 121 — HTTP security headers, Content Security Policy, and Sentry monitoring.
