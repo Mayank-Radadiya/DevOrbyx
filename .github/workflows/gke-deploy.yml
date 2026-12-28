@@ -157,17 +157,11 @@ jobs:
           WEB_IMAGE="$registry/devorbit-web:$GITHUB_SHA"
           WORKER_IMAGE="$registry/temporal-worker:$GITHUB_SHA"
 
-          # Update k8s/kustomization.yaml image tags
-          sed -i "s|newTag: latest|newTag: ${{ github.sha }}|g" k8s/kustomization.yaml || true
-
-          # Also update deployment manifests directly for kubectl apply -f k8s/
           sed -i "s|image: .*/devorbit-web:.*|image: $WEB_IMAGE|g" k8s/web-deployment.yaml
           sed -i "s|image: .*/temporal-worker:.*|image: $WORKER_IMAGE|g" k8s/worker-deployment.yaml
-          sed -i "s|image: .*/devorbit-web:.*|image: $WEB_IMAGE|g" k8s/deployments/web-deployment.yaml
-          sed -i "s|image: .*/temporal-worker:.*|image: $WORKER_IMAGE|g" k8s/deployments/worker-deployment.yaml
 
       # Apply updated Kubernetes manifests
-      - name: Apply Kubernetes Manifests (kubectl apply -f k8s/)
+      - name: Apply Kubernetes Manifests
         run: |
           kubectl apply -f k8s/namespace.yaml
           kubectl apply -f k8s/configmap.yaml
