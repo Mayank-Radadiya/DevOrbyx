@@ -1,6 +1,6 @@
 # State
 
-- **Current phase:** Phase 5 implementation (P2-01–P2-15) is complete. P2-16 is deferred to the [manual pre-release verification](ROLLOUT_CHECKLIST.md#manual-pre-release-verification). Phase 6 awaits the owner’s decision. Phase 7 P3-02 is complete.
+- **Current phase:** Phase 5 implementation (P2-01–P2-15) is complete. P2-16 is deferred to the [manual pre-release verification](ROLLOUT_CHECKLIST.md#manual-pre-release-verification). Phase 6 awaits the owner’s decision. Phase 7 P3-01 CSP and rate-limit hardening and the static RLS audit are complete, with live enforcement still open. P3-02 is complete and P3-03 is [draft-ready](RELEASE_REPORT.md).
 - **Phase 4 code checkpoint:** `v2.0.0` at `d39ed6dfc4c39cd9178fe3ddf91c6a635d616fd6`.
 - **Phase 3 Orca run:** `run_6d30dd0cb7ed`
 - **Last updated:** 2026-12-29
@@ -39,7 +39,7 @@
 - Confirm Vercel Git auto-deploy is disabled in the relevant projects and verify isolated DB credentials and host settings on a manual preview.
 - Inventory and rotate any real credentials corresponding to the historical values removed by PRs #68 and #71.
 - Complete the [rollout checklist](ROLLOUT_CHECKLIST.md), including database migration and ownership checks, shared Redis and service credentials, IdP and GitHub App checks, coordinated web/SSE rollout, E2B rollout, worker readiness, and preview and Temporal schedule verification.
-- **Held for Phase 7:** The owner must confirm the target container registry before reconciling GHCR publishing in `.github/workflows/deploy.yml` with the Kubernetes Artifact Registry images. Update `ci_gate`, which filters for `--event push`, to consume successful manual CI evidence for the release commit. See the [release follow-ups](PLAN.md#phase-4-release-follow-ups).
+- **Held for owner decision:** The owner must confirm the target container registry before reconciling GHCR publishing in `.github/workflows/deploy.yml` with the Kubernetes Artifact Registry images. Update `ci_gate`, which filters for `--event push`, to consume successful manual CI evidence for the release commit. See the [release follow-ups](PLAN.md#phase-4-release-follow-ups).
 - Reserve the live Postgres/Redis checks and three-browser Playwright run for the [manual pre-release verification](ROLLOUT_CHECKLIST.md#manual-pre-release-verification). Remaining owner confirmations are listed in [Blockers](BLOCKERS.md).
 
 ## Phase 4 merge evidence
@@ -70,7 +70,7 @@ The owner moved the merge gate to [$0 local verification](PLAN.md#0-local-verifi
 
 ## Phase 5 merge evidence
 
-All 23 Phase 5 PRs (#90–#112) were squash-merged into `v2.0.0` through `2b4f01b63517586436bba9883a23e1ddf9a0cf3a`. The [Phase 5 local gate evidence](PLAN.md#phase-5-local-gate-evidence) lists every PR, merge SHA and focused test result.
+All 23 Phase 5 PRs (#90–#112) were squash-merged into `v2.0.0` through `2b4f01b63517586436bba9883a23e1ddf9a0cf3a`. The [Phase 5 local gate evidence](PLAN.md#phase-5-local-gate-evidence) lists every PR, merge SHA and focused test result. PR [#114](https://github.com/Mayank-Radadiya/DevOrbyx/pull/114) (`f0d4a2f123c830b413db4d5a34160b78f7b0209d`) recorded the Phase 5 closeout and release gate.
 
 - Transactional email now fails closed in production when `RESEND_API_KEY` is missing. The code follow-up was resolved in PR [#96](https://github.com/Mayank-Radadiya/DevOrbyx/pull/96) (`cd4c8f8b`). Live staging configuration and signed-reply verification remain [rollout prerequisites](ROLLOUT_CHECKLIST.md#inbound-email).
 - Shared marketing navigation accessibility shipped in PR [#98](https://github.com/Mayank-Radadiya/DevOrbyx/pull/98). The four dashboard regression fixes shipped in PR [#110](https://github.com/Mayank-Radadiya/DevOrbyx/pull/110). The remaining data, GitHub and guardrail settings redesigns shipped in PR [#112](https://github.com/Mayank-Radadiya/DevOrbyx/pull/112).
@@ -85,4 +85,9 @@ All 23 Phase 5 PRs (#90–#112) were squash-merged into `v2.0.0` through `2b4f01
 
 ## Phase 7 progress
 
-P3-02 completed in PR [#113](https://github.com/Mayank-Radadiya/DevOrbyx/pull/113) (`71dc8f40`). It removed `packages/database/drizzle.config.ts` and the four duplicate web and worker deployment and service YAML files under `k8s/deployments/` and `k8s/services/`. The GKE workflow now uses the canonical files under `k8s/`. The local gate passed 70 tests, including coverage for retained Artifact Registry references and worker HTTP probes. The `deploy.yml` registry and `ci_gate` changes remain held for owner confirmation.
+P3-02 completed in PR [#113](https://github.com/Mayank-Radadiya/DevOrbyx/pull/113) (`71dc8f40138460d60e0dacc5f158a3e221914a9a`). It removed `packages/database/drizzle.config.ts` and the four duplicate web and worker deployment and service YAML files under `k8s/deployments/` and `k8s/services/`. The GKE workflow now uses the canonical files under `k8s/`. The local gate passed 70 tests, including coverage for retained Artifact Registry references and worker HTTP probes. The `deploy.yml` registry and `ci_gate` changes remain held for owner confirmation.
+
+P3-01 CSP and rate-limit hardening and the static RLS audit merged in PR [#115](https://github.com/Mayank-Radadiya/DevOrbyx/pull/115) (`015dab9d6c1b3e6d715704f69e24511f09a9301b`). The Astra 6.3 high-effort review audited 151 files and 201 exports with zero files declined. The recorded local gate passed 398 web and 49 DB tests (447 total), with zero lint errors or warnings.
+
+- **Open high-priority RLS finding.** The static audit and [coverage regression test](../../packages/db/tests/rls-coverage.test.ts) inventory 59 physical Drizzle tables. Of 49 tenant or mixed-scope tables, 19 have RLS and policies that all include `OR current_app_org_id() IS NULL`, allowing unscoped access. The other 30 lack both RLS and a policy. Of those, 17 have direct `org_id` scope, 11 scope through `repos`, and two scope through `chat_sessions` or `webhooks`. The remaining 10 tables are platform or identity tables. Enforcement DDL is deferred pending [live role, ownership and bootstrap verification](ROLLOUT_CHECKLIST.md#p3-01-live-security-verification).
+- **Open forward migration gap.** `compliance_logs` exists in the Drizzle schema and snapshots. The forward SQL migrations have no statement to create it.
