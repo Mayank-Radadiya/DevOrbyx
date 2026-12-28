@@ -182,6 +182,22 @@ describe("Organization run handlers", () => {
     ).toBe(403);
   });
 
+  test.each(["viewer", "contributor"] as const)("retry-tests rejects a %s", async (role) => {
+    signedIn = true;
+    membership = { orgId, role };
+    status = "test_failed";
+    expect((await call(retry, "POST", routePath("retry-tests"))).status).toBe(403);
+    expect(signal).not.toHaveBeenCalled();
+  });
+
+  test.each(["maintainer", "owner"] as const)("retry-tests allows the %s role", async (role) => {
+    signedIn = true;
+    membership = { orgId, role };
+    status = "test_failed";
+    expect((await call(retry, "POST", routePath("retry-tests"))).status).toBe(200);
+    expect(signal).toHaveBeenCalledWith(runId, "retry_tests", userId);
+  });
+
   test("resuming a run with a budget cap change requires an owner", async () => {
     signedIn = true;
     membership = { orgId, role: "maintainer" };
