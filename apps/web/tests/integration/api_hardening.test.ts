@@ -275,6 +275,18 @@ describe("Phase 1b hardening: plan concurrency + rate limiting", () => {
 describe("Phase 1b hardening: takeover preservation E2E", () => {
   useEmptyIpAllowlist(testOrgId);
 
+  let originalInternalSecret: string | undefined;
+
+  beforeEach(() => {
+    originalInternalSecret = process.env.INTERNAL_API_SECRET;
+    process.env.INTERNAL_API_SECRET = "phase1b-takeover-test-only";
+  });
+
+  afterEach(() => {
+    if (originalInternalSecret === undefined) delete process.env.INTERNAL_API_SECRET;
+    else process.env.INTERNAL_API_SECRET = originalInternalSecret;
+  });
+
   it("takeover on test_failed run: sandbox torn down, branch preserved, diff-link notification sent", async () => {
     trackSpy(spyOn(authApi, "getSession")).mockResolvedValue({
       user: mockAuthUser,
