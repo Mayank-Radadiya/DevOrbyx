@@ -304,6 +304,7 @@ describe("Task 70: Invitation Acceptance API (POST /api/invites/[token]/accept)"
           ({
             from: () => ({
               where: () => ({
+                for: async () => [mockOrg],
                 limit: async () => {
                   selectCallCount++;
                   if (selectCallCount === 1) {
@@ -325,10 +326,12 @@ describe("Task 70: Invitation Acceptance API (POST /api/invites/[token]/accept)"
           }) as unknown as MockDbChain,
         delete: () =>
           ({
-            where: async () => {
-              deletedToken = testToken;
-              return [];
-            },
+            where: () => ({
+              returning: async () => {
+                deletedToken = testToken;
+                return [{ role: validInvite.role }];
+              },
+            }),
           }) as unknown as MockDbChain,
       };
       return cb(mockTx);
@@ -395,6 +398,7 @@ describe("Task 70: Invitation Acceptance API (POST /api/invites/[token]/accept)"
           ({
             from: () => ({
               where: () => ({
+                for: async () => [mockOrg],
                 limit: async () => {
                   selectCallCount++;
                   if (selectCallCount === 1) {
@@ -413,10 +417,12 @@ describe("Task 70: Invitation Acceptance API (POST /api/invites/[token]/accept)"
           }) as unknown as MockDbChain,
         delete: () =>
           ({
-            where: async () => {
-              deletedToken = testToken;
-              return [];
-            },
+            where: () => ({
+              returning: async () => {
+                deletedToken = testToken;
+                return [{ role: validInvite.role }];
+              },
+            }),
           }) as unknown as MockDbChain,
       };
       return cb(mockTx);
@@ -469,6 +475,7 @@ describe("Task 70: Invitation Acceptance API (POST /api/invites/[token]/accept)"
             ({
               from: () => ({
                 where: () => ({
+                  for: async () => [mockOrg],
                   limit: async () => {
                     selectCallCount++;
                     if (selectCallCount === 1) return inviteRows;
@@ -485,7 +492,9 @@ describe("Task 70: Invitation Acceptance API (POST /api/invites/[token]/accept)"
             }) as unknown as MockDbChain,
           delete: () =>
             ({
-              where: async () => [],
+              where: () => ({
+                returning: async () => [{ role: validInvite.role }],
+              }),
             }) as unknown as MockDbChain,
         };
         return cb(mockTx);

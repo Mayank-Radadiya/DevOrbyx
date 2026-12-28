@@ -29,7 +29,7 @@ export const GET = withRole("viewer", async (_req: NextRequest, { orgId }) => {
         updatedAt: orgs.updatedAt,
       })
       .from(orgs)
-      .where(eq(orgs.id, orgId))
+      .where(and(eq(orgs.id, orgId), isNull(orgs.deletedAt)))
       .limit(1);
 
     if (!org) {
@@ -47,8 +47,7 @@ export const GET = withRole("viewer", async (_req: NextRequest, { orgId }) => {
  * PATCH /api/orgs/[orgId]
  *
  * Updates organization properties such as onboarding completion or name.
- * Setting onboarding_completed is accessible to all members (viewer+).
- * Renaming the organization requires maintainer+ role.
+ * All members can complete onboarding. Other updates require a maintainer or owner.
  */
 export const PATCH = withRole("viewer", async (req: NextRequest, { user, orgId, userRole }) => {
   let body: unknown;
@@ -58,7 +57,7 @@ export const PATCH = withRole("viewer", async (req: NextRequest, { user, orgId, 
     return NextResponse.json({ error: "Invalid JSON request body" }, { status: 400 });
   }
 
-  const parseResult = updateOrgSchema.safeParse(body);
+  const parseResult = updateOrgSchema.strict().safeParse(body);
   if (!parseResult.success) {
     return NextResponse.json(
       {
@@ -71,20 +70,19 @@ export const PATCH = withRole("viewer", async (req: NextRequest, { user, orgId, 
 
   const { name, onboardingCompleted, onboarding_completed } = parseResult.data;
 
-  // If attempting to rename org, enforce maintainer role
-  if (name !== undefined && !hasRequiredRole(userRole, "maintainer")) {
+  const targetOnboarding = onboardingCompleted ?? onboarding_completed;
+  const completingOnboarding =
+    name === undefined &&
+    targetOnboarding === true &&
+    onboardingCompleted !== false &&
+    onboarding_completed !== false;
+
+  if (!completingOnboarding && !hasRequiredRole(userRole, "maintainer")) {
     return NextResponse.json(
-      { error: "Forbidden: Maintainer role required to rename organization" },
+      { error: "Forbidden: Maintainer role required to update organization settings" },
       { status: 403 }
     );
   }
-
-  const targetOnboarding =
-    onboardingCompleted !== undefined
-      ? onboardingCompleted
-      : onboarding_completed !== undefined
-        ? onboarding_completed
-        : undefined;
 
   const updateValues: Partial<typeof orgs.$inferInsert> = {
     updatedAt: new Date(),
@@ -101,7 +99,7 @@ export const PATCH = withRole("viewer", async (req: NextRequest, { user, orgId, 
     const [updatedOrg] = await db
       .update(orgs)
       .set(updateValues)
-      .where(eq(orgs.id, orgId))
+      .where(and(eq(orgs.id, orgId), isNull(orgs.deletedAt)))
       .returning({
         id: orgs.id,
         name: orgs.name,

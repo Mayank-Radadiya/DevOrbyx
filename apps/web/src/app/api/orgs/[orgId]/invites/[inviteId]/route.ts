@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db, orgInvites } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
@@ -28,49 +28,58 @@ async function resolveTargetInviteId(
  *
  * Revokes/removes a pending invitation:
  * - Strictly scoped by both `id == inviteId` AND `org_id == orgId` for tenant isolation.
- * - Prevents cross-organization invitation deletion.
+ * - Only owners can revoke owner invitations.
  */
-export const DELETE = withRole("maintainer", async (_req: NextRequest, { user, orgId, params }) => {
-  const inviteId = await resolveTargetInviteId(params);
-  if (!inviteId) {
-    return NextResponse.json({ error: "Invalid invitation ID format" }, { status: 400 });
-  }
-
-  try {
-    // Hard delete scoped to orgId for strict tenant isolation
-    const [deletedInvite] = await db
-      .delete(orgInvites)
-      .where(and(eq(orgInvites.id, inviteId), eq(orgInvites.orgId, orgId)))
-      .returning({ id: orgInvites.id, email: orgInvites.email, role: orgInvites.role });
-
-    if (!deletedInvite) {
-      return NextResponse.json(
-        { error: "Invitation not found in this organization" },
-        { status: 404 }
-      );
+export const DELETE = withRole(
+  "maintainer",
+  async (_req: NextRequest, { user, orgId, userRole, params }) => {
+    const inviteId = await resolveTargetInviteId(params);
+    if (!inviteId) {
+      return NextResponse.json({ error: "Invalid invitation ID format" }, { status: 400 });
     }
 
-    // Record audit log
-    await logAuditAction({
-      orgId,
-      actorId: user.id,
-      action: "member.invite_revoked",
-      targetType: "invite",
-      targetId: inviteId,
-      metadata: { email: deletedInvite.email, role: deletedInvite.role },
-    });
+    try {
+      // Hard delete scoped to orgId for strict tenant isolation
+      const [deletedInvite] = await db
+        .delete(orgInvites)
+        .where(
+          and(
+            eq(orgInvites.id, inviteId),
+            eq(orgInvites.orgId, orgId),
+            userRole === "owner" ? undefined : ne(orgInvites.role, "owner")
+          )
+        )
+        .returning({ id: orgInvites.id, email: orgInvites.email, role: orgInvites.role });
 
-    return NextResponse.json(
-      {
-        success: true,
-        message: "Invitation revoked successfully",
-      },
-      { status: 200 }
-    );
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to revoke invitation due to an internal error" },
-      { status: 500 }
-    );
+      if (!deletedInvite) {
+        return NextResponse.json(
+          { error: "Invitation not found in this organization" },
+          { status: 404 }
+        );
+      }
+
+      // Record audit log
+      await logAuditAction({
+        orgId,
+        actorId: user.id,
+        action: "member.invite_revoked",
+        targetType: "invite",
+        targetId: inviteId,
+        metadata: { email: deletedInvite.email, role: deletedInvite.role },
+      });
+
+      return NextResponse.json(
+        {
+          success: true,
+          message: "Invitation revoked successfully",
+        },
+        { status: 200 }
+      );
+    } catch {
+      return NextResponse.json(
+        { error: "Failed to revoke invitation due to an internal error" },
+        { status: 500 }
+      );
+    }
   }
-});
+);

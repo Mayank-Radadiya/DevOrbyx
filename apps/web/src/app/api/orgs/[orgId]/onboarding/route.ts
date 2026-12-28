@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db, orgs } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
@@ -20,7 +20,7 @@ export const PATCH = withRole("viewer", async (_req: NextRequest, { user, orgId 
         onboardingCompleted: true,
         updatedAt: new Date(),
       })
-      .where(eq(orgs.id, orgId))
+      .where(and(eq(orgs.id, orgId), isNull(orgs.deletedAt)))
       .returning({
         id: orgs.id,
         name: orgs.name,

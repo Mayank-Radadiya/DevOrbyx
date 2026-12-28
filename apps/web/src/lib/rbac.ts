@@ -1,6 +1,6 @@
-import { db, orgMemberships, type OrgRole } from "@/db";
+import { db, orgMemberships, orgs, type OrgRole } from "@/db";
 import { orgRoleZodSchema } from "@/db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, exists, isNull, sql } from "drizzle-orm";
 import { getCache, invalidateCache, setCache } from "./redis-cache";
 
 export type { OrgRole };
@@ -106,6 +106,10 @@ function isValidMembershipPayload(value: unknown): value is UserMembership[] {
   );
 }
 
+// Keep organization status in the same SQL statement as the membership read.
+const membershipOrgIsActive = exists(sql`select 1 from ${orgs}
+  where ${orgs.id} = ${orgMemberships.orgId} and ${isNull(orgs.deletedAt)}`);
+
 /**
  * Fetches all of a user's active organization memberships, serving repeat
  * reads from Redis with a 5-minute TTL. Rows whose role fails the canonical
@@ -125,7 +129,7 @@ export async function getUserMemberships(userId: string): Promise<UserMembership
   const rows = await db
     .select({ orgId: orgMemberships.orgId, role: orgMemberships.role })
     .from(orgMemberships)
-    .where(eq(orgMemberships.userId, userId))
+    .where(and(eq(orgMemberships.userId, userId), membershipOrgIsActive))
     .limit(MEMBERSHIPS_QUERY_LIMIT);
 
   const memberships = rows.flatMap((row) => {
@@ -143,18 +147,29 @@ export async function getUserMemberships(userId: string): Promise<UserMembership
  *
  * @param userId - Database UUID of the user
  * @param orgId - Database UUID of the organization
+ * @param reader - Database or transaction holding the organization lock
  * @returns Promise<OrgRole | null> - The user's active role, or null if no membership exists / invalid input
  */
-export async function getUserOrgRole(userId: string, orgId: string): Promise<OrgRole | null> {
+export async function getUserOrgRole(
+  userId: string,
+  orgId: string,
+  reader: Pick<typeof db, "select"> = db
+): Promise<OrgRole | null> {
   if (!isValidUuid(userId) || !isValidUuid(orgId)) {
     return null;
   }
 
   try {
-    const [membership] = await db
+    const [membership] = await reader
       .select({ orgId: orgMemberships.orgId, role: orgMemberships.role })
       .from(orgMemberships)
-      .where(and(eq(orgMemberships.userId, userId), eq(orgMemberships.orgId, orgId)))
+      .where(
+        and(
+          eq(orgMemberships.userId, userId),
+          eq(orgMemberships.orgId, orgId),
+          membershipOrgIsActive
+        )
+      )
       .limit(1);
 
     if (membership?.orgId !== orgId) return null;

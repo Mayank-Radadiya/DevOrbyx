@@ -1,7 +1,6 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, exists, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "@/db";
-import { ssoConnections } from "@/db";
+import { db, orgs, ssoConnections } from "@/db";
 import { encrypt, decrypt } from "@/lib/encryption";
 import { getAppBaseUrl, getJacksonService, getSsoCallbackUrl, getSsoProduct } from "./jackson";
 
@@ -208,7 +207,9 @@ export async function findActiveConnectionByDomain(
         eq(ssoConnections.orgId, orgId),
         eq(ssoConnections.tenant, domain.toLowerCase()),
         eq(ssoConnections.product, getSsoProduct()),
-        eq(ssoConnections.status, "active")
+        eq(ssoConnections.status, "active"),
+        exists(sql`select 1 from ${orgs} where ${orgs.id} = ${ssoConnections.orgId}
+          and ${isNull(orgs.deletedAt)}`)
       )
     )
     .limit(1);

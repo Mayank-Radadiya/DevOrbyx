@@ -13,7 +13,7 @@ import { POST as ssoInitPost } from "../src/app/api/auth/sso/init/route";
 
 const CONNECTION_ROW = {
   id: "c1111111-1111-1111-1111-111111111111",
-  orgId: "o1111111-1111-1111-1111-111111111111",
+  orgId: "a1111111-1111-1111-1111-111111111111",
   tenant: "acme.com",
   product: "devorbit",
   provider: "saml" as const,
@@ -193,7 +193,11 @@ describe("SSO ACS callback (/api/auth/sso/callback) — The SAML Validation Test
   let selectSpy: ReturnType<typeof spyOn>;
   let insertedRows: Record<string, unknown>[];
 
+  let previousApprovals: string | undefined;
+
   beforeEach(() => {
+    previousApprovals = process.env.SSO_VERIFIED_DOMAINS;
+    process.env.SSO_VERIFIED_DOMAINS = JSON.stringify({ "acme.com": CONNECTION_ROW.orgId });
     insertedRows = [];
     jackSpy = installJacksonMock();
     // Default: acme.com resolves to the active connection (override per-test)
@@ -231,6 +235,11 @@ describe("SSO ACS callback (/api/auth/sso/callback) — The SAML Validation Test
   });
 
   afterEach(() => {
+    if (previousApprovals === undefined) {
+      delete process.env.SSO_VERIFIED_DOMAINS;
+    } else {
+      process.env.SSO_VERIFIED_DOMAINS = previousApprovals;
+    }
     connSpy?.mockRestore();
     jackSpy?.mockRestore();
     sessionSpy?.mockRestore();
@@ -325,6 +334,29 @@ describe("SSO ACS callback (/api/auth/sso/callback) — The SAML Validation Test
     expect(res.cookies.get("better-auth.session_token")).toBeDefined();
     // No JIT inserts: user existed; membership conflict no-op still counts as one insert call
     expect(insertedRows.length).toBeLessThanOrEqual(1);
+  });
+
+  it.each([
+    { emailVerified: false, isSuperAdmin: false },
+    { emailVerified: true, isSuperAdmin: true },
+  ])("rejects existing accounts without a matching verified SSO domain (%j)", async (flags) => {
+    connSpy.mockResolvedValue({ ...CONNECTION_ROW, tenant: "other.com" });
+    selectSpy.mockImplementation((() => ({
+      from: () => ({
+        where: () => ({
+          limit: async () => [{ ...EXISTING_USER, ...flags }],
+        }),
+      }),
+    })) as never);
+
+    const res = await ssoCallbackGet(
+      callbackRequest("http://localhost:3000/api/auth/sso/callback?code=oidc_code&state=st")
+    );
+
+    expect(res.status).toBe(403);
+    expect(res.cookies.get("better-auth.session_token")).toBeUndefined();
+    expect(selectSpy).not.toHaveBeenCalled();
+    expect(insertSpy).not.toHaveBeenCalled();
   });
 
   it("JIT-provisions a new SSO user with synthesized githubId + contributor membership", async () => {

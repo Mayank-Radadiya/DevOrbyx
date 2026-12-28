@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { orgMemberships, users } from "@/db";
-import { extractEmailDomain, findActiveConnectionByDomain } from "@/lib/sso/connections";
+import { db, orgMemberships, users } from "@/db";
+import {
+  extractEmailDomain,
+  findActiveConnectionByDomain,
+  isSsoDomainApprovedForOrg,
+} from "@/lib/sso/connections";
 import {
   getAppBaseUrl,
   getJacksonService,
@@ -95,7 +98,11 @@ async function handleCallback(
     }
 
     const connection = await findActiveConnectionByDomain(domain);
-    if (!connection) {
+    if (
+      !connection ||
+      connection.tenant !== domain ||
+      !isSsoDomainApprovedForOrg(domain, connection.orgId)
+    ) {
       return NextResponse.json({ error: AUTH_REJECTED }, { status: 403 });
     }
 
