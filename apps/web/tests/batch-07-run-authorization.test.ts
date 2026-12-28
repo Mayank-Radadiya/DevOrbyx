@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:
 import type { AnyPgTable } from "drizzle-orm/pg-core";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
+import { jwtVerify } from "jose";
 import { NextRequest } from "next/server";
-import { db, issues, orgMemberships, runs, type OrgRole } from "@/db";
+import { agentEventLogs, db, issues, orgMemberships, runs, type OrgRole } from "@/db";
 import { auth } from "@/lib/auth";
 import { POST as approve } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/approve/route";
 import { POST as cancel } from "@/app/api/orgs/[orgId]/repos/[repoId]/runs/[runId]/cancel/route";
@@ -73,7 +74,33 @@ const ownRun = {
   orgId,
   repoId,
   issueId,
+  triggeredByUserId: userId,
 };
+
+const runRoutes = [
+  ["", "GET", run, {}],
+  ["events", "GET", events, {}],
+  ["events/token", "POST", token, {}],
+  ["plan/edit", "POST", edit, { instruction: "Update the plan" }],
+  ["plan/regenerate", "POST", regenerate, {}],
+  ["approve", "POST", approve, { approved: true, userId }],
+  ["reject", "POST", reject, {}],
+] as const;
+
+function eventRow(
+  scope: { runId: string; orgId: string | null; repoId: string | null },
+  id: string
+) {
+  return {
+    ...scope,
+    id,
+    timestamp: new Date(),
+    eventType: "run_status",
+    summaryText: id,
+    actorId: null,
+    costDelta: 0,
+  };
+}
 
 function fixtureSelect(table: AnyPgTable, filter: SQL) {
   const values = dialect.sqlToQuery(filter).params;
@@ -81,6 +108,19 @@ function fixtureSelect(table: AnyPgTable, filter: SQL) {
   if (table === runs && values.includes(runId)) {
     if (values.some((value) => value === otherOrgId || value === otherRepoId)) return [];
     return [{ ...ownRun, status }];
+  }
+  if (table === agentEventLogs) {
+    return [
+      eventRow({ runId, orgId, repoId }, "correct scope"),
+      eventRow({ runId, orgId: otherOrgId, repoId }, "other org"),
+      eventRow({ runId, orgId, repoId: otherRepoId }, "other repo"),
+      eventRow({ runId, orgId: null, repoId: null }, "missing scope"),
+    ].filter(
+      (row) =>
+        values[0] === row.runId &&
+        (values[1] === undefined || values[1] === row.orgId) &&
+        (values[2] === undefined || values[2] === row.repoId)
+    );
   }
   if (table === issues && values.includes(issueId)) {
     if (values[1] !== undefined && values[1] !== issueRepoId) return [];
@@ -125,7 +165,10 @@ beforeEach(() => {
     signedIn ? { user: { id: userId }, session: { userId } } : null) as typeof auth.api.getSession);
   spyOn(db, "select").mockImplementation((() => ({
     from: (table: AnyPgTable) => {
-      const where = (filter: SQL) => ({ limit: async () => fixtureSelect(table, filter) });
+      const where = (filter: SQL) => {
+        const result = { limit: async () => fixtureSelect(table, filter), orderBy: () => result };
+        return result;
+      };
       return { where, innerJoin: () => ({ where }) };
     },
   })) as unknown as typeof db.select);
@@ -277,5 +320,89 @@ describe("Organization run handlers", () => {
     signedIn = true;
     membership = { orgId, role: "maintainer" };
     expect((await call(rerun, "POST", routePath("rerun"))).status).toBe(201);
+  });
+});
+
+describe("Tracking and run review authorization", () => {
+  for (const [suffix, method, handler, body] of runRoutes) {
+    test(`a requester outside the owning organization cannot access ${suffix || "run detail"}`, async () => {
+      signedIn = true;
+      const response = await call(handler, method, routePath(suffix), undefined, body);
+      expect(response.status).toBe(403);
+      const payload = await response.json();
+      expect(payload).not.toHaveProperty("events");
+      expect(payload).not.toHaveProperty("token");
+      expect(db.select).toHaveBeenCalledTimes(1);
+      expect(signal).not.toHaveBeenCalled();
+    });
+
+    test(`${suffix || "run detail"} binds the run to the authorized org and repo`, async () => {
+      signedIn = true;
+      membership = { orgId: otherOrgId, role: "maintainer" };
+      expect(
+        (await call(handler, method, routePath(suffix), { orgId: otherOrgId, repoId, runId }, body))
+          .status
+      ).toBe(404);
+      membership = { orgId, role: "maintainer" };
+      expect(
+        (
+          await call(
+            handler,
+            method,
+            routePath(suffix),
+            { orgId, repoId: otherRepoId, runId },
+            body
+          )
+        ).status
+      ).toBe(404);
+      expect(signal).not.toHaveBeenCalled();
+    });
+  }
+
+  test.each([
+    ["viewer", "plan/edit", edit, { instruction: "Update the plan" }],
+    ["viewer", "plan/regenerate", regenerate, {}],
+    ["contributor", "approve", approve, { approved: true, userId }],
+    ["contributor", "reject", reject, {}],
+  ] as const)("%s cannot call %s", async (role, suffix, handler, body) => {
+    signedIn = true;
+    membership = { orgId, role };
+    status = "awaiting_approval";
+    expect((await call(handler, "POST", routePath(suffix), undefined, body)).status).toBe(403);
+    expect(signal).not.toHaveBeenCalled();
+  });
+
+  test("viewer backfill returns only events scoped to the owned run, organization, and repository", async () => {
+    signedIn = true;
+    membership = { orgId, role: "viewer" };
+    const response = await call(events, "GET", routePath("events"));
+    expect(response.status).toBe(200);
+    expect((await response.json()).events.map((row: { id: string }) => row.id)).toEqual([
+      "correct scope",
+    ]);
+  });
+
+  test("viewer can mint an HS256 token scoped to the owned run and organization for five minutes", async () => {
+    signedIn = true;
+    membership = { orgId, role: "viewer" };
+    const secret = "unit-test-signing-key";
+    const previous = process.env.SSE_TOKEN_SECRET;
+    process.env.SSE_TOKEN_SECRET = secret;
+    try {
+      const response = await call(token, "POST", routePath("events/token"));
+      expect(response.status).toBe(200);
+      const { payload } = await jwtVerify(
+        (await response.json()).token,
+        new TextEncoder().encode(secret),
+        {
+          algorithms: ["HS256"],
+        }
+      );
+      expect(payload).toMatchObject({ runId, orgId });
+      expect(Number(payload.exp) - Number(payload.iat)).toBe(300);
+    } finally {
+      if (previous === undefined) delete process.env.SSE_TOKEN_SECRET;
+      else process.env.SSE_TOKEN_SECRET = previous;
+    }
   });
 });

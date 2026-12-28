@@ -181,3 +181,33 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
     await expect(prLink).toContainText("PR#42 ↗");
   });
 });
+
+test.describe("Claim tracking outside the owning organization", () => {
+  test.use({ storageState: "tests/e2e/.auth/onboarding.json" });
+
+  test("renders status and PR without loading run review or events", async ({ page }, testInfo) => {
+    const eventsPath = `/api/orgs/${ORG_ID}/repos/${REPO_ID}/runs/${RUN_COMPLETED_ID}/events`;
+    const eventRequests: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path === eventsPath || path === `${eventsPath}/token`) eventRequests.push(path);
+    });
+
+    await page.goto(`/track/${RUN_COMPLETED_ID}`);
+    // The global cookie consent banner is outside the application's main content.
+    const claim = page.getByRole("main").first();
+    await expect(claim.getByRole("heading", { name: "My claim" })).toBeVisible();
+    await expect(claim.getByText("Completed", { exact: true })).toBeVisible();
+    await expect(claim.getByRole("link", { name: "Pull request #42" })).toHaveAttribute(
+      "href",
+      "https://github.com/billing-org/sample-repo/pull/42"
+    );
+    await expect(page.getByText("Context Snapshots")).toHaveCount(0);
+    await expect(claim.getByRole("button")).toHaveCount(0);
+    await testInfo.attach("claim-tracking", {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+    expect(eventRequests).toEqual([]);
+  });
+});

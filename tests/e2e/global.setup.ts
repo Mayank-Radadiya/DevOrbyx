@@ -228,14 +228,14 @@ async function seed(databaseUrl: string, secret: string, legalVersion: string) {
               'I will update session.ts to handle expiry gracefully.'
             )`;
 
-          // 3. Completed run with PR link
+          // 3. Completed run requested by a user outside the owning organization
           await sql`
             INSERT INTO runs (id, repo_id, issue_id, triggered_by_user_id, status, model_name, pr_url, pr_number, total_cost)
             VALUES (
               '33333333-aaaa-bbbb-cccc-333333333333',
               ${repoId},
               ${issueId},
-              ${row.id},
+              (SELECT id FROM users WHERE email = 'e2e-onboard@devorbit.test'),
               'completed',
               'gpt-4o',
               'https://github.com/billing-org/sample-repo/pull/42',

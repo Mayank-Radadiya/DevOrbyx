@@ -12,6 +12,12 @@ const ALLOWED_ORIGIN =
   (process.env.NODE_ENV === "production" ? "https://app.devorbit.io" : "http://localhost:3000");
 
 const HEARTBEAT_MS = 15_000;
+const TOKEN_TTL_SECONDS = 300;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value: unknown): value is string {
+  return typeof value === "string" && UUID_PATTERN.test(value);
+}
 
 const SENTRY_DSN = process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN;
 
@@ -65,6 +71,7 @@ cmd.on("error", (err) => console.error("[sse-relay] redis cmd error:", err.messa
 
 export interface Client {
   runId: string;
+  orgId: string;
   write: (chunk: string) => void;
   close: () => void;
 }
@@ -94,14 +101,31 @@ async function start() {
   sub.on("close", () => console.warn("[sse-relay] redis connection closed"));
 
   sub.on("pmessage", (_pattern, channel, message) => {
-    for (const [client, ch] of clients) {
-      if (ch === channel) {
-        try {
-          client.write(`data: ${message}\n\n`);
-        } catch {
-          // Graceful handling on connection drop
-          client.close();
-        }
+    let frame: unknown;
+    try {
+      frame = JSON.parse(message);
+    } catch {
+      return;
+    }
+
+    // The producer uses run-only Redis channels. Match the row's full scope
+    // against the signed subscription before forwarding it.
+    if (typeof frame !== "object" || !frame || !("run_id" in frame) || !("org_id" in frame)) {
+      return;
+    }
+
+    for (const [client, subscribedChannel] of clients) {
+      if (
+        subscribedChannel !== channel ||
+        frame.run_id !== client.runId ||
+        frame.org_id !== client.orgId
+      ) {
+        continue;
+      }
+      try {
+        client.write(`data: ${JSON.stringify(frame)}\n\n`);
+      } catch {
+        client.close();
       }
     }
   });
@@ -124,11 +148,12 @@ async function checkRedis(timeoutMs: number): Promise<boolean> {
   }
 }
 
+/** Returns the relay error envelope and correlates the response with the request. */
 export function makeErrorResponse(
   status: number,
   code: string,
   message: string,
-  details: any = null,
+  details: unknown = null,
   requestId?: string
 ): Response {
   return Response.json(
@@ -193,10 +218,10 @@ export const server = Bun.serve({
       }
 
       if (url.pathname === "/events") {
-        const runId = url.searchParams.get("runId") || "";
+        const runId = url.searchParams.get("runId")?.toLowerCase();
         const token = url.searchParams.get("token") || "";
 
-        if (!runId || !/^[0-9a-f-]{36}$/i.test(runId)) {
+        if (!isUuid(runId)) {
           return makeErrorResponse(400, "INVALID_RUN_ID", "invalid runId", null, correlationId);
         }
         if (!secretKey) {
@@ -208,11 +233,27 @@ export const server = Bun.serve({
             correlationId
           );
         }
+        let orgId: string;
+        let expiresAt: number;
         try {
-          const { payload } = await jwtVerify(token, secretKey);
-          if (payload.runId !== runId) {
+          const { payload } = await jwtVerify(token, secretKey, {
+            algorithms: ["HS256"],
+            requiredClaims: ["exp", "runId", "orgId"],
+            maxTokenAge: TOKEN_TTL_SECONDS,
+          });
+          if (
+            !isUuid(payload.orgId) ||
+            !isUuid(payload.runId) ||
+            typeof payload.exp !== "number" ||
+            typeof payload.iat !== "number"
+          ) {
+            throw new Error("Invalid relay token scope or lifetime");
+          }
+          if (payload.runId.toLowerCase() !== runId) {
             return makeErrorResponse(403, "FORBIDDEN", "token/run mismatch", null, correlationId);
           }
+          orgId = payload.orgId.toLowerCase();
+          expiresAt = Math.min(payload.exp, payload.iat + TOKEN_TTL_SECONDS) * 1000;
         } catch {
           return makeErrorResponse(
             401,
@@ -224,13 +265,14 @@ export const server = Bun.serve({
         }
 
         const channel = `run:${runId}:events`;
-        let heartbeat: ReturnType<typeof setInterval> | undefined;
+        let closeSubscription: (() => void) | undefined;
 
         const stream = new ReadableStream({
           start(controller) {
             const encoder = new TextEncoder();
             const client: Client = {
               runId,
+              orgId,
               write: (chunk) => {
                 try {
                   controller.enqueue(encoder.encode(chunk));
@@ -240,10 +282,8 @@ export const server = Bun.serve({
                 }
               },
               close: () => {
-                if (heartbeat) {
-                  clearInterval(heartbeat);
-                  heartbeat = undefined;
-                }
+                clearInterval(heartbeat);
+                clearTimeout(expiry);
                 clients.delete(client);
                 try {
                   controller.close();
@@ -252,32 +292,18 @@ export const server = Bun.serve({
                 }
               },
             };
+            closeSubscription = client.close;
             clients.set(client, channel);
-            try {
-              controller.enqueue(
-                encoder.encode(`retry: 3000\n\n: connected ${new Date().toISOString()}\n\n`)
-              );
-            } catch {
-              client.close();
-              return;
-            }
-
-            heartbeat = setInterval(() => {
-              try {
-                client.write(`: heartbeat ${Date.now()}\n\n`);
-              } catch {
-                client.close();
-              }
-            }, HEARTBEAT_MS);
+            const heartbeat = setInterval(
+              () => client.write(`: heartbeat ${Date.now()}\n\n`),
+              HEARTBEAT_MS
+            );
+            // Reconnection requires a fresh membership check at the token endpoint.
+            const expiry = setTimeout(client.close, expiresAt - Date.now());
+            client.write(`retry: 3000\n\n: connected ${new Date().toISOString()}\n\n`);
           },
           cancel() {
-            // Invoked by browser when client drops connection
-            console.log(`[sse-relay] client connection dropped for run ${runId}`);
-            for (const [client, ch] of clients) {
-              if (ch === channel && client.runId === runId) {
-                client.close();
-              }
-            }
+            closeSubscription?.();
           },
         });
 

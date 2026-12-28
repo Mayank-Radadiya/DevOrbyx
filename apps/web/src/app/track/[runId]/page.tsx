@@ -5,7 +5,8 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
 import { db, agentEventLogs, budgetCaps, repos, runs, runSnapshots } from "@/db";
 import { getServerSession } from "@/lib/auth";
-import { getUserOrgRole } from "@/lib/rbac";
+import { getUserOrgRole, isValidUuid } from "@/lib/rbac";
+import { RunStatusBadge } from "@/components/runs/run-status-badge";
 import { Badge } from "@/components/ui/badge";
 import {
   RunReviewView,
@@ -26,77 +27,126 @@ export async function generateMetadata({
   const { runId } = await params;
   return {
     title: `My Claim ${runId.slice(0, 8)} | DevOrbit`,
-    description: "Track your claimed issue: plan review, execution progress, final PR.",
+    description: "Check the status and pull request for your claimed issue.",
   };
 }
 
-/**
- * Tasks 167-168 — Contributor-facing run tracking.
- * Visible to the claimer (triggeredBy) or any member of the owning org.
- * Non-member claimers render as `contributor`: RunReviewView lets them steer
- * the plan (NL edit) but hides approve/reject (maintainer-only, server-enforced).
- */
+/** Renders claim progress for the requester and run review for organization members. */
 export default async function TrackRunPage({ params }: { params: Promise<{ runId: string }> }) {
   const { runId } = await params;
-  const session = await getServerSession();
+  if (!isValidUuid(runId)) {
+    notFound();
+  }
 
+  const session = await getServerSession();
   if (!session?.user?.id) {
     redirect(`/sign-in?callbackUrl=/track/${runId}`);
   }
 
-  const [run] = await db
+  const [tracking] = await db
     .select({
       id: runs.id,
-      orgId: runs.orgId,
       repoId: runs.repoId,
-      status: runs.status,
-      issueId: runs.issueId,
+      repoOrgId: repos.orgId,
       triggeredByUserId: runs.triggeredByUserId,
-      plan: runs.plan,
-      planEditHistory: runs.planEditHistory,
-      rejectionReason: runs.rejectionReason,
-      modelName: runs.modelName,
-      totalCost: runs.totalCost,
-      branchName: runs.branchName,
+      status: runs.status,
       prUrl: runs.prUrl,
       prNumber: runs.prNumber,
-      previewUrl: runs.previewUrl,
-      preflightReview: runs.preflightReview,
     })
     .from(runs)
+    .innerJoin(repos, eq(runs.repoId, repos.id))
     .where(eq(runs.id, runId))
     .limit(1);
 
-  if (!run) {
+  if (!tracking) {
     notFound();
   }
 
-  const [repo] = await db
+  const orgRole = await getUserOrgRole(session.user.id, tracking.repoOrgId);
+  if (!orgRole && tracking.triggeredByUserId !== session.user.id) {
+    notFound();
+  }
+
+  const backLink = (
+    <Link
+      href="/explore"
+      className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+    >
+      <ArrowLeft className="size-4" aria-hidden="true" />
+      <span>Back to explore</span>
+    </Link>
+  );
+
+  // Return before fetching member data or instantiating the live review view.
+  if (!orgRole) {
+    return (
+      <main className="min-h-screen bg-background p-4 sm:p-8">
+        <div className="mx-auto max-w-4xl space-y-6">
+          {backLink}
+          <h1 className="text-2xl font-semibold text-foreground">My claim</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <RunStatusBadge status={tracking.status} />
+            {tracking.prUrl ? (
+              <a
+                href={tracking.prUrl}
+                className="text-sm text-primary underline underline-offset-2"
+              >
+                {tracking.prNumber ? `Pull request #${tracking.prNumber}` : "Open pull request"}
+              </a>
+            ) : (
+              <p className="text-sm text-muted-foreground">No pull request yet.</p>
+            )}
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  const [details] = await db
     .select({
-      id: repos.id,
-      orgId: repos.orgId,
-      fullName: repos.fullName,
-      isSponsored: repos.isSponsored,
-      sponsorOrgId: repos.sponsorOrgId,
+      run: {
+        id: runs.id,
+        status: runs.status,
+        issueId: runs.issueId,
+        plan: runs.plan,
+        planEditHistory: runs.planEditHistory,
+        rejectionReason: runs.rejectionReason,
+        modelName: runs.modelName,
+        totalCost: runs.totalCost,
+        branchName: runs.branchName,
+        prUrl: runs.prUrl,
+        prNumber: runs.prNumber,
+        preflightReview: runs.preflightReview,
+      },
+      repo: {
+        id: repos.id,
+        orgId: repos.orgId,
+        fullName: repos.fullName,
+        isSponsored: repos.isSponsored,
+        sponsorOrgId: repos.sponsorOrgId,
+      },
     })
-    .from(repos)
-    .where(eq(repos.id, run.repoId))
+    .from(runs)
+    .innerJoin(repos, eq(runs.repoId, repos.id))
+    .where(
+      and(
+        eq(runs.id, tracking.id),
+        eq(repos.id, tracking.repoId),
+        eq(repos.orgId, tracking.repoOrgId)
+      )
+    )
     .limit(1);
 
-  if (!repo) {
+  if (!details) {
     notFound();
   }
 
-  const orgRole = await getUserOrgRole(session.user.id, repo.orgId);
-  const isClaimer = run.triggeredByUserId === session.user.id;
-
-  // Fail closed: strangers see the same 404 as a missing run.
-  if (!orgRole && !isClaimer) {
-    notFound();
-  }
-
-  // Claimer without membership tracks as contributor: steer yes, approve no.
-  const viewRole = orgRole ?? "contributor";
+  const { run, repo } = details;
+  const logScope = and(
+    eq(agentEventLogs.runId, run.id),
+    eq(agentEventLogs.orgId, repo.orgId),
+    eq(agentEventLogs.repoId, repo.id)
+  );
 
   const snapshotRows = await db
     .select({
@@ -116,7 +166,7 @@ export default async function TrackRunPage({ params }: { params: Promise<{ runId
   const testEventRows = await db
     .select({ summaryText: agentEventLogs.summaryText })
     .from(agentEventLogs)
-    .where(and(eq(agentEventLogs.runId, run.id), eq(agentEventLogs.eventType, "tests_run")))
+    .where(and(logScope, eq(agentEventLogs.eventType, "tests_run")))
     .orderBy(desc(agentEventLogs.timestamp))
     .limit(8);
 
@@ -184,7 +234,7 @@ export default async function TrackRunPage({ params }: { params: Promise<{ runId
       costDelta: agentEventLogs.costDelta,
     })
     .from(agentEventLogs)
-    .where(eq(agentEventLogs.runId, run.id))
+    .where(logScope)
     .orderBy(asc(agentEventLogs.timestamp))
     .limit(500);
 
@@ -204,13 +254,7 @@ export default async function TrackRunPage({ params }: { params: Promise<{ runId
     <div className="min-h-screen bg-background p-4 sm:p-8">
       <div className="mx-auto max-w-4xl space-y-6">
         <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <Link
-            href="/explore"
-            className="flex items-center gap-1.5 text-muted-foreground text-sm hover:text-foreground transition-colors"
-          >
-            <ArrowLeft className="size-4" />
-            <span>Back to explore</span>
-          </Link>
+          {backLink}
           <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-bold tracking-tight text-foreground">
             <span>My claim</span>
             <Badge variant="secondary" className="font-mono text-xs font-normal">
@@ -231,7 +275,7 @@ export default async function TrackRunPage({ params }: { params: Promise<{ runId
           initialRun={runDetail}
           costEstimate={costEstimate}
           remainingBudget={remainingBudget}
-          userRole={viewRole}
+          userRole={orgRole}
           repoFullName={repo.fullName}
           snapshots={snapshotRows}
           testResults={testResults}
