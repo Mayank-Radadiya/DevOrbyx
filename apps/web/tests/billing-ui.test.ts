@@ -146,6 +146,10 @@ describe("Task 74: Billing & Subscription Management UI", () => {
     const html = await renderPage();
 
     expect(html).toContain("Current Plan");
+    expect(html).toMatch(/data-slot="card-title"[^>]*>Current Plan</);
+    expect(html).toMatch(/data-slot="badge"[^>]*>Free</);
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<main[ >]/);
     expect(html).toContain("Free");
     expect(html).toContain("Only organization owners can manage billing");
     expect(html).not.toContain("Upgrade to Pro");
@@ -261,6 +265,7 @@ describe("Task 74: Billing & Subscription Management UI", () => {
 
     const html = await renderPage();
 
+    expect(html).toContain("No usage recorded this cycle.");
     expect(html).toContain("0 / 1");
     expect(html).toContain("0 / 10");
     expect(html).toContain("0 / 50");

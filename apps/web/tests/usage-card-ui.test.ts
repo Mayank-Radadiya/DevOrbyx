@@ -66,6 +66,16 @@ describe("Task 76: UsageCard rendering", () => {
     expect(html).toContain('data-slot="progress-indicator"');
   });
 
+  it("names finite meters and announces the value and its range", () => {
+    const html = renderCard({ monthlyPrReviews: 8 });
+    const meter = html.match(/<div[^>]*aria-label="AI PR Reviews"[^>]*>/)?.[0] ?? "";
+    expect(meter).toContain('role="progressbar"');
+    expect(meter).toContain('aria-valuemin="0"');
+    expect(meter).toContain('aria-valuemax="100"');
+    expect(meter).toContain('aria-valuenow="80"');
+    expect(meter).toContain('aria-valuetext="8 of 10 used"');
+  });
+
   it("defaults to zero usage without crashing (stale data edge case)", () => {
     const html = renderCard();
     expect(html).toContain("0 / 1");

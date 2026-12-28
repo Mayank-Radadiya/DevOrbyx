@@ -55,7 +55,7 @@ function MetricRow({ label, used, limit }: MetricRowProps) {
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
         <span className="text-muted-foreground">{label}</span>
         <span className="font-medium tabular-nums text-foreground">
           {unlimited ? (
@@ -69,8 +69,8 @@ function MetricRow({ label, used, limit }: MetricRowProps) {
         </span>
       </div>
       {percent !== null ? (
-        <Progress value={percent}>
-          <ProgressTrack>
+        <Progress value={percent} aria-label={label} aria-valuetext={`${used} of ${limit} used`}>
+          <ProgressTrack className="h-2 border border-input bg-background">
             <ProgressIndicator className={usageIndicatorClass(percent)} />
           </ProgressTrack>
         </Progress>
@@ -90,8 +90,10 @@ export interface UsageCardProps {
   monthlyChatQueries: number;
   limits: PlanLimits;
   resetDate: Date;
+  hasUsageRecord?: boolean;
 }
 
+/** Shows metered usage and the existing upgrade action near the free plan limit. */
 export function UsageCard({
   orgId,
   isOwner,
@@ -101,6 +103,7 @@ export function UsageCard({
   monthlyChatQueries,
   limits,
   resetDate,
+  hasUsageRecord = true,
 }: UsageCardProps) {
   const [isUpgrading, setIsUpgrading] = useState(false);
 
@@ -149,12 +152,17 @@ export function UsageCard({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Usage</CardTitle>
+        <CardTitle role="heading" aria-level={2}>
+          Usage
+        </CardTitle>
         <CardDescription>
           Current consumption against your plan limits for this billing cycle.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {!hasUsageRecord && (
+          <p className="text-sm text-muted-foreground">No usage recorded this cycle.</p>
+        )}
         <MetricRow label="Active Repositories" used={activeRepos} limit={limits.maxRepos} />
         <MetricRow label="AI PR Reviews" used={monthlyPrReviews} limit={limits.maxPrReviews} />
         <MetricRow
@@ -164,12 +172,14 @@ export function UsageCard({
         />
       </CardContent>
       <CardFooter className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-        <p className="text-muted-foreground text-xs">Limits will reset on {resetLabel}.</p>
+        <p className="text-muted-foreground text-xs tabular-nums">
+          Limits will reset on {resetLabel}.
+        </p>
         {canUpgrade && (
           <Button onClick={handleUpgrade} disabled={isUpgrading} size="sm">
             {isUpgrading ? (
               <>
-                <Spinner className="size-4" />
+                <Spinner className="size-4 motion-reduce:animate-none" />
                 Redirecting to Stripe...
               </>
             ) : (
