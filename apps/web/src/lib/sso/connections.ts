@@ -1,4 +1,5 @@
 import { and, eq, exists, isNull, sql } from "drizzle-orm";
+import { QueryBuilder } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { db, orgs, ssoConnections } from "@/db";
 import { encrypt, decrypt } from "@/lib/encryption";
@@ -208,8 +209,12 @@ export async function findActiveConnectionByDomain(
         eq(ssoConnections.tenant, domain.toLowerCase()),
         eq(ssoConnections.product, getSsoProduct()),
         eq(ssoConnections.status, "active"),
-        exists(sql`select 1 from ${orgs} where ${orgs.id} = ${ssoConnections.orgId}
-          and ${isNull(orgs.deletedAt)}`)
+        exists(
+          new QueryBuilder()
+            .select({ one: sql`1` })
+            .from(orgs)
+            .where(and(eq(orgs.id, ssoConnections.orgId), isNull(orgs.deletedAt)))
+        )
       )
     )
     .limit(1);

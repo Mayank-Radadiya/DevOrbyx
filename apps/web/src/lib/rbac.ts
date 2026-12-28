@@ -1,6 +1,7 @@
 import { db, orgMemberships, orgs, type OrgRole } from "@/db";
 import { orgRoleZodSchema } from "@/db";
 import { and, eq, exists, isNull, sql } from "drizzle-orm";
+import { QueryBuilder } from "drizzle-orm/pg-core";
 import { getCache, invalidateCache, setCache } from "./redis-cache";
 
 export type { OrgRole };
@@ -107,8 +108,12 @@ function isValidMembershipPayload(value: unknown): value is UserMembership[] {
 }
 
 // Keep organization status in the same SQL statement as the membership read.
-const membershipOrgIsActive = exists(sql`select 1 from ${orgs}
-  where ${orgs.id} = ${orgMemberships.orgId} and ${isNull(orgs.deletedAt)}`);
+const membershipOrgIsActive = exists(
+  new QueryBuilder()
+    .select({ one: sql`1` })
+    .from(orgs)
+    .where(and(eq(orgs.id, orgMemberships.orgId), isNull(orgs.deletedAt)))
+);
 
 /**
  * Fetches all of a user's active organization memberships, serving repeat
