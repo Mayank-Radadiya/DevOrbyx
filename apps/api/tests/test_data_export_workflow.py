@@ -20,6 +20,8 @@ from app.workflows.data_export_workflow import (
     DataExportWorkflowInput,
 )
 
+pytestmark = pytest.mark.usefixtures("internal_service_credential")
+
 TEST_USER_ID = str(uuid.uuid4())
 TEST_EMAIL = "developer@devorbit.com"
 

@@ -4,6 +4,8 @@
  * Read results are cached in-process for 300s to keep the LLM hot path cheap.
  */
 
+import { getInternalApiSecret } from "./internal-auth";
+
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 
 export type ByokProvider = "anthropic" | "openai";
@@ -13,13 +15,6 @@ const CACHE_TTL_MS = 300_000;
 type CacheEntry = { value: string | null; expiresAt: number };
 
 const cache = new Map<string, CacheEntry>();
-
-function internalHeaders(): HeadersInit {
-  return {
-    "x-internal-secret":
-      process.env.INTERNAL_API_SECRET || "devorbyx_dev_internal_api_secret_32chars_long!!",
-  };
-}
 
 export function clearByokCache(orgId?: string) {
   if (!orgId) {
@@ -33,13 +28,16 @@ export function clearByokCache(orgId?: string) {
 
 /** Returns the tenant's provider key, or null when not configured. */
 export async function getByokKey(orgId: string, provider: ByokProvider): Promise<string | null> {
+  const secret = getInternalApiSecret();
+  if (!secret) return null;
+
   const cacheKey = `${orgId}:${provider}`;
   const hit = cache.get(cacheKey);
   if (hit && hit.expiresAt > Date.now()) return hit.value;
 
   try {
     const res = await fetch(`${API_BASE}/api/internal/byok/${orgId}/${provider}`, {
-      headers: internalHeaders(),
+      headers: { "X-Internal-Secret": secret },
       cache: "no-store",
     });
     if (!res.ok) {
@@ -61,10 +59,13 @@ export async function putByokKey(
   provider: ByokProvider,
   apiKey: string
 ): Promise<boolean> {
+  const secret = getInternalApiSecret();
+  if (!secret) return false;
+
   try {
     const res = await fetch(`${API_BASE}/api/internal/byok/${orgId}/${provider}`, {
       method: "PUT",
-      headers: { ...internalHeaders(), "Content-Type": "application/json" },
+      headers: { "X-Internal-Secret": secret, "Content-Type": "application/json" },
       body: JSON.stringify({ api_key: apiKey }),
     });
     if (res.ok) clearByokCache(orgId);
@@ -76,10 +77,13 @@ export async function putByokKey(
 
 /** Removes a tenant key from Vault through the API server. */
 export async function deleteByokKey(orgId: string, provider: ByokProvider): Promise<boolean> {
+  const secret = getInternalApiSecret();
+  if (!secret) return false;
+
   try {
     const res = await fetch(`${API_BASE}/api/internal/byok/${orgId}/${provider}`, {
       method: "DELETE",
-      headers: internalHeaders(),
+      headers: { "X-Internal-Secret": secret },
     });
     if (res.ok) clearByokCache(orgId);
     return res.ok;

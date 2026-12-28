@@ -369,7 +369,7 @@ async def publish_pr_review_activity(
 
     endpoint = f"{web_base_url}/api/internal/github/pulls/review"
     headers = {
-        "X-Internal-Secret": settings.INTERNAL_API_SECRET,
+        "X-Internal-Secret": settings.require_internal_api_secret(),
         "Content-Type": "application/json",
     }
     payload = {

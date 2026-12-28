@@ -37,6 +37,8 @@ from app.workflows.issue_triage import (
     start_issue_triage,
 )
 
+pytestmark = pytest.mark.usefixtures("internal_service_credential")
+
 # =============================================================================
 # 1. Pydantic Schema & Serialization Tests
 # =============================================================================

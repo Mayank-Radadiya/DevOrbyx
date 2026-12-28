@@ -221,11 +221,12 @@ async def create_pr_activity(
     }
 
     try:
+        internal_secret = settings.require_internal_api_secret()
         async with httpx.AsyncClient(timeout=30) as client:
             res = await client.post(
                 f"{base_url}/api/internal/repos/{repo_id}/create-pr",
                 json=payload,
-                headers={"X-Internal-Secret": settings.INTERNAL_API_SECRET},
+                headers={"X-Internal-Secret": internal_secret},
             )
             data = res.json() if res.status_code != 204 else {}
     except Exception as exc:  # noqa: BLE001 - PR failure must not kill the run

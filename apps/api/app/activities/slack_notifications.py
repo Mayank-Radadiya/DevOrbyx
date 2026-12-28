@@ -41,7 +41,7 @@ async def send_slack_gate_notification_activity(payload: dict[str, Any]) -> dict
     ).rstrip("/")
     endpoint = f"{web_base_url}/api/internal/slack/dispatch"
     headers = {
-        "X-Internal-Secret": settings.INTERNAL_API_SECRET,
+        "X-Internal-Secret": settings.require_internal_api_secret(),
         "Content-Type": "application/json",
     }
 

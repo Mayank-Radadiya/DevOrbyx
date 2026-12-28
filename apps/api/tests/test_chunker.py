@@ -1,7 +1,8 @@
+from pathlib import Path
+
 import httpx
 import pytest
 
-from app.core.config import settings
 from app.ingestion.chunker import (
     TreeSitterChunker,
     chunk_file,
@@ -11,9 +12,6 @@ from app.ingestion.chunker import (
     should_skip_file,
 )
 from app.main import app
-
-AUTH_HEADER = {"X-Internal-Secret": settings.INTERNAL_API_SECRET}
-
 
 # -----------------------------------------------------------------------------
 # 1. The Parser Test (Definition of Done Requirement)
@@ -379,7 +377,7 @@ async def test_chunk_endpoint_auth_invalid_header():
 
 
 @pytest.mark.asyncio
-async def test_chunk_endpoint_success(tmp_path):
+async def test_chunk_endpoint_success(tmp_path: Path, internal_auth_header: dict[str, str]) -> None:
     """Verify POST /api/internal/chunk returns structured chunks and scan metrics."""
     test_dir = tmp_path / "sample_codebase"
     test_dir.mkdir()
@@ -392,7 +390,7 @@ async def test_chunk_endpoint_success(tmp_path):
     ) as client:
         res = await client.post(
             "/api/internal/chunk",
-            headers=AUTH_HEADER,
+            headers=internal_auth_header,
             json={"directory_path": str(test_dir.resolve())},
         )
 
@@ -406,14 +404,14 @@ async def test_chunk_endpoint_success(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_chunk_endpoint_nonexistent_directory():
+async def test_chunk_endpoint_nonexistent_directory(internal_auth_header: dict[str, str]) -> None:
     """Verify POST /api/internal/chunk returns 404 when directory does not exist."""
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
         res = await client.post(
             "/api/internal/chunk",
-            headers=AUTH_HEADER,
+            headers=internal_auth_header,
             json={"directory_path": "/tmp/nonexistent_dir_99999_xyz"},
         )
         assert res.status_code == 404

@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import { getServerEnv } from "./env";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH_BYTES = 12; // Standard 96-bit IV recommended for GCM
@@ -9,12 +8,9 @@ const IV_LENGTH_BYTES = 12; // Standard 96-bit IV recommended for GCM
  * from the master ENCRYPTION_KEY environment variable.
  */
 export function getDerivedKey(customKey?: string): Buffer {
-  let keyString: string;
-  try {
-    keyString =
-      customKey || getServerEnv().ENCRYPTION_KEY || "devorbyx_dev_aes_key_32chars_secure!!";
-  } catch {
-    keyString = customKey || process.env.ENCRYPTION_KEY || "devorbyx_dev_aes_key_32chars_secure!!";
+  const keyString = customKey || process.env.ENCRYPTION_KEY;
+  if (!keyString?.trim()) {
+    throw new Error("ENCRYPTION_KEY is not configured");
   }
 
   return crypto.createHash("sha256").update(keyString, "utf8").digest();

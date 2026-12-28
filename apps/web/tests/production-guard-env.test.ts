@@ -36,6 +36,39 @@ describe("Task 185: Production Guard & Environment Validation (/apps/web/env.ts)
     (process.env as Record<string, string | undefined>).NODE_ENV = val;
   }
 
+  it("never supplies an internal secret for development", () => {
+    setNodeEnv("test");
+    expect(serverEnvSchema.parse({ NODE_ENV: "test" }).INTERNAL_API_SECRET).toBeUndefined();
+  });
+
+  it.each([undefined, "", " ".repeat(32)])(
+    "requires a production internal secret (%j)",
+    (secret) => {
+      setNodeEnv("production");
+      const result = serverEnvSchema.safeParse({
+        ...validProductionEnv,
+        INTERNAL_API_SECRET: secret,
+      });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.issues.some((issue) => issue.path[0] === "INTERNAL_API_SECRET")).toBe(
+          true
+        );
+      }
+    }
+  );
+
+  it.each([
+    "AUTH_SECRET",
+    "BETTER_AUTH_SECRET",
+    "JWT_SECRET",
+    "ENCRYPTION_KEY",
+    "VAULT_TOKEN",
+  ] as const)("never supplies a built-in value for %s", (name) => {
+    setNodeEnv("test");
+    expect(serverEnvSchema.parse({ NODE_ENV: "test" })[name]).toBeUndefined();
+  });
+
   describe("The Production Guard Test: Stripe Test-Mode Key Rejection", () => {
     it("throws a ZodError specifically rejecting sk_test_ prefix when NODE_ENV is production", () => {
       setNodeEnv("production");

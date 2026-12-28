@@ -141,6 +141,15 @@ describe("Email run decisions", () => {
     await expect(token("approve")).rejects.toThrow("Magic link signing secret is not configured");
   });
 
+  test.each(["INTERNAL_API_SECRET", "BETTER_AUTH_SECRET"] as const)(
+    "signing requires MAGIC_LINK_SECRET even when %s is configured",
+    async (otherSecret) => {
+      process.env.MAGIC_LINK_SECRET = "   ";
+      process.env[otherSecret] = crypto.randomUUID();
+      await expect(token("approve")).rejects.toThrow("Magic link signing secret is not configured");
+    }
+  );
+
   test("a signed email link is accepted only once on concurrent redemption", async () => {
     const reads = Promise.withResolvers<void>();
     let readCount = 0;

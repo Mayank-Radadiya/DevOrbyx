@@ -8,6 +8,8 @@ from temporalio.exceptions import ApplicationError
 
 from app.activities.slack_notifications import send_slack_gate_notification_activity
 
+pytestmark = pytest.mark.usefixtures("internal_service_credential")
+
 
 class MockResponse:
     def __init__(self, status_code=200, json_data=None, text=""):

@@ -3,7 +3,7 @@ import { SignJWT } from "jose";
 const TOKEN_TTL_SECONDS = 300;
 
 function secretKey(): Uint8Array {
-  const secret = process.env.SSE_TOKEN_SECRET;
+  const secret = process.env.SSE_TOKEN_SECRET?.trim();
   if (!secret) {
     throw new Error("SSE_TOKEN_SECRET is not configured");
   }
@@ -15,6 +15,7 @@ export interface SseTokenClaims {
   orgId: string;
 }
 
+/** Signs a relay credential scoped to one authorized run. */
 export async function signRunEventsToken(claims: SseTokenClaims): Promise<string> {
   return new SignJWT({ runId: claims.runId, orgId: claims.orgId })
     .setProtectedHeader({ alg: "HS256" })

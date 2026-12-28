@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db, repos, runs } from "@/db";
 import { withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
+import { getInternalApiSecret } from "@/lib/internal-auth";
 import { cancelRunWorkflow } from "@/lib/temporal";
 
 function resolveTargetRepoId(raw: string | string[] | undefined): string | null {
@@ -60,21 +61,25 @@ export const POST = withRole("maintainer", async (req, { user, orgId, params }) 
     // cancellation is best-effort; the DB transition below still holds.
   }
 
-  try {
-    const agentBase = process.env.PORT_AGENT
-      ? `http://localhost:${process.env.PORT_AGENT}`
-      : "http://localhost:8000";
-    // Guaranteed host-side container removal regardless of workflow state:
-    // activities inside a cancelled Temporal workflow cannot tear down.
-    await fetch(`${agentBase}/api/internal/runs/${runId}/teardown`, {
-      method: "POST",
-      headers: {
-        "X-Internal-Secret":
-          process.env.INTERNAL_API_SECRET || "devorbyx_dev_internal_api_secret_32chars_long!!",
-      },
-    });
-  } catch {
-    // best-effort
+  const internalSecret = getInternalApiSecret();
+  if (internalSecret) {
+    try {
+      const agentBase = process.env.PORT_AGENT
+        ? `http://localhost:${process.env.PORT_AGENT}`
+        : "http://localhost:8000";
+      // Guaranteed host-side container removal regardless of workflow state:
+      // activities inside a cancelled Temporal workflow cannot tear down.
+      await fetch(`${agentBase}/api/internal/runs/${runId}/teardown`, {
+        method: "POST",
+        headers: {
+          "X-Internal-Secret": internalSecret,
+        },
+      });
+    } catch {
+      // best-effort
+    }
+  } else {
+    console.warn("Sandbox teardown skipped: INTERNAL_API_SECRET is not configured");
   }
   await db
     .update(runs)

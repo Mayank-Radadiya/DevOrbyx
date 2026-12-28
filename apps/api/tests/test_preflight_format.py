@@ -6,6 +6,8 @@ import pytest
 
 from app.activities.run_publish import create_pr_activity, format_ai_review_section
 
+pytestmark = pytest.mark.usefixtures("internal_service_credential")
+
 RUN_ID = "11111111-1111-1111-1111-111111111111"
 REPO_ID = "22222222-2222-2222-2222-222222222222"
 

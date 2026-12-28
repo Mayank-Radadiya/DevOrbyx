@@ -5,12 +5,8 @@ from typing import Any
 import httpx
 import pytest
 
-from app.core.config import settings
 from app.main import app
 from app.retrieval.search import embed_query, search_repository
-
-AUTH_HEADER = {"X-Internal-Secret": settings.INTERNAL_API_SECRET}
-
 
 # -----------------------------------------------------------------------------
 # Mock Database Infrastructure Fixtures (mirrors test_embedder.py conventions)
@@ -310,7 +306,9 @@ async def test_embed_query_returns_single_1536_dim_vector(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_search_endpoint_happy_path(monkeypatch):
+async def test_search_endpoint_happy_path(
+    monkeypatch: pytest.MonkeyPatch, internal_auth_header: dict[str, str]
+) -> None:
     repo_a = uuid.uuid4()
     conn = SearchMockConnection(
         [
@@ -328,7 +326,7 @@ async def test_search_endpoint_happy_path(monkeypatch):
         res = await client.post(
             f"/api/internal/repos/{repo_a}/search",
             json={"query": "How does authentication work?", "limit": 10, "chunk_type": "doc"},
-            headers=AUTH_HEADER,
+            headers=internal_auth_header,
         )
 
     assert res.status_code == 200, res.text
@@ -364,7 +362,9 @@ async def test_search_endpoint_authentication():
 
 
 @pytest.mark.asyncio
-async def test_search_endpoint_empty_repo_returns_empty_array(monkeypatch):
+async def test_search_endpoint_empty_repo_returns_empty_array(
+    monkeypatch: pytest.MonkeyPatch, internal_auth_header: dict[str, str]
+) -> None:
     install_mock_db(monkeypatch, SearchMockConnection([]))
     install_mock_litellm(monkeypatch)
 
@@ -375,7 +375,7 @@ async def test_search_endpoint_empty_repo_returns_empty_array(monkeypatch):
         res = await client.post(
             f"/api/internal/repos/{uuid.uuid4()}/search",
             json={"query": "anything"},
-            headers=AUTH_HEADER,
+            headers=internal_auth_header,
         )
 
     assert res.status_code == 200, res.text
@@ -383,7 +383,9 @@ async def test_search_endpoint_empty_repo_returns_empty_array(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_search_endpoint_proxy_down_returns_503(monkeypatch):
+async def test_search_endpoint_proxy_down_returns_503(
+    monkeypatch: pytest.MonkeyPatch, internal_auth_header: dict[str, str]
+) -> None:
     async def failing_handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError("connection refused", request=request)
 
@@ -410,7 +412,7 @@ async def test_search_endpoint_proxy_down_returns_503(monkeypatch):
         res = await client.post(
             f"/api/internal/repos/{uuid.uuid4()}/search",
             json={"query": "test"},
-            headers=AUTH_HEADER,
+            headers=internal_auth_header,
         )
 
     assert res.status_code == 503
@@ -418,7 +420,9 @@ async def test_search_endpoint_proxy_down_returns_503(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_search_endpoint_invalid_chunk_type_returns_400(monkeypatch):
+async def test_search_endpoint_invalid_chunk_type_returns_400(
+    monkeypatch: pytest.MonkeyPatch, internal_auth_header: dict[str, str]
+) -> None:
     install_mock_db(monkeypatch, SearchMockConnection())
     install_mock_litellm(monkeypatch)
 
@@ -429,7 +433,7 @@ async def test_search_endpoint_invalid_chunk_type_returns_400(monkeypatch):
         res = await client.post(
             f"/api/internal/repos/{uuid.uuid4()}/search",
             json={"query": "test", "chunk_type": "bogus"},
-            headers=AUTH_HEADER,
+            headers=internal_auth_header,
         )
 
     assert res.status_code == 400

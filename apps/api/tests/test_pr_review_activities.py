@@ -12,6 +12,8 @@ from app.activities.pr_review import (
 )
 from app.schemas.pr_review import ApprovalStatus
 
+pytestmark = pytest.mark.usefixtures("internal_service_credential")
+
 
 @pytest.mark.asyncio
 async def test_fetch_pr_diff_activity_success():

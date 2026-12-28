@@ -20,8 +20,10 @@ async def verify_internal_api_secret(
             detail="Missing required X-Internal-Secret header",
         )
 
-    expected = settings.INTERNAL_API_SECRET
-    if not expected or not hmac.compare_digest(x_internal_secret, expected):
+    expected = settings.INTERNAL_API_SECRET.strip()
+    if not expected or not hmac.compare_digest(
+        x_internal_secret.strip().encode("utf-8"), expected.encode("utf-8")
+    ):
         logger.warning("Internal API request rejected: invalid X-Internal-Secret header")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
