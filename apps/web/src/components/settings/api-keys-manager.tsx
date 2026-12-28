@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertTriangle, KeyRound, Plus, Trash2 } from "lucide-react";
 import {
   Table,
@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { OrgApiKeyResponse } from "@/lib/validations/api-key";
@@ -42,57 +43,76 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
   );
   const [generateDialogOpen, setGenerateDialogOpen] = useState(false);
 
+  const generateTrigger = useRef<HTMLButtonElement>(null);
+  const revokeTrigger = useRef<HTMLButtonElement>(null);
+
   return (
-    <div className="space-y-4" data-testid="api-keys-manager-container">
-      <div className="flex items-center justify-between gap-4">
-        <p className="text-xs text-muted-foreground sm:text-sm">
-          Keys authenticate with <code className="font-mono">Authorization: Bearer do_org_…</code>
-        </p>
+    <section
+      className="min-w-0 space-y-4"
+      aria-labelledby="org-api-keys"
+      data-testid="api-keys-manager-container"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 space-y-2">
+          <h2 id="org-api-keys" className="text-xl font-semibold">
+            Organization API Keys
+          </h2>
+          <p className="text-sm text-muted-foreground wrap-anywhere">
+            Authenticate with{" "}
+            <code className="font-mono tabular-nums">Authorization: Bearer do_org_…</code>
+          </p>
+        </div>
         <Button
+          ref={generateTrigger}
           type="button"
           onClick={() => setGenerateDialogOpen(true)}
           data-testid="generate-api-key-trigger"
-          className="gap-1.5 font-medium shadow-xs"
         >
-          <Plus className="size-4" />
+          <Plus aria-hidden="true" className="size-4" />
           <span>Generate New Key</span>
         </Button>
       </div>
 
       {keys.length === 0 ? (
-        <div
-          className="flex flex-col items-center justify-center p-8 text-center"
+        <EmptyState
+          heading="h3"
+          title="No organization API keys"
+          description="Generate a scoped key to connect CI/CD pipelines and automation to the DevOrbyx public API."
+          className="rounded-[var(--radius-panel)] border border-border bg-surface"
           data-testid="empty-api-key-state"
-        >
-          <div className="mb-3.5 flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary ring-1 ring-primary/20">
-            <KeyRound className="size-6" />
-          </div>
-          <h3 className="text-base font-semibold text-foreground">No organization API keys</h3>
-          <p className="mt-1 mb-5 max-w-sm text-sm text-muted-foreground">
-            Create a scoped key to connect CI/CD pipelines and automation to the DevOrbyx public
-            API.
-          </p>
-        </div>
+        />
       ) : (
-        <Table data-testid="api-keys-table">
+        <Table
+          aria-label="Organization API key metadata"
+          className="min-w-[42rem] [&_td]:leading-5"
+          data-testid="api-keys-table"
+          render={
+            <div
+              role="region"
+              aria-label="Organization API keys table"
+              tabIndex={0}
+              className="rounded-[var(--radius-panel)] border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            />
+          }
+        >
           <TableHeader>
-            <TableRow className="border-border/60 hover:bg-transparent">
-              <TableHead className="w-[24%] font-semibold text-xs text-muted-foreground">
+            <TableRow className="border-border bg-surface">
+              <TableHead scope="col" className="text-xs">
                 Name
               </TableHead>
-              <TableHead className="w-[16%] font-semibold text-xs text-muted-foreground">
+              <TableHead scope="col" className="text-xs">
                 Key
               </TableHead>
-              <TableHead className="w-[22%] font-semibold text-xs text-muted-foreground">
+              <TableHead scope="col" className="text-xs">
                 Scopes
               </TableHead>
-              <TableHead className="w-[12%] font-semibold text-xs text-muted-foreground">
+              <TableHead scope="col" className="text-xs">
                 Created
               </TableHead>
-              <TableHead className="w-[12%] font-semibold text-xs text-muted-foreground">
+              <TableHead scope="col" className="text-xs">
                 Last Used
               </TableHead>
-              <TableHead className="w-[14%] text-right font-semibold text-xs text-muted-foreground">
+              <TableHead scope="col" className="text-right text-xs">
                 Actions
               </TableHead>
             </TableRow>
@@ -105,16 +125,16 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
                 <TableRow
                   key={key.id}
                   data-testid={`api-key-row-${key.id}`}
-                  className={cn(
-                    "border-border/60 transition-colors",
-                    expired && "bg-muted/20 opacity-60"
-                  )}
+                  className={cn("border-border", expired && "bg-surface")}
                 >
                   {/* Name */}
                   <TableCell className="py-3.5 font-medium text-foreground">
                     <div className="flex items-center gap-2">
-                      <KeyRound className="size-4 shrink-0 text-muted-foreground" />
-                      <span className="max-w-[180px] truncate" title={key.name}>
+                      <KeyRound
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-muted-foreground"
+                      />
+                      <span className="max-w-44 whitespace-normal wrap-anywhere" title={key.name}>
                         {key.name}
                       </span>
                     </div>
@@ -123,7 +143,7 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
                   {/* Prefix */}
                   <TableCell className="py-3.5">
                     <code
-                      className="select-all rounded-md border border-border/80 bg-muted/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground"
+                      className="select-all rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-xs tabular-nums text-muted-foreground"
                       data-testid={`api-key-prefix-${key.id}`}
                     >
                       {key.prefix}…
@@ -137,7 +157,7 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
                         <Badge
                           key={scope}
                           variant="secondary"
-                          className="px-1.5 py-0 font-mono text-[10px]"
+                          className="px-1.5 py-0 font-mono text-xs"
                         >
                           {scope}
                         </Badge>
@@ -146,16 +166,16 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
                   </TableCell>
 
                   {/* Created */}
-                  <TableCell className="py-3.5 text-xs text-muted-foreground">
+                  <TableCell className="py-3.5 tabular-nums text-xs text-muted-foreground">
                     {formatDate(key.createdAt)}
                   </TableCell>
 
                   {/* Last Used */}
-                  <TableCell className="py-3.5 text-xs">
+                  <TableCell className="py-3.5 tabular-nums text-xs">
                     {key.lastUsedAt ? (
                       <span className="text-muted-foreground">{formatDate(key.lastUsedAt)}</span>
                     ) : (
-                      <span className="italic text-muted-foreground/80">Never used</span>
+                      <span className="text-muted-foreground">Never used</span>
                     )}
                   </TableCell>
 
@@ -164,10 +184,10 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
                     <div className="flex items-center justify-end gap-2">
                       {expired ? (
                         <Badge
-                          variant="destructive"
-                          className="gap-1 px-2 py-0.5 text-[11px] font-medium"
+                          variant="outline"
+                          className="gap-1 px-2 py-0.5 text-xs font-medium text-danger"
                         >
-                          <AlertTriangle className="size-3" />
+                          <AlertTriangle aria-hidden="true" className="size-3" />
                           <span>Expired</span>
                         </Badge>
                       ) : (
@@ -179,11 +199,15 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
                         type="button"
                         variant="ghost"
                         size="sm"
-                        onClick={() => setKeyToRevoke(key)}
+                        onClick={(event) => {
+                          revokeTrigger.current = event.currentTarget;
+                          setKeyToRevoke(key);
+                        }}
+                        aria-label={`Revoke ${key.name}`}
                         data-testid={`revoke-api-key-button-${key.id}`}
-                        className="h-8 gap-1.5 px-2.5 text-xs text-destructive transition-colors hover:bg-destructive/10 hover:text-destructive"
+                        className="h-8 gap-1.5 px-2.5 text-xs text-danger hover:text-danger"
                       >
-                        <Trash2 className="size-3.5" />
+                        <Trash2 aria-hidden="true" className="size-3.5" />
                         <span>Revoke</span>
                       </Button>
                     </div>
@@ -199,19 +223,28 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
       <GenerateApiKeyDialog
         orgId={orgId}
         open={generateDialogOpen}
+        triggerRef={generateTrigger}
         onOpenChange={setGenerateDialogOpen}
         onKeyCreated={handleKeyCreated}
       />
 
       {/* Revoke Confirmation */}
       <Dialog open={Boolean(keyToRevoke)} onOpenChange={(open) => !open && setKeyToRevoke(null)}>
-        <DialogContent className="sm:max-w-md" data-testid="revoke-api-key-dialog-content">
+        <DialogContent
+          className="motion-reduce:transition-none sm:max-w-md"
+          finalFocus={() =>
+            revokeTrigger.current?.isConnected
+              ? revokeTrigger.current
+              : (generateTrigger.current ?? false)
+          }
+          data-testid="revoke-api-key-dialog-content"
+        >
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 font-semibold text-destructive">
-              <AlertTriangle className="text-destructive size-5" />
+              <AlertTriangle aria-hidden="true" className="text-destructive size-5" />
               <span>Revoke API Key</span>
             </DialogTitle>
-            <DialogDescription className="space-y-2 pt-1 text-sm text-muted-foreground">
+            <DialogDescription className="space-y-2 pt-1 text-sm text-muted-foreground wrap-anywhere">
               <span>
                 Are you sure you want to revoke the key{" "}
                 <strong className="font-semibold text-foreground">
@@ -242,12 +275,12 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
               data-testid="confirm-revoke-api-key-button"
               className="gap-1.5"
             >
-              <Trash2 className="size-3.5" />
+              <Trash2 aria-hidden="true" className="size-3.5" />
               <span>Revoke Key</span>
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </section>
   );
 }
