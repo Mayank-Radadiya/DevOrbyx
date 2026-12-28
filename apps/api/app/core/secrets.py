@@ -25,7 +25,7 @@ class SecretsManager:
         cache_ttl_seconds: int = 300,
     ):
         self.vault_addr = vault_addr or settings.VAULT_ADDR
-        self.vault_token = vault_token or settings.VAULT_TOKEN
+        self.vault_token = (vault_token or settings.VAULT_TOKEN).strip()
         self.default_path = default_path or settings.VAULT_PATH
         self.cache_ttl = cache_ttl_seconds
         self._cache: dict[str, dict[str, Any]] = {}
@@ -41,6 +41,15 @@ class SecretsManager:
 
     async def check_health(self) -> dict[str, Any]:
         """Check connection health to HashiCorp Vault."""
+        if not self.vault_token:
+            return {
+                "ok": False,
+                "provider": "hashicorp-vault",
+                "status_code": None,
+                "latency_ms": 0,
+                "error": "VAULT_TOKEN is not configured",
+            }
+
         start_time = time.time()
         try:
             async with httpx.AsyncClient(timeout=3.0) as client:
@@ -77,6 +86,9 @@ class SecretsManager:
             entry = self._cache[cache_key]
             if entry["expires_at"] > now:
                 return entry["data"]
+
+        if not self.vault_token:
+            return {}
 
         try:
             async with httpx.AsyncClient(timeout=4.0) as client:
@@ -144,6 +156,9 @@ class SecretsManager:
     async def set_secret_dict(self, path: str, data: dict[str, Any]) -> bool:
         """Write key-value secrets to a KV-v2 path (Task 112 BYOK)."""
         clean_path = path.removeprefix("secret/").removeprefix("data/")
+        if not self.vault_token:
+            return False
+
         try:
             async with httpx.AsyncClient(timeout=4.0) as client:
                 res = await client.post(
@@ -167,6 +182,9 @@ class SecretsManager:
         """Soft-delete a KV-v2 secret path (versioned; recoverable via undelete)."""
         clean_path = path.removeprefix("secret/").removeprefix("data/")
         self._cache.pop(f"kv:{clean_path}", None)
+        if not self.vault_token:
+            return False
+
         try:
             async with httpx.AsyncClient(timeout=4.0) as client:
                 res = await client.delete(
@@ -187,6 +205,9 @@ class SecretsManager:
         """
         clean_path = path.removeprefix("secret/").removeprefix("data/")
         self._cache.pop(f"kv:{clean_path}", None)
+        if not self.vault_token:
+            return False
+
         try:
             async with httpx.AsyncClient(timeout=4.0) as client:
                 res = await client.delete(

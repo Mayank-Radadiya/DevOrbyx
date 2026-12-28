@@ -1,3 +1,4 @@
+import { getInternalApiSecret } from "../internal-auth";
 import type { SearchResultChunk } from "./prompt";
 
 export interface FetchRagContextOptions {
@@ -26,6 +27,9 @@ export async function fetchRagContext(
     return [];
   }
 
+  const internalSecret = getInternalApiSecret();
+  if (!internalSecret) return [];
+
   const limit = options.limit || 10;
   const timeoutMs = options.timeoutMs || 5000;
 
@@ -35,9 +39,6 @@ export async function fetchRagContext(
     (process.env.PORT_AGENT
       ? `http://localhost:${process.env.PORT_AGENT}`
       : "http://localhost:8000");
-
-  const internalSecret =
-    process.env.INTERNAL_API_SECRET || "devorbyx_dev_internal_api_secret_32chars_long!!";
 
   const searchEndpoint = `${agentBaseUrl.replace(/\/+$/, "")}/api/internal/repos/${repoId}/search`;
 

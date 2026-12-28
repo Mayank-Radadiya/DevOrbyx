@@ -12,6 +12,7 @@ from app.activities.audit_streaming import (
     format_siem_payload,
     stream_audit_log_activity,
 )
+from app.core.config import settings
 from app.core.encryption import encrypt
 from app.workflows.audit_streaming_workflow import (
     AuditStreamingWorkflow,
@@ -21,6 +22,13 @@ from app.workflows.audit_streaming_workflow import (
 TEST_ORG_ID = str(uuid.uuid4())
 TEST_DEST_ID = str(uuid.uuid4())
 TEST_LOG_ID = str(uuid.uuid4())
+
+
+@pytest.fixture(autouse=True)
+def audit_encryption_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    key = "configured-test-audit-encryption-key"
+    monkeypatch.setenv("ENCRYPTION_KEY", key)
+    monkeypatch.setattr(settings, "ENCRYPTION_KEY", key)
 
 
 def test_format_siem_payload_datadog():

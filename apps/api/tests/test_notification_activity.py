@@ -11,6 +11,8 @@ from app.activities.notifications import (
     send_in_app_notification_activity,
 )
 
+pytestmark = pytest.mark.usefixtures("internal_service_credential")
+
 
 class MockResponse:
     def __init__(self, status_code: int = 200, json_data: dict | None = None, text: str = ""):

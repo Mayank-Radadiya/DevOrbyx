@@ -1,10 +1,10 @@
 import logging
 import subprocess
+from pathlib import Path
 
 import httpx
 import pytest
 
-from app.core.config import settings
 from app.main import app
 from app.services.repo_cloner import (
     InvalidClonePathError,
@@ -14,9 +14,6 @@ from app.services.repo_cloner import (
     mask_git_credentials,
     validate_repo_id,
 )
-
-AUTH_HEADER = {"X-Internal-Secret": settings.INTERNAL_API_SECRET}
-
 
 # -----------------------------------------------------------------------------
 # 1. Internal Authentication & Authorization Tests
@@ -129,7 +126,9 @@ def test_subprocess_called_process_error_masked():
 
 
 @pytest.mark.asyncio
-async def test_masked_error_on_invalid_installation_token(caplog):
+async def test_masked_error_on_invalid_installation_token(
+    caplog: pytest.LogCaptureFixture, internal_auth_header: dict[str, str]
+) -> None:
     """The Masked Error Test (Definition of Done Requirement):
 
     Intentionally passes an invalid installation_token to trigger a git clone failure.
@@ -144,7 +143,7 @@ async def test_masked_error_on_invalid_installation_token(caplog):
         ) as client:
             res = await client.post(
                 f"/api/internal/repos/{repo_id}/clone",
-                headers=AUTH_HEADER,
+                headers=internal_auth_header,
                 json={
                     "repo_full_name": "devorbyx/nonexistent-private-test-repo-12345",
                     "branch": "main",
@@ -233,7 +232,9 @@ def test_clone_repository_local_git_fixture(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_clone_endpoint_success_mock(monkeypatch, tmp_path):
+async def test_clone_endpoint_success_mock(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, internal_auth_header: dict[str, str]
+) -> None:
     """Test POST /api/internal/repos/{repo_id}/clone success flow with mocked clone execution."""
     test_clone_dir = tmp_path / "clones" / "repo-success-123_uniquehash456"
     test_clone_dir.mkdir(parents=True, exist_ok=True)
@@ -251,7 +252,7 @@ async def test_clone_endpoint_success_mock(monkeypatch, tmp_path):
     ) as client:
         res = await client.post(
             "/api/internal/repos/repo-success-123/clone",
-            headers=AUTH_HEADER,
+            headers=internal_auth_header,
             json={
                 "repo_full_name": "owner/sample-repo",
                 "branch": "main",
@@ -293,7 +294,9 @@ def test_clone_timeout_handling(monkeypatch, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_clone_endpoint_timeout_returns_504(monkeypatch):
+async def test_clone_endpoint_timeout_returns_504(
+    monkeypatch: pytest.MonkeyPatch, internal_auth_header: dict[str, str]
+) -> None:
     """Test POST /api/internal/repos/{repo_id}/clone returns 504 on timeout."""
 
     def mock_clone_timeout(*args, **kwargs):
@@ -306,7 +309,7 @@ async def test_clone_endpoint_timeout_returns_504(monkeypatch):
     ) as client:
         res = await client.post(
             "/api/internal/repos/repo-timeout-test/clone",
-            headers=AUTH_HEADER,
+            headers=internal_auth_header,
             json={
                 "repo_full_name": "owner/huge-repo",
                 "branch": "main",
@@ -381,14 +384,16 @@ async def test_clone_endpoint_timeout_returns_504(monkeypatch):
     ],
 )
 @pytest.mark.asyncio
-async def test_clone_endpoint_payload_validation(invalid_payload: dict, description: str):
+async def test_clone_endpoint_payload_validation(
+    invalid_payload: dict, description: str, internal_auth_header: dict[str, str]
+) -> None:
     """Verify Pydantic request models reject malformed or dangerous inputs with 422."""
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
     ) as client:
         res = await client.post(
             "/api/internal/repos/repo-val/clone",
-            headers=AUTH_HEADER,
+            headers=internal_auth_header,
             json=invalid_payload,
         )
         assert res.status_code == 422, f"Failed validation check for: {description}"
@@ -400,7 +405,9 @@ async def test_clone_endpoint_payload_validation(invalid_payload: dict, descript
 
 
 @pytest.mark.asyncio
-async def test_cleanup_endpoint_success(monkeypatch, tmp_path):
+async def test_cleanup_endpoint_success(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, internal_auth_header: dict[str, str]
+) -> None:
     """Verify DELETE /api/internal/repos/{repo_id}/clone safely wipes the clone directory."""
     clone_base = tmp_path / "clones"
     clone_base.mkdir(parents=True, exist_ok=True)
@@ -419,7 +426,7 @@ async def test_cleanup_endpoint_success(monkeypatch, tmp_path):
         res = await client.request(
             "DELETE",
             f"/api/internal/repos/{repo_id}/clone",
-            headers=AUTH_HEADER,
+            headers=internal_auth_header,
             json={"clone_path": str(target_dir.resolve())},
         )
 
@@ -483,7 +490,9 @@ def test_cleanup_cross_repo_rejection(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_cleanup_nonexistent_path_returns_404(monkeypatch, tmp_path):
+async def test_cleanup_nonexistent_path_returns_404(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, internal_auth_header: dict[str, str]
+) -> None:
     """Verify DELETE returns 404 when the target directory does not exist on disk."""
     clone_base = tmp_path / "clones"
     clone_base.mkdir(parents=True, exist_ok=True)
@@ -498,7 +507,7 @@ async def test_cleanup_nonexistent_path_returns_404(monkeypatch, tmp_path):
         res = await client.request(
             "DELETE",
             f"/api/internal/repos/{repo_id}/clone",
-            headers=AUTH_HEADER,
+            headers=internal_auth_header,
             json={"clone_path": str(non_existent_dir.resolve())},
         )
 

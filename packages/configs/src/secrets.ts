@@ -18,14 +18,14 @@ export interface SecretsClientConfig {
 
 export class VaultSecretsClient {
   private vaultAddr: string;
-  private vaultToken: string;
+  private vaultToken: string | undefined;
   private defaultPath: string;
   private cacheTtlMs: number;
   private cache: Map<string, SecretCacheEntry<Record<string, unknown>>> = new Map();
 
   constructor(config?: SecretsClientConfig) {
     this.vaultAddr = config?.vaultAddr || process.env.VAULT_ADDR || "http://127.0.0.1:8200";
-    this.vaultToken = config?.vaultToken || process.env.VAULT_TOKEN || "devorbyx-vault-root-token";
+    this.vaultToken = config?.vaultToken?.trim() || process.env.VAULT_TOKEN?.trim();
     this.defaultPath = config?.defaultPath || process.env.VAULT_PATH || "devorbyx/dev";
     this.cacheTtlMs = config?.cacheTtlMs ?? 5 * 60 * 1000; // 5 minute default TTL
   }
@@ -62,6 +62,15 @@ export class VaultSecretsClient {
     error?: string;
     provider: string;
   }> {
+    if (!this.vaultToken) {
+      return {
+        ok: false,
+        latencyMs: 0,
+        error: "VAULT_TOKEN is not configured",
+        provider: "hashicorp-vault",
+      };
+    }
+
     const start = Date.now();
     try {
       const res = await fetch(`${this.vaultAddr}/v1/sys/health`, {
@@ -108,6 +117,8 @@ export class VaultSecretsClient {
         return cached.data as T;
       }
     }
+
+    if (!this.vaultToken) return {} as T;
 
     try {
       const res = await fetch(`${this.vaultAddr}/v1/secret/data/${cleanPath}`, {

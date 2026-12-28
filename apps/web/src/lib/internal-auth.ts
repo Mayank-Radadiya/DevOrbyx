@@ -40,11 +40,16 @@ function matchesConfiguredSecret(
   );
 }
 
+/** Reads the shared credential used for internal API calls. */
+export function getInternalApiSecret(): string | undefined {
+  return process.env.INTERNAL_API_SECRET?.trim() || undefined;
+}
+
 /** Validates the configured credential on a trusted service request. */
 export function verifyInternalApiSecret(req: NextRequest | Request): boolean {
   return matchesConfiguredSecret(
     req.headers.get("x-internal-secret")?.trim(),
-    process.env.INTERNAL_API_SECRET?.trim()
+    getInternalApiSecret()
   );
 }
 

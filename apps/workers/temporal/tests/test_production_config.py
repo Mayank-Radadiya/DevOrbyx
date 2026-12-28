@@ -93,3 +93,39 @@ def test_clean_production_settings_succeed():
     assert cfg.ENVIRONMENT == "production"
     assert cfg.STRIPE_SECRET_KEY == CLEAN_PROD_ENV["STRIPE_SECRET_KEY"]
     assert cfg.TEMPORAL_ADDRESS == CLEAN_PROD_ENV["TEMPORAL_ADDRESS"]
+
+
+@pytest.mark.parametrize("secret", [None, "", "   "])
+def test_production_worker_requires_internal_secret(
+    monkeypatch: pytest.MonkeyPatch, secret: str | None
+) -> None:
+    """A worker cannot boot in production with an absent or blank credential."""
+    monkeypatch.delenv("INTERNAL_API_SECRET", raising=False)
+    config = {
+        key: value
+        for key, value in CLEAN_PROD_ENV.items()
+        if key != "INTERNAL_API_SECRET"
+    }
+    if secret is not None:
+        config["INTERNAL_API_SECRET"] = secret
+
+    with pytest.raises(ValidationError, match="INTERNAL_API_SECRET is not configured"):
+        TemporalWorkerSettings(_env_file=None, **config)
+
+
+def test_development_worker_has_no_implicit_internal_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Development may load config without generating an internal credential."""
+    monkeypatch.delenv("INTERNAL_API_SECRET", raising=False)
+    assert not TemporalWorkerSettings(_env_file=None).INTERNAL_API_SECRET
+
+
+@pytest.mark.parametrize(
+    "name", ["AUTH_SECRET", "JWT_SECRET", "ENCRYPTION_KEY", "VAULT_TOKEN"]
+)
+def test_development_config_never_supplies_known_secrets(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.delenv(name, raising=False)
+    assert not getattr(TemporalWorkerSettings(_env_file=None), name)

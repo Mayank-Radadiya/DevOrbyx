@@ -294,11 +294,12 @@ async def cleanup_run_branch_activity(run_id: str) -> dict:
         )
     ).rstrip("/")
     try:
+        internal_secret = settings.require_internal_api_secret()
         async with httpx.AsyncClient(timeout=30.0) as client:
             res = await client.post(
                 f"{web_base_url}/api/internal/repos/{row['repo_id']}/cleanup-run",
                 headers={
-                    "X-Internal-Secret": settings.INTERNAL_API_SECRET,
+                    "X-Internal-Secret": internal_secret,
                     "Content-Type": "application/json",
                 },
                 json={

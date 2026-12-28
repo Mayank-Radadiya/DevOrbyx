@@ -13,9 +13,9 @@ def get_derived_key(custom_key: str | None = None) -> bytes:
 
     from the master ENCRYPTION_KEY environment variable.
     """
-    raw_key = custom_key or getattr(
-        settings, "ENCRYPTION_KEY", "devorbyx_dev_aes_key_32chars_secure!!"
-    )
+    raw_key = custom_key or settings.ENCRYPTION_KEY
+    if not raw_key.strip():
+        raise RuntimeError("ENCRYPTION_KEY is not configured")
     return hashlib.sha256(raw_key.encode("utf-8")).digest()
 
 

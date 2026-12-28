@@ -415,7 +415,7 @@ async def notify_user_data_export_activity(payload: dict[str, Any]) -> dict[str,
 
     endpoint = f"{web_base_url}/api/internal/notifications"
     headers = {
-        "X-Internal-Secret": settings.INTERNAL_API_SECRET,
+        "X-Internal-Secret": settings.require_internal_api_secret(),
         "Content-Type": "application/json",
     }
 

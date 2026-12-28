@@ -3,6 +3,12 @@ import { z } from "zod";
 const isTruthy = (val: unknown): boolean =>
   val === true || val === "true" || val === "1" || val === "yes";
 
+const optionalSecret = (minimumLength: number) =>
+  z.preprocess(
+    (value) => (typeof value === "string" && !value.trim() ? undefined : value),
+    z.string().min(minimumLength).optional()
+  );
+
 /**
  * Base server-side environment variables schema.
  * Defines required and optional runtime configuration across Next.js, API, and agent services.
@@ -26,25 +32,20 @@ export const baseServerEnvSchema = z.object({
 
   // Secrets Management Providers
   VAULT_ADDR: z.string().url().default("http://127.0.0.1:8200"),
-  VAULT_TOKEN: z.string().optional().default("devorbyx-vault-root-token"),
+  VAULT_TOKEN: optionalSecret(1),
   VAULT_PATH: z.string().default("devorbyx/dev"),
   DOPPLER_TOKEN: z.string().optional(),
 
   // Auth & Cryptographic Keys
-  AUTH_SECRET: z.string().min(16).default("devorbyx_dev_auth_secret_32chars_long_key!!"),
-  BETTER_AUTH_SECRET: z
-    .string()
-    .min(16)
-    .optional()
-    .default("devorbyx_dev_better_auth_secret_32chars_min!!"),
+  AUTH_SECRET: optionalSecret(16),
+  BETTER_AUTH_SECRET: optionalSecret(16),
   BETTER_AUTH_URL: z.string().url().optional().default("http://localhost:3000"),
-  JWT_SECRET: z.string().min(16).default("devorbyx_dev_jwt_secret_32chars_long_key!!"),
-  ENCRYPTION_KEY: z.string().min(16).default("devorbyx_dev_aes_key_32chars_secure!!"),
-  INTERNAL_API_SECRET: z
-    .string()
-    .min(16)
-    .optional()
-    .default("devorbyx_dev_internal_api_secret_32chars_long!!"),
+  JWT_SECRET: optionalSecret(16),
+  ENCRYPTION_KEY: optionalSecret(16),
+  INTERNAL_API_SECRET: z.preprocess(
+    (value) => (typeof value === "string" ? value.trim() || undefined : value),
+    z.string().min(16).optional()
+  ),
 
   // GitHub App Integration (Task 41 / GitHub App Registration)
   GITHUB_APP_ID: z.string().optional(),
@@ -234,48 +235,27 @@ export const serverEnvSchema = baseServerEnvSchema.superRefine((data, ctx) => {
     "devorbyx_stg",
   ];
 
-  for (const placeholder of devPlaceholders) {
-    if (data.AUTH_SECRET?.includes(placeholder)) {
+  const requiredSecrets = [
+    "AUTH_SECRET",
+    "JWT_SECRET",
+    "ENCRYPTION_KEY",
+    "INTERNAL_API_SECRET",
+  ] as const;
+  for (const name of requiredSecrets) {
+    const secret = data[name];
+    if (!secret) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ["AUTH_SECRET"],
-        message: "AUTH_SECRET contains development placeholder in production",
+        path: [name],
+        message: `${name} is not configured`,
       });
-      break;
-    }
-  }
-
-  for (const placeholder of devPlaceholders) {
-    if (data.JWT_SECRET?.includes(placeholder)) {
+    } else if (devPlaceholders.some((placeholder) => secret.includes(placeholder))) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        path: ["JWT_SECRET"],
-        message: "JWT_SECRET contains development placeholder in production",
+        path: [name],
+        message: `${name} contains development placeholder in production`,
       });
-      break;
     }
-  }
-
-  for (const placeholder of devPlaceholders) {
-    if (data.ENCRYPTION_KEY?.includes(placeholder)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["ENCRYPTION_KEY"],
-        message: "ENCRYPTION_KEY contains development placeholder in production",
-      });
-      break;
-    }
-  }
-
-  if (
-    data.INTERNAL_API_SECRET &&
-    devPlaceholders.some((p) => data.INTERNAL_API_SECRET?.includes(p))
-  ) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["INTERNAL_API_SECRET"],
-      message: "INTERNAL_API_SECRET contains development placeholder in production",
-    });
   }
 
   // 5. LLM API Keys Mock Prefix Rejection

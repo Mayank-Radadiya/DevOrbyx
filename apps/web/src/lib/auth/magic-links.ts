@@ -50,10 +50,7 @@ const localUsedJtis = new Map<string, number>();
 
 /** Returns the configured signing key for email decision links. */
 export function getMagicLinkSecret(): Uint8Array {
-  const secret =
-    process.env.MAGIC_LINK_SECRET?.trim() ||
-    process.env.INTERNAL_API_SECRET?.trim() ||
-    process.env.BETTER_AUTH_SECRET?.trim();
+  const secret = process.env.MAGIC_LINK_SECRET?.trim();
   if (!secret) {
     throw new Error("Magic link signing secret is not configured");
   }

@@ -1,6 +1,7 @@
 import pytest
 from cryptography.exceptions import InvalidTag
 
+from app.core.config import settings
 from app.core.encryption import decrypt, encrypt, get_derived_key
 
 TEST_SECRET = "super_secret_siem_token_12345!@#$%^&*()"
@@ -65,3 +66,9 @@ def test_cross_language_compatibility():
     node_encrypted = encrypt("cross_language_secret_test_value", "test_master_key_123")
     decrypted = decrypt(node_encrypted, "test_master_key_123")
     assert decrypted == "cross_language_secret_test_value"
+
+
+def test_encryption_requires_a_configured_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "ENCRYPTION_KEY", "   ")
+    with pytest.raises(RuntimeError, match="ENCRYPTION_KEY is not configured"):
+        encrypt(TEST_SECRET)

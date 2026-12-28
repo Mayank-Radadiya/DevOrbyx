@@ -5,7 +5,6 @@ from typing import Any
 import httpx
 import pytest
 
-from app.core.config import settings
 from app.ingestion.embedder import (
     EXPECTED_EMBEDDING_DIMENSION,
     EmbeddingDimensionMismatchError,
@@ -20,9 +19,6 @@ from app.ingestion.embedder import (
 )
 from app.main import app
 from app.schemas.chunk import CodeChunk
-
-AUTH_HEADER = {"X-Internal-Secret": settings.INTERNAL_API_SECRET}
-
 
 # -----------------------------------------------------------------------------
 # Mock Database Infrastructure Fixtures
@@ -666,7 +662,9 @@ def test_build_chunk_metadata_utility():
 
 
 @pytest.mark.asyncio
-async def test_embed_endpoint_authorized_success(monkeypatch):
+async def test_embed_endpoint_authorized_success(
+    monkeypatch: pytest.MonkeyPatch, internal_auth_header: dict[str, str]
+) -> None:
     """Test POST /api/internal/repos/{repo_id}/embed with valid X-Internal-Secret."""
     repo_id = str(uuid.uuid4())
     mock_conn = MockAsyncpgConnection()
@@ -724,7 +722,7 @@ async def test_embed_endpoint_authorized_success(monkeypatch):
         res = await client.post(
             f"/api/internal/repos/{repo_id}/embed",
             json=payload,
-            headers=AUTH_HEADER,
+            headers=internal_auth_header,
         )
 
     assert res.status_code == 200, res.text

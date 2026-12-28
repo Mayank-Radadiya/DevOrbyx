@@ -12,6 +12,8 @@ import pytest
 
 from app.activities import run_execution
 
+pytestmark = pytest.mark.usefixtures("internal_service_credential")
+
 
 class _FakeResponse:
     def raise_for_status(self) -> None:

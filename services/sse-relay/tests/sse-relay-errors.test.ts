@@ -1,5 +1,13 @@
-import { describe, expect, it } from "bun:test";
-import { makeErrorResponse, clients, type Client, server } from "../src/index";
+import { afterAll, describe, expect, it } from "bun:test";
+import type { Client } from "../src/index";
+
+const originalTokenSecret = process.env.SSE_TOKEN_SECRET;
+process.env.SSE_TOKEN_SECRET = "   ";
+const { makeErrorResponse, clients, server } = await import("../src/index");
+if (originalTokenSecret === undefined) delete process.env.SSE_TOKEN_SECRET;
+else process.env.SSE_TOKEN_SECRET = originalTokenSecret;
+
+afterAll(() => server.stop(true));
 
 describe("SSE Relay Structured Error Handling & Connection Drop (Task 151)", () => {
   it("makeErrorResponse generates consistent standardized JSON error shapes", async () => {
@@ -85,4 +93,12 @@ describe("SSE Relay Structured Error Handling & Connection Drop (Task 151)", () 
     expect(closedCalled).toBe(true);
     expect(clients.has(mockFailingClient)).toBe(false);
   });
+});
+
+it("relay rejects event streams when the signing key is blank", async () => {
+  const response = await server.fetch(
+    new Request("http://localhost/events?runId=12345678-1234-1234-1234-123456789abc")
+  );
+  expect(response.status).toBe(503);
+  expect((await response.json()).error.code).toBe("RELAY_NOT_CONFIGURED");
 });

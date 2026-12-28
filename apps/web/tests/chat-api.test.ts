@@ -231,6 +231,16 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
     });
   });
 
+  const internalSecret = "configured-test-internal-service-secret";
+  const originalSecret = process.env.INTERNAL_API_SECRET;
+  beforeEach(() => {
+    process.env.INTERNAL_API_SECRET = internalSecret;
+  });
+  afterEach(() => {
+    if (originalSecret === undefined) delete process.env.INTERNAL_API_SECRET;
+    else process.env.INTERNAL_API_SECRET = originalSecret;
+  });
+
   describe("Unit: fetchRagContext helper", () => {
     it("returns empty array immediately if query is blank", async () => {
       const results = await fetchRagContext(testRepoId, "   ");
@@ -267,7 +277,7 @@ describe("Task 60: Project Brain Chat Streaming API Suite", () => {
 
       const results = await fetchRagContext(testRepoId, "How does utils work?", { limit: 5 });
       expect(capturedUrl).toContain(`/api/internal/repos/${testRepoId}/search`);
-      expect(capturedHeaders["X-Internal-Secret"]).toBeDefined();
+      expect(capturedHeaders["X-Internal-Secret"]).toBe(internalSecret);
       expect(capturedBody.query).toBe("How does utils work?");
       expect(capturedBody.limit).toBe(5);
       expect(results).toEqual(fakeChunks);

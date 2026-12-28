@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { agentEventLogs, db, repos, runs } from "@/db";
 import { withResourceRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
+import { getInternalApiSecret } from "@/lib/internal-auth";
 import { notifyTakeover } from "@/lib/notifications";
 import { isValidUuid } from "@/lib/rbac";
 import { signalRunWorkflow } from "@/lib/temporal";
@@ -95,19 +96,23 @@ export const POST = withResourceRole("maintainer", async (_req, { user, orgId, p
   }
 
   // Host-side guaranteed sandbox removal (best effort)
-  try {
-    const agentBase = process.env.PORT_AGENT
-      ? `http://localhost:${process.env.PORT_AGENT}`
-      : "http://localhost:8000";
-    await fetch(`${agentBase}/api/internal/runs/${runId}/teardown`, {
-      method: "POST",
-      headers: {
-        "X-Internal-Secret":
-          process.env.INTERNAL_API_SECRET || "devorbyx_dev_internal_api_secret_32chars_long!!",
-      },
-    });
-  } catch {
-    // best-effort host-side teardown
+  const internalSecret = getInternalApiSecret();
+  if (internalSecret) {
+    try {
+      const agentBase = process.env.PORT_AGENT
+        ? `http://localhost:${process.env.PORT_AGENT}`
+        : "http://localhost:8000";
+      await fetch(`${agentBase}/api/internal/runs/${runId}/teardown`, {
+        method: "POST",
+        headers: {
+          "X-Internal-Secret": internalSecret,
+        },
+      });
+    } catch {
+      // best-effort host-side teardown
+    }
+  } else {
+    console.warn("Sandbox teardown skipped: INTERNAL_API_SECRET is not configured");
   }
 
   // Transition DB status to human_takeover

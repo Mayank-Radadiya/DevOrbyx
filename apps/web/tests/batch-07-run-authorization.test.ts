@@ -152,6 +152,25 @@ describe("Organization run handlers", () => {
     });
   }
 
+  for (const [suffix, handler] of [
+    ["cancel", cancel],
+    ["takeover", takeover],
+  ] as const) {
+    test(`${suffix} performs no unauthenticated sandbox teardown`, async () => {
+      signedIn = true;
+      membership = { orgId, role: "maintainer" };
+      const previous = process.env.INTERNAL_API_SECRET;
+      delete process.env.INTERNAL_API_SECRET;
+      try {
+        const response = await call(handler, "POST", routePath(suffix));
+        expect(response.status).toBe(200);
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+      } finally {
+        if (previous !== undefined) process.env.INTERNAL_API_SECRET = previous;
+      }
+    });
+  }
+
   test("takeover checks that the run belongs to the authorized organization and repository", async () => {
     signedIn = true;
     const response = await call(takeover, "POST", routePath("takeover"), {

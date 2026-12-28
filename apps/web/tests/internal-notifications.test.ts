@@ -4,7 +4,7 @@ import { db } from "@/db";
 
 describe("Task 77: Internal Notifications API (/api/internal/notifications)", () => {
   const originalEnv = { ...process.env };
-  const VALID_SECRET = "devorbyx_dev_internal_api_secret_32chars_long!!";
+  const VALID_SECRET = "internal-notifications-test-credential";
   const userAId = "a1111111-1111-4111-8111-111111111111";
   const orgId = "c3333333-3333-4333-8333-333333333333";
   const notificationId = "e5555555-5555-4555-8555-555555555555";
