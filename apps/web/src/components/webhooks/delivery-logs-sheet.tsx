@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Webhook, Loader2, CheckCircle2, XCircle, ChevronDown } from "lucide-react";
+import { Webhook, CheckCircle2, XCircle, ChevronDown } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -9,6 +9,9 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatAuditTimestamp } from "@/lib/date-utils";
@@ -43,7 +46,7 @@ export function DeliveryLogsContent({
 }) {
   return (
     <div className="flex flex-col gap-4" data-testid="delivery-logs-content">
-      <div className="space-y-1 border-b border-border/60 pb-4">
+      <div className="space-y-1 border-b border-border pb-4">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground">
           <Webhook className="size-5 text-primary" />
           <span>Delivery Logs</span>
@@ -56,13 +59,15 @@ export function DeliveryLogsContent({
           {webhookUrl}
         </p>
         <p className="text-muted-foreground text-xs">
-          Most recent outbound attempts, newest first. Click a row to inspect the raw payload.
+          Delivery attempts appear newest first. Expand a row to inspect its payload and response.
         </p>
       </div>
 
       {error ? (
-        <div className="flex flex-col items-center gap-3 py-8 text-center">
-          <p className="text-muted-foreground text-sm">{error}</p>
+        <div className="space-y-3">
+          <Alert variant="destructive" className="wrap-anywhere">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
           {onRetry && (
             <Button
               variant="outline"
@@ -75,18 +80,20 @@ export function DeliveryLogsContent({
           )}
         </div>
       ) : isLoading ? (
-        <div className="flex items-center gap-2 py-8 text-muted-foreground text-sm">
-          <Loader2 className="size-3.5 animate-spin" />
-          Loading delivery history…
+        <div role="status" className="space-y-2">
+          <span className="sr-only">Loading delivery history…</span>
+          {Array.from({ length: 3 }, (_, index) => (
+            <div key={index} aria-hidden="true" className="rounded-lg border border-border p-3">
+              <Skeleton className="h-9 w-full motion-reduce:animate-none" />
+            </div>
+          ))}
         </div>
       ) : !deliveries || deliveries.length === 0 ? (
-        <div className="flex flex-col items-center gap-1 py-8 text-center">
-          <Webhook className="text-muted-foreground/60 size-6" />
-          <p className="text-muted-foreground text-sm">No deliveries recorded yet.</p>
-          <p className="text-muted-foreground/80 text-xs">
-            Attempts will appear here after a subscribed event fires.
-          </p>
-        </div>
+        <EmptyState
+          title="No deliveries recorded yet."
+          heading="h3"
+          description="Attempts will appear here after a subscribed event fires."
+        />
       ) : (
         <ul className="flex flex-col gap-2" data-testid="delivery-logs-list">
           {deliveries.map((delivery) => {
@@ -94,68 +101,71 @@ export function DeliveryLogsContent({
             return (
               <li
                 key={delivery.id}
-                className="overflow-hidden rounded-lg border border-border/80 bg-background"
+                className="overflow-hidden rounded-lg border border-border bg-background"
                 data-testid={`delivery-row-${delivery.id}`}
               >
                 <button
                   type="button"
                   onClick={() => onToggleExpand?.(delivery.id)}
                   aria-expanded={isExpanded}
-                  className="flex w-full items-center justify-between gap-3 p-3 text-left transition-colors hover:bg-muted/50"
+                  aria-controls={isExpanded ? `delivery-detail-${delivery.id}` : undefined}
+                  className="flex w-full items-center justify-between gap-3 p-3 text-left hover:bg-surface focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                   data-testid={`delivery-toggle-${delivery.id}`}
                 >
                   <span className="flex min-w-0 flex-col gap-1">
                     <Badge variant="secondary" className="w-fit font-mono text-[11px] font-normal">
                       {delivery.eventType}
                     </Badge>
-                    <span className="whitespace-nowrap text-muted-foreground text-xs">
+                    <span className="whitespace-nowrap text-muted-foreground text-xs tabular-nums">
                       {formatAuditTimestamp(delivery.createdAt)}
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-2">
                     {delivery.success ? (
                       <Badge
-                        variant="outline"
-                        className="gap-1 border-emerald-500/40 text-emerald-600 dark:text-emerald-400"
+                        variant="success"
+                        className="tabular-nums"
                         data-testid={`delivery-status-${delivery.id}`}
                       >
-                        <CheckCircle2 className="size-3" />
+                        <CheckCircle2 aria-hidden="true" className="size-3" />
+                        <span className="sr-only">Succeeded</span>
                         {delivery.statusCode ?? "OK"}
                       </Badge>
                     ) : (
                       <Badge
-                        variant="outline"
-                        className="gap-1 border-red-500/40 text-red-600 dark:text-red-400"
+                        variant="error"
+                        className="tabular-nums"
                         data-testid={`delivery-status-${delivery.id}`}
                       >
-                        <XCircle className="size-3" />
+                        <XCircle aria-hidden="true" className="size-3" />
+                        <span className="sr-only">Failed</span>
                         {delivery.statusCode ?? "Failed"}
                       </Badge>
                     )}
                     <ChevronDown
-                      className={`size-4 text-muted-foreground transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                      aria-hidden="true"
+                      className={`size-4 text-muted-foreground motion-safe:transition-transform motion-safe:duration-(--duration-press) ${isExpanded ? "rotate-180" : ""}`}
                     />
                   </span>
                 </button>
 
                 {isExpanded && (
                   <div
-                    className="space-y-3 border-t border-border/60 bg-muted/30 p-3"
+                    id={`delivery-detail-${delivery.id}`}
+                    className="space-y-3 border-t border-border bg-surface p-3"
                     data-testid={`delivery-detail-${delivery.id}`}
                   >
                     <div className="space-y-1">
-                      <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                        Payload
-                      </span>
-                      <pre className="max-h-48 overflow-auto rounded-md border border-border/60 bg-background p-2 font-mono text-xs break-all whitespace-pre-wrap">
+                      <span className="text-xs font-medium text-muted-foreground">Payload</span>
+                      <pre className="max-h-48 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-xs break-all whitespace-pre-wrap">
                         {JSON.stringify(delivery.payload ?? null, null, 2)}
                       </pre>
                     </div>
                     <div className="space-y-1">
-                      <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                        Response Body
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Response body
                       </span>
-                      <pre className="max-h-48 overflow-auto rounded-md border border-border/60 bg-background p-2 font-mono text-xs break-all whitespace-pre-wrap">
+                      <pre className="max-h-48 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-xs break-all whitespace-pre-wrap">
                         {delivery.responseBody || "—"}
                       </pre>
                     </div>
@@ -170,6 +180,7 @@ export function DeliveryLogsContent({
   );
 }
 
+/** Presents the existing delivery history and retry action in a sheet. */
 export function DeliveryLogsSheet({ webhook, open, onOpenChange }: DeliveryLogsSheetProps) {
   const [deliveries, setDeliveries] = useState<WebhookDeliveryEntry[] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -211,7 +222,7 @@ export function DeliveryLogsSheet({ webhook, open, onOpenChange }: DeliveryLogsS
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full max-w-xl sm:max-w-xl p-6 overflow-y-auto"
+        className="w-full max-w-xl overflow-y-auto p-4 sm:max-w-xl sm:p-6"
         data-testid="delivery-logs-sheet"
       >
         <SheetHeader className="sr-only">

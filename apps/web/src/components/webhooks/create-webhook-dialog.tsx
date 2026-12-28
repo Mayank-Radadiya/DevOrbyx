@@ -81,7 +81,7 @@ export function CreateWebhookForm({
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" data-testid="create-webhook-form">
-      <DialogHeader>
+      <DialogHeader className="pe-14">
         <DialogTitle className="flex items-center gap-2 text-foreground font-semibold">
           <Webhook className="size-5 text-primary" />
           <span>Add Outbound Webhook</span>
@@ -100,19 +100,23 @@ export function CreateWebhookForm({
         </Alert>
       )}
 
-      <div className="space-y-4 py-2">
+      <div className="space-y-4 px-6">
         {/* Target URL */}
         <div className="space-y-2">
           <Label htmlFor="webhook-url" className="text-sm font-medium text-foreground">
-            Payload URL <span className="text-destructive">*</span>
+            Payload URL{" "}
+            <span aria-hidden="true" className="text-destructive">
+              *
+            </span>
           </Label>
           <Input
             id="webhook-url"
             type="url"
-            placeholder="https://hooks.example.com/devorbit"
+            placeholder="https://hooks.example.com/devorbyx"
             autoComplete="off"
             spellCheck={false}
             disabled={isSubmitting}
+            aria-required="true"
             aria-invalid={Boolean(errors.url)}
             aria-describedby={errors.url ? "webhook-url-error" : undefined}
             data-testid="webhook-url-input"
@@ -127,13 +131,16 @@ export function CreateWebhookForm({
 
         {/* Subscribed Events */}
         <div className="space-y-2">
-          <Label className="text-sm font-medium text-foreground">
-            Subscribed Events <span className="text-destructive">*</span>
-          </Label>
+          <span id="webhook-event-group-label" className="text-sm font-medium text-foreground">
+            Subscribed Events{" "}
+            <span aria-hidden="true" className="text-destructive">
+              *
+            </span>
+          </span>
           <div
-            className="space-y-2.5 rounded-lg border border-border/80 p-3"
+            className="space-y-2.5 rounded-lg border border-border p-3"
             role="group"
-            aria-label="Subscribed events"
+            aria-labelledby="webhook-event-group-label"
           >
             {WEBHOOK_EVENT_TYPES.map((event) => (
               <Checkbox
@@ -153,14 +160,14 @@ export function CreateWebhookForm({
               {errors.events.message}
             </p>
           )}
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             Only public https endpoints are allowed. Requests are signed with an HMAC-SHA256
             signature header.
           </p>
         </div>
       </div>
 
-      <DialogFooter className="gap-2 sm:gap-0">
+      <DialogFooter className="gap-2">
         <Button
           type="button"
           variant="outline"
@@ -231,37 +238,29 @@ export function WebhookSecretDisplay({ secret, onDone }: { secret: string; onDon
 
   return (
     <div className="space-y-5" data-testid="webhook-secret-display-container">
-      <DialogHeader>
+      <DialogHeader className="pe-14">
         <DialogTitle className="flex items-center gap-2 text-foreground font-semibold">
-          <ShieldCheck className="size-5 text-emerald-500" />
+          <ShieldCheck className="size-5 text-success" />
           <span>Webhook Created</span>
         </DialogTitle>
         <DialogDescription>Store the signing secret somewhere safe.</DialogDescription>
       </DialogHeader>
 
-      {/* Crucial Security Warning */}
-      <Alert
-        variant="destructive"
-        className="border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300"
-        data-testid="webhook-secret-warning"
-      >
-        <AlertTriangle className="size-4 shrink-0 text-red-600 dark:text-red-400" />
-        <AlertDescription className="font-bold text-xs sm:text-sm leading-snug">
+      <Alert variant="destructive" data-testid="webhook-secret-warning">
+        <AlertTriangle className="size-4 shrink-0" />
+        <AlertDescription className="font-medium">
           Make sure to copy your signing secret now. You won&apos;t be able to see it again!
         </AlertDescription>
       </Alert>
 
-      {/* Heavily Styled Secret Container */}
-      <div className="space-y-2">
-        <Label className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-          Signing Secret
-        </Label>
+      <div className="space-y-2 px-6">
+        <p className="text-sm font-medium text-foreground">Signing secret</p>
         <div
-          className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/60 p-3 shadow-inner"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3"
           data-testid="webhook-secret-box"
         >
           <pre
-            className="flex-1 overflow-x-auto font-mono text-xs font-semibold text-foreground select-all py-1"
+            className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere py-1 font-mono text-xs font-medium text-foreground select-all"
             data-testid="raw-webhook-secret-value"
           >
             {secret}
@@ -271,12 +270,12 @@ export function WebhookSecretDisplay({ secret, onDone }: { secret: string; onDon
             size="sm"
             variant="outline"
             onClick={handleCopy}
-            className="shrink-0 gap-1.5 font-medium shadow-xs"
+            className="shrink-0 gap-1.5 font-medium"
             data-testid="copy-webhook-secret-button"
           >
             {copied ? (
               <>
-                <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                <Check className="size-3.5 text-success" />
                 <span>Copied!</span>
               </>
             ) : (
@@ -303,6 +302,7 @@ export function WebhookSecretDisplay({ secret, onDone }: { secret: string; onDon
   );
 }
 
+/** Manages webhook creation and the existing one-time signing secret step. */
 export function CreateWebhookDialog({
   orgId,
   open,
@@ -399,7 +399,10 @@ export function CreateWebhookDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-lg" data-testid="create-webhook-dialog-content">
+      <DialogContent
+        className="overflow-y-auto motion-reduce:transition-none sm:max-w-lg"
+        data-testid="create-webhook-dialog-content"
+      >
         {step === "form" ? (
           <CreateWebhookForm
             onSubmit={handleSubmitForm}

@@ -10,6 +10,9 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { toastManager } from "@/components/ui/toast";
 import {
@@ -57,6 +60,7 @@ export interface CreateDestinationFormProps {
   errorMessage?: string | null;
 }
 
+/** Renders labeled SIEM configuration fields and validation feedback. */
 export function CreateDestinationForm({
   provider,
   onProviderChange,
@@ -71,7 +75,7 @@ export function CreateDestinationForm({
 }: CreateDestinationFormProps) {
   return (
     <form onSubmit={onSubmit} className="space-y-4" data-testid="create-destination-form">
-      <DialogHeader>
+      <DialogHeader className="pe-14">
         <DialogTitle className="flex items-center gap-2">
           <Shield className="size-5 text-primary" />
           <span>Add SIEM Streaming Destination</span>
@@ -83,27 +87,27 @@ export function CreateDestinationForm({
       </DialogHeader>
 
       {errorMessage && (
-        <div
-          className="rounded-md bg-destructive/10 p-3 text-sm text-destructive font-medium"
-          data-testid="destination-form-error"
-        >
-          {errorMessage}
+        <div className="px-6">
+          <Alert variant="destructive" data-testid="destination-form-error">
+            <AlertDescription>{errorMessage}</AlertDescription>
+          </Alert>
         </div>
       )}
 
-      <div className="space-y-3">
+      <div className="space-y-4 px-6">
         <div>
-          <label
+          <Label
             htmlFor="destination-provider-select"
-            className="block text-xs font-semibold text-foreground mb-1.5"
+            className="mb-1.5 block text-sm font-medium text-foreground"
           >
             SIEM Platform / Provider
-          </label>
+          </Label>
           <select
             id="destination-provider-select"
             value={provider}
             onChange={(e) => onProviderChange(e.target.value as AuditDestinationProvider)}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            aria-describedby="destination-provider-description"
             data-testid="destination-provider-select"
           >
             {AUDIT_DESTINATION_PROVIDERS.map((p) => (
@@ -112,57 +116,61 @@ export function CreateDestinationForm({
               </option>
             ))}
           </select>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p id="destination-provider-description" className="mt-1.5 text-sm text-muted-foreground">
             {PROVIDER_METADATA[provider].description}
           </p>
         </div>
 
         <div>
-          <label
+          <Label
             htmlFor="destination-url-input"
-            className="block text-xs font-semibold text-foreground mb-1.5"
+            className="mb-1.5 block text-sm font-medium text-foreground"
           >
             Ingest Endpoint URL
-          </label>
-          <input
+          </Label>
+          <Input
             id="destination-url-input"
             type="url"
             required
             value={endpointUrl}
             onChange={(e) => onEndpointUrlChange(e.target.value)}
             placeholder={PROVIDER_METADATA[provider].placeholder}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary font-mono text-xs"
+            className="font-mono"
             data-testid="destination-url-input"
           />
         </div>
 
         <div>
-          <label
+          <Label
             htmlFor="destination-token-input"
-            className="block text-xs font-semibold text-foreground mb-1.5"
+            className="mb-1.5 block text-sm font-medium text-foreground"
           >
             {PROVIDER_METADATA[provider].tokenLabel}
-          </label>
+          </Label>
           <div className="relative">
-            <input
+            <Input
               id="destination-token-input"
               type="password"
               required
               value={authToken}
               onChange={(e) => onAuthTokenChange(e.target.value)}
               placeholder="Paste API key or bearer token..."
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary font-mono text-xs"
+              className="font-mono"
+              aria-describedby="destination-token-description"
               data-testid="destination-token-input"
             />
           </div>
-          <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Lock className="size-3 text-emerald-500 shrink-0" />
+          <div
+            id="destination-token-description"
+            className="mt-1.5 flex items-center gap-1.5 text-sm text-muted-foreground"
+          >
+            <Lock aria-hidden="true" className="size-4 shrink-0" />
             <span>Encrypted at rest with AES-256-GCM. Masked upon saving.</span>
           </div>
         </div>
       </div>
 
-      <DialogFooter className="gap-2 sm:gap-0 pt-2">
+      <DialogFooter className="gap-2 pt-2">
         <Button
           type="button"
           variant="outline"
@@ -194,6 +202,7 @@ interface CreateDestinationDialogProps {
   onCreated: (destination: SerializedSafeAuditDestination) => void;
 }
 
+/** Handles the existing create destination flow in a focus-managed dialog. */
 export function CreateDestinationDialog({
   orgId,
   open,
@@ -276,7 +285,10 @@ export function CreateDestinationDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-md" data-testid="create-audit-destination-dialog">
+      <DialogContent
+        className="overflow-y-auto motion-reduce:transition-none sm:max-w-md"
+        data-testid="create-audit-destination-dialog"
+      >
         <CreateDestinationForm
           provider={provider}
           onProviderChange={setProvider}

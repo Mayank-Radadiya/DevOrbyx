@@ -16,6 +16,7 @@ import { db } from "../src/db";
 import AuditLogsPage, {
   generateMetadata,
 } from "../src/app/dashboard/[slug]/settings/audit-logs/page";
+import AuditLogsError from "../src/app/dashboard/[slug]/settings/audit-logs/error";
 import { AuditLogsTable } from "../src/components/audit-logs/audit-table";
 
 type MockAuthApi = {
@@ -221,6 +222,10 @@ describe("Task 80: Organization Audit Logs UI", () => {
       expect(html).toContain("Deactivated Repository");
       expect(html).toContain("repo.deactivated");
       expect(html).toContain("Timestamp");
+      expect(html).toContain('aria-label="Filter by category"');
+      expect(html).toContain('aria-label="Audit log pagination"');
+      expect(html).toContain('aria-label="Organization audit events table scroll area"');
+      expect(html).toContain("tabular-nums");
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 
@@ -253,6 +258,27 @@ describe("Task 80: Organization Audit Logs UI", () => {
       expect(html).toContain("Action");
       expect(html).toContain("Target");
     });
+  });
+
+  it("explains an empty audit trail with no records to paginate", () => {
+    mockNavigationHooks();
+    const html = renderToString(
+      React.createElement(AuditLogsTable, {
+        orgId: testOrgId,
+        orgSlug: "acme-corp",
+        initialLogs: [],
+      })
+    );
+    expect(html).toContain('data-slot="empty-state"');
+    expect(html).toContain("No audit events to show.");
+  });
+
+  it("renders a safe, recoverable route error", () => {
+    const html = renderToString(React.createElement(AuditLogsError, { retry: () => {} }));
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<main[ >]/);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Retry");
   });
 
   describe("Server-Side Audit Logs Page (/dashboard/[slug]/settings/audit-logs/page.tsx)", () => {
@@ -404,6 +430,8 @@ describe("Task 80: Organization Audit Logs UI", () => {
 
       expect(selectCallCount).toBe(3);
       expect(html).toContain("Organization Audit Logs");
+      expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+      expect(html).not.toMatch(/<main[ >]/);
       expect(html).toContain("Activity Trail");
       expect(html).toContain("Invited Member");
       expect(html).toContain("ada-actor");
