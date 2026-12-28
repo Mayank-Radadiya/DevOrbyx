@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { and, eq, gte, sql } from "drizzle-orm";
-import { Building2, ChevronRight, DollarSign } from "lucide-react";
 import { db, agentEventLogs, budgetCaps, issues, orgs, orgMemberships, repos, runs } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { BillingSettingsFrame } from "@/components/settings/billing-settings-frame";
+import { BudgetSpendProgress } from "@/components/settings/budget-spend-progress";
+import { CostBreakdown } from "./cost-breakdown";
 import { CostSeriesChart } from "@/components/settings/cost-series-chart";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +22,7 @@ export async function generateMetadata({ params }: CostsSettingsPageProps): Prom
   return { title: `Costs | ${slug} | DevOrbyx` };
 }
 
+/** Shows recorded LLM spend and cap usage to authorized workspace members. */
 export default async function CostsSettingsPage({ params }: CostsSettingsPageProps) {
   const { slug } = await params;
   const session = await getServerSession();
@@ -111,148 +114,116 @@ export default async function CostsSettingsPage({ params }: CostsSettingsPagePro
   const grandTotal = spendByRepo.reduce((acc, r) => acc + Number(r.totalSpend), 0);
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-5xl space-y-6">
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
-            <Link
-              href={`/dashboard/${org.slug}`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <Link
-              href={`/dashboard/${org.slug}/settings`}
-              className="hover:text-foreground transition-colors"
-            >
-              Settings
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <span className="text-foreground">Costs</span>
-          </div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold">
-            <DollarSign className="size-6" /> LLM Spend
-          </h1>
-          <p className="text-muted-foreground text-sm">
-            Actual cost recorded per LLM call. Month-to-date totals; series shows the last 30 days.
+    <BillingSettingsFrame
+      title="LLM spend"
+      description="Review month-to-date LLM costs and daily spend for the last 30 days."
+      breadcrumb={{ org, current: "Costs" }}
+    >
+      <Card>
+        <CardHeader>
+          <CardTitle role="heading" aria-level={2}>
+            Spend this month
+          </CardTitle>
+          <CardDescription>Sum of recorded cost deltas since the 1st</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <p className="text-display font-semibold tracking-tight tabular-nums wrap-anywhere">
+            ${grandTotal.toFixed(4)}
           </p>
-        </div>
+        </CardContent>
+      </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Spend this month</CardTitle>
-            <CardDescription>Sum of recorded cost deltas since the 1st</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <p className="font-mono text-3xl font-semibold">${grandTotal.toFixed(4)}</p>
-          </CardContent>
-        </Card>
+      <Card className="min-w-0">
+        <CardHeader>
+          <CardTitle role="heading" aria-level={2}>
+            Daily spend over the last 30 days
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="px-4 sm:px-6">
+          {dailySeries.length === 0 ? (
+            <EmptyState
+              title="No recorded spend yet."
+              description="Costs appear here once LLM calls are recorded."
+              heading="h3"
+            />
+          ) : (
+            <CostSeriesChart
+              data={dailySeries.map((d) => ({ day: d.day, total: Number(d.total) }))}
+            />
+          )}
+        </CardContent>
+      </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Daily spend — last 30 days</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {dailySeries.length === 0 ? (
-              <p className="text-muted-foreground text-sm">No recorded spend yet.</p>
-            ) : (
-              <CostSeriesChart
-                data={dailySeries.map((d) => ({ day: d.day, total: Number(d.total) }))}
-              />
-            )}
-          </CardContent>
-        </Card>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <CostBreakdown
+          id="repository-spend"
+          title="Spend by repository"
+          nameHeading="Repository"
+          rows={spendByRepo.map((row) => ({
+            id: row.repoId ?? "unknown",
+            name: row.repoName ?? "Unassigned",
+            spend: Number(row.totalSpend),
+          }))}
+        />
+        <CostBreakdown
+          id="run-spend"
+          title="Top runs by spend"
+          nameHeading="Run"
+          rows={spendByRun.map((row) => ({
+            id: row.runId ?? row.totalSpend,
+            name: row.issueTitle ?? row.repoName ?? row.runId,
+            spend: Number(row.runCost ?? row.totalSpend),
+          }))}
+        />
+      </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>Spend by repository</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {spendByRepo.length === 0 ? (
-                <p className="text-muted-foreground text-sm">No spend recorded.</p>
-              ) : (
-                spendByRepo.map((r) => (
-                  <div
-                    key={r.repoId ?? "unknown"}
-                    className="flex items-center justify-between text-sm"
-                  >
-                    <span className="truncate">{r.repoName ?? "Unassigned"}</span>
-                    <span className="font-mono">${Number(r.totalSpend).toFixed(6)}</span>
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Top runs by spend</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {spendByRun.length === 0 ? (
-                <p className="text-muted-foreground text-sm">No spend recorded.</p>
-              ) : (
-                spendByRun.map((r) => (
-                  <div
-                    key={r.runId ?? r.totalSpend}
-                    className="flex items-center justify-between gap-2 text-sm"
-                  >
-                    <span className="truncate">{r.issueTitle ?? r.repoName ?? r.runId}</span>
-                    <span className="font-mono">
-                      ${Number(r.runCost ?? r.totalSpend).toFixed(6)}
-                    </span>
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Budget caps</CardTitle>
-            <CardDescription>Remaining vs cap</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {caps.length === 0 ? (
-              <p className="text-muted-foreground text-sm">No budget caps configured.</p>
-            ) : (
-              caps.map((c) => {
+      <Card>
+        <CardHeader>
+          <CardTitle role="heading" aria-level={2}>
+            Budget caps
+          </CardTitle>
+          <CardDescription>Recorded spending against each cap</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {caps.length === 0 ? (
+            <EmptyState title="No budget caps configured." heading="h3" />
+          ) : (
+            <ul className="divide-y divide-border">
+              {caps.map((c) => {
                 const cap = Number(c.capAmount);
                 const spent = Number(c.currentSpend);
                 const pct = Math.min((spent / cap) * 100, 100);
-                const warn = pct >= 80;
+                const scope = c.repoName
+                  ? `repo · ${c.repoName}`
+                  : c.issueNumber
+                    ? `issue #${c.issueNumber}`
+                    : "organization";
+                const label = `${scope} · ${c.capType}`;
                 return (
-                  <div key={c.id} className="space-y-1">
-                    <div className="flex items-center justify-between text-sm">
-                      <span>
-                        {c.repoName
-                          ? `repo · ${c.repoName}`
-                          : c.issueNumber
-                            ? `issue #${c.issueNumber}`
-                            : "organization"}{" "}
-                        · {c.capType}
-                      </span>
-                      <span className={`font-mono ${warn ? "font-semibold text-destructive" : ""}`}>
+                  <li key={c.id} className="space-y-2 py-3 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm tabular-nums">
+                      <span className="min-w-0 font-medium wrap-anywhere">{label}</span>
+                      <span
+                        className={
+                          pct >= 80 ? "font-semibold text-danger" : "text-muted-foreground"
+                        }
+                      >
                         ${spent.toFixed(4)} / ${cap.toFixed(2)}
                       </span>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                      <div
-                        className={`h-full rounded-full ${warn ? "bg-destructive" : "bg-emerald-500"}`}
-                        style={{ width: `${Math.max(pct, 1)}%` }}
-                      />
-                    </div>
-                  </div>
+                    <BudgetSpendProgress
+                      label={`Spend for ${label}`}
+                      spent={spent}
+                      cap={cap}
+                      percent={pct}
+                    />
+                  </li>
                 );
-              })
-            )}
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+              })}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
+    </BillingSettingsFrame>
   );
 }
