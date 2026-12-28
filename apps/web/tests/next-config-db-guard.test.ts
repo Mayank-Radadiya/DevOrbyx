@@ -7,7 +7,7 @@ const previewHost = "preview-db.example.test:6543";
 const previewUrl = `postgresql://tester@${previewHost}/app`;
 const productionUrl = "postgresql://tester@prod-db.example.test:6543/app";
 
-function loadConfig(overrides: NodeJS.ProcessEnv = {}) {
+function loadConfig(overrides: Record<string, string | undefined> = {}) {
   return spawnSync(
     "node",
     [
