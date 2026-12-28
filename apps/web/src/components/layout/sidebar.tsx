@@ -2,8 +2,7 @@
 
 import type React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Building2 } from "lucide-react";
 import { buildOrgNav, isNavItemActive, type NavItem } from "@/components/layout/nav-config";
 import {
@@ -37,6 +36,7 @@ export interface NavItemLinkProps {
   onNavigate?: () => void;
 }
 
+/** Links to a workspace section and exposes its current route to assistive technology. */
 export function NavItemLink({ item, pathname, onNavigate }: NavItemLinkProps): React.ReactElement {
   const isActive = isNavItemActive(pathname, item);
   const Icon = item.icon;
@@ -49,14 +49,14 @@ export function NavItemLink({ item, pathname, onNavigate }: NavItemLinkProps): R
       data-testid={`nav-item-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
       data-active={isActive || undefined}
       className={cn(
-        "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary",
+        "flex min-h-9 w-full min-w-0 items-center gap-3 rounded-md border border-transparent px-3 py-2 text-sm font-medium outline-hidden focus-visible:inset-ring-2",
         isActive
-          ? "bg-primary/10 text-primary"
-          : "text-muted-foreground hover:bg-accent hover:text-foreground"
+          ? "bg-sidebar-primary text-sidebar-primary-foreground hover:underline focus-visible:inset-ring-sidebar-primary-foreground"
+          : "text-sidebar-foreground hover:border-input hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:inset-ring-sidebar-ring"
       )}
     >
-      <Icon className="size-4 shrink-0" />
-      <span>{item.label}</span>
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      <span className="min-w-0 wrap-break-word">{item.label}</span>
     </Link>
   );
 }
@@ -77,19 +77,17 @@ export function Sidebar({ orgSlug, orgName, orgs, className }: SidebarProps): Re
     <aside
       data-testid="app-sidebar"
       className={cn(
-        "sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-64 shrink-0 flex-col border-e border-border/60 bg-card/40 md:flex",
+        "sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-52 shrink-0 flex-col border-e border-sidebar-border bg-sidebar text-sidebar-foreground md:flex lg:w-60",
         className
       )}
     >
       {/* Active organization context */}
-      <div className="flex items-center gap-2.5 border-b border-border/60 px-4 py-3.5">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Building2 className="size-4" />
+      <div className="flex items-center gap-2.5 border-b border-sidebar-border px-4 py-3">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-sidebar-border bg-sidebar-accent text-sidebar-primary">
+          <Building2 aria-hidden="true" className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            Workspace
-          </p>
+          <p className="text-xs font-medium text-muted-foreground">Workspace</p>
           <p
             className="truncate text-sm font-semibold text-foreground"
             data-testid="sidebar-org-name"
@@ -100,7 +98,7 @@ export function Sidebar({ orgSlug, orgName, orgs, className }: SidebarProps): Re
       </div>
 
       {switcherOrgs.length > 0 ? (
-        <div className="border-b border-border/60 px-3 py-2.5">
+        <div className="border-b border-sidebar-border px-3 py-2">
           <Select
             value={orgSlug}
             onValueChange={(next) => {
@@ -110,7 +108,7 @@ export function Sidebar({ orgSlug, orgName, orgs, className }: SidebarProps): Re
             <SelectTrigger
               aria-label="Switch workspace"
               data-testid="org-switcher"
-              className="w-full"
+              className="w-full border-input"
             >
               <SelectValue placeholder="Switch workspace" />
             </SelectTrigger>
@@ -127,14 +125,15 @@ export function Sidebar({ orgSlug, orgName, orgs, className }: SidebarProps): Re
       ) : null}
 
       {/* Navigation */}
-      <nav aria-label="Workspace" className="flex flex-col gap-1 overflow-y-auto p-3">
+      <nav
+        aria-label="Workspace"
+        className="flex min-h-0 flex-col gap-1 overflow-y-auto overscroll-y-contain p-3"
+      >
         {nav.primary.map((item: NavItem) => (
           <NavItemLink key={item.href} item={item} pathname={pathname} />
         ))}
 
-        <p className="px-3 pb-1 pt-4 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-          Manage
-        </p>
+        <p className="px-3 pb-1 pt-4 text-xs font-medium text-muted-foreground">Manage</p>
         {nav.settings.map((item: NavItem) => (
           <NavItemLink key={item.href} item={item} pathname={pathname} />
         ))}
