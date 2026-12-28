@@ -141,7 +141,7 @@ jobs:
       - name: Build and push worker image
         uses: docker/build-push-action@v6
         with:
-          context: apps/api
+          context: .
           file: apps/api/Dockerfile.worker
           push: true
           tags: |
@@ -188,6 +188,6 @@ jobs:
           probe "sse-relay" "$PROD_SSE_URL/health"
           # LiteLLM is a third-party image: native liveliness endpoint.
           probe "litellm" "$PROD_LITELLM_URL/health/liveliness"
-          # Temporal worker sidecar (Task 152: worker_health on $WORKER_HEALTH_PORT/health).
+          # The worker's legacy /health endpoint reports readiness.
           probe "worker" "$PROD_WORKER_URL/health"
           exit $fail
