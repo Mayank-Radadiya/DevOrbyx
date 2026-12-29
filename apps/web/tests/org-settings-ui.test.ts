@@ -155,73 +155,77 @@ describe("Task 40: Org Settings & Members Management UI", () => {
       const metadata = await generateMetadata({
         params: Promise.resolve({ slug: "acme-corp" }),
       });
-      expect(metadata.title).toBe("Settings & Members | acme-corp | DevOrbyx");
+      expect(metadata.title).toBe("Settings & Members | acme-corp");
     });
 
-    it("streams settings details under one heading and keeps all settings destinations", async () => {
-      activeSpies.push(
-        spyOn(authApi, "getSession").mockResolvedValue({
-          user: { id: testUserId, email: "user@example.com" },
-          session: { id: "sess_1", userId: testUserId },
-        }),
-        spyOn(navigation, "useRouter").mockReturnValue({
-          push: () => {},
-          refresh: () => {},
-        } as unknown as ReturnType<typeof navigation.useRouter>)
-      );
-      let calls = 0;
-      activeSpies.push(
-        spyOn(dbMock, "select").mockImplementation(() => {
-          calls++;
-          const rows =
-            calls === 1
-              ? [
-                  {
-                    id: testOrgId,
-                    slug: "acme-corp",
-                    name: "Acme Corp",
-                    githubInstallationId: null,
-                  },
-                ]
-              : calls === 2
-                ? [{ role: "maintainer" }]
-                : [];
-          const chain = {
-            from: () => chain,
-            innerJoin: () => chain,
-            where: () => chain,
-            limit: async () => rows,
-            then: (resolve: (value: unknown[]) => void) => Promise.resolve(rows).then(resolve),
-          };
-          return chain;
-        })
-      );
-      const page = await OrgSettingsPage({ params: Promise.resolve({ slug: "acme-corp" }) });
-      expect(renderToString(page)).toContain("Loading members and integrations");
-      const stream = await renderToReadableStream(page);
-      await stream.allReady;
-      const html = await new Response(stream).text();
-      expect(html.match(/<h1[ >]/g)).toHaveLength(1);
-      expect(html).not.toMatch(/<main[ >]/);
-      expect(html).toContain("No active members");
-      expect(html).toContain("Invite Member");
-      expect(html).toContain("GitHub Integration");
-      expect(html).toContain("Slack Integration");
-      for (const path of [
-        "github",
-        "guardrails",
-        "audit-logs",
-        "audit",
-        "security",
-        "security/rules",
-        "webhooks",
-        "scim",
-        "audit-streaming",
-        "data",
-      ]) {
-        expect(html).toContain(`href="/dashboard/acme-corp/settings/${path}"`);
+    it.each(["owner", "maintainer"] as const)(
+      "streams settings details under one heading with destinations for a workspace %s",
+      async (role) => {
+        activeSpies.push(
+          spyOn(authApi, "getSession").mockResolvedValue({
+            user: { id: testUserId, email: "user@example.com" },
+            session: { id: "sess_1", userId: testUserId },
+          }),
+          spyOn(navigation, "useRouter").mockReturnValue({
+            push: () => {},
+            refresh: () => {},
+          } as unknown as ReturnType<typeof navigation.useRouter>)
+        );
+        let calls = 0;
+        activeSpies.push(
+          spyOn(dbMock, "select").mockImplementation(() => {
+            calls++;
+            const rows =
+              calls === 1
+                ? [
+                    {
+                      id: testOrgId,
+                      slug: "acme-corp",
+                      name: "Acme Corp",
+                      githubInstallationId: null,
+                    },
+                  ]
+                : calls === 2
+                  ? [{ role }]
+                  : [];
+            const chain = {
+              from: () => chain,
+              innerJoin: () => chain,
+              where: () => chain,
+              limit: async () => rows,
+              then: (resolve: (value: unknown[]) => void) => Promise.resolve(rows).then(resolve),
+            };
+            return chain;
+          })
+        );
+        const page = await OrgSettingsPage({ params: Promise.resolve({ slug: "acme-corp" }) });
+        expect(renderToString(page)).toContain("Loading members and integrations");
+        const stream = await renderToReadableStream(page);
+        await stream.allReady;
+        const html = await new Response(stream).text();
+        expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+        expect(html).not.toMatch(/<main[ >]/);
+        expect(html).toContain("No active members");
+        expect(html).toContain("Invite Member");
+        expect(html).toContain("GitHub Integration");
+        expect(html).toContain("Slack Integration");
+        for (const path of [
+          "github",
+          "guardrails",
+          "audit-logs",
+          "security/rules",
+          "webhooks",
+          "data",
+        ]) {
+          expect(html).toContain(`href="/dashboard/acme-corp/settings/${path}"`);
+        }
+        for (const path of ["audit", "security", "scim", "audit-streaming"]) {
+          const shortcut = `href="/dashboard/acme-corp/settings/${path}"`;
+          if (role === "owner") expect(html).toContain(shortcut);
+          else expect(html).not.toContain(shortcut);
+        }
       }
-    });
+    );
 
     it("redirects unauthenticated callers to /sign-in with callbackUrl", async () => {
       const authSpy = spyOn(authApi, "getSession").mockResolvedValue(null);

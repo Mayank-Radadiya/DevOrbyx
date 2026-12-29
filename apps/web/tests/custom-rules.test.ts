@@ -156,7 +156,7 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
       const meta = await generateMetadata({
         params: Promise.resolve({ slug: "acme-corp" }),
       });
-      expect(meta.title).toBe("Custom Policy Engine & Rules | acme-corp | DevOrbyx");
+      expect(meta.title).toBe("Custom Policy Engine & Rules | acme-corp");
       expect(meta.description).toContain("acme-corp");
     });
   });
@@ -291,8 +291,8 @@ describe("Task 132: Custom Policy Engine & Rule Builder UI Suite", () => {
       expect(html).not.toMatch(/<main\b/);
       expect(html.match(/<h1\b/g)).toHaveLength(1);
       expect(html).toContain("Custom Policy Engine");
-      expect(html).toContain("Total Rules");
-      expect(html).toContain("Active Enforcement");
+      expect(html).toContain("Total rules");
+      expect(html).toContain("Active enforcement");
       expect(html).toContain("Ban MD5 Hashing");
     });
   });

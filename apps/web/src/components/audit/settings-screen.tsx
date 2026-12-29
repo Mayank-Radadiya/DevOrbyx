@@ -38,9 +38,9 @@ export function AuditSettingsScreen({
 /** Groups the controls and data for one settings task. */
 export function AuditSettingsPanel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card className="min-w-0">
+    <Card variant="outline" className="min-w-0">
       <CardHeader className="p-4 sm:p-6">
-        <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
+        <h2 className="text-section font-medium tracking-tight">{title}</h2>
       </CardHeader>
       <CardContent className="px-4 pb-4 sm:px-6 sm:pb-6">{children}</CardContent>
     </Card>

@@ -22,7 +22,7 @@ export function CostBreakdown({
   rows: { id: string; name: string | null; spend: number }[];
 }) {
   return (
-    <Card className="min-w-0">
+    <Card variant="outline" className="min-w-0">
       <CardHeader>
         <CardTitle role="heading" aria-level={2} id={id}>
           {title}
@@ -34,7 +34,7 @@ export function CostBreakdown({
         ) : (
           <Table aria-labelledby={id} className="table-fixed">
             <TableHeader>
-              <TableRow className="border-border">
+              <TableRow className="border-hairline">
                 <TableHead scope="col" className="px-1">
                   {nameHeading}
                 </TableHead>
@@ -45,7 +45,7 @@ export function CostBreakdown({
             </TableHeader>
             <TableBody>
               {rows.map(({ id, name, spend }) => (
-                <TableRow key={id} className="border-border">
+                <TableRow key={id} className="border-hairline">
                   <TableCell className="px-1 leading-normal wrap-anywhere whitespace-normal">
                     {name}
                   </TableCell>

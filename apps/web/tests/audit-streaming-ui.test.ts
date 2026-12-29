@@ -98,8 +98,8 @@ describe("Task 118: Audit Log Streaming UI Suite", () => {
       // Active / Paused status badges
       expect(html).toContain("Active");
       expect(html).toContain("Paused");
-      expect(html).toContain("bg-surface text-success");
-      expect(html).toContain("bg-surface text-warning");
+      expect(html).toContain("bg-tint-success text-success");
+      expect(html).toContain("bg-tint-warning text-warning");
       expect(html).toContain('aria-label="SIEM streaming destinations table scroll area"');
       expect(html).toContain('tabindex="0"');
 

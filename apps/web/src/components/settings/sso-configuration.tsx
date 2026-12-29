@@ -1,5 +1,6 @@
 "use client";
 
+import { formatSettingsTimestamp } from "@/components/settings/settings-timestamp";
 import { useState } from "react";
 import { Copy, Fingerprint, Loader2, Plus, Trash2 } from "lucide-react";
 import type { PublicSsoConnection } from "@/lib/sso/connections";
@@ -192,7 +193,7 @@ export function SSOConfiguration({ orgId, initialConnections, spConfig }: SSOCon
   return (
     <div className="space-y-6" data-testid="sso-configuration">
       {/* Service Provider values to register on the IdP */}
-      <Card>
+      <Card variant="outline">
         <CardHeader>
           <CardTitle>
             <h2 className="flex items-center gap-2 text-base">
@@ -212,7 +213,7 @@ export function SSOConfiguration({ orgId, initialConnections, spConfig }: SSOCon
       </Card>
 
       {/* Existing connections */}
-      <Card>
+      <Card variant="outline">
         <CardHeader>
           <CardTitle className="text-base">
             <h2>SSO Connections</h2>
@@ -253,7 +254,7 @@ export function SSOConfiguration({ orgId, initialConnections, spConfig }: SSOCon
                   </Badge>
                 </div>
                 <p className="text-xs tabular-nums text-muted-foreground">
-                  Added {new Date(connection.createdAt).toLocaleDateString()}
+                  Added {formatSettingsTimestamp(connection.createdAt, "date")}
                 </p>
               </div>
               <div className="flex items-center gap-4">
@@ -284,7 +285,7 @@ export function SSOConfiguration({ orgId, initialConnections, spConfig }: SSOCon
       </Card>
 
       {/* Add connection form */}
-      <Card>
+      <Card variant="outline">
         <CardHeader>
           <CardTitle>
             <h2 className="flex items-center gap-2 text-base">

@@ -16,7 +16,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { toastManager } from "@/components/ui/toast";
-import { formatAuditTimestamp } from "@/lib/date-utils";
+import { formatSettingsTimestamp } from "@/components/settings/settings-timestamp";
 import type { SerializedSafeWebhook } from "@/lib/validations/webhook";
 import { CreateWebhookDialog } from "./create-webhook-dialog";
 import { DeliveryLogsSheet } from "./delivery-logs-sheet";
@@ -180,7 +180,7 @@ export function WebhookList({ orgId, initialWebhooks }: WebhookListProps) {
       {webhooks.length === 0 ? (
         <EmptyState
           heading="h3"
-          className="rounded-xl border border-border bg-background"
+          className="rounded-xl border border-hairline bg-background"
           title="No webhooks configured."
           description="Add an endpoint to receive signed event payloads when subscribed events occur."
         />
@@ -221,7 +221,7 @@ export function WebhookList({ orgId, initialWebhooks }: WebhookListProps) {
                   </div>
                 </TableCell>
                 <TableCell className="whitespace-nowrap text-muted-foreground text-xs tabular-nums">
-                  {formatAuditTimestamp(webhook.createdAt)}
+                  {formatSettingsTimestamp(webhook.createdAt)}
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-1">

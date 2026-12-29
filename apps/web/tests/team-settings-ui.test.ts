@@ -434,7 +434,7 @@ describe("Task 69: Team Members & Invitations UI", () => {
       const metadata = await generateMetadata({
         params: Promise.resolve({ slug: "acme-corp" }),
       });
-      expect(metadata.title).toBe("Team & Members | acme-corp | DevOrbyx");
+      expect(metadata.title).toBe("Team & Members | acme-corp");
     });
 
     it("redirects unauthenticated callers to /sign-in with callbackUrl", async () => {

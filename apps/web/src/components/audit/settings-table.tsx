@@ -22,7 +22,7 @@ export function AuditSettingsTable({ label, className, ...props }: TableProps & 
           role="region"
           aria-label={`${label} table scroll area`}
           tabIndex={0}
-          className="max-w-full rounded-xl border border-border focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className="max-w-full rounded-xl border border-hairline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         />
       }
     />

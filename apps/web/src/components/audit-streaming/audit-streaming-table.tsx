@@ -16,7 +16,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { toastManager } from "@/components/ui/toast";
-import { formatAuditTimestamp } from "@/lib/date-utils";
+import { formatSettingsTimestamp } from "@/components/settings/settings-timestamp";
 import type {
   AuditDestinationProvider,
   SerializedSafeAuditDestination,
@@ -237,7 +237,7 @@ export function AuditStreamingTable({ orgId, initialDestinations = [] }: AuditSt
       {destinations.length === 0 ? (
         <EmptyState
           heading="h3"
-          className="rounded-xl border border-border bg-background"
+          className="rounded-xl border border-hairline bg-background"
           data-testid="empty-destinations-state"
           title="No SIEM Destinations Configured"
           description="Forward organization security audit logs in real-time directly to Datadog, Splunk, or custom HTTPS webhooks."
@@ -309,7 +309,7 @@ export function AuditStreamingTable({ orgId, initialDestinations = [] }: AuditSt
                 </TableCell>
 
                 <TableCell className="text-xs tabular-nums text-muted-foreground whitespace-nowrap">
-                  {formatAuditTimestamp(dest.createdAt)}
+                  {formatSettingsTimestamp(dest.createdAt)}
                 </TableCell>
 
                 <TableCell className="text-right">

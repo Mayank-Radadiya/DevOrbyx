@@ -130,21 +130,21 @@ export function GuardrailsManagementView({
 
   return (
     <section aria-labelledby="guardrail-rules" className="min-w-0 space-y-4">
-      <dl className="grid gap-x-6 gap-y-3 rounded-(--radius-panel) border border-border bg-surface p-4 sm:grid-cols-3">
+      <dl className="grid grid-cols-3 divide-x divide-hairline rounded-(--radius-panel) border border-hairline bg-panel">
         {[
           ["Configured Rules", totalCount],
           ["Active & Enforcing", activeCount],
           ["Strict Blockers", strictCount],
         ].map(([label, count]) => (
-          <div key={label} className="min-w-0">
+          <div key={label} className="min-w-0 px-3 py-3 sm:px-4">
             <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="text-xl font-semibold tabular-nums">{count}</dd>
+            <dd className="text-section font-medium tracking-tight tabular-nums">{count}</dd>
           </div>
         ))}
       </dl>
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-        <h2 id="guardrail-rules" className="text-xl font-semibold">
+        <h2 id="guardrail-rules" className="text-section font-medium tracking-tight">
           Rules
         </h2>
         {canManage && (
@@ -155,7 +155,7 @@ export function GuardrailsManagementView({
         )}
       </div>
 
-      <div className="space-y-3 border-b border-border pb-4">
+      <div className="space-y-3 border-b border-hairline pb-4">
         <div className="relative w-full max-w-sm">
           <Search
             aria-hidden="true"
@@ -192,7 +192,7 @@ export function GuardrailsManagementView({
               variant={severityFilter === value ? "default" : "outline"}
               aria-pressed={severityFilter === value}
               onClick={() => setSeverityFilter(value)}
-              className="tabular-nums"
+              className="tabular-nums aria-pressed:forced-colors:outline-2 aria-pressed:forced-colors:outline-[Highlight]"
             >
               {label}
             </Button>
@@ -220,7 +220,7 @@ export function GuardrailsManagementView({
               variant={scopeFilter === value ? "default" : "outline"}
               aria-pressed={scopeFilter === value}
               onClick={() => setScopeFilter(value)}
-              className="tabular-nums"
+              className="tabular-nums aria-pressed:forced-colors:outline-2 aria-pressed:forced-colors:outline-[Highlight]"
             >
               {label}
             </Button>
@@ -232,7 +232,7 @@ export function GuardrailsManagementView({
         <div className="space-y-4">
           <EmptyState
             heading="h3"
-            className="rounded-(--radius-panel) border border-dashed border-border"
+            className="rounded-(--radius-panel) border border-dashed border-hairline"
             title="No Custom Guardrails Configured"
             description="Guardrails define the rules DevOrbyx checks during pull request reviews and issue triage."
             action={
@@ -271,7 +271,7 @@ export function GuardrailsManagementView({
       ) : filteredGuardrails.length === 0 ? (
         <EmptyState
           heading="h3"
-          className="rounded-(--radius-panel) border border-dashed border-border"
+          className="rounded-(--radius-panel) border border-dashed border-hairline"
           title="No matching rules found"
           description="No guardrails match your current search query or filter criteria."
           action={

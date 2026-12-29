@@ -82,7 +82,7 @@ describe("Task 116: SSO Settings UI", () => {
     const metadata = await generateMetadata({
       params: Promise.resolve({ slug: "acme-corp" }),
     });
-    expect(metadata.title).toBe("Single Sign-On | acme-corp | DevOrbyx");
+    expect(metadata.title).toBe("Single Sign-On | acme-corp");
   });
 
   it("redirects unauthenticated callers to /sign-in with sso callbackUrl", async () => {

@@ -1,4 +1,5 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
+import * as navigation from "next/navigation";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   ApiKeysManager,
@@ -6,6 +7,10 @@ import {
   generateApiKeyFormSchema,
   isKeyExpired,
 } from "@/components/settings/api-keys-manager";
+import { db } from "@/db";
+import { auth } from "@/lib/auth";
+import OrgKeysPage from "@/app/dashboard/[slug]/settings/developer/api-keys/page";
+import ProviderKeysPage from "@/app/dashboard/[slug]/settings/keys/page";
 import OrgKeysLoading from "@/app/dashboard/[slug]/settings/developer/api-keys/loading";
 import OrgKeysError from "@/app/dashboard/[slug]/settings/developer/api-keys/error";
 import ProviderKeysLoading from "@/app/dashboard/[slug]/settings/keys/loading";
@@ -253,13 +258,13 @@ describe("Key settings presentation", () => {
   });
 
   const settingsRoutes = [
-    ["Developer API Keys", OrgKeysLoading, OrgKeysError, "developer/api-keys"],
-    ["Provider keys", ProviderKeysLoading, ProviderKeysError, "keys"],
+    ["Developer API Keys", OrgKeysPage, OrgKeysLoading, OrgKeysError, "maintainer"],
+    ["Provider keys", ProviderKeysPage, ProviderKeysLoading, ProviderKeysError, "owner"],
   ] as const;
 
   it.each(settingsRoutes)(
-    "renders %s loading and error under the workspace main",
-    async (title, Loading, Error, route) => {
+    "renders one %s heading without a nested main in all page states",
+    async (title, Page, Loading, Error, role) => {
       const loading = renderToStaticMarkup(<Loading />);
       const error = renderToStaticMarkup(<Error retry={() => {}} />);
       for (const html of [loading, error]) {
@@ -272,11 +277,42 @@ describe("Key settings presentation", () => {
       expect(error).toContain('role="alert"');
       expect(error).toContain("Retry");
 
-      const page = await Bun.file(
-        new URL(`../src/app/dashboard/[slug]/settings/${route}/page.tsx`, import.meta.url)
-      ).text();
-      expect(page.match(/<h1\b/g)).toHaveLength(1);
-      expect(page).not.toMatch(/<(main|Main)\b/);
+      type SettingsQuery = {
+        from: () => SettingsQuery;
+        where: () => SettingsQuery;
+        limit: () => Promise<unknown[]>;
+        orderBy: () => Promise<unknown[]>;
+      };
+      const rows = [[{ id: "org", name: "Acme", slug: "acme" }], [{ role }], []];
+      const authApi = auth.api as unknown as { getSession: () => Promise<unknown> };
+      const database = db as unknown as { select: () => SettingsQuery };
+      const session = spyOn(authApi, "getSession").mockResolvedValue({ user: { id: "member" } });
+      const query = spyOn(database, "select").mockImplementation(() => {
+        const result = Promise.resolve(rows.shift() ?? []);
+        const chain: SettingsQuery = {
+          from: () => chain,
+          where: () => chain,
+          limit: () => result,
+          orderBy: () => result,
+        };
+        return chain;
+      });
+      const router = spyOn(navigation, "useRouter").mockReturnValue({
+        push: () => {},
+        refresh: () => {},
+      } as unknown as ReturnType<typeof navigation.useRouter>);
+      try {
+        const html = renderToStaticMarkup(
+          await Page({ params: Promise.resolve({ slug: "acme" }) })
+        );
+        expect(html.match(/<h1\b/g)).toHaveLength(1);
+        expect(html).toContain(`>${title}</h1>`);
+        expect(html).not.toMatch(/<main\b/);
+      } finally {
+        router.mockRestore();
+        query.mockRestore();
+        session.mockRestore();
+      }
     }
   );
 

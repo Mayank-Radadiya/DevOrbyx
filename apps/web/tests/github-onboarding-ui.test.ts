@@ -81,7 +81,7 @@ describe("Task 169: GitHub Installation UI Component & Settings Page", () => {
 
     it("generates correct metadata for the GitHub settings page", async () => {
       const metadata = await generateMetadata({ params, searchParams: Promise.resolve({}) });
-      expect(metadata.title).toBe(`GitHub App Integration | ${testOrgSlug} | DevOrbyx`);
+      expect(metadata.title).toBe(`GitHub App Integration | ${testOrgSlug}`);
     });
 
     it("redirects unauthenticated users to /sign-in", async () => {

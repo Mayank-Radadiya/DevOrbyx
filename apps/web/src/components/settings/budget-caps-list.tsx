@@ -1,6 +1,7 @@
 "use client";
 
 import { Trash2 } from "lucide-react";
+import { SpendCapMeter } from "@/components/redesign/spend-cap-meter";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,25 +9,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
+import { CAP_TYPE_LABELS, type BudgetCapRow } from "./budget-cap-types";
 import { BudgetSpendProgress } from "./budget-spend-progress";
 
-export interface BudgetCapRow {
-  id: string;
-  capType: "per_issue" | "per_repo_monthly" | "per_org_monthly";
-  capAmount: string;
-  currentSpend: string;
-  repoId: string | null;
-  repoName: string | null;
-  issueId: string | null;
-  issueNumber: number | null;
-  issueTitle: string | null;
-}
-
-export const CAP_TYPE_LABELS: Record<BudgetCapRow["capType"], string> = {
-  per_issue: "Per issue",
-  per_repo_monthly: "Per repo / monthly",
-  per_org_monthly: "Org-wide / monthly",
-};
+export { CAP_TYPE_LABELS, type BudgetCapRow } from "./budget-cap-types";
 
 /** Renders existing limits and their spend, with status feedback for the list request. */
 export function BudgetCapsList({
@@ -43,7 +29,7 @@ export function BudgetCapsList({
   onDelete: (id: string) => void;
 }) {
   return (
-    <Card>
+    <Card variant="outline">
       <CardHeader>
         <CardTitle role="heading" aria-level={2}>
           Existing caps
@@ -109,12 +95,16 @@ export function BudgetCapsList({
                       )}
                     </Button>
                   </div>
-                  <BudgetSpendProgress
-                    label={`Spend for ${label}`}
-                    spent={spent}
-                    cap={cap}
-                    percent={percent}
-                  />
+                  {row.capType === "per_org_monthly" ? (
+                    <SpendCapMeter label="Organization monthly cap" spent={spent} cap={cap} />
+                  ) : (
+                    <BudgetSpendProgress
+                      label={`Spend for ${label}`}
+                      spent={spent}
+                      cap={cap}
+                      percent={percent}
+                    />
+                  )}
                 </li>
               );
             })}

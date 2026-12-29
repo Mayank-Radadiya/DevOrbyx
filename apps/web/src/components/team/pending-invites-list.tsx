@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Clock, RotateCcw } from "lucide-react";
 import { type OrgRole, type PendingInvite } from "@/lib/validations/invite";
+import { useHydrated } from "@/lib/hooks/use-hydrated";
+import { formatSettingsTimestamp } from "@/components/settings/settings-timestamp";
 import { formatExpiry } from "@/lib/date-utils";
 import {
   Table,
@@ -23,6 +25,7 @@ interface PendingInvitesListProps {
   orgId: string;
   currentUserRole: OrgRole;
   initialInvites: PendingInvite[];
+  initialExpiryLabels?: Record<string, string | null>;
 }
 
 function toPendingInvite(data: Record<string, unknown>): PendingInvite {
@@ -47,7 +50,9 @@ export function PendingInvitesList({
   orgId,
   currentUserRole,
   initialInvites,
+  initialExpiryLabels,
 }: PendingInvitesListProps) {
+  const hydrated = useHydrated();
   const [invites, setInvites] = useState<PendingInvite[]>(initialInvites);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -139,10 +144,10 @@ export function PendingInvitesList({
           title="No pending invitations."
           description="Email invitations appear here until they are accepted or revoked."
           data-testid="no-pending-invites"
-          className="rounded-[var(--radius-panel)] border border-border bg-surface"
+          className="rounded-[var(--radius-panel)] border border-hairline bg-surface"
         />
       ) : (
-        <div className="rounded-[var(--radius-panel)] border border-border bg-background">
+        <div className="rounded-[var(--radius-panel)] border border-hairline bg-background">
           <Table
             aria-label="Pending invitations"
             className="min-w-[34rem]"
@@ -165,7 +170,11 @@ export function PendingInvitesList({
             </TableHeader>
             <TableBody>
               {invites.map((invite) => {
-                const expiryLabel = invite.isExpired ? null : formatExpiry(invite.expiresAt);
+                const expiryLabel = invite.isExpired
+                  ? null
+                  : !hydrated && initialExpiryLabels && invite.id in initialExpiryLabels
+                    ? initialExpiryLabels[invite.id]
+                    : formatExpiry(invite.expiresAt);
                 const expired = expiryLabel === null;
 
                 return (
@@ -180,7 +189,7 @@ export function PendingInvitesList({
                     <TableCell>
                       <RoleBadge role={invite.role} />
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="tabular-nums">
                       {expired ? (
                         <Badge variant="warning" size="sm" data-testid="expired-badge">
                           Expired
@@ -191,6 +200,9 @@ export function PendingInvitesList({
                           {expiryLabel}
                         </span>
                       )}
+                      <span className="block text-meta text-text-muted">
+                        {formatSettingsTimestamp(invite.expiresAt)}
+                      </span>
                     </TableCell>
                     {canManage && (
                       <TableCell className="text-right">

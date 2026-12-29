@@ -1,3 +1,4 @@
+import { WorkspaceSettingsFrame } from "@/components/settings/workspace-settings-frame";
 import type React from "react";
 import { Suspense } from "react";
 import type { Metadata } from "next";
@@ -10,7 +11,7 @@ import type { SerializedSafeWebhook } from "@/lib/validations/webhook";
 import { WebhookList } from "@/components/webhooks/webhook-list";
 import { AuditSettingsTableSkeleton, WEBHOOK_COLUMNS } from "@/components/audit/settings-table";
 
-import { AuditSettingsPanel, AuditSettingsScreen } from "@/components/audit/settings-screen";
+import { AuditSettingsPanel } from "@/components/audit/settings-screen";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ interface WebhooksSettingsPageProps {
 export async function generateMetadata({ params }: WebhooksSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Webhooks | ${slug} | DevOrbyx`,
+    title: `Webhooks | ${slug}`,
     description: `Manage outbound webhook endpoints and delivery history for ${slug} on DevOrbyx.`,
   };
 }
@@ -105,11 +106,7 @@ export default async function WebhooksSettingsPage({ params }: WebhooksSettingsP
   }
 
   return (
-    <AuditSettingsScreen
-      title="Outbound Webhooks"
-      description="Deliver signed event payloads to external systems and review delivery attempts."
-      settingsHref={`/dashboard/${org.slug}/settings`}
-    >
+    <WorkspaceSettingsFrame org={org} path="webhooks" role={currentUserRole}>
       <AuditSettingsPanel title="Configured endpoints">
         <Suspense
           fallback={
@@ -123,6 +120,6 @@ export default async function WebhooksSettingsPage({ params }: WebhooksSettingsP
           <WebhooksSection orgId={org.id} />
         </Suspense>
       </AuditSettingsPanel>
-    </AuditSettingsScreen>
+    </WorkspaceSettingsFrame>
   );
 }

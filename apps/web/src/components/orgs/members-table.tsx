@@ -1,5 +1,6 @@
 "use client";
 
+import { formatSettingsTimestamp } from "@/components/settings/settings-timestamp";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Trash2, ShieldAlert, Search } from "lucide-react";
@@ -288,10 +289,10 @@ export function MembersTable({
               ? "Try another username or email address."
               : "Members appear here after they join the workspace."
           }
-          className="rounded-[var(--radius-panel)] border border-border bg-surface"
+          className="rounded-[var(--radius-panel)] border border-hairline bg-surface"
         />
       ) : (
-        <div className="rounded-[var(--radius-panel)] border border-border bg-background">
+        <div className="rounded-[var(--radius-panel)] border border-hairline bg-background">
           <Table
             aria-label="Active members"
             className="min-w-[36rem]"
@@ -324,7 +325,7 @@ export function MembersTable({
                     {/* User Profile Column */}
                     <TableCell>
                       <div className="flex items-center gap-3">
-                        <Avatar className="size-9 border border-border">
+                        <Avatar className="size-9 border border-hairline">
                           <AvatarImage
                             src={member.user?.avatarUrl || undefined}
                             alt={member.user?.githubUsername || "Avatar"}
@@ -400,11 +401,7 @@ export function MembersTable({
                     {/* Joined Date Column */}
                     <TableCell className="text-xs tabular-nums text-muted-foreground">
                       {member.createdAt
-                        ? new Date(member.createdAt).toLocaleDateString(undefined, {
-                            year: "numeric",
-                            month: "short",
-                            day: "numeric",
-                          })
+                        ? formatSettingsTimestamp(member.createdAt, "date")
                         : "—"}
                     </TableCell>
 

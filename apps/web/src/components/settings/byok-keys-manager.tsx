@@ -1,5 +1,6 @@
 "use client";
 
+import { formatSettingsTimestamp } from "@/components/settings/settings-timestamp";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -104,7 +105,7 @@ export function ByokKeysManager({ orgId }: { orgId: string }) {
   return (
     <div className="space-y-6">
       <section className="space-y-4" aria-labelledby="byok-form-title">
-        <h2 id="byok-form-title" className="text-xl font-semibold">
+        <h2 id="byok-form-title" className="text-section font-medium tracking-tight">
           Add or replace a key
         </h2>
         <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
@@ -173,11 +174,11 @@ export function ByokKeysManager({ orgId }: { orgId: string }) {
       </section>
 
       <section
-        className="space-y-4 border-t border-border pt-6"
+        className="space-y-4 border-t border-hairline pt-6"
         aria-labelledby="byok-list-title"
         data-testid="byok-configured-list"
       >
-        <h2 id="byok-list-title" className="text-xl font-semibold">
+        <h2 id="byok-list-title" className="text-section font-medium tracking-tight">
           Configured provider keys
         </h2>
         {listState === "loading" && (
@@ -201,17 +202,17 @@ export function ByokKeysManager({ orgId }: { orgId: string }) {
             heading="h3"
             title="No provider keys configured"
             description="DevOrbyx is using platform keys. Save a provider key above to use it for this organization."
-            className="rounded-[var(--radius-panel)] border border-border bg-surface"
+            className="rounded-[var(--radius-panel)] border border-hairline bg-surface"
           />
         )}
         {rows.length > 0 && (
           <Table
             aria-label="Configured provider key metadata"
             className="[&_td]:whitespace-normal [&_td]:leading-5 [&_th]:whitespace-normal"
-            render={<div className="rounded-[var(--radius-panel)] border border-border" />}
+            render={<div className="rounded-[var(--radius-panel)] border border-hairline" />}
           >
             <TableHeader>
-              <TableRow className="border-border bg-surface">
+              <TableRow className="border-hairline bg-surface">
                 <TableHead scope="col">Provider</TableHead>
                 <TableHead scope="col">Status</TableHead>
                 <TableHead scope="col">Last updated</TableHead>
@@ -222,7 +223,7 @@ export function ByokKeysManager({ orgId }: { orgId: string }) {
             </TableHeader>
             <TableBody>
               {rows.map((r) => (
-                <TableRow key={r.id} className="border-border">
+                <TableRow key={r.id} className="border-hairline">
                   <TableCell className="font-medium capitalize wrap-anywhere">
                     {r.provider}
                   </TableCell>
@@ -236,7 +237,7 @@ export function ByokKeysManager({ orgId }: { orgId: string }) {
                     )}
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground tabular-nums">
-                    {new Date(r.updatedAt).toLocaleString()}
+                    {formatSettingsTimestamp(r.updatedAt)}
                   </TableCell>
                   <TableCell>
                     <Button

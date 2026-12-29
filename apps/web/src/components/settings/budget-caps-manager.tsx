@@ -16,7 +16,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-import { BudgetCapsList, CAP_TYPE_LABELS, type BudgetCapRow } from "./budget-caps-list";
+import { BudgetCapsList } from "./budget-caps-list";
+import { CAP_TYPE_LABELS, type BudgetCapRow } from "./budget-cap-types";
 
 interface RepoOption {
   id: string;
@@ -156,7 +157,7 @@ export function BudgetCapsManager({ orgId }: { orgId: string }) {
 
   return (
     <div className="space-y-6">
-      <Card>
+      <Card variant="outline">
         <CardHeader>
           <CardTitle role="heading" aria-level={2}>
             New budget cap
