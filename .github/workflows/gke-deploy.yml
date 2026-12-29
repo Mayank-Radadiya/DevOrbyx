@@ -17,22 +17,7 @@ name: GKE Production Deployment Pipeline
 # ==============================================================================
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "apps/web/**"
-      - "apps/workers/**"
-      - "apps/api/**"
-      - "packages/**"
-      - "k8s/**"
-      - ".github/workflows/gke-deploy.yml"
   workflow_dispatch:
-    inputs:
-      force_deploy:
-        description: "Force GKE deployment even if no application files changed"
-        required: false
-        default: "false"
 
 concurrency:
   group: gke-production-deploy
@@ -49,7 +34,11 @@ env:
   GCP_REGION: ${{ vars.GCP_REGION || secrets.GCP_REGION || 'us-central1' }}
   GKE_CLUSTER_NAME: ${{ vars.GKE_CLUSTER_NAME || secrets.GKE_CLUSTER_NAME || 'devorbit-prod-gke' }}
   GAR_REPOSITORY: ${{ vars.GAR_REPOSITORY || secrets.GAR_REPOSITORY || 'devorbit-registry' }}
-  GAR_HOST: "${{ vars.GCP_REGION || secrets.GCP_REGION || 'us-central1' }}-docker.pkg.dev"
+  # The registry is in the us multi-region, independently of the cluster location.
+  GAR_HOST: ${{ vars.GAR_HOST || 'us-docker.pkg.dev' }}
+  GCP_AUTH_METHOD: >-
+    ${{ (secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && secrets.GCP_SERVICE_ACCOUNT != '' && 'wif')
+    || (secrets.GCP_SA_KEY != '' && 'key') || '' }}
 
 jobs:
   # ============================================================================
@@ -59,11 +48,14 @@ jobs:
     name: 1. Build & Push Container Images (GAR)
     runs-on: ubuntu-latest
     environment: production
-    outputs:
-      web_image: ${{ steps.image_tags.outputs.web_image }}
-      worker_image: ${{ steps.image_tags.outputs.worker_image }}
 
     steps:
+      - name: Require Google Cloud credentials
+        if: env.GCP_AUTH_METHOD == ''
+        run: |
+          echo '::error::Configure Google Cloud WIF or a service account key in the production environment.'
+          exit 1
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -72,7 +64,7 @@ jobs:
 
       # Authenticate via Google Cloud Workload Identity Federation (OIDC)
       - name: Authenticate to Google Cloud (Workload Identity Federation)
-        if: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && secrets.GCP_SERVICE_ACCOUNT != '' }}"
+        if: env.GCP_AUTH_METHOD == 'wif'
         uses: google-github-actions/auth@v2
         with:
           project_id: ${{ env.GCP_PROJECT_ID }}
@@ -81,29 +73,17 @@ jobs:
 
       # Fallback to Service Account Key JSON if WIF is not yet provisioned
       - name: Authenticate to Google Cloud (Service Account Key Fallback)
-        if: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER == '' && secrets.GCP_SA_KEY != '' }}"
+        if: env.GCP_AUTH_METHOD == 'key'
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
 
       - name: Set up Cloud SDK
-        if: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' || secrets.GCP_SA_KEY != '' }}"
         uses: google-github-actions/setup-gcloud@v2
 
       - name: Configure Docker authentication for Artifact Registry
-        if: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' || secrets.GCP_SA_KEY != '' }}"
         run: |
-          gcloud auth configure-docker "${{ env.GAR_HOST }}" --quiet
-
-      - name: Compute Image Tags
-        id: image_tags
-        run: |
-          WEB_IMAGE="${{ env.GAR_HOST }}/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/devorbit-web"
-          WORKER_IMAGE="${{ env.GAR_HOST }}/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/temporal-worker"
-          echo "web_image=$WEB_IMAGE" >> "$GITHUB_OUTPUT"
-          echo "worker_image=$WORKER_IMAGE" >> "$GITHUB_OUTPUT"
-          echo "web_tag_sha=$WEB_IMAGE:${{ github.sha }}" >> "$GITHUB_OUTPUT"
-          echo "worker_tag_sha=$WORKER_IMAGE:${{ github.sha }}" >> "$GITHUB_OUTPUT"
+          gcloud auth configure-docker "$GAR_HOST" --quiet
 
       # Build and push Next.js Web image
       - name: Build and Push Next.js Web Image
@@ -111,10 +91,10 @@ jobs:
         with:
           context: .
           file: apps/web/Dockerfile
-          push: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' || secrets.GCP_SA_KEY != '' }}
+          push: true
           tags: |
-            ${{ steps.image_tags.outputs.web_image }}:${{ github.sha }}
-            ${{ steps.image_tags.outputs.web_image }}:latest
+            ${{ env.GAR_HOST }}/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/devorbit-web:${{ github.sha }}
+            ${{ env.GAR_HOST }}/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/devorbit-web:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -124,10 +104,10 @@ jobs:
         with:
           context: .
           file: apps/workers/temporal/Dockerfile
-          push: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' || secrets.GCP_SA_KEY != '' }}
+          push: true
           tags: |
-            ${{ steps.image_tags.outputs.worker_image }}:${{ github.sha }}
-            ${{ steps.image_tags.outputs.worker_image }}:latest
+            ${{ env.GAR_HOST }}/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/temporal-worker:${{ github.sha }}
+            ${{ env.GAR_HOST }}/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/temporal-worker:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -146,7 +126,7 @@ jobs:
 
       # Authenticate via Google Cloud Workload Identity Federation (OIDC)
       - name: Authenticate to Google Cloud (WIF)
-        if: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && secrets.GCP_SERVICE_ACCOUNT != '' }}"
+        if: env.GCP_AUTH_METHOD == 'wif'
         uses: google-github-actions/auth@v2
         with:
           project_id: ${{ env.GCP_PROJECT_ID }}
@@ -155,18 +135,16 @@ jobs:
 
       # Fallback to Service Account Key JSON
       - name: Authenticate to Google Cloud (Service Account Key Fallback)
-        if: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER == '' && secrets.GCP_SA_KEY != '' }}"
+        if: env.GCP_AUTH_METHOD == 'key'
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.GCP_SA_KEY }}
 
       - name: Set up Cloud SDK
-        if: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' || secrets.GCP_SA_KEY != '' }}"
         uses: google-github-actions/setup-gcloud@v2
 
       # Authenticate with GKE cluster
       - name: Connect to GKE Cluster
-        if: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' || secrets.GCP_SA_KEY != '' }}"
         uses: google-github-actions/get-gke-credentials@v2
         with:
           cluster_name: ${{ env.GKE_CLUSTER_NAME }}
@@ -176,24 +154,15 @@ jobs:
       # Update image tags in k8s manifests to commit SHA
       - name: Update Container Image Tags in Manifests
         run: |
-          WEB_IMAGE="${{ needs.build_and_push.outputs.web_image }}:${{ github.sha }}"
-          WORKER_IMAGE="${{ needs.build_and_push.outputs.worker_image }}:${{ github.sha }}"
-          echo "Configuring manifests with:"
-          echo "  Web image: $WEB_IMAGE"
-          echo "  Worker image: $WORKER_IMAGE"
+          registry="$GAR_HOST/$GCP_PROJECT_ID/$GAR_REPOSITORY"
+          WEB_IMAGE="$registry/devorbit-web:$GITHUB_SHA"
+          WORKER_IMAGE="$registry/temporal-worker:$GITHUB_SHA"
 
-          # Update k8s/kustomization.yaml image tags
-          sed -i "s|newTag: latest|newTag: ${{ github.sha }}|g" k8s/kustomization.yaml || true
-
-          # Also update deployment manifests directly for kubectl apply -f k8s/
           sed -i "s|image: .*/devorbit-web:.*|image: $WEB_IMAGE|g" k8s/web-deployment.yaml
           sed -i "s|image: .*/temporal-worker:.*|image: $WORKER_IMAGE|g" k8s/worker-deployment.yaml
-          sed -i "s|image: .*/devorbit-web:.*|image: $WEB_IMAGE|g" k8s/deployments/web-deployment.yaml
-          sed -i "s|image: .*/temporal-worker:.*|image: $WORKER_IMAGE|g" k8s/deployments/worker-deployment.yaml
 
       # Apply updated Kubernetes manifests
-      - name: Apply Kubernetes Manifests (kubectl apply -f k8s/)
-        if: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' || secrets.GCP_SA_KEY != '' }}"
+      - name: Apply Kubernetes Manifests
         run: |
           kubectl apply -f k8s/namespace.yaml
           kubectl apply -f k8s/configmap.yaml
@@ -208,13 +177,11 @@ jobs:
 
       # Zero-Downtime Rolling Update Verification
       - name: Verify Web Tier Rolling Rollout
-        if: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' || secrets.GCP_SA_KEY != '' }}"
         run: |
           echo "⏳ Waiting for devorbit-web rolling update to complete..."
           kubectl rollout status deployment/devorbit-web -n devorbit-production --timeout=300s
 
       - name: Verify Temporal Worker Rolling Rollout
-        if: "${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' || secrets.GCP_SA_KEY != '' }}"
         run: |
           echo "⏳ Waiting for devorbit-worker rolling update to complete (with 15m drain allowance)..."
           kubectl rollout status deployment/devorbit-worker -n devorbit-production --timeout=900s
