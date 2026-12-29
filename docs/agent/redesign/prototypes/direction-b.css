@@ -1,0 +1,121 @@
+.direction-b { --canvas: 1216px; --gutter: var(--space-32); }
+.direction-b .public-nav { min-height: 56px; }
+.direction-b .hero {
+  display: grid;
+  grid-template-columns: minmax(0, 480fr) minmax(0, 688fr);
+  gap: var(--space-48);
+  align-items: start;
+  padding-top: var(--space-32);
+}
+.direction-b .hero-copy { padding-top: var(--space-48); }
+.direction-b .hero h1 { font: 600 var(--text-hero-lg) var(--font-geist-sans); }
+.direction-b .hero h1 span { display: block; }
+.direction-b .hero-copy p { max-width: 40ch; margin-top: var(--space-24); }
+.direction-b .hero-actions { align-items: start; flex-direction: column; gap: var(--space-8); margin-top: var(--space-24); }
+.direction-b .hero-actions .quiet { padding-inline: 0; }
+.direction-b .demo {
+  --node-bg: var(--surface);
+  padding: var(--space-24);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.direction-b .demo-heading { align-items: center; gap: var(--space-8) var(--space-16); }
+.direction-b .demo-heading .playback { margin-inline-start: auto; }
+.direction-b .demo-controls { display: grid; gap: var(--space-12); margin: var(--space-12) 0; }
+.direction-b .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.direction-b .demo .track { --node-bg: var(--surface); }
+.direction-b .demo-meta { border-block: 1px solid var(--border); padding-block: var(--space-8); margin-bottom: var(--space-4); }
+.direction-b .track-step { border-bottom: 1px solid var(--border); border-radius: 0; }
+.direction-b li:last-child .track-step { border-bottom: 0; }
+.direction-b .track-evidence { margin-top: var(--space-4); margin-bottom: var(--space-4); }
+
+.direction-b .workspace-shell { grid-template-columns: 192px minmax(0, 1fr); }
+.direction-b .workspace-rail { background: var(--bg); }
+.direction-b .rail-link { padding-inline: var(--space-4); font-size: .8125rem; }
+.direction-b .work-area {
+  --work-inset: var(--space-24);
+  --section-gap: var(--space-16);
+  --work-max: 1320px;
+  background: var(--surface);
+}
+.direction-b .work-header { min-height: 48px; background: var(--bg); }
+.direction-b .overview-heading h1 { font: 600 var(--text-section) var(--font-geist-sans); }
+.direction-b .approval-section {
+  display: grid;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+  grid-template-areas: "heading heading" "selectors evidence" "empty evidence";
+  grid-template-rows: auto 1fr auto;
+  align-items: start;
+}
+.direction-b .approval-section > .section-head { grid-area: heading; }
+.direction-b .approval-section > .empty { grid-area: empty; }
+.direction-b .approval-section:has(.approval-queue[hidden]) > .empty { grid-column: 1 / -1; }
+.direction-b .approval-queue, .direction-b .approval-evidence {
+  background: var(--bg);
+  min-height: 200px;
+  align-self: stretch;
+  border: 1px solid var(--border);
+}
+.direction-b .approval-queue { grid-area: selectors; border-radius: var(--radius-panel) 0 0 var(--radius-panel); }
+.direction-b .approval-item + .approval-item { border-top: 1px solid var(--border); }
+.direction-b .proposal { min-height: 56px; padding-inline: var(--space-12); }
+.direction-b .proposal[aria-pressed="true"] { box-shadow: inset 3px 0 var(--accent); background: var(--surface); }
+.direction-b .approval-evidence {
+  display: grid;
+  grid-area: evidence;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  gap: var(--space-12) var(--space-16);
+  border-inline-start: 0;
+  border-radius: 0 var(--radius-panel) var(--radius-panel) 0;
+  padding: var(--space-12) var(--space-16);
+}
+.direction-b .approval-action { display: flex; grid-column: 1 / -1; justify-content: end; }
+.direction-b .work-row {
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, .8fr) 100px;
+  min-height: 48px;
+  padding-block: var(--space-4);
+}
+.direction-b .spend-content { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: var(--space-12); }
+.direction-b .activity-list li { padding-block: var(--space-4); }
+.direction-b dialog { width: 640px; inset: 0 0 0 auto; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: var(--radius-dialog) 0 0 var(--radius-dialog); }
+
+@media (max-width: 1339px) {
+  .direction-b .hero h1 { font: 600 var(--text-hero-md) var(--font-geist-sans); }
+}
+@media (min-width: 1000px) {
+  .direction-b .track-evidence .meter-detail dl { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 999px) {
+  .direction-b .hero { grid-template-columns: minmax(0, 1fr); gap: var(--space-24); padding-top: var(--space-32); }
+  .direction-b .hero-copy { padding-top: 0; }
+  .direction-b .hero h1 span { display: inline; }
+  .direction-b .hero-actions { flex-direction: row; flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
+  .direction-b .approval-evidence { grid-template-columns: minmax(0, 1fr); }
+  .direction-b .approval-action { grid-column: auto; }
+  .direction-b .work-row { gap: var(--space-8); }
+}
+@media (max-width: 768px) {
+  .direction-b { --gutter: var(--space-24); }
+  .direction-b .hero h1 { font: 600 var(--text-hero-sm) var(--font-geist-sans); }
+  .direction-b .workspace-shell { grid-template-columns: minmax(0, 1fr); }
+  .direction-b .approval-section { display: block; }
+  .direction-b .approval-queue, .direction-b .approval-evidence { min-height: auto; }
+  .direction-b .approval-queue { border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
+  .direction-b .approval-evidence {
+    border: 1px solid var(--border);
+    border-top: 0;
+    border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+  }
+}
+@media (max-width: 550px) {
+  .direction-b { --gutter: var(--space-16); }
+  .direction-b .demo { padding: var(--space-12); }
+  .direction-b .demo-heading .playback { margin-inline-start: 0; }
+  .direction-b .hero-copy p, .direction-b .hero-actions { margin-top: var(--space-16); }
+  .direction-b .work-area { --work-inset: var(--space-16); }
+  .direction-b .work-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .direction-b .work-row > div:first-child { grid-column: 1 / -1; }
+  .direction-b .activity-list li { padding-block: var(--space-8); }
+}

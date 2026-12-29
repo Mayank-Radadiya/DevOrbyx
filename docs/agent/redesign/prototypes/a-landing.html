@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="white">
+  <meta name="robots" content="noindex">
+  <title>The governance loop / Follow the run / DevOrbyx</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="direction-a.css">
+  <script defer src="fixtures.js"></script>
+  <script defer src="evidence.js"></script>
+  <script defer src="run-track.js"></script>
+  <script defer src="landing.js"></script>
+</head>
+<body class="direction-a">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="public-header">
+    <nav class="public-nav" aria-label="Preview navigation">
+      <a class="brand" href="a-landing.html"><span class="mark" aria-hidden="true"></span>DevOrbyx</a>
+      <div class="public-actions">
+        <a class="quiet" href="#how-it-works">How it works</a>
+        <button class="ctl theme" type="button" aria-label="Dark theme" aria-pressed="false" title="Switch theme"><svg class="icon moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M7.2 2a6 6 0 1 0 6.8 7 5 5 0 0 1-6.8-7Z"/></svg><svg class="icon sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1v1m0 12v1M1 8h1m12 0h1M3 3l1 1m8 8 1 1M3 13l1-1m8-8 1-1"/></svg></button>
+      </div>
+    </nav>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="hero">
+      <section class="hero-copy" aria-labelledby="hero-title">
+        <h1 id="hero-title"><span>AI agents write code.</span> <span>Your team writes the rules.</span></h1>
+        <p>Decide who can dispatch an agent, which files it can change, and what it can spend.</p>
+        <div class="hero-actions">
+          <a class="ctl primary" href="a-overview.html">Start building <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h8m-4-4 4 4-4 4"/></svg></a>
+          <a class="quiet" href="#how-it-works">Watch the governance loop <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10m-4-4 4 4 4-4"/></svg></a>
+        </div>
+      </section>
+      <section class="demo" aria-labelledby="demo-title">
+        <div class="demo-heading">
+          <h2 id="demo-title">Run Track</h2>
+          <p class="fixture">Synthetic preview · One workspace</p>
+        </div>
+        <div class="demo-controls">
+          <fieldset class="scenarios">
+            <legend class="sr-only">Simulation scenario</legend>
+            <div class="choices">
+              <label class="choice"><input type="radio" name="scenario" value="safe" checked>Safe change</label>
+              <label class="choice"><input type="radio" name="scenario" value="nogo">Touches a No-Go Zone</label>
+              <label class="choice"><input type="radio" name="scenario" value="budget">Over budget</label>
+              <label class="choice"><input type="radio" name="scenario" value="drift">Diff drifts from plan</label>
+            </div>
+          </fieldset>
+          <div class="playback">
+            <button type="button" class="ctl play-pause">Pause</button>
+            <button type="button" class="ctl replay">Replay</button>
+          </div>
+        </div>
+        <div class="demo-meta">
+          <code class="demo-id muted" translate="no">run-1839 · orchard-lab/api</code>
+          <span class="demo-summary" data-tone="passed">PR 318 created</span>
+        </div>
+        <p class="sr-only demo-announcement" role="status" aria-live="polite"></p>
+        <ol id="demo-track" class="track" aria-label="Run stages" role="list">
+          <li data-link="traveled">
+            <div class="track-step" data-state="passed">
+              <span class="track-node" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8 3 3 6-6"/></svg></span>
+              <span class="track-name">Trigger</span><span class="track-state">Passed</span>
+            </div>
+          </li>
+          <li data-link="traveled">
+            <div class="track-step" data-state="passed">
+              <span class="track-node" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8 3 3 6-6"/></svg></span>
+              <span class="track-name">Draft Plan</span><span class="track-state">Passed</span>
+            </div>
+          </li>
+          <li data-link="traveled">
+            <div class="track-step" data-state="passed">
+              <span class="track-node" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8 3 3 6-6"/></svg></span>
+              <span class="track-name">Gate 1 Intent</span><span class="track-state">Passed</span>
+            </div>
+          </li>
+          <li data-link="traveled">
+            <div class="track-step" data-state="passed">
+              <span class="track-node" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8 3 3 6-6"/></svg></span>
+              <span class="track-name">Approval</span><span class="track-state">Passed</span>
+            </div>
+          </li>
+          <li data-link="traveled">
+            <div class="track-step" data-state="passed">
+              <span class="track-node" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8 3 3 6-6"/></svg></span>
+              <span class="track-name">Sandbox</span><span class="track-state">Passed</span>
+            </div>
+          </li>
+          <li data-link="traveled">
+            <div class="track-step" data-state="passed">
+              <span class="track-node" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8 3 3 6-6"/></svg></span>
+              <span class="track-name">Gate 2 Outcome</span><span class="track-state">Passed</span>
+            </div>
+          </li>
+          <li data-link="ahead">
+            <div class="track-step" data-state="passed">
+              <span class="track-node" aria-hidden="true"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8 3 3 6-6"/></svg></span>
+              <span class="track-name">PR Created</span><span class="track-state">Passed</span>
+            </div>
+            <div class="track-evidence">
+              <dl>
+                <div><dt>Pull request</dt><dd>PR 318</dd></div>
+                <div><dt>Approved and observed file</dt><dd><code>test/hooks/retry.ts</code></dd></div>
+                <div><dt>Verdict</dt><dd data-tone="passed">Approved scope verified</dd></div>
+                <div><dt>Settled for this run</dt><dd>$3.20</dd></div>
+              </dl>
+            </div>
+          </li>
+        </ol>
+      </section>
+    </div>
+    <section id="how-it-works" class="walkthrough" aria-labelledby="walk-title" tabindex="-1">
+      <div class="walk-heading">
+        <h2 id="walk-title">How it works</h2>
+        <p class="walk-example muted">Limit webhook retries in tests · run-1839</p>
+      </div>
+      <div class="walk-body">
+        <div class="walk-passages">
+          <section data-step="2">
+            <h3>Check intent</h3>
+            <p>Gate 1 checks the proposed path against the workspace rules before any sandbox work can start.</p>
+            <div class="walk-inline"><div class="track-evidence">The proposed change is limited to <code>test/hooks/retry.ts</code>.</div></div>
+          </section>
+          <section data-step="3">
+            <h3>Get a human decision</h3>
+            <p>A reviewer sees exactly which file the agent proposes to change before authorizing work.</p>
+            <div class="walk-inline"><div class="track-evidence">Mina Patel approves the proposed edit.</div></div>
+          </section>
+          <section data-step="5">
+            <h3>Check the outcome</h3>
+            <p>Gate 2 compares the observed diff with the approved plan before the agent opens a pull request.</p>
+            <div class="walk-inline"><div class="track-evidence">The observed change stays within the approved file. The agent opens PR 318.</div></div>
+          </section>
+        </div>
+        <aside class="walk-panel" aria-label="Walkthrough evidence">
+          <h3 class="walk-stage">Check intent</h3>
+          <div class="track-evidence">Gate 1 checks the proposed edit to <code>test/hooks/retry.ts</code>.</div>
+        </aside>
+      </div>
+    </section>
+  </main>
+  <footer class="public-footer"><div>
+    <a class="brand" href="a-landing.html"><span class="mark" aria-hidden="true"></span>DevOrbyx</a>
+    <a class="quiet" href="a-overview.html">Open workspace preview <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h8m-4-4 4 4-4 4"/></svg></a>
+  </div></footer>
+</body>
+</html>

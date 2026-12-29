@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="white">
+  <meta name="robots" content="noindex">
+  <title>Orchard Lab overview / Inspect the gate / DevOrbyx</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="overview.css">
+  <link rel="stylesheet" href="direction-b.css">
+  <script defer src="fixtures.js"></script>
+  <script defer src="evidence.js"></script>
+  <script defer src="run-track.js"></script>
+  <script defer src="overview.js"></script>
+</head>
+<body class="direction-b">
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="workspace-shell">
+    <aside class="workspace-rail">
+      <a class="brand" href="b-landing.html" aria-label="DevOrbyx, back to landing preview"><span class="mark" aria-hidden="true"></span>DevOrbyx</a>
+      <nav class="rail-links" aria-label="Workspace sections">
+        <a class="rail-link" href="#main" aria-current="page"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 7 8 2.5 13.5 7v6.5h-11ZM6 13.5V9h4v4.5"/></svg>Overview</a>
+        <a class="rail-link" href="#approvals"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8l2.5 2.5 5-5 M2.5 2.5h11v11h-11z"/></svg>Approvals waiting</a>
+        <a class="rail-link" href="#running"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 4 6 4-6 4z"/></svg>Runs in progress</a>
+        <a class="rail-link" href="#spend"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h12v7H2zm0 3h12m-9 2h2"/></svg>Spend against cap</a>
+        <a class="rail-link" href="#blocked"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5h6l2.5 2.5v6L11 13.5H5L2.5 11V5zM8 5v3.5m0 2h.01"/></svg>Blocked actions</a>
+        <a class="rail-link" href="#activity"><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h3l2-4 2.5 8 1.5-4h3"/></svg>Recent activity</a>
+      </nav>
+      <div class="rail-viewer">
+        <span class="initials caption" aria-hidden="true">MP</span>
+        <span><strong>Mina Patel</strong><span class="caption muted">Workspace owner</span></span>
+      </div>
+    </aside>
+    <div class="work-area">
+      <header class="work-header">
+        <a href="b-landing.html" class="workspace-home" aria-label="Orchard Lab, back to landing preview"><strong>Orchard Lab</strong></a>
+        <div class="work-tools">
+          <div class="search-box" role="search">
+            <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 11l3 3M12.3 7A5.3 5.3 0 1 1 1.7 7a5.3 5.3 0 0 1 10.6 0Z"/></svg>
+            <label class="sr-only" for="run-search">Search workspace runs</label>
+            <input id="run-search" name="runs" type="search" placeholder="Search runs…" autocomplete="off" spellcheck="false">
+            <button class="clear-search" type="button" aria-label="Clear search" hidden><svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg></button>
+          </div>
+          <button class="ctl theme" type="button" aria-label="Dark theme" aria-pressed="false" title="Switch theme"><svg class="icon moon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M7.2 2a6 6 0 1 0 6.8 7 5 5 0 0 1-6.8-7Z"/></svg><svg class="icon sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1v1m0 12v1M1 8h1m12 0h1M3 3l1 1m8 8 1 1M3 13l1-1m8-8 1-1"/></svg></button>
+        </div>
+      </header>
+      <nav class="compact-nav" aria-label="Workspace sections">
+        <a href="#approvals">Approvals</a>
+        <a href="#running">Runs</a>
+        <a href="#spend">Spend</a>
+        <a href="#blocked">Blocked</a>
+        <a href="#activity">Activity</a>
+      </nav>
+      <main id="main" class="overview" tabindex="-1">
+        <header class="overview-heading">
+          <div class="heading-meta">
+            <p class="fixture">Synthetic preview · One workspace</p>
+            <time class="snapshot-date caption" datetime="2026-12-15T14:00:00Z">15 Dec 2026, 14:00 UTC</time>
+          </div>
+          <h1>Two runs need approval and one is running.</h1>
+          <p class="overview-intro">Explore local run evidence in this read-only preview.</p>
+          <p class="search-status muted" role="status"></p>
+        </header>
+        <section id="approvals" class="approval-section" aria-labelledby="approvals-title">
+          <div class="section-head"><h2 id="approvals-title">Approvals waiting</h2><span class="count">2</span></div>
+          <div class="approval-queue"></div>
+          <div id="proposal-evidence" class="approval-evidence" role="region" aria-label="Selected approval evidence" hidden></div>
+          <p class="empty" data-empty hidden>No approvals match. Clear search to see both waiting runs.</p>
+        </section>
+        <section id="running" aria-labelledby="running-title">
+          <div class="section-head"><h2 id="running-title">Runs in progress</h2><span class="count">1</span></div>
+          <div class="running-list"></div>
+          <p class="empty" data-empty hidden>No running work matches this search.</p>
+        </section>
+        <section id="spend" aria-labelledby="spend-title">
+          <div class="section-head"><h2 id="spend-title">Spend against cap</h2></div>
+          <div class="spend-content"></div>
+        </section>
+        <section id="blocked" aria-labelledby="blocked-title">
+          <div class="section-head"><h2 id="blocked-title">Blocked actions</h2><span class="count">2</span></div>
+          <div class="blocked-list"></div>
+          <p class="empty" data-empty hidden>No blocked runs match this search.</p>
+        </section>
+        <section id="activity" aria-labelledby="activity-title">
+          <div class="section-head"><h2 id="activity-title">Recent activity</h2><span class="caption muted">15 December · UTC</span></div>
+          <ol class="activity-list" role="list"></ol>
+          <p class="empty" data-empty hidden>No activity matches this search.</p>
+        </section>
+        <a class="overview-return quiet" href="b-landing.html">Back to landing preview</a>
+      </main>
+    </div>
+  </div>
+  <dialog id="review-dialog" aria-labelledby="review-title" aria-describedby="review-context">
+    <div class="dialog-head">
+      <div><h2 id="review-title"></h2><p class="dialog-identity muted"></p></div>
+      <button type="button" class="ctl close-review" aria-label="Close evidence">Close <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg></button>
+    </div>
+    <p class="fixture dialog-fixture">Synthetic preview · One workspace</p>
+    <p class="dialog-status"></p>
+    <p class="dialog-context muted" id="review-context"></p>
+    <p class="dialog-rule caption"></p>
+    <div class="dialog-proposal"></div>
+    <ol id="review-track" class="track" aria-label="Run stages" role="list"></ol>
+    <p class="dialog-preview caption muted"></p>
+  </dialog>
+</body>
+</html>
