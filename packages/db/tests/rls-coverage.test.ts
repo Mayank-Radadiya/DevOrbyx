@@ -95,5 +95,5 @@ test("every tenant table outside the P3-01 backlog has RLS enabled and a policy"
   );
   expect(enabled).toEqual(withPolicy);
   const uncovered = [...tables].filter((table) => !nonTenant.has(table) && !enabled.has(table));
-  expect(new Set(uncovered)).toEqual(pendingTenantPolicies);
+  expect(new Set<string>(uncovered)).toEqual(pendingTenantPolicies);
 });
