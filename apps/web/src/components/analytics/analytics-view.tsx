@@ -1,7 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, CalendarClock, RefreshCw } from "lucide-react";
+import { CalendarClock, RefreshCw } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -12,11 +14,36 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { KpiSummary } from "./kpi-summary";
-import { ApprovalRateChart } from "./approval-rate-chart";
-import { ReviewVolumeChart } from "./review-volume-chart";
-import { SecurityTrendChart } from "./security-trend-chart";
 import { fillDailyGaps, parseMetricPoints, summarizeMetrics, type RepoMetricPoint } from "./types";
+
+function PlotLoading({ testId }: { testId: string }) {
+  return (
+    <Skeleton
+      data-testid={testId}
+      aria-hidden="true"
+      className="h-60 w-full motion-reduce:animate-none"
+    />
+  );
+}
+
+const ApprovalRateChart = dynamic(
+  () => import("./approval-rate-chart").then((mod) => mod.ApprovalRateChart),
+  {
+    loading: () => <PlotLoading testId="chart-approval-rate" />,
+  }
+);
+const ReviewVolumeChart = dynamic(
+  () => import("./review-volume-chart").then((mod) => mod.ReviewVolumeChart),
+  {
+    loading: () => <PlotLoading testId="chart-review-volume" />,
+  }
+);
+const SecurityTrendChart = dynamic(
+  () => import("./security-trend-chart").then((mod) => mod.SecurityTrendChart),
+  {
+    loading: () => <PlotLoading testId="chart-security-trend" />,
+  }
+);
 
 const TIME_RANGES = [
   { label: "Last 7 Days", value: "7" },
@@ -75,15 +102,15 @@ export function AnalyticsView({ orgId, repoId, initialPoints = null }: Analytics
   return (
     <div className="space-y-6" data-testid="repo-analytics-dashboard">
       {/* Time Range Filter */}
-      <div className="flex flex-col gap-3 rounded-lg border border-border/80 bg-card/60 p-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3">
         <div className="flex items-center gap-2 text-muted-foreground text-xs">
-          <CalendarClock className="size-4 text-primary" />
-          <span>Daily rollups for this repository over the selected window</span>
+          <CalendarClock aria-hidden="true" className="size-4" />
+          <span className="text-ui">Reporting window</span>
         </div>
 
         <div className="flex items-center gap-2" data-testid="time-range-selector">
           <Select value={days} onValueChange={(value) => setDays(value)} disabled={isLoading}>
-            <SelectTrigger className="h-8 w-40 text-xs" aria-label="Time range">
+            <SelectTrigger className="min-h-[var(--target)] w-40" aria-label="Time range">
               <SelectValue placeholder="Select range" />
             </SelectTrigger>
             <SelectContent>
@@ -101,46 +128,46 @@ export function AnalyticsView({ orgId, repoId, initialPoints = null }: Analytics
             onClick={() => void fetchMetrics(days)}
             disabled={isLoading}
             title="Refresh analytics data"
-            className="size-8"
+            aria-label="Refresh analytics data"
+            className="size-[var(--target)]"
           >
-            <RefreshCw className={`size-3.5 ${isLoading ? "animate-spin text-primary" : ""}`} />
+            <RefreshCw
+              className={`size-3.5 ${isLoading ? "animate-spin text-primary motion-reduce:animate-none" : ""}`}
+            />
           </Button>
         </div>
       </div>
 
       {/* Error Alert */}
       {error && (
-        <div
-          className="flex items-center gap-3 rounded-lg border border-red-500/30 bg-red-500/10 p-4 text-red-500 text-sm"
+        <Alert
+          variant="destructive"
+          className="flex flex-wrap items-center gap-3"
           data-testid="analytics-error"
         >
-          <AlertCircle className="size-4 shrink-0" />
           <p className="flex-1">{error}</p>
           <Button variant="outline" size="sm" onClick={() => void fetchMetrics(days)}>
             Retry
           </Button>
-        </div>
+        </Alert>
       )}
 
       {isLoading ? (
-        <div className="space-y-6">
+        <div role="status" aria-label="Loading repository analytics" className="space-y-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-28 w-full rounded-lg" />
+              <Skeleton key={i} className="h-16 w-full rounded-lg motion-reduce:animate-none" />
             ))}
           </div>
-          {[0, 1].map((i) => (
-            <Skeleton key={i} className="h-72 w-full rounded-lg" />
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-72 w-full rounded-lg motion-reduce:animate-none" />
           ))}
         </div>
       ) : !hasData ? (
         /* Zero Data State */
-        <Card
-          className="border-dashed border-border/80 bg-card/60 shadow-xs"
-          data-testid="analytics-empty-state"
-        >
+        <Card variant="outline" data-testid="analytics-empty-state">
           <CardHeader className="items-center pb-2 pt-8 text-center">
-            <CalendarClock className="mx-auto size-10 text-muted-foreground/40" />
+            <CalendarClock aria-hidden="true" className="mx-auto size-5 text-text-muted" />
             <CardTitle className="text-base">Not enough data yet</CardTitle>
             <CardDescription className="mx-auto max-w-md">
               Check back tomorrow after the AI processes some pull requests. Daily metrics appear
@@ -151,42 +178,58 @@ export function AnalyticsView({ orgId, repoId, initialPoints = null }: Analytics
         </Card>
       ) : (
         <>
-          <KpiSummary
-            avgAiApprovalRate={summary.avgAiApprovalRate}
-            totalPrReviews={summary.totalPrReviews}
-            criticalViolations={summary.criticalViolations}
-          />
+          <dl
+            className="grid grid-cols-1 gap-4 border-b border-hairline pb-4 min-[28rem]:grid-cols-3"
+            data-testid="repo-kpi-summary"
+          >
+            <div className="min-w-0 border-s border-hairline ps-3">
+              <dt className="text-caption text-text-muted">Avg AI Approval Rate</dt>
+              <dd className="text-title font-medium tabular-nums">{`${summary.avgAiApprovalRate}%`}</dd>
+            </div>
+            <div className="min-w-0 border-s border-hairline ps-3">
+              <dt className="text-caption text-text-muted">Total AI PR Reviews</dt>
+              <dd className="text-title font-medium tabular-nums">
+                {summary.totalPrReviews.toLocaleString("en")}
+              </dd>
+            </div>
+            <div className="min-w-0 border-s border-hairline ps-3">
+              <dt className="text-caption text-text-muted">Critical Guardrail Violations</dt>
+              <dd className="text-title font-medium tabular-nums">
+                {summary.criticalViolations.toLocaleString("en")}
+              </dd>
+            </div>
+          </dl>
 
-          <Card className="border-border/80 bg-card shadow-xs">
-            <CardHeader className="pb-2">
+          <Card variant="outline" className="min-w-0">
+            <CardHeader className="px-4 pt-4 pb-2">
               <CardTitle className="text-base font-semibold">AI Approval Rate Trend</CardTitle>
               <CardDescription className="text-xs">
                 Daily percentage of AI-reviewed pull requests approved
               </CardDescription>
             </CardHeader>
-            <CardContent className="pt-2">
+            <CardContent className="px-4 pt-2 pb-4">
               <ApprovalRateChart data={chartData} />
             </CardContent>
           </Card>
 
-          <Card className="border-border/80 bg-card shadow-xs">
-            <CardHeader className="pb-2">
+          <Card variant="outline" className="min-w-0">
+            <CardHeader className="px-4 pt-4 pb-2">
               <CardTitle className="text-base font-semibold">Review Volume</CardTitle>
               <CardDescription className="text-xs">AI pull request reviews per day</CardDescription>
             </CardHeader>
-            <CardContent className="pt-2">
+            <CardContent className="px-4 pt-2 pb-4">
               <ReviewVolumeChart data={chartData} />
             </CardContent>
           </Card>
 
-          <Card className="border-border/80 bg-card shadow-xs">
-            <CardHeader className="pb-2">
+          <Card variant="outline" className="min-w-0">
+            <CardHeader className="px-4 pt-4 pb-2">
               <CardTitle className="text-base font-semibold">Security Health</CardTitle>
               <CardDescription className="text-xs">
                 Guardrail violations vs critical violations per day
               </CardDescription>
             </CardHeader>
-            <CardContent className="pt-2">
+            <CardContent className="px-4 pt-2 pb-4">
               <SecurityTrendChart data={chartData} />
             </CardContent>
           </Card>

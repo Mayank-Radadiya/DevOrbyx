@@ -116,7 +116,7 @@ function TriageBadges({ triage }: { triage: IssueTriageData | null }) {
         <Badge variant={PRIORITY_BADGE[triage.priority] ?? "secondary"}>{triage.priority}</Badge>
       )}
       {typeof triage.confidence === "number" && (
-        <Badge variant="outline" className="font-mono text-[10px] px-1 py-0 text-muted-foreground">
+        <Badge variant="outline" className="font-mono text-meta text-muted-foreground">
           {Math.round(triage.confidence * 100)}% conf
         </Badge>
       )}
@@ -197,7 +197,7 @@ export function RepoIssuesView({
       <div className="flex flex-wrap items-center gap-2.5">
         <ListFilter className="size-4 text-muted-foreground" />
         <Select value={stateFilter} onValueChange={setStateFilter}>
-          <SelectTrigger className="w-[125px]">
+          <SelectTrigger aria-label="Issue state" className="w-[125px]">
             <SelectValue placeholder="State" />
           </SelectTrigger>
           <SelectContent>
@@ -207,7 +207,7 @@ export function RepoIssuesView({
           </SelectContent>
         </Select>
         <Select value={classificationFilter} onValueChange={setClassificationFilter}>
-          <SelectTrigger className="w-[165px]">
+          <SelectTrigger aria-label="Triage classification" className="w-[165px]">
             <SelectValue placeholder="Classification" />
           </SelectTrigger>
           <SelectContent>
@@ -220,7 +220,7 @@ export function RepoIssuesView({
           </SelectContent>
         </Select>
         <Select value={typeFilter} onValueChange={setTypeFilter}>
-          <SelectTrigger className="w-[120px]">
+          <SelectTrigger aria-label="Issue type" className="w-[120px]">
             <SelectValue placeholder="Type" />
           </SelectTrigger>
           <SelectContent>
@@ -233,7 +233,7 @@ export function RepoIssuesView({
           </SelectContent>
         </Select>
         <Select value={difficultyFilter} onValueChange={setDifficultyFilter}>
-          <SelectTrigger className="w-[135px]">
+          <SelectTrigger aria-label="Difficulty" className="w-[135px]">
             <SelectValue placeholder="Difficulty" />
           </SelectTrigger>
           <SelectContent>
@@ -246,7 +246,7 @@ export function RepoIssuesView({
           </SelectContent>
         </Select>
         <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-          <SelectTrigger className="w-[135px]">
+          <SelectTrigger aria-label="Priority" className="w-[135px]">
             <SelectValue placeholder="Priority" />
           </SelectTrigger>
           <SelectContent>
@@ -259,7 +259,7 @@ export function RepoIssuesView({
           </SelectContent>
         </Select>
         <Select value={confidenceThreshold} onValueChange={setConfidenceThreshold}>
-          <SelectTrigger className="w-[160px]">
+          <SelectTrigger aria-label="Minimum confidence" className="w-[160px]">
             <SelectValue placeholder="Confidence" />
           </SelectTrigger>
           <SelectContent>
@@ -271,7 +271,11 @@ export function RepoIssuesView({
           </SelectContent>
         </Select>
         <Select value={solvabilityFilter} onValueChange={setSolvabilityFilter}>
-          <SelectTrigger className="w-[150px]" data-testid="solvability-filter">
+          <SelectTrigger
+            aria-label="AI solvability"
+            className="w-[150px]"
+            data-testid="solvability-filter"
+          >
             <SelectValue placeholder="AI-solvable" />
           </SelectTrigger>
           <SelectContent>
@@ -287,20 +291,24 @@ export function RepoIssuesView({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-md border border-dashed border-border/60 p-8 text-center text-muted-foreground text-sm">
-          No issues match the current filters.
+        <div className="rounded-xl border border-hairline bg-panel p-8 text-center text-muted-foreground text-sm">
+          {issues.length === 0
+            ? "No issues have synced for this repository."
+            : "No issues match the current filters."}
         </div>
       ) : (
-        <Table variant="card">
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-8" aria-hidden />
-              <TableHead>#</TableHead>
-              <TableHead>Title</TableHead>
-              <TableHead>AI triage</TableHead>
-              <TableHead>State</TableHead>
-              <TableHead>Author</TableHead>
-              <TableHead>Updated</TableHead>
+        <Table
+          aria-label="Repository issues"
+          className="table-fixed rounded-xl border border-hairline bg-panel"
+        >
+          <TableHeader className="bg-surface">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="w-14 sm:w-16">
+                <span className="sr-only">Issue details</span>
+              </TableHead>
+              <TableHead>Issue</TableHead>
+              <TableHead className="hidden w-36 lg:table-cell">Author</TableHead>
+              <TableHead className="hidden w-28 lg:table-cell">Updated</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -314,28 +322,47 @@ export function RepoIssuesView({
                     onClick={() => setExpandedId(expanded ? null : issue.id)}
                   >
                     <TableCell>
-                      <ChevronDown
-                        className={cn(
-                          "size-4 text-muted-foreground transition-transform",
-                          expanded && "rotate-180"
-                        )}
-                      />
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        type="button"
+                        className="size-[var(--target)]"
+                        aria-label={`AI triage for issue ${issue.githubIssueNumber}`}
+                        aria-expanded={expanded}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setExpandedId(expanded ? null : issue.id);
+                        }}
+                      >
+                        <ChevronDown
+                          aria-hidden="true"
+                          className={cn("size-4 text-text-muted", expanded && "rotate-180")}
+                        />
+                      </Button>
                     </TableCell>
-                    <TableCell className="font-mono">{issue.githubIssueNumber}</TableCell>
-                    <TableCell className="max-w-md truncate font-medium">
+                    <TableCell className="space-y-1 whitespace-normal wrap-anywhere leading-normal">
+                      <span className="me-2 font-mono text-caption text-text-muted">
+                        #{issue.githubIssueNumber}
+                      </span>
                       {orgSlug && repoId ? (
                         <Link
                           href={`/dashboard/${orgSlug}/repos/${repoId}/issues/${issue.id}`}
-                          className="hover:underline"
+                          className="rounded-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                          onClick={(event) => event.stopPropagation()}
                         >
                           {issue.title}
                         </Link>
                       ) : (
                         issue.title
                       )}
-                    </TableCell>
-                    <TableCell>
+                      <p className="text-caption tabular-nums text-text-muted lg:hidden">
+                        {issue.authorGithubUsername} ·{" "}
+                        {new Date(issue.updatedAt).toLocaleDateString()}
+                      </p>
                       <div className="flex flex-wrap items-center gap-1">
+                        <Badge variant={issue.state === "open" ? "success" : "outline"}>
+                          {issue.state === "open" ? "Open" : "Closed"}
+                        </Badge>
                         <TriageBadges triage={triage} />
                         {issue.aiSolvability?.score ? (
                           <Badge
@@ -357,19 +384,16 @@ export function RepoIssuesView({
                         )}
                       </div>
                     </TableCell>
-                    <TableCell>
-                      <Badge variant={issue.state === "open" ? "success" : "outline"}>
-                        {issue.state}
-                      </Badge>
+                    <TableCell className="hidden whitespace-normal wrap-anywhere text-caption lg:table-cell">
+                      {issue.authorGithubUsername}
                     </TableCell>
-                    <TableCell>{issue.authorGithubUsername}</TableCell>
-                    <TableCell className="whitespace-nowrap">
+                    <TableCell className="hidden text-caption tabular-nums lg:table-cell">
                       {new Date(issue.updatedAt).toLocaleDateString()}
                     </TableCell>
                   </TableRow>
                   {expanded && (
                     <TableRow>
-                      <TableCell colSpan={7} className="bg-muted/30">
+                      <TableCell colSpan={4} className="whitespace-normal bg-surface">
                         <IssueDetail
                           issue={issue}
                           triage={triage}
@@ -440,7 +464,7 @@ function IssueDetail({
 
   return (
     <div
-      className="space-y-3 py-2"
+      className="min-w-0 whitespace-normal wrap-anywhere leading-normal space-y-3 py-2"
       onClick={stop}
       role="region"
       aria-label={`Triage details for issue #${issue.githubIssueNumber}`}
@@ -534,7 +558,7 @@ function IssueDetail({
 function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1">
-      <p className="font-medium text-xs tracking-wide text-muted-foreground uppercase">{label}</p>
+      <p className="font-medium text-caption text-text-muted">{label}</p>
       {children}
     </div>
   );

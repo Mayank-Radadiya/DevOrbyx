@@ -139,12 +139,12 @@ export function RepoKnowledgeBaseView({
     : "Never";
 
   return (
-    <Card className="border-border/60" data-testid="repo-knowledge-base-section">
-      <CardHeader>
+    <Card variant="outline" data-testid="repo-knowledge-base-section">
+      <CardHeader className="p-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
-            <CardTitle className="flex items-center gap-2 text-base font-semibold">
-              <Database className="size-5 text-primary" />
+            <CardTitle className="flex items-center gap-2 text-section font-medium">
+              <Database className="size-4 text-text-muted" />
               Knowledge Base
             </CardTitle>
             <CardDescription className="text-xs sm:text-sm">
@@ -157,7 +157,7 @@ export function RepoKnowledgeBaseView({
             {status === "synced" && (
               <Badge
                 variant="outline"
-                className="border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 gap-1.5"
+                className="border-hairline bg-tint-success text-success gap-1.5"
                 data-testid="indexing-status-badge"
               >
                 <CheckCircle2 className="size-3.5" />
@@ -167,17 +167,17 @@ export function RepoKnowledgeBaseView({
             {status === "indexing" && (
               <Badge
                 variant="outline"
-                className="border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400 gap-1.5 animate-pulse"
+                className="border-hairline bg-tint-accent text-primary gap-1.5 animate-pulse motion-reduce:animate-none"
                 data-testid="indexing-status-badge"
               >
-                <RefreshCw className="size-3.5 animate-spin" />
+                <RefreshCw className="size-3.5 animate-spin motion-reduce:animate-none" />
                 <span>Indexing...</span>
               </Badge>
             )}
             {status === "unindexed" && (
               <Badge
                 variant="outline"
-                className="border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 gap-1.5"
+                className="border-hairline bg-tint-warning text-warning gap-1.5"
                 data-testid="indexing-status-badge"
               >
                 <Database className="size-3.5" />
@@ -200,17 +200,17 @@ export function RepoKnowledgeBaseView({
 
       <CardContent className="space-y-5">
         {status === "indexing" && (
-          <div className="rounded-lg border border-blue-500/20 bg-blue-500/5 p-4 space-y-2.5">
-            <div className="flex items-center justify-between text-xs text-blue-600 dark:text-blue-400 font-medium">
+          <div className="rounded-lg border border-hairline bg-tint-accent p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-primary font-medium">
               <span className="flex items-center gap-1.5">
-                <Loader2 className="size-3.5 animate-spin" />
+                <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
                 Vectorizing repository codebase...
               </span>
               <span>In Progress</span>
             </div>
             <Progress value={null} className="h-1.5">
-              <ProgressTrack className="bg-blue-500/20">
-                <ProgressIndicator className="bg-blue-500 animate-indeterminate" />
+              <ProgressTrack className="bg-tint-accent">
+                <ProgressIndicator className="bg-primary animate-indeterminate motion-reduce:animate-none" />
               </ProgressTrack>
             </Progress>
             <p className="text-[11px] text-muted-foreground">
@@ -221,14 +221,14 @@ export function RepoKnowledgeBaseView({
         )}
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="flex items-center gap-3 rounded-md border border-border/50 bg-muted/30 p-3">
+          <div className="flex items-center gap-3 min-w-0 border-s border-hairline ps-3">
             <div className="rounded-full bg-primary/10 p-2 text-primary">
               <Clock className="size-4" />
             </div>
             <div className="space-y-0.5">
-              <p className="text-xs text-muted-foreground font-medium">Last Synced</p>
+              <p className="text-xs text-muted-foreground font-medium">Last synced</p>
               <p
-                className="font-mono text-xs font-semibold text-foreground"
+                className="text-ui font-medium tabular-nums text-text"
                 data-testid="last-synced-timestamp"
               >
                 {formattedDate}
@@ -236,14 +236,14 @@ export function RepoKnowledgeBaseView({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 rounded-md border border-border/50 bg-muted/30 p-3">
+          <div className="flex items-center gap-3 min-w-0 border-s border-hairline ps-3">
             <div className="rounded-full bg-primary/10 p-2 text-primary">
               <Layers className="size-4" />
             </div>
             <div className="space-y-0.5">
-              <p className="text-xs text-muted-foreground font-medium">Indexed Code Chunks</p>
+              <p className="text-xs text-muted-foreground font-medium">Indexed code chunks</p>
               <p
-                className="font-mono text-xs font-semibold text-foreground"
+                className="text-ui font-medium tabular-nums text-text"
                 data-testid="indexed-chunks-count"
               >
                 {chunkCount.toLocaleString()} {chunkCount === 1 ? "chunk" : "chunks"}
@@ -259,7 +259,7 @@ export function RepoKnowledgeBaseView({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-border/40">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-hairline">
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <Sparkles className="size-3.5 text-primary" />
             <span>Automatic incremental sync triggers on push to default branch.</span>
@@ -275,7 +275,7 @@ export function RepoKnowledgeBaseView({
             className="gap-2"
           >
             {isReindexing || isPending ? (
-              <Loader2 className="size-4 animate-spin" />
+              <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
             ) : (
               <RefreshCw className="size-4" />
             )}

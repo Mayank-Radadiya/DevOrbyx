@@ -67,25 +67,27 @@ export function RepoAISettingsView({
 
   return (
     <div className="space-y-4">
-      <Card>
-        <CardHeader>
+      <Card variant="outline">
+        <CardHeader className="p-4">
           <CardTitle className="flex items-center gap-2">
-            <Bot className="size-5 text-primary" />
-            AI Issue Triage
+            <Bot className="size-4 text-text-muted" />
+            AI issue triage
           </CardTitle>
           <CardDescription>
             Automatically classify newly opened issues, apply labels, and post an initial response
             comment.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-4 pb-4">
           <div className="flex items-center justify-between gap-4">
             <Label htmlFor="ai-triage-toggle" className="text-sm font-normal text-muted-foreground">
               {triageEnabled ? "Enabled" : "Disabled"} — new issues will
               {triageEnabled ? "" : " not"} be triaged automatically.
             </Label>
             <div className="flex items-center gap-2">
-              {isPending && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+              {isPending && (
+                <Loader2 className="size-4 animate-spin motion-reduce:animate-none text-muted-foreground" />
+              )}
               <Switch
                 id="ai-triage-toggle"
                 checked={triageEnabled}
@@ -101,21 +103,25 @@ export function RepoAISettingsView({
               Only maintainers and owners can change this setting.
             </p>
           )}
-          {error && <p className="mt-3 text-destructive text-sm">{error}</p>}
+          {error && (
+            <p role="alert" className="mt-3 text-danger text-ui">
+              {error}
+            </p>
+          )}
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
+      <Card variant="outline">
+        <CardHeader className="p-4">
           <CardTitle className="flex items-center gap-2">
-            <GitPullRequest className="size-5 text-primary" />
-            AI Pull Request Review
+            <GitPullRequest className="size-4 text-text-muted" />
+            AI pull request review
           </CardTitle>
           <CardDescription>
             Automatically review new pull requests and post an AI-generated review with a verdict.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-4 pb-4">
           <div className="flex items-center justify-between gap-4">
             <Label
               htmlFor="ai-pr-review-toggle"
@@ -125,7 +131,9 @@ export function RepoAISettingsView({
               {prReviewEnabled ? "" : " not"} be reviewed automatically.
             </Label>
             <div className="flex items-center gap-2">
-              {isPending && <Loader2 className="size-4 animate-spin text-muted-foreground" />}
+              {isPending && (
+                <Loader2 className="size-4 animate-spin motion-reduce:animate-none text-muted-foreground" />
+              )}
               <Switch
                 id="ai-pr-review-toggle"
                 checked={prReviewEnabled}
