@@ -118,9 +118,9 @@ export function PolicyTerminal({
 
   return (
     <Card className={cn("min-w-0", className)}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-        <p className="font-mono text-caption text-text-muted">devorbyx · policy engine</p>
-        <Button variant="outline" onClick={triggerEvent} className="min-h-9 text-caption">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
+        <p className="text-ui font-medium text-text">Policy events</p>
+        <Button variant="outline" onClick={triggerEvent} className="min-h-(--target) text-caption">
           Simulate
         </Button>
       </div>
@@ -129,15 +129,15 @@ export function PolicyTerminal({
         <div
           role="group"
           aria-label="Filter policy events"
-          className="flex flex-wrap gap-2 border-b border-border px-4 py-3"
+          className="flex flex-wrap gap-1 border-b border-hairline px-4 py-3"
         >
           {FILTER_TABS.map((tab) => (
             <Button
               key={tab.value}
               aria-pressed={activeFilter === tab.value}
-              variant={activeFilter === tab.value ? "default" : "outline"}
+              variant={activeFilter === tab.value ? "default" : "ghost"}
               onClick={() => setInternalFilter(tab.value)}
-              className="min-h-8 px-2 text-caption"
+              className="min-h-(--target) px-2 text-caption forced-colors:aria-pressed:border-[Highlight] forced-colors:aria-pressed:underline"
             >
               {tab.label}
             </Button>
@@ -145,13 +145,13 @@ export function PolicyTerminal({
         </div>
       )}
 
-      <div className="min-h-64">
+      <div className="min-h-52">
         <table
           aria-label="Policy events"
-          className="w-full table-fixed border-collapse text-left font-mono text-caption"
+          className="w-full table-fixed border-collapse text-left text-caption"
         >
           <thead>
-            <tr className="border-b border-border text-text-muted">
+            <tr className="border-b border-hairline text-text-muted">
               <th scope="col" className="w-[37%] py-2 pr-2 pl-4 font-medium">
                 Status
               </th>
@@ -177,10 +177,10 @@ export function PolicyTerminal({
                     <span aria-hidden>{config.symbol} </span>
                     {event.label}
                   </td>
-                  <td className="py-2 pr-2 align-top wrap-anywhere text-text-muted">
+                  <td className="py-2 pr-2 align-top font-mono wrap-anywhere text-text-muted">
                     {event.detail}
                   </td>
-                  <td className="py-2 pr-4 text-right align-top wrap-anywhere text-text-muted">
+                  <td className="py-2 pr-4 text-right align-top font-mono wrap-anywhere text-text-muted">
                     {event.agent}
                   </td>
                 </tr>
@@ -200,7 +200,7 @@ export function PolicyTerminal({
       <p
         aria-live="polite"
         aria-atomic="true"
-        className="border-t border-border px-4 py-2 font-mono text-caption text-text-muted"
+        className="border-t border-hairline px-4 py-2 font-mono text-caption text-text-muted"
       >
         {events[0]?.ts ?? "—"} · {events.length} events intercepted
       </p>

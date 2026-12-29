@@ -1,79 +1,59 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Play } from "lucide-react";
+import { RunTrack } from "@/components/redesign/run-track";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { WaitlistForm } from "@/components/landing/waitlist-form";
+import { Card } from "@/components/ui/card";
+import { WaitlistForm } from "@/components/marketing/waitlist-form";
 
-const LEDGER = [
-  { label: "Policy Gates", text: "Two hard stops before any code ships." },
-  { label: "Blast Radius", text: "Max files and lines enforced per run." },
-  { label: "Cost Control", text: "Hard caps + auto-kill, BYOK from day one." },
-  { label: "Audit Trail", text: "Every run replays deterministically." },
-];
-
-/** Introduces the product and its sign-in, API reference, and waitlist links. */
-export function Hero() {
+/** Pairs the product introduction with an inspectable, synthetic run. */
+export function Hero({
+  waitlist = <WaitlistForm source="hero_banner" compact />,
+}: { waitlist?: ReactNode } = {}) {
   return (
-    <section className="bg-bg pt-28 pb-12 lg:pt-32 lg:pb-16">
-      <div className="mx-auto max-w-7xl px-6 lg:px-12">
-        <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:gap-12">
-          <div>
-            <Badge variant="secondary" size="lg" className="px-3">
-              Now in early access
-            </Badge>
-            <h1 className="mt-6 text-[clamp(2rem,5vw,3.5rem)] leading-[1.08] font-medium tracking-tight text-balance">
-              AI agents write code.{" "}
-              <span className="mt-2 block font-serif font-normal tracking-normal text-text-muted italic">
-                Your team writes the rules.
-              </span>
-            </h1>
-            <p className="mt-6 max-w-md text-base leading-relaxed text-text-muted">
-              Define who can dispatch agents, what code they can touch, and what they can spend —
-              before a single line is written.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button render={<Link href="/sign-in" />} className="min-h-11 px-4 text-ui">
-                Start building
-                <ArrowRight aria-hidden className="size-4" />
-              </Button>
-              <Button
-                variant="outline"
-                render={<Link href="#how-it-works" />}
-                className="min-h-11 px-4 text-ui"
-              >
-                Watch the governance loop
-                <Play aria-hidden className="size-3.5" />
-              </Button>
-            </div>
-            <div className="mt-6 flex flex-wrap items-center gap-3 text-caption text-text-muted">
-              <span aria-hidden>Or</span>
-              <WaitlistForm source="hero_banner" compact className="w-full max-w-xs sm:w-auto" />
-              <span>for early access</span>
-            </div>
-          </div>
-          <picture
-            aria-hidden
-            className="block aspect-[16/9] overflow-hidden rounded-xl border border-border bg-surface lg:aspect-[5/4]"
+    <section
+      aria-labelledby="hero-title"
+      className="mx-auto grid max-w-[79rem] items-start gap-8 px-4 pt-10 pb-12 sm:px-6 min-[52rem]:grid-cols-[minmax(0,53fr)_minmax(0,57fr)] min-[52rem]:pt-14 min-[52rem]:pb-16 lg:gap-12 xl:gap-14 xl:px-8"
+    >
+      <div className="min-w-0 min-[52rem]:pt-12 xl:pt-20">
+        <Badge variant="secondary">Now in early access</Badge>
+        <h1
+          id="hero-title"
+          className="mt-4 text-hero-sm font-medium tracking-display min-[64rem]:text-hero-md min-[74rem]:text-hero-lg"
+        >
+          <span className="block">AI agents write code.</span>{" "}
+          <span className="block">
+            Your team writes <span className="whitespace-nowrap">the rules.</span>
+          </span>
+        </h1>
+        <p className="mt-5 max-w-[36ch] text-body text-pretty text-text-muted">
+          Decide who can dispatch an agent, which files it can change, and what it can spend.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-2">
+          <Button render={<Link href="/sign-in" />} className="min-h-11 px-4 text-ui">
+            Start building
+          </Button>
+          <Button
+            variant="ghost"
+            render={<Link href="#how-it-works" />}
+            className="min-h-11 px-3 text-ui text-text-muted hover:text-text"
           >
-            <source srcSet="/images/hero-beams.avif" type="image/avif" />
-            {/* The existing art has a fixed aspect-ratio frame, independent of the copy and focus rings. */}
-            <img
-              src="/images/hero-beams.jpg"
-              alt=""
-              fetchPriority="high"
-              className="h-full w-full object-cover"
-            />
-          </picture>
+            Watch the governance loop
+          </Button>
         </div>
-        <dl className="mt-8 grid grid-cols-1 divide-y divide-border border-y border-border sm:grid-cols-2 sm:divide-y-0 md:mt-12 lg:grid-cols-4 lg:divide-x">
-          {LEDGER.map((item) => (
-            <div key={item.label} className="py-4 sm:pr-6 lg:px-6 lg:first:pl-0">
-              <dt className="font-medium">{item.label}</dt>
-              <dd className="mt-1 text-ui text-text-muted">{item.text}</dd>
-            </div>
-          ))}
-        </dl>
+        <div className="mt-5 max-w-xs">{waitlist}</div>
       </div>
+
+      <Card id="run-track" className="min-w-0 scroll-mt-24 bg-panel p-3 sm:p-5">
+        <div className="mb-3 space-y-1">
+          <h2 className="text-section font-medium tracking-tight">Run Track</h2>
+          <p className="text-caption text-text-muted">Synthetic preview · One workspace</p>
+        </div>
+        <RunTrack
+          mode="simulation"
+          className="rounded-none border-0 p-0 shadow-none max-[32rem]:[&_fieldset>div]:grid max-[32rem]:[&_fieldset>div]:grid-cols-2"
+        />
+      </Card>
     </section>
   );
 }
