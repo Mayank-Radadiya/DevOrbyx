@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="white">
+  <meta name="robots" content="noindex">
+  <title>DevOrbyx | The governance loop</title>
+  <link rel="icon" href="../prototypes/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="../prototypes/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="track.css">
+  <link rel="stylesheet" href="landing.css">
+  <script defer src="fixtures.js"></script>
+  <script defer src="components.js"></script>
+  <script defer src="evidence.js"></script>
+  <script defer src="run-track.js"></script>
+  <script defer src="landing.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="public-header">
+    <div class="public-shell">
+      <a class="brand" href="landing.html"><span class="mark" aria-hidden="true"></span>DevOrbyx</a>
+      <nav class="public-nav" aria-label="Preview navigation">
+        <a href="#how-it-works">How it works</a>
+        <a href="#run-track">Explore</a>
+        <a href="overview.html#spend">Pricing</a>
+        <a href="review.html">Developers</a>
+        <a href="overview.html#activity">Status</a>
+      </nav>
+      <div class="public-actions">
+        <button class="control icon-button theme" type="button" aria-label="Dark theme" aria-pressed="false">
+          <span class="moon" data-icon="moon"></span><span class="sun" data-icon="sun"></span>
+        </button>
+        <a class="control sign-in" href="overview.html" aria-label="Sign in to the workspace preview">Sign in</a>
+        <a class="control primary header-start" href="overview.html">Start building</a>
+      </div>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="hero">
+      <section class="hero-copy" aria-labelledby="hero-title">
+        <h1 id="hero-title"><span>AI agents write code.</span> <span>Your team writes <span class="phrase">the rules.</span></span></h1>
+        <p>Decide who can dispatch an agent, which files it can change, and what it can spend.</p>
+        <div class="hero-actions">
+          <a class="control primary" href="overview.html">Start building</a>
+          <a class="control secondary" href="#how-it-works">See how it works</a>
+        </div>
+      </section>
+      <section id="run-track" class="demo panel" aria-labelledby="demo-title">
+        <div class="demo-heading">
+          <div><h2 id="demo-title">Run Track</h2><p class="fixture">Synthetic preview · One workspace</p></div>
+          <div class="playback">
+            <button type="button" class="control icon-button play-pause" aria-label="Pause run"></button>
+            <button type="button" class="control icon-button replay" aria-label="Replay run" title="Replay run"><span data-icon="replay"></span></button>
+          </div>
+        </div>
+        <noscript><p class="noscript">Enable JavaScript to replay the examples and inspect each gate.</p></noscript>
+        <fieldset class="scenarios">
+          <legend class="sr-only">Simulation scenario</legend>
+          <div class="choices">
+            <label><input class="sr-only" type="radio" name="scenario" value="safe" checked><span>Safe change</span></label>
+            <label><input class="sr-only" type="radio" name="scenario" value="nogo"><span>No-Go Zone</span></label>
+            <label><input class="sr-only" type="radio" name="scenario" value="budget"><span>Over budget</span></label>
+            <label><input class="sr-only" type="radio" name="scenario" value="drift"><span>Diff drift</span></label>
+          </div>
+        </fieldset>
+        <div class="demo-meta">
+          <span class="demo-repo"><span data-icon="branch"></span><code class="demo-id" translate="no"></code><span class="repo"></span></span>
+          <span class="pill demo-summary"></span>
+        </div>
+        <p class="sr-only demo-announcement" role="status"></p>
+        <ol id="demo-track" class="track" aria-label="Run stages" role="list"></ol>
+      </section>
+    </div>
+    <section id="how-it-works" class="walkthrough" aria-labelledby="walk-title">
+      <div class="walk-heading">
+        <h2 id="walk-title">How it works</h2>
+        <p class="muted">Three checks stand between a proposed edit and a pull request.</p>
+      </div>
+      <ol class="walk-steps">
+        <li><span class="walk-number">1</span><h3>Check intent</h3><p>Gate 1 checks the proposed files against your workspace rules before sandbox work starts.</p></li>
+        <li><span class="walk-number">2</span><h3>Get a human decision</h3><p>A reviewer sees the proposed edit and estimate before deciding whether work can proceed.</p></li>
+        <li><span class="walk-number">3</span><h3>Check the outcome</h3><p>Gate 2 compares the actual diff with the approved plan before a pull request can open.</p></li>
+      </ol>
+    </section>
+  </main>
+  <footer class="public-footer">
+    <a class="brand" href="landing.html"><span class="mark" aria-hidden="true"></span>DevOrbyx</a>
+    <a class="control" href="overview.html">Open workspace preview</a>
+  </footer>
+</body>
+</html>

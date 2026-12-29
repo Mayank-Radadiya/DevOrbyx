@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="white">
+  <meta name="robots" content="noindex">
+  <title>Orchard Lab Overview | DevOrbyx</title>
+  <link rel="icon" href="../prototypes/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="../prototypes/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="track.css">
+  <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="overview.css">
+  <script defer src="fixtures.js"></script>
+  <script defer src="components.js"></script>
+  <script defer src="evidence.js"></script>
+  <script defer src="run-track.js"></script>
+  <script defer src="overview.js"></script>
+</head>
+<body class="workspace">
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <details class="workspace-switcher">
+        <summary>
+          <span class="avatar orchard" aria-hidden="true">O</span><span>Orchard Lab</span><span data-icon="switch"></span>
+        </summary>
+        <div class="switcher-list panel">
+          <p class="caption muted">Current workspace</p>
+          <a class="rail-link" href="overview.html">Orchard Lab <span data-icon="check"></span></a>
+          <a class="rail-link" href="landing.html">Public preview</a>
+        </div>
+      </details>
+      <nav class="side-nav" aria-label="Workspace">
+        <a class="rail-link current" href="#main" aria-current="page"><span data-icon="overview"></span>Overview</a>
+        <p class="nav-label">Governance</p>
+        <a class="rail-link" href="#approvals"><span data-icon="approvals"></span>Approvals <span class="pill nav-count">2</span></a>
+        <a class="rail-link" href="#running"><span data-icon="play"></span>Runs</a>
+        <a class="rail-link" href="#blocked"><span data-icon="stop"></span>Blocked actions</a>
+        <p class="nav-label">Workspace</p>
+        <a class="rail-link" href="#spend"><span data-icon="spend"></span>Spend</a>
+        <a class="rail-link" href="#activity"><span data-icon="activity"></span>Activity</a>
+      </nav>
+      <div class="viewer">
+        <span class="avatar" aria-hidden="true">MP</span><span><strong>Mina Patel</strong><small>Workspace owner</small></span>
+      </div>
+    </aside>
+    <div class="work-area">
+      <header class="app-header">
+        <div class="crumb">
+          <a class="mobile-workspace" href="landing.html"><span class="avatar orchard" aria-hidden="true">O</span><span>Orchard Lab</span></a>
+          <span class="desktop-crumb">Workspace</span><span class="crumb-separator" data-icon="chevron"></span><strong>Overview</strong>
+        </div>
+        <div class="app-tools">
+          <button class="control search-launch" type="button" aria-label="Search runs" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K">
+            <span data-icon="search"></span><span>Search runs</span><kbd aria-hidden="true">⌘K</kbd>
+          </button>
+          <button class="control icon-button theme" type="button" aria-label="Dark theme" aria-pressed="false">
+            <span class="moon" data-icon="moon"></span><span class="sun" data-icon="sun"></span>
+          </button>
+        </div>
+      </header>
+      <main class="workspace-main overview" id="main" tabindex="-1">
+        <header class="workspace-heading overview-heading">
+          <div class="heading-meta"><p class="fixture">Synthetic preview · One workspace</p><time datetime="2026-12-15T14:00:00Z">15 Dec 2026, 14:00 UTC</time></div>
+          <h1>Two runs need approval and one is running.</h1>
+        </header>
+        <noscript><p>Enable JavaScript to compare approvals and inspect run evidence.</p></noscript>
+        <section id="approvals" aria-labelledby="approval-title">
+          <div class="section-head"><h2 id="approval-title">Approvals waiting</h2><span class="pill">2</span></div>
+          <div class="panel approval-grid">
+            <div class="approval-queue" role="group" aria-label="Waiting proposals"></div>
+            <div id="proposal-evidence" class="approval-evidence" role="region" aria-label="Selected proposal"></div>
+          </div>
+        </section>
+        <section id="running" aria-labelledby="running-title">
+          <div class="section-head"><h2 id="running-title">Runs in progress</h2><span class="pill">1</span></div>
+          <div class="panel running-list"></div>
+        </section>
+        <section id="spend" aria-labelledby="spend-title">
+          <div class="section-head"><h2 id="spend-title">Spend against cap</h2></div>
+          <div class="panel spend-panel"></div>
+        </section>
+        <section id="blocked" aria-labelledby="blocked-title">
+          <div class="section-head"><h2 id="blocked-title">Blocked actions</h2></div>
+          <div class="panel blocked-list"></div>
+        </section>
+        <section id="activity" aria-labelledby="activity-title">
+          <div class="section-head"><h2 id="activity-title">Recent activity</h2><span class="caption muted">15 December · UTC</span></div>
+          <ol class="panel activity-list" role="list"></ol>
+        </section>
+      </main>
+    </div>
+  </div>
+  <dialog id="search-dialog" class="search-dialog" aria-labelledby="search-title">
+    <div class="dialog-heading">
+      <h2 id="search-title">Search runs</h2>
+      <button class="control icon-button" type="button" data-close aria-label="Close search"><span data-icon="close"></span></button>
+    </div>
+    <div class="search-body">
+      <label class="sr-only" for="search">Run ID, repository or title</label>
+      <input id="search" name="query" type="search" placeholder="Try run-1840 or timeout…" autocomplete="off" spellcheck="false" autofocus>
+      <p class="search-status caption muted" role="status"></p>
+      <div class="search-results" role="group" aria-label="Matching runs"></div>
+    </div>
+  </dialog>
+  <dialog id="run-drawer" class="run-drawer" aria-labelledby="drawer-title">
+    <div class="dialog-heading">
+      <div><p class="fixture">Synthetic preview · One workspace</p><h2 id="drawer-title"></h2></div>
+      <button class="control icon-button" type="button" data-close aria-label="Close run evidence" autofocus><span data-icon="close"></span></button>
+    </div>
+    <div class="drawer-body">
+      <p class="drawer-meta muted"></p>
+      <div class="drawer-proposal"></div>
+      <h3>Run Track</h3>
+      <ol id="drawer-track" class="track" aria-label="Run stages" role="list"></ol>
+    </div>
+  </dialog>
+</body>
+</html>
