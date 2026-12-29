@@ -135,11 +135,14 @@ it("renders a labeled GET form, tokenized focus rings, and tabular counts", asyn
   expect(html).toContain('<label for="explore-difficulty"');
   expect(html).toMatch(/<select[^>]*id="explore-difficulty"[^>]*name="difficulty"/);
   expect(html).toContain('<option value="high" selected="">');
-  expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Search<\/button>/);
+  const submit = html.match(/<button[^>]*type="submit"[^>]*>Search<\/button>/)?.[0];
+  expect(submit).toBeDefined();
+  const submitClasses = submit?.match(/\sclass="([^"]*)"/)?.[1].split(/\s+/);
+  expect(submitClasses).toContain("bg-text");
+  expect(submitClasses).toContain("text-bg");
   expect(html).toContain("has-focus-visible:ring-ring");
   expect(html).toContain("focus-visible:ring-ring");
   expect(html).toContain("border-input");
-  expect(html).toContain("bg-primary text-primary-foreground");
   expect(html).toContain("tabular-nums");
   expect(html).not.toMatch(/(?:bg|text|border)-\[#[\da-f]+\]/i);
 });

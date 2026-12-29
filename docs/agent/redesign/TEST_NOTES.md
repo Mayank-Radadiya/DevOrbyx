@@ -54,3 +54,9 @@ Leave Watch and artwork assertions in place until the hero changes. Update `hero
 | `ui-contrast.test.ts` | Buttons and badges require the v2 foreground, fill and border utilities. The checks measure semantic tints and translucent action states over their actual surfaces at 4.5:1 or higher for text. Focus rings, field edges and solid-action boundaries retain the 3:1 threshold. The exact hairline utility is asserted as a decorative separator. |
 
 The desktop and mobile Approvals links temporarily open the workspace overview, whose Overview link remains the only current item at that destination. When Wave 1B adds `id="approvals"`, restore the hash in `workspaceApprovalsHref` and wire the available approval count.
+
+### Default Button follow-up
+
+- `explore.test.tsx` requires `bg-text` and `text-bg` on the Search submit button itself.
+- `org-overview-ui.test.tsx` requires the same tokens on the empty workspace’s Connect a repository action, which renders a link through the default Button. The href, focus and sole-action assertions still apply.
+- The two remaining matches from `rg -n 'bg-primary|text-primary-foreground' apps/web/tests/` are in `usage-card-ui.test.ts`. Both cover the accent fill of the billing progress indicator.
