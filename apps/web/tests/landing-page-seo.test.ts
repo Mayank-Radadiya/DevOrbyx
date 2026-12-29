@@ -119,14 +119,13 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
       expect(rootMetadata).toBeDefined();
 
       // Title & template
-      const titleObj = rootMetadata.title as { default?: string; template?: string } | null;
-      if (titleObj && typeof titleObj === "object") {
-        expect(titleObj.default).toContain("DevOrbyx");
-        expect(titleObj.template).toBe("%s | DevOrbyx");
-      }
+      const title = "DevOrbyx — AI Agents Write Code. Your Team Writes the Rules.";
+      const description =
+        "Control who can dispatch autonomous AI coding agents, what code they can touch and what they can spend.";
+      expect(rootMetadata.title).toEqual({ default: title, template: "%s | DevOrbyx" });
 
       // Descriptions & keywords
-      expect(rootMetadata.description).toContain("autonomous AI");
+      expect(rootMetadata.description).toBe(description);
       expect(rootMetadata.applicationName).toBe("DevOrbyx");
       expect(Array.isArray(rootMetadata.keywords)).toBe(true);
       expect(rootMetadata.keywords).toContain("AI Code Review");
@@ -135,7 +134,8 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
       // OpenGraph
       const og = rootMetadata.openGraph;
       expect(og).toBeDefined();
-      expect(og?.title).toBeDefined();
+      expect(og?.title).toBe(title);
+      expect(og?.description).toBe(description);
       expect(og?.siteName).toBe("DevOrbyx");
       expect(og).toMatchObject({ type: "website" });
 
@@ -143,7 +143,8 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
       const twitter = rootMetadata.twitter;
       expect(twitter).toBeDefined();
       expect(twitter).toMatchObject({ card: "summary_large_image" });
-      expect(twitter?.title).toBeDefined();
+      expect(twitter?.title).toBe(title);
+      expect(twitter?.description).toBe(description);
 
       // Robots
       expect(rootMetadata.robots).toBeDefined();

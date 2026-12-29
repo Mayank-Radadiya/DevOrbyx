@@ -1,20 +1,15 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import "./globals.css";
-import { Geist, Instrument_Serif, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import { cn } from "@/lib/utils";
 import Provider from "@/provider/provider";
 import { CommandMenu } from "@/components/layout/command-menu";
 import { CookieBanner } from "@/components/compliance/cookie-banner";
 import { AnalyticsProvider } from "@/components/analytics/analytics-provider";
 
+// next/font downloads both variable fonts at build time and self-hosts them with the app.
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
-const instrumentSerif = Instrument_Serif({
-  weight: "400",
-  style: ["normal", "italic"],
-  subsets: ["latin"],
-  variable: "--font-instrument-serif",
-});
 const geistMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-geist-mono",
@@ -28,23 +23,26 @@ const baseUrl =
       ? "https://app.devorbit.io"
       : "http://localhost:3000");
 
+const title = "DevOrbyx — AI Agents Write Code. Your Team Writes the Rules.";
+const description =
+  "Control who can dispatch autonomous AI coding agents, what code they can touch and what they can spend.";
+
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
   title: {
-    default: "DevOrbyx — Autonomous AI Software Engineering Platform",
+    default: title,
     template: "%s | DevOrbyx",
   },
-  description:
-    "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
+  description,
   applicationName: "DevOrbyx",
   authors: [{ name: "DevOrbyx Team", url: baseUrl }],
   creator: "DevOrbyx",
   publisher: "DevOrbyx",
   keywords: [
     "AI Code Review",
-    "Autonomous AI Agent",
-    "Software Engineering Platform",
-    "Pull Request Automation",
+    "AI Agent Governance",
+    "AI Coding Agents",
+    "Agent Spending Limits",
     "Security Guardrails",
     "GitHub App",
     "Developer Tools",
@@ -57,23 +55,21 @@ export const metadata: Metadata = {
     locale: "en_US",
     url: baseUrl,
     siteName: "DevOrbyx",
-    title: "DevOrbyx — Autonomous AI Software Engineering Platform",
-    description:
-      "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
+    title,
+    description,
     images: [
       {
         url: "/images/hero-beams.jpg",
         width: 1200,
         height: 630,
-        alt: "DevOrbyx — Autonomous AI Software Engineering Platform",
+        alt: title,
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "DevOrbyx — Autonomous AI Software Engineering Platform",
-    description:
-      "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
+    title,
+    description,
     images: ["/images/hero-beams.jpg"],
     creator: "@devorbyx",
   },
@@ -100,13 +96,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
       lang="en"
-      className={cn(
-        "dark",
-        "font-sans",
-        geist.variable,
-        instrumentSerif.variable,
-        geistMono.variable
-      )}
+      className={cn("dark", "font-sans", geist.variable, geistMono.variable)}
       suppressHydrationWarning
     >
       <body className="antialiased min-h-screen bg-background text-foreground">

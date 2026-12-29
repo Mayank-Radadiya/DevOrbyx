@@ -6,6 +6,7 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
+  color-scheme: light;
   --bg: #ffffff;
   --surface: #f6f7f9;
   --border: #e3e6eb;
@@ -17,59 +18,42 @@
   --success: #0f7a55;
   --warning: #8f5400;
   --danger: #c22f45;
-  --elevation: 0 4px 16px rgb(15 18 23 / 14%);
+  --brand-blue: #4d85ff;
+
+  --panel: var(--bg);
+  --surface-raised: var(--bg);
+  --shadow-card: 0 1px 2px rgb(15 18 23 / 4%), 0 4px 12px rgb(15 18 23 / 3%);
+  --shadow-float: 0 12px 36px rgb(15 18 23 / 14%);
+
+  --target: 36px;
   --spacing: 0.25rem;
-  --radius: 6px;
-  --radius-control: var(--radius);
-  --radius-panel: 10px;
+  --radius-control: 7px;
+  --radius: var(--radius-control);
+  --radius-panel: 12px;
   --radius-dialog: 14px;
+
+  /* Shared controls and app feedback. */
   --duration-press: 120ms;
   --duration-menu: 160ms;
   --duration-dialog: 220ms;
   --ease-enter: cubic-bezier(0.2, 0, 0, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
-  --tracking-normal: -0.015em;
+
+  /* Marketing demonstrations only. */
+  --dur-fast: 180ms;
+  --dur-base: 320ms;
+  --dur-slow: 700ms;
+  --ease-out-cubic: cubic-bezier(0.16, 1, 0.3, 1);
+
   --chart-1: oklch(0.6315 0.1974 263.2789);
   --chart-2: oklch(0.8456 0.1904 160.301);
   --chart-3: oklch(0.828 0.0874 254.5171);
   --chart-4: oklch(0.8213 0.1581 75.4272);
   --chart-5: oklch(0.7457 0.1488 296.34);
-
-  /* --- Landing page ("Instrument dark") ---
-     The hero owns the visual language; these tokens name it so the sections
-     below stop hardcoding. hero.tsx is frozen and still uses #0d0b0f / #0a080c
-     directly, so --ink is the exact oklch of that ink — not a shift. */
-
-  /* Page ground and the raised interior it frames (terminal, card wells). */
-  --ink: oklch(0.1597 0.0053 290);
-  --ink-raised: oklch(0.1407 0.0093 290);
-
-  /* The "quiet band" ground. Same material as --ink lit lower — hue stays at
-     290 so the frozen hero still reads as the reference point and the page
-     looks like one surface turned down, not a second colour scheme. Alternating
-     between this and --ink is what gives the scroll its rhythm; a tone change
-     separates sections more strongly than another hairline border does. */
-  --ink-sunk: oklch(0.118 0.0044 292);
-
-  /* Semantic signals. These are not a palette — each one is a policy meaning
-     that already exists implicitly in the hero. Assigning them is the point:
-     emerald means passed/allowed and nothing else, so a "recommended" badge
-     can no longer borrow it. */
-  --signal-amber: var(--color-amber-400); /* enforcing / active */
-  --signal-emerald: var(--color-emerald-400); /* passed / allowed */
-  --signal-red: var(--color-red-400); /* blocked */
-  --signal-indigo: var(--color-indigo-400); /* informational */
-
-  /* Three motion speeds. Anything longer reads as sluggish on this page. */
-  --dur-fast: 180ms;
-  --dur-base: 320ms;
-  --dur-slow: 700ms;
-  /* Same curve as EASE_OUT in lib/ease.ts. Linear-bezier utilities read weak
-     against a tight type scale, so CSS transitions use this instead. */
-  --ease-out-cubic: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .dark {
+  color-scheme: dark;
   --bg: #0f1217;
   --surface: #171b23;
   --border: #2a303c;
@@ -81,12 +65,29 @@
   --success: #4cc38a;
   --warning: #e5a84b;
   --danger: #f2778a;
-  --elevation: 0 6px 24px rgb(0 0 0 / 36%);
+
+  --panel: color-mix(in srgb, var(--surface) 96%, var(--text));
+  --surface-raised: color-mix(in srgb, var(--surface) 94%, var(--text));
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 4%) inset;
+  --shadow-float: 0 12px 36px rgb(0 0 0 / 36%);
 }
 
 /* Resolve aliases at each theme boundary, including a nested dark surface. */
 :root,
 .dark {
+  --hairline: var(--border);
+  --evidence-surface: var(--surface);
+  --segmented-track: var(--surface);
+  --surface-hover: color-mix(in srgb, var(--text) 5%, var(--panel));
+  --tint-accent: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  --tint-success: color-mix(in srgb, var(--success) 7%, var(--panel));
+  --tint-warning: color-mix(in srgb, var(--warning) 8%, var(--panel));
+  --tint-danger: color-mix(in srgb, var(--danger) 7%, var(--panel));
+  --diff-add-bg: color-mix(in srgb, var(--success) 6%, var(--panel));
+  --diff-del-bg: color-mix(in srgb, var(--danger) 5%, var(--panel));
+  --scrim: color-mix(in srgb, var(--bg) 12%, rgb(15 18 23 / 46%));
+  --elevation: var(--shadow-float);
+
   --background: var(--bg);
   --foreground: var(--text);
   --card: var(--surface);
@@ -118,7 +119,27 @@
   --sidebar-ring: var(--accent);
 }
 
+@media (max-width: 768px), (pointer: coarse) {
+  :root {
+    --target: 44px;
+  }
+}
+
 @theme inline {
+  --color-brand-blue: var(--brand-blue);
+  --color-panel: var(--panel);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-hover: var(--surface-hover);
+  --color-evidence-surface: var(--evidence-surface);
+  --color-segmented-track: var(--segmented-track);
+  --color-hairline: var(--hairline);
+  --color-tint-accent: var(--tint-accent);
+  --color-tint-success: var(--tint-success);
+  --color-tint-warning: var(--tint-warning);
+  --color-tint-danger: var(--tint-danger);
+  --color-diff-add: var(--diff-add-bg);
+  --color-diff-del: var(--diff-del-bg);
+  --color-scrim: var(--scrim);
   --color-bg: var(--bg);
   --color-surface: var(--surface);
   --color-border-control: var(--border-control);
@@ -161,31 +182,41 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  /* Landing tokens → bg-ink, text-signal-amber, border-ink-raised, … */
-  --color-ink: var(--ink);
-  --color-ink-raised: var(--ink-raised);
-  --color-ink-sunk: var(--ink-sunk);
-  --color-signal-amber: var(--signal-amber);
-  --color-signal-emerald: var(--signal-emerald);
-  --color-signal-red: var(--signal-red);
-  --color-signal-indigo: var(--signal-indigo);
-
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --font-serif: var(--font-instrument-serif), Georgia, serif;
+  --font-heading: var(--font-sans);
+  --tracking-normal: 0em;
+  --tracking-tight: -0.025em;
+  --tracking-display: -0.035em;
 
-  /* Type ramp for the landing page. Every step below the hero was previously an
-     ad-hoc text-[Npx]; these replace ~20 of them. Each step equals a size
-     already in use, so nothing reflows — except --text-title, which is the
-     section h2 and the one deliberate step up. */
-  --text-eyebrow: 0.6875rem; /* 11px — mono labels, metric captions */
-  --text-caption: 0.8125rem; /* 13px — tertiary text, step labels */
-  --text-body: 0.9375rem; /* 15px — default body copy */
-  --text-lede: 1.0625rem; /* 17px — section ledes */
-  --text-title: clamp(2.25rem, 4.6vw, 4rem); /* section h2 */
-
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1rem;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.25rem;
   --text-ui: 0.875rem;
+  --text-ui--line-height: 1.25rem;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5rem;
+  --text-section: 1.25rem;
+  --text-section--line-height: 1.75rem;
+  --text-title: 1.5rem;
+  --text-title--line-height: 2rem;
   --text-display: 2rem;
+  --text-display--line-height: 2.5rem;
+  --text-hero-sm: 2.5rem;
+  --text-hero-sm--line-height: 2.75rem;
+  --text-hero-md: 3rem;
+  --text-hero-md--line-height: 3.25rem;
+  --text-hero-lg: 3.5rem;
+  --text-hero-lg--line-height: 3.75rem;
+  --text-hero-xl: 4.5rem;
+  --text-hero-xl--line-height: 4.75rem;
+
+  /* Compatibility for the landing sections during their migration. */
+  --font-serif: var(--font-sans);
+  --text-eyebrow: var(--text-meta);
+  --text-lede: var(--text-body);
+
   --radius-sm: var(--radius-control);
   --radius-md: var(--radius-control);
   --radius-lg: var(--radius-control);
@@ -195,12 +226,6 @@
   --default-transition-duration: var(--duration-press);
   --default-transition-timing-function: var(--ease-enter);
 
-  --tracking-tighter: calc(var(--tracking-normal) - 0.05em);
-  --tracking-tight: calc(var(--tracking-normal) - 0.025em);
-  --tracking-wide: calc(var(--tracking-normal) + 0.025em);
-  --tracking-wider: calc(var(--tracking-normal) + 0.05em);
-  --tracking-widest: calc(var(--tracking-normal) + 0.1em);
-  --font-heading: var(--font-sans);
   --color-warning-foreground: var(--warning-foreground);
   --color-warning: var(--warning);
   --color-success-foreground: var(--success-foreground);
@@ -219,266 +244,43 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+  h1,
+  h2,
+  h3 {
+    font-weight: 500;
+    letter-spacing: var(--tracking-tight);
+    text-wrap: balance;
+  }
+  h1 {
+    letter-spacing: var(--tracking-display);
+  }
+  code,
+  kbd,
+  pre,
+  samp {
+    letter-spacing: normal;
+  }
   table {
     font-variant-numeric: tabular-nums;
   }
   body {
     @apply bg-background text-foreground text-ui;
-    letter-spacing: var(--tracking-normal);
   }
   html {
     @apply font-sans;
   }
 }
 
-/* --- Sign-in "Midnight Ion" ambient utilities --- */
-
-/* Fine film-grain overlay (SVG feTurbulence, alpha-only) */
-.signin-noise {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 160px 160px;
-  opacity: 0.06;
-}
-
-/* Monospace terminal caret blink */
-@keyframes signin-caret {
-  0%,
-  45% {
-    opacity: 1;
-  }
-  50%,
-  100% {
-    opacity: 0;
-  }
-}
-.signin-caret {
-  animation: signin-caret 1.1s step-end infinite;
-}
-
-/* --- Hero beam artwork: slow Ken Burns drift + periodic light sheen --- */
-
-.hero-photo {
-  animation: hero-kenburns 40s ease-in-out infinite alternate;
-  will-change: transform;
-}
-@keyframes hero-kenburns {
-  from {
-    transform: scale(1) translate3d(0, 0, 0);
-  }
-  to {
-    transform: scale(1.05) translate3d(-1.2%, -0.8%, 0);
+@layer utilities {
+  /* Keep both halves of the existing landing headings in the same face. */
+  .font-serif.italic {
+    font-style: normal;
+    font-weight: inherit;
+    letter-spacing: inherit;
   }
 }
 
-/* Diagonal sheen sweeping across the beams every few seconds */
-.hero-sheen {
-  background: linear-gradient(
-    105deg,
-    transparent 42%,
-    rgb(255 255 255 / 0.05) 50%,
-    transparent 58%
-  );
-  background-size: 280% 100%;
-  animation: hero-sheen 14s ease-in-out infinite;
-  will-change: background-position;
-}
-@keyframes hero-sheen {
-  0% {
-    background-position: 120% 0;
-    opacity: 0;
-  }
-  15% {
-    opacity: 1;
-  }
-  55% {
-    background-position: -20% 0;
-    opacity: 1;
-  }
-  70%,
-  100% {
-    background-position: -20% 0;
-    opacity: 0;
-  }
-}
-
-/* Hairline grid for dark hero — texture, not structure. Kept faint so the beam
-   artwork stays the subject. */
-.hero-grid-dark {
-  background-image:
-    linear-gradient(to right, rgb(255 255 255 / 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(255 255 255 / 0.035) 1px, transparent 1px);
-  background-size: 72px 72px;
-  mask-image: radial-gradient(ellipse 68% 58% at 60% 25%, black 5%, transparent 70%);
-  -webkit-mask-image: radial-gradient(ellipse 68% 58% at 60% 25%, black 5%, transparent 70%);
-}
-
-/* Amber ember glow — static gradient, zero animation cost. Ties hero to nav CTA. */
-.hero-ember {
-  background:
-    radial-gradient(ellipse 55% 40% at 72% 88%, rgb(245 158 11 / 0.1), transparent 70%),
-    radial-gradient(ellipse 35% 28% at 20% 100%, rgb(245 158 11 / 0.05), transparent 70%);
-}
-
-/* Badge shimmer sweep */
-.hero-shimmer {
-  background: linear-gradient(
-    100deg,
-    transparent 20%,
-    rgb(255 255 255 / 0.09) 50%,
-    transparent 80%
-  );
-  transform: translateX(-100%);
-  animation: hero-shimmer 3.5s infinite;
-}
-@keyframes hero-shimmer {
-  to {
-    transform: translateX(100%);
-  }
-}
-
-@media (max-width: 640px) {
-  .hero-grid-dark {
-    background-size: 44px 44px;
-  }
-}
-
-/* Pause the three infinite hero animations when the section scrolls offscreen.
-   The hero owns Ken Burns + sheen + shimmer; without this they keep compositing
-   a full-viewport layer for every section below. */
-.hero-motion[data-paused="true"] .hero-photo,
-.hero-motion[data-paused="true"] .hero-sheen,
-.hero-motion[data-paused="true"] .hero-shimmer {
-  animation-play-state: paused;
-}
-
-/* Shimmer is a hover affordance — touch devices never trigger it, so skip the
-   paint entirely rather than animating an invisible layer. */
-@media (hover: none) {
-  .hero-shimmer {
-    animation: none;
-  }
-}
-
-/* Grain is 3.5% opacity — invisible on a phone, but the blend mode forces a
-   full-viewport compositing pass. Unlayered rule wins over Tailwind's utility. */
-@media (max-width: 768px) {
-  .hero-motion .signin-noise {
-    mix-blend-mode: normal;
-  }
-}
-
-/* --- Landing section primitives ---
-   Only what Tailwind utilities cannot express. Everything else on the landing
-   page is composed from utilities so it stays inspectable and overridable. */
-
-/* Let block-size interpolate to/from `auto` — required for the FAQ height
-   transition below. Scoped to no-preference so reduced motion keeps the
-   instant, unanimated open it already had. */
-@media (prefers-reduced-motion: no-preference) {
-  :root {
-    interpolate-size: allow-keywords;
-  }
-}
-
-/* FAQ accordion: animate the disclosure height instead of snapping it. Browsers
-   without ::details-content fall through to the native instant toggle. */
-@supports selector(::details-content) {
-  .faq-item::details-content {
-    block-size: 0;
-    overflow: clip;
-    transition:
-      block-size var(--dur-slow) var(--ease-out-cubic),
-      content-visibility var(--dur-slow) allow-discrete;
-  }
-  .faq-item[open]::details-content {
-    block-size: auto;
-  }
-}
-
-/* Plus → minus indicator, drawn with two pseudo bars. Replaces a rotated icon
-   so the glyph itself can morph rather than the whole badge spinning. */
-.faq-toggle {
-  position: relative;
-  display: block;
-  width: 0.625rem;
-  height: 0.625rem;
-  flex: none;
-}
-.faq-toggle::before,
-.faq-toggle::after {
-  content: "";
-  position: absolute;
-  inset: 50% 0 auto 0;
-  height: 1px;
-  background: currentColor;
-  transition: transform var(--dur-base) var(--ease-out-cubic);
-}
-.faq-toggle::after {
-  transform: rotate(90deg);
-}
-.faq-item[open] .faq-toggle::after {
-  transform: rotate(0deg);
-}
-
-/* Governance spine: an amber pulse travelling the rail as the sequence
-   advances. The rail itself is a Tailwind gradient hairline; this is the only
-   animated part, and it is paused below the fold by the same rule that pauses
-   the hero's ambient layers. */
-@keyframes rail-pulse {
-  0% {
-    opacity: 0;
-    transform: translate3d(-50%, 0, 0) scaleX(0.4);
-  }
-  12% {
-    opacity: 1;
-  }
-  88% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(-50%, 0, 0) scaleX(2.6);
-  }
-}
-.rail-pulse {
-  animation: rail-pulse var(--dur-slow) var(--ease-out-cubic) both;
-  will-change: transform, opacity;
-}
-
-/* The hero's 72px hairline lattice, re-centred for a box rather than a
-   viewport. `.hero-grid-dark` keeps its own off-centre radial mask because the
-   hero's composition depends on it — that one is frozen, so the gradient is
-   restated here instead of aliased. */
-.hairline-grid-dark {
-  background-image:
-    linear-gradient(to right, rgb(255 255 255 / 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(255 255 255 / 0.035) 1px, transparent 1px);
-  background-size: 72px 72px;
-  mask-image: radial-gradient(ellipse 72% 62% at 50% 42%, black 5%, transparent 72%);
-  -webkit-mask-image: radial-gradient(ellipse 72% 62% at 50% 42%, black 5%, transparent 72%);
-}
-
-/* Recessed edge for the quiet bands. A band that is darker than its neighbours
-   should look pressed into the page, not just darker — the inset highlight is
-   what sells the depth without another background gradient. */
-.wash-sunk {
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.035);
-}
-
-/* The 200px gradient rule the problem-framing section hand-rolled inline. Named
-   so any section can use the same divider instead of re-deriving the stops. */
-.hairline-rule {
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    rgb(255 255 255 / 0.14) 22%,
-    rgb(255 255 255 / 0.14) 78%,
-    transparent
-  );
-}
-
-/* Honor reduced-motion: collapse CSS animation/transitions app-wide. */
+/* Keep end events for controls that rely on them while skipping visible motion. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -491,9 +293,9 @@
     scroll-behavior: auto !important;
   }
 
-  /* The kill-switch above only reaches duration, not transform — a card would
-     still snap upward on hover. Drop the offset, keep the border tint. */
-  .surface-lift:hover {
-    transform: none;
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }
