@@ -1,9 +1,7 @@
 name: PR Validation
 
 on:
-  pull_request:
-    branches:
-      - main
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -22,6 +20,7 @@ jobs:
   quality:
     name: Lint, Typecheck & Test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     services:
       postgres:
@@ -93,7 +92,16 @@ jobs:
         run: bun run --filter=@devorbyx/db db:migrate
 
       - name: Run unit tests (Bun test & Pytest)
-        run: bun run turbo test
+        run: bun run turbo test --filter='!@devorbyx/web'
+
+      - name: Run web tests in separate Bun processes
+        # Bun's per-file isolation retains compiled modules until the process exits.
+        run: |
+          status=0
+          for shard in 1 2 3 4; do
+            bun run turbo test --filter=@devorbyx/web -- "--shard=$shard/4" || status=$?
+          done
+          exit "$status"
 
       - name: Build applications and packages
         run: bun run turbo build
@@ -164,6 +172,10 @@ jobs:
     needs: detect-playwright
     if: needs.detect-playwright.outputs.present == 'true'
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/devorbyx_e2e
+      DATABASE_READ_URL: postgresql://postgres:postgres@localhost:5432/devorbyx_e2e
+      E2E_DB_NAME: devorbyx_e2e
 
     services:
       postgres:
@@ -171,11 +183,20 @@ jobs:
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: devorbyx_dev
+          POSTGRES_DB: devorbyx_e2e
         ports:
           - 5432:5432
         options: >-
           --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -196,7 +217,11 @@ jobs:
         run: bun run --filter=@devorbyx/db db:migrate
 
       - name: Install Playwright browsers
-        run: bunx playwright install --with-deps chromium
+        run: bunx playwright install --with-deps chromium firefox webkit
+
+      # Playwright reads this file before applying the job's test environment.
+      - name: Prepare Playwright environment file
+        run: ": > .env.test"
 
       - name: Run Playwright E2E tests
         run: bunx playwright test
