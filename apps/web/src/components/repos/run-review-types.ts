@@ -1,3 +1,4 @@
+import type { DiffEvidenceProps } from "@/components/redesign/diff-evidence";
 import type { SnapshotView } from "@/components/runs/context-snapshots";
 import type { CostEstimate } from "@/lib/cost-estimator";
 import type { RunEvent } from "@/lib/hooks/use-run-events";
@@ -44,6 +45,7 @@ export interface RunDetail {
     estimatedTotalLines?: number;
     confidence?: number;
     gateAViolations?: GateAViolation[];
+    gateBViolations?: GateAViolation[];
   } | null;
   planEditHistory: Array<{
     timestamp: string;
@@ -56,9 +58,17 @@ export interface RunDetail {
   modelName: string | null;
   totalCost: string | number | null;
   branchName: string | null;
+  updatedAt?: string;
   prUrl?: string | null;
   prNumber?: number | null;
   previewUrl?: string | null;
+}
+
+export interface RunReviewMetadata {
+  runsHref: string;
+  createdAt: string;
+  actorUsername: string | null;
+  approvedByUserId?: string | null;
 }
 
 export interface RunReviewViewProps {
@@ -77,4 +87,8 @@ export interface RunReviewViewProps {
   /** Task 182: pre-flight findings; falls back to initialRun.preflightReview. */
   preflightReview?: PreflightFinding[] | null;
   initialEvents?: RunEvent[];
+  metadata?: RunReviewMetadata;
+  monthlySpend?: { spent: number; cap: number } | null;
+  /** Only persisted, authorized source hunks belong in this viewer. */
+  diffs?: readonly DiffEvidenceProps[];
 }

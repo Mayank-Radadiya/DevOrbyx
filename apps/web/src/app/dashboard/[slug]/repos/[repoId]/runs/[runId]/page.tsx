@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { and, desc, eq } from "drizzle-orm";
-import { Building2, ChevronRight, GitBranch } from "lucide-react";
+import { and, asc, desc, eq } from "drizzle-orm";
 import {
   db,
   agentEventLogs,
@@ -13,8 +11,11 @@ import {
   repos,
   runs,
   runSnapshots,
+  users,
 } from "@/db";
-import { asc } from "drizzle-orm";
+import { RunReviewHeader } from "@/components/repos/run-review-header";
+import { getSnapshotDiffs } from "@/components/repos/run-review-snapshot-diffs";
+import type { RunReviewMetadata } from "@/components/repos/run-review-types";
 import { getServerSession } from "@/lib/auth";
 import {
   RunReviewView,
@@ -92,6 +93,10 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
       id: runs.id,
       status: runs.status,
       issueId: runs.issueId,
+      createdAt: runs.createdAt,
+      updatedAt: runs.updatedAt,
+      approvedByUserId: runs.approvedByUserId,
+      actorUsername: users.githubUsername,
       plan: runs.plan,
       planEditHistory: runs.planEditHistory,
       rejectionReason: runs.rejectionReason,
@@ -104,6 +109,7 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
       preflightReview: runs.preflightReview,
     })
     .from(runs)
+    .leftJoin(users, eq(users.id, runs.triggeredByUserId))
     .where(and(eq(runs.id, runId), eq(runs.repoId, repo.id)))
     .limit(1);
 
@@ -111,42 +117,30 @@ export default async function RunDetailPage({ params }: RunDetailPageProps) {
     notFound();
   }
 
-  const breadcrumbLink =
-    "min-w-0 rounded-md wrap-anywhere underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+  const metadata: RunReviewMetadata = {
+    runsHref: `/dashboard/${org.slug}/repos/${repo.id}/runs`,
+    createdAt: run.createdAt.toISOString(),
+    actorUsername: run.actorUsername,
+    approvedByUserId: run.approvedByUserId,
+  };
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-      <header className="space-y-3 border-b border-border pb-6">
-        <nav
-          aria-label="Breadcrumb"
-          className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
-        >
-          <Link
-            href={`/dashboard/${org.slug}`}
-            className={`inline-flex items-center gap-1.5 ${breadcrumbLink}`}
-          >
-            <Building2 aria-hidden="true" className="size-4 shrink-0" />
-            <span className="min-w-0">{org.name}</span>
-          </Link>
-          <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
-          <Link href={`/dashboard/${org.slug}/repos/${repo.id}/runs`} className={breadcrumbLink}>
-            {repo.fullName}
-          </Link>
-          <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
-          <span
-            aria-current="page"
-            className="inline-flex items-center gap-1.5 font-mono text-xs text-foreground"
-          >
-            <GitBranch aria-hidden="true" className="size-4 shrink-0" />
-            <span>run {run.id.slice(0, 8)}</span>
-          </span>
-        </nav>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[2rem]">
-          Run Review
-        </h1>
-      </header>
-      <Suspense fallback={<RunReviewLoading />}>
-        <RunReviewContent orgId={org.id} repo={repo} run={run} userRole={userMembership.role} />
+    <div className="mx-auto w-full min-w-0 max-w-6xl space-y-5 px-4 py-5 sm:px-8">
+      <Suspense
+        fallback={
+          <>
+            <RunReviewHeader run={run} repoFullName={repo.fullName} metadata={metadata} />
+            <RunReviewLoading />
+          </>
+        }
+      >
+        <RunReviewContent
+          orgId={org.id}
+          repo={repo}
+          run={run}
+          userRole={userMembership.role}
+          metadata={metadata}
+        />
       </Suspense>
     </div>
   );
@@ -157,6 +151,7 @@ async function RunReviewContent({
   repo,
   run,
   userRole,
+  metadata,
 }: {
   orgId: string;
   repo: Pick<typeof repos.$inferSelect, "id" | "fullName">;
@@ -165,6 +160,7 @@ async function RunReviewContent({
     | "id"
     | "status"
     | "issueId"
+    | "updatedAt"
     | "plan"
     | "planEditHistory"
     | "rejectionReason"
@@ -177,6 +173,7 @@ async function RunReviewContent({
     | "preflightReview"
   >;
   userRole: typeof orgMemberships.$inferSelect.role;
+  metadata: RunReviewMetadata;
 }) {
   const snapshotRows = await db
     .select({
@@ -217,6 +214,7 @@ async function RunReviewContent({
     id: run.id,
     status: run.status,
     issueId: run.issueId,
+    updatedAt: run.updatedAt.toISOString(),
     plan: run.plan ?? null,
     planEditHistory:
       run.planEditHistory?.map((h) => ({
@@ -291,6 +289,11 @@ async function RunReviewContent({
       initialRun={runDetail}
       costEstimate={costEstimate}
       remainingBudget={remainingBudget}
+      monthlySpend={
+        orgCap ? { spent: Number(orgCap.currentSpend), cap: Number(orgCap.capAmount) } : null
+      }
+      metadata={metadata}
+      diffs={getSnapshotDiffs(snapshotRows)}
       userRole={userRole}
       repoFullName={repo.fullName}
       snapshots={snapshotRows}
