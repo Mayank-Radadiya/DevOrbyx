@@ -1,0 +1,40 @@
+.review-header { padding-inline: max(16px, calc((100% - 1128px) / 2)); }
+.review-header .brand { color: var(--text); }
+.review-header .crumb { gap: 12px; }
+.review { max-width: 1208px; padding-top: 20px; }
+.back-link { margin-left: -7px; padding-inline: 7px; color: var(--text-muted); }
+.review-heading { margin-block: 15px 23px; }
+.review-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-block: 7px; }
+.review-meta { font-size: 13px; }
+.review-grid { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); align-items: start; gap: 16px; }
+.run-inspector { min-width: 0; padding: 16px; }
+.inspector-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; margin-bottom: 14px; }
+.review-aside { min-width: 0; display: grid; gap: 12px; }
+.scope-panel, .decision { padding: 14px; }
+.aside-heading { display: flex; align-items: center; justify-content: space-between; gap: 7px; margin-bottom: 8px; }
+.aside-heading h2 { font-size: 17px; }
+.aside-heading code { color: var(--text-muted); }
+.scope-panel p, .decision p { font-size: 13px; }
+.scope-fields { display: grid; gap: 6px; margin-top: 13px; }
+.scope-fields > div { padding: 6px 8px; border-radius: 6px; background: var(--tint-success); }
+.scope-fields > div + div { background: var(--tint-danger); }
+.scope-fields dt { color: var(--text-muted); font-size: 11px; }
+.scope-fields dd { font-size: 13px; }
+.scope-fields > div + div dd { color: var(--danger); }
+.approved-by { margin-top: 10px; }
+.decision .control { margin-top: 10px; }
+.decision-status:not(:empty) { margin-top: 6px; color: var(--success); }
+
+@media (max-width: 760px) {
+  .review-grid { grid-template-columns: 1fr; gap: 12px; }
+  .review-heading { margin-block: 9px 15px; }
+}
+@media (max-width: 510px) {
+  .review-header { padding-inline: 12px; }
+  .review-header .crumb { gap: 6px; }
+  .review-header .brand { font-size: 14px; gap: 5px; }
+  .review-header .mark { width: 17px; height: 17px; }
+  .review-header .crumb a:not(.brand) { white-space: nowrap; }
+  .run-inspector { padding: 12px; }
+  .inspector-heading { margin-bottom: 8px; }
+}
