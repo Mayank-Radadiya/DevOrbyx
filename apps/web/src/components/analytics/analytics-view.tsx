@@ -184,7 +184,7 @@ export function AnalyticsView({ orgId, repoId, initialPoints = null }: Analytics
           >
             <div className="min-w-0 border-s border-hairline ps-3">
               <dt className="text-caption text-text-muted">Avg AI Approval Rate</dt>
-              <dd className="text-title font-medium tabular-nums">{summary.avgAiApprovalRate}%</dd>
+              <dd className="text-title font-medium tabular-nums">{`${summary.avgAiApprovalRate}%`}</dd>
             </div>
             <div className="min-w-0 border-s border-hairline ps-3">
               <dt className="text-caption text-text-muted">Total AI PR Reviews</dt>

@@ -16,7 +16,7 @@ interface CodePageProps {
 export async function generateMetadata({ params }: CodePageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Code | ${slug} | DevOrbyx`,
+    title: `Code | ${slug}`,
     description: "Read-only code exploration with line-level provenance.",
   };
 }

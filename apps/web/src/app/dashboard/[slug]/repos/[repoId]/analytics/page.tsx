@@ -19,7 +19,7 @@ interface RepoAnalyticsPageProps {
 export async function generateMetadata({ params }: RepoAnalyticsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Analytics | ${slug} | DevOrbyx`,
+    title: `Analytics | ${slug}`,
     description: `Repository analytics for AI approval rates, review volume, and security health.`,
   };
 }

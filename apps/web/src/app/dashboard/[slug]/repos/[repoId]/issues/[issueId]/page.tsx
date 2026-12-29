@@ -17,7 +17,7 @@ interface IssueDetailPageProps {
 
 export async function generateMetadata({ params }: IssueDetailPageProps): Promise<Metadata> {
   const { issueId } = await params;
-  return { title: `Issue ${issueId.slice(0, 8)} | DevOrbyx` };
+  return { title: `Issue ${issueId.slice(0, 8)}` };
 }
 
 const DECIDER_FREE_ROLES = new Set(["owner", "maintainer", "contributor"]);

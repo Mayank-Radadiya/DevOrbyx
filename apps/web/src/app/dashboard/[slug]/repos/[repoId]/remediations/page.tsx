@@ -32,7 +32,7 @@ interface RepoRemediationsPageProps {
 export async function generateMetadata({ params }: RepoRemediationsPageProps): Promise<Metadata> {
   const { slug, repoId } = await params;
   return {
-    title: `AI Auto-Remediation | ${slug} | DevOrbyx`,
+    title: `AI Auto-Remediation | ${slug}`,
     description: `Track background AI-driven auto-fixes and pull requests for repository ${repoId}.`,
   };
 }

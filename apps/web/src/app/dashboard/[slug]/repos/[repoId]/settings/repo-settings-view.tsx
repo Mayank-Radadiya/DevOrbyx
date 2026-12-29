@@ -132,7 +132,13 @@ export function RepoSettingsView({
 
       {activeTab === "model" && (
         <section className="min-w-0 max-w-full [&_button[role=combobox]]:max-w-full">
-          <ModelConfigPicker orgId={orgId} repoId={repo.id} />
+          {canManage ? (
+            <ModelConfigPicker orgId={orgId} repoId={repo.id} />
+          ) : (
+            <p className="rounded-xl border border-hairline bg-panel p-4 text-ui text-text-muted">
+              Repository model settings are available to maintainers and owners.
+            </p>
+          )}
         </section>
       )}
 

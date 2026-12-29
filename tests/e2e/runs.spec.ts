@@ -44,8 +44,9 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
     // Visit the repo's issues page directly
     await page.goto(`/dashboard/billing-org/repos/${REPO_ID}/issues`);
     await expect(page.getByRole("heading", { name: /Issues/i })).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText("Fix authentication timeout bug")).toBeVisible();
-    await expect(page.getByText("Bug").first()).toBeVisible();
+    const issueRow = page.getByRole("row", { name: /Fix authentication timeout bug/ });
+    await expect(issueRow).toBeVisible();
+    await expect(issueRow.getByText("bug", { exact: true })).toBeVisible();
   });
 
   test("launches Start Run Wizard and fills run details", async ({ page }) => {

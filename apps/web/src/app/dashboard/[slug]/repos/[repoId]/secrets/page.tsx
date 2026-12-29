@@ -19,7 +19,7 @@ interface RepoSecretsPageProps {
 export async function generateMetadata({ params }: RepoSecretsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Leaked Secrets | ${slug} | DevOrbyx`,
+    title: `Leaked Secrets | ${slug}`,
     description: "Detected hardcoded credentials and their triage status.",
   };
 }

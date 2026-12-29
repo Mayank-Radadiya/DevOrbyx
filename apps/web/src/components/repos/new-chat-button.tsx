@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,21 +28,26 @@ export function NewChatButton({
 }: NewChatButtonProps) {
   const router = useRouter();
   const [error, setError] = useState(false);
-  const [pending, setPending] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [navigating, startNavigation] = useTransition();
+  const pending = creating || navigating;
 
   const createSession = async () => {
     setError(false);
-    setPending(true);
+    setCreating(true);
     try {
       const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/chat/sessions`, {
         method: "POST",
       });
       if (!res.ok) throw new Error("Failed to create chat session");
       const { session } = (await res.json()) as { session: { id: string } };
-      router.push(`/dashboard/${slug}/repos/${repoId}/chat/${session.id}`);
+      startNavigation(() => {
+        router.push(`/dashboard/${slug}/repos/${repoId}/chat/${session.id}`);
+      });
     } catch {
       setError(true);
-      setPending(false);
+    } finally {
+      setCreating(false);
     }
   };
 

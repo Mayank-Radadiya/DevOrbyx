@@ -114,7 +114,7 @@ describe("Task 131: Software Composition Analysis (SCA) Dashboard & Actions", ()
       const meta = await generateMetadata({
         params: Promise.resolve({ slug: "acme-corp", repoId: testRepoId }),
       });
-      expect(meta.title).toBe("Dependency Vulnerabilities (SCA) | acme-corp | DevOrbyx");
+      expect(meta.title).toBe("Dependency Vulnerabilities (SCA) | acme-corp");
       expect(meta.description).toContain("Software Composition Analysis");
     });
   });

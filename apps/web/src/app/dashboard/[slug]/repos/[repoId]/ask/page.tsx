@@ -20,7 +20,7 @@ interface RepoAskPageProps {
 export async function generateMetadata({ params }: RepoAskPageProps): Promise<Metadata> {
   const { slug, repoId } = await params;
   return {
-    title: `Ask Project Brain | ${slug} | DevOrbyx`,
+    title: `Ask Project Brain | ${slug}`,
     description: `Chat with the Project Brain about repository ${repoId}.`,
   };
 }

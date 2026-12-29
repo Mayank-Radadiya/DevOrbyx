@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronDown, Ellipsis, Trash2 } from "lucide-react";
@@ -28,25 +28,34 @@ export function SessionSidebar({ orgId, slug, repoId }: SessionSidebarProps) {
   const pathname = usePathname();
   const historyId = useId();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const sessionRequest = useRef<AbortController | null>(null);
   const [sessions, setSessions] = useState<ChatSession[] | null>(null);
   const [error, setError] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const loadSessions = useCallback(async () => {
+    sessionRequest.current?.abort();
+    const request = new AbortController();
+    sessionRequest.current = request;
     setError(false);
     try {
-      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/chat/sessions`);
+      const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/chat/sessions`, {
+        signal: request.signal,
+        cache: "no-store",
+      });
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json()) as { sessions: ChatSession[] };
-      setSessions(data.sessions);
+      if (!request.signal.aborted) setSessions(data.sessions);
     } catch {
-      setError(true);
+      if (!request.signal.aborted) setError(true);
     }
   }, [orgId, repoId]);
 
   useEffect(() => {
+    // The sidebar persists between sessions. Reload when navigation commits.
     void loadSessions();
-  }, [loadSessions]);
+    return () => sessionRequest.current?.abort();
+  }, [loadSessions, pathname]);
 
   const deleteSession = async (sessionId: string) => {
     setDeletingId(sessionId);

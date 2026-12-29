@@ -7,6 +7,10 @@ export function RepoDependenciesView(props: VulnerabilityTableProps) {
   const open = findings.filter((finding) => finding.status === "open");
   const critical = open.filter((finding) => finding.severity === "critical").length;
   const high = open.filter((finding) => finding.severity === "high").length;
+  const mediumOrLow = open.filter(
+    ({ severity }) => severity === "medium" || severity === "low"
+  ).length;
+  const unknown = open.filter(({ severity }) => severity === "unknown").length;
   const resolved = findings.filter((finding) => finding.status === "resolved").length;
   const ignored = findings.filter((finding) => finding.status === "ignored").length;
 
@@ -17,7 +21,7 @@ export function RepoDependenciesView(props: VulnerabilityTableProps) {
       value: critical + high,
       detail: `${critical} critical, ${high} high`,
     },
-    { label: "Medium / Low", value: open.length - critical - high },
+    { label: "Medium / Low", value: mediumOrLow, detail: `${unknown} unknown severity` },
     { label: "Resolved / Ignored", value: resolved, detail: `${ignored} ignored` },
   ];
   const number = new Intl.NumberFormat("en");

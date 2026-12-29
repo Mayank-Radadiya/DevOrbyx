@@ -28,7 +28,7 @@ interface RepoSettingsPageProps {
 export async function generateMetadata({ params }: RepoSettingsPageProps): Promise<Metadata> {
   const { slug, repoId } = await params;
   return {
-    title: `Repo Settings | ${slug} | DevOrbyx`,
+    title: `Repo Settings | ${slug}`,
     description: `Repository settings for ${repoId}.`,
   };
 }
