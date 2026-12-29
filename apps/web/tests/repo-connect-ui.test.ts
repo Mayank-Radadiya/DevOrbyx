@@ -244,8 +244,9 @@ describe("Task 48: Repository Connection & Activation UI Suite", () => {
       expect(html).toContain('data-testid="active-repo-row-repo-1"');
       expect(html).toContain('href="/dashboard/acme-corp/repos/project"');
       expect(html).toContain('aria-label="Disconnect acme-corp/project"');
-      expect(html).toContain('data-testid="status-badge-ready"');
-      expect(html).toContain("border-success bg-surface text-success");
+      const readyBadge = html.match(/<span\b[^>]*\bdata-testid="status-badge-ready"[^>]*>/)?.[0];
+      const readyClasses = readyBadge?.match(/\bclass="([^"]+)"/)?.[1].split(/\s+/);
+      expect(readyClasses).toEqual(expect.arrayContaining(["bg-tint-success", "text-success"]));
       expect(html).not.toMatch(/(?:text|bg|border)-(?:zinc|emerald|blue|red)-/);
     });
   });

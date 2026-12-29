@@ -8,13 +8,15 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RepoStatusBadge } from "@/components/repos/repo-status-badge";
-import { getRunStatusMeta } from "@/lib/runs/status-meta";
 import { cn } from "@/lib/utils";
 import {
   OrgOverviewMetrics,
   OverviewMetricsSkeleton,
   type MetricsSummary,
 } from "@/components/dashboard/org-overview-metrics";
+import { OrgOverviewHeading } from "./org-overview-frame";
+import { OrgOverviewSections, type OverviewBilling } from "./org-overview-sections";
+import { groupOverviewRuns, type RecentRun } from "./org-overview-run";
 
 interface MetricsPayload {
   summary?: MetricsSummary;
@@ -32,22 +34,17 @@ interface TopReposPayload {
   mostActive?: TopRepo[];
 }
 
+/** An active repository included in the overview loader’s recent slice. */
 export interface ActivatedRepo {
   id: string;
   fullName: string;
   ingestionStatus: string;
 }
 
-export interface RecentRun {
-  id: string;
-  status: string;
-  createdAt: string;
-  repoId: string;
-  issueTitle: string | null;
-}
+export type { RecentRun } from "./org-overview-run";
 
 const rowLink =
-  "flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
+  "flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring";
 const rowLabel = "min-w-0 flex-[1_1_12rem] wrap-anywhere";
 const rowBadge = "h-auto min-h-6 max-w-full px-2 py-1 text-start whitespace-normal sm:h-auto";
 const repoStatusTones: Partial<Record<string, string>> = {
@@ -68,9 +65,9 @@ function OverviewList({
   children: ReactNode;
 }) {
   return (
-    <Card render={<section />} className="min-w-0 bg-background">
-      <h2 className="border-b border-border px-4 py-3 text-base font-semibold">{title}</h2>
-      <ul className="divide-y divide-border" data-testid={testId}>
+    <Card render={<section />} variant="outline" className="min-w-0 bg-panel">
+      <h2 className="border-b border-hairline px-4 py-3 text-ui font-medium">{title}</h2>
+      <ul className="divide-y divide-hairline" data-testid={testId}>
         {children}
       </ul>
     </Card>
@@ -92,64 +89,79 @@ function OverviewRepoStatus({ status }: { status: string }) {
   );
 }
 
-/** Displays workspace metrics, activated repositories and recent runs. */
+async function readMetrics<T>(url: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(url, { signal });
+  if (!response.ok) throw new Error("Failed to load metrics");
+  return (await response.json()) as T;
+}
+
+/** Displays scoped run triage and the existing workspace metrics. */
 export function OrgOverviewView({
   orgId,
+  orgName,
   slug,
   activatedRepos = [],
   recentRuns = [],
+  costsHref,
+  billing,
 }: {
   orgId: string;
+  orgName?: string;
   slug: string;
   activatedRepos?: ActivatedRepo[];
   recentRuns?: RecentRun[];
+  costsHref?: string;
+  billing?: OverviewBilling;
 }) {
-  const [summary, setSummary] = useState<MetricsSummary | null>(null);
-  const [repos, setRepos] = useState<TopRepo[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [metrics, setMetrics] = useState<{
+    summary?: MetricsSummary;
+    repos?: TopRepo[];
+    hasError: boolean;
+  } | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const [mRes, rRes] = await Promise.all([
-          fetch(`/api/orgs/${orgId}/metrics?days=30`),
-          fetch(`/api/orgs/${orgId}/metrics/top-repos`),
-        ]);
-        if (!mRes.ok || !rRes.ok) throw new Error("Failed to load metrics");
-        const mJson = (await mRes.json()) as MetricsPayload;
-        const rJson = (await rRes.json()) as TopReposPayload;
-        if (cancelled) return;
-        setSummary(mJson.summary ?? {});
-        setRepos(rJson.mostActive ?? []);
-        setError(null);
-      } catch {
-        if (!cancelled) setError("Metrics unavailable.");
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-    };
+    const controller = new AbortController();
+    const url = `/api/orgs/${orgId}/metrics`;
+    void Promise.allSettled([
+      readMetrics<MetricsPayload>(`${url}?days=30`, controller.signal),
+      readMetrics<TopReposPayload>(`${url}/top-repos`, controller.signal),
+    ]).then(([metricsResult, reposResult]) => {
+      if (controller.signal.aborted) return;
+      setMetrics({
+        summary:
+          metricsResult.status === "fulfilled" ? (metricsResult.value.summary ?? {}) : undefined,
+        repos:
+          reposResult.status === "fulfilled" ? (reposResult.value.mostActive ?? []) : undefined,
+        hasError: metricsResult.status === "rejected" || reposResult.status === "rejected",
+      });
+    });
+    return () => controller.abort();
   }, [orgId]);
 
-  const hasMetricsData =
-    summary !== null && ((summary.totalPrReviews ?? 0) > 0 || (repos?.length ?? 0) > 0);
+  const summary = metrics?.summary;
+  const topRepos = metrics?.repos ?? [];
+  const hasMetricsData = (summary?.totalPrReviews ?? 0) > 0 || topRepos.length > 0;
+  const runs = groupOverviewRuns(recentRuns);
+  const repoNames = new Map(activatedRepos.map(({ id, fullName }) => [id, fullName]));
+  const waiting = runs.waiting.length;
+  const running = runs.running.length;
+  const currentState = recentRuns.length
+    ? `Among the latest ${recentRuns.length} ${recentRuns.length === 1 ? "run" : "runs"}, ${waiting} ${waiting === 1 ? "needs" : "need"} approval and ${running} ${running === 1 ? "is" : "are"} in progress.`
+    : "There are no recent runs in active repositories.";
 
   return (
-    <div className="grid min-w-0 gap-6 lg:gap-8">
-      {error ? (
-        <Alert variant="destructive" data-testid="overview-error">
-          <AlertDescription>
-            <p className="font-medium">{error}</p>
-            <p>Reload the page to try again.</p>
-          </AlertDescription>
-        </Alert>
-      ) : summary === null || repos === null ? (
-        <OverviewMetricsSkeleton />
-      ) : (
-        <OrgOverviewMetrics summary={summary} />
-      )}
+    <>
+      <OrgOverviewHeading orgName={orgName} summary={currentState} />
+      <OrgOverviewSections
+        slug={slug}
+        runs={runs}
+        recentRuns={recentRuns}
+        repoNames={repoNames}
+        spend={summary?.spendThisMonth}
+        billing={billing}
+        costsHref={costsHref}
+        isLoadingSpend={metrics === null}
+      />
 
       {activatedRepos.length > 0 && (
         <OverviewList title="Activated repositories" testId="overview-activated-repos">
@@ -164,42 +176,20 @@ export function OrgOverviewView({
         </OverviewList>
       )}
 
-      {recentRuns.length > 0 && (
-        <OverviewList title="Recent runs" testId="overview-recent-runs">
-          {recentRuns.map((r) => {
-            const { label, variant } = getRunStatusMeta(r.status);
-            return (
-              <li key={r.id}>
-                <Link
-                  href={`/dashboard/${slug}/repos/${r.repoId}/runs/${r.id}`}
-                  className={rowLink}
-                >
-                  <span className={rowLabel}>
-                    {r.issueTitle || "Run"}
-                    <time
-                      dateTime={r.createdAt}
-                      className="block text-xs text-muted-foreground tabular-nums"
-                    >
-                      {new Date(r.createdAt).toLocaleString()}
-                    </time>
-                  </span>
-                  <Badge
-                    variant={variant === "destructive" ? "error" : "outline"}
-                    size="sm"
-                    className={rowBadge}
-                  >
-                    {label}
-                  </Badge>
-                </Link>
-              </li>
-            );
-          })}
-        </OverviewList>
+      {metrics === null && <OverviewMetricsSkeleton />}
+      {metrics?.hasError && (
+        <Alert variant="destructive" data-testid="overview-error">
+          <AlertDescription>
+            <p className="font-medium">Metrics unavailable.</p>
+            <p>Reload the page to try again.</p>
+          </AlertDescription>
+        </Alert>
       )}
+      {summary && <OrgOverviewMetrics summary={summary} />}
 
-      {hasMetricsData && repos && repos.length > 0 && (
+      {topRepos.length > 0 && (
         <OverviewList title="Most active repositories" testId="overview-top-repos">
-          {repos.map((r) => (
+          {topRepos.map((r) => (
             <li key={r.repoId}>
               <Link href={`/dashboard/${slug}/repos/${r.repoId}`} className={rowLink}>
                 <span className={rowLabel}>{r.fullName ?? r.repoName}</span>
@@ -212,8 +202,8 @@ export function OrgOverviewView({
         </OverviewList>
       )}
 
-      {!hasMetricsData && activatedRepos.length === 0 && (
-        <Card>
+      {!hasMetricsData && activatedRepos.length === 0 && recentRuns.length === 0 && (
+        <Card variant="outline" className="bg-panel">
           <EmptyState
             title="No activity yet"
             description="Connect a repository and run DevOrbyx to see review and guardrail metrics here."
@@ -225,6 +215,6 @@ export function OrgOverviewView({
           />
         </Card>
       )}
-    </div>
+    </>
   );
 }

@@ -41,7 +41,7 @@ export default async function OrgDashboardPage({ params }: DashboardSlugPageProp
   if (!org) notFound();
 
   const [membership] = await db
-    .select({ id: orgMemberships.id })
+    .select({ role: orgMemberships.role })
     .from(orgMemberships)
     .where(and(eq(orgMemberships.orgId, org.id), eq(orgMemberships.userId, session.user.id)))
     .limit(1);
@@ -77,9 +77,16 @@ export default async function OrgDashboardPage({ params }: DashboardSlugPageProp
     .limit(10);
 
   return (
-    <OrgOverviewFrame orgName={org.name}>
+    <OrgOverviewFrame>
       <OrgOverviewView
+        key={org.id}
         orgId={org.id}
+        orgName={org.name}
+        costsHref={
+          membership.role === "owner" || membership.role === "maintainer"
+            ? `/dashboard/${slug}/settings/costs`
+            : undefined
+        }
         slug={slug}
         activatedRepos={activatedRepos}
         recentRuns={recentRuns.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }))}

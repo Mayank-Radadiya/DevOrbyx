@@ -21,7 +21,7 @@ export function RepoConnectPipeline({
   return (
     <ol
       aria-label="Repository setup progress"
-      className="grid gap-4 border-t border-border pt-4 @xl:grid-cols-3"
+      className="grid gap-4 rounded-lg border border-hairline bg-surface p-3 @xl:grid-cols-3"
     >
       {steps.map(({ state, sublabel }, index) => (
         <li
@@ -33,8 +33,8 @@ export function RepoConnectPipeline({
             aria-hidden="true"
             className={cn(
               "flex size-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold tabular-nums",
-              state === "done" && "border-success text-success",
-              state === "active" && "border-primary bg-primary text-primary-foreground",
+              state === "done" && "border-transparent bg-tint-success text-success",
+              state === "active" && "border-primary bg-tint-accent text-primary",
               state === "pending" && "border-input text-muted-foreground"
             )}
           >
