@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: ProfilePageProps): Promise<Me
   const { username } = await params;
   const handle = decodeURIComponent(username);
   return {
-    title: `@${handle} | DevOrbyx`,
+    title: `@${handle}`,
     description: `AI-assisted contribution stats for @${handle} on DevOrbyx.`,
   };
 }

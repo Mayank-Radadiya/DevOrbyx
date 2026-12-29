@@ -6,7 +6,7 @@ import { StatusDetails, StatusView } from "./status-view";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "System Status — DevOrbyx",
+  title: "System Status",
 };
 
 /**

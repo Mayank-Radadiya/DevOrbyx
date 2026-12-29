@@ -5,7 +5,7 @@ import { ApiReferenceView } from "./api-reference-view";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Developer API Reference | OpenAPI Specification | DevOrbyx",
+  title: "Developer API Reference | OpenAPI Specification",
   description:
     "Explore DevOrbyx's public developer REST APIs, OpenAPI 3.0 specification, Personal Access Token authentication, and interactive playground.",
   openGraph: {

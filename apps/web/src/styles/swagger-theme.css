@@ -178,12 +178,17 @@
   border-color: var(--hairline);
 }
 
-.swagger-ui .dialog-ux :is(h3, h4) {
+.swagger-ui .dialog-ux .modal-ux .modal-ux-header h3,
+.swagger-ui .dialog-ux .modal-ux .modal-ux-content :is(h4, h6, label) {
   color: var(--text);
   font-family: var(--font-sans);
 }
 
-.swagger-ui .dialog-ux .modal-ux-content p {
+.swagger-ui .dialog-ux .modal-ux .modal-ux-content code {
+  color: var(--text);
+}
+
+.swagger-ui .dialog-ux .modal-ux .modal-ux-content :is(p, li) {
   color: var(--text-muted);
 }
 

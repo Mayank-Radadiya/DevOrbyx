@@ -159,7 +159,7 @@ function profileActivity(state: string): ProfileActivityItem[] {
   const stress = state === "stress";
   return Array.from({ length: state === "empty" ? 0 : stress ? previewRows : 4 }, (_, index) => ({
     id: `preview-run-${index}`,
-    status: ["completed", "executing", "failed"][index % 3],
+    status: ["completed", "executing", "test_failed"][index % 3],
     createdAt: fixtureDate,
     repoFullName: index % 3 === 2 ? null : `orchard-lab/${stress && index === 0 ? longName : "policy-tools-1"}`,
     issueTitle: stress && index === 0 ? longName : `Review repository policy ${index + 1}`,

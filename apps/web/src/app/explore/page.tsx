@@ -7,7 +7,7 @@ import { ExploreResultsView, ExploreView } from "./explore-view";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Explore AI-Solvable Issues | DevOrbyx",
+  title: "Explore AI-Solvable Issues",
   description:
     "Discover public repositories with AI-solvable issues. No sign-in required to browse.",
 };

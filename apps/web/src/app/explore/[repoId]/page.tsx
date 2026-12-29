@@ -17,7 +17,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { repoId } = await params;
   return {
-    title: `Claim an Issue | ${repoId.slice(0, 8)} | DevOrbyx`,
+    title: `Claim an Issue | ${repoId.slice(0, 8)}`,
     description: "Browse AI-solvable issues and claim one to start an agent run.",
   };
 }

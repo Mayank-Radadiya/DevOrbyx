@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 import "swagger-ui-react/swagger-ui.css";
 import "@/styles/swagger-theme.css";
 
-const SwaggerUI = dynamic(() => import("swagger-ui-react"), {
+const SwaggerUI = dynamic(() => import("./swagger-embedded"), {
   ssr: false,
   loading: () => <SwaggerLoadingSkeleton />,
 });

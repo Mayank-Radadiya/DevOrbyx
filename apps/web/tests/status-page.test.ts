@@ -70,7 +70,7 @@ describe("Task 90: System status page", () => {
     expect(html).toMatch(/<h1\b[^>]*>System Status<\/h1>/);
     expect(html).not.toMatch(/<main\b/); // RootLayout owns the main landmark.
     expect(html).toContain('aria-labelledby="status-services"');
-    expect(metadata.title).toBe("System Status — DevOrbyx");
+    expect(metadata.title).toBe("System Status");
     expect(html).toContain("Subscribe for updates: available via our status provider soon.");
   });
 
