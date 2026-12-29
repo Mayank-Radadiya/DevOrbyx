@@ -32,6 +32,7 @@ export function RunReviewHeader({
   const blocked = run.status === "paused_rogue_agent_rollback";
   const status = (
     <Badge
+      data-testid="run-review-status"
       variant={
         run.status === "completed"
           ? "success"

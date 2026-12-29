@@ -5,12 +5,7 @@ import { AiReviewSummary } from "@/components/repos/ai-review-summary";
 import type { RunReviewViewProps } from "./run-review-types";
 import { RunReviewActivity } from "./run-review-activity";
 import { RunReviewDecision } from "./run-review-decision";
-import {
-  getReportedRun,
-  RunReviewDiff,
-  RunReviewScope,
-  RunReviewTrack,
-} from "./run-review-evidence";
+import { RunReviewDiff, RunReviewScope, RunReviewTrack } from "./run-review-evidence";
 import { RunReviewHeader } from "./run-review-header";
 import { RunReviewRejection, RunReviewSpend } from "./run-review-overview";
 import { RunReviewPlan } from "./run-review-plan";
@@ -48,7 +43,7 @@ export function RunReviewView({
   monthlySpend,
   diffs = [],
 }: RunReviewViewProps) {
-  const { run, refresh, events, connected, loading } = useRunReviewState({
+  const { run, reportedRun, refresh, events, connected, loading } = useRunReviewState({
     orgId,
     repoId,
     runId,
@@ -56,7 +51,6 @@ export function RunReviewView({
     initialEvents,
   });
   const actions = useRunReviewActions({ orgId, repoId, runId, runStatus: run.status, refresh });
-  const reportedRun = getReportedRun(run, events);
   const evidence = { run: reportedRun, events, snapshots, metadata, diffs };
 
   return (
@@ -73,7 +67,9 @@ export function RunReviewView({
         >
           <RunReviewScope {...evidence} />
           <RunReviewSpend run={run} {...{ costEstimate, remainingBudget, monthlySpend }} />
-          <RunReviewDecision run={run} userRole={userRole} actions={actions} />
+          {reportedRun.status === run.status && (
+            <RunReviewDecision run={run} userRole={userRole} actions={actions} />
+          )}
         </aside>
         <div className="grid min-w-0 gap-4 wrap-anywhere">
           <RunReviewRejection run={run} autoRejected={actions.status === "auto_rejected"} />

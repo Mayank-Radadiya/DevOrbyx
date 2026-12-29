@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Check } from "lucide-react";
 import { RunStatusBadge } from "@/components/runs/run-status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
@@ -183,6 +183,12 @@ export function RunsListView({
                       selected && "bg-surface-raised text-primary shadow-[var(--shadow-card)]"
                     )}
                   >
+                    {selected && (
+                      <Check
+                        aria-hidden="true"
+                        className="me-1.5 size-4 shrink-0 forced-colors:text-[LinkText]"
+                      />
+                    )}
                     {status ? getRunStatusMeta(status).label : "All"}
                     {count !== null && (
                       <span className="ms-1.5 text-text-muted tabular-nums">{count}</span>

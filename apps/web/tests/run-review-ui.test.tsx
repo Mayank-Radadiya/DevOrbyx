@@ -3,7 +3,9 @@ import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from "bun:
 import { act, type ReactNode } from "react";
 import * as navigation from "next/navigation";
 import type { Root } from "react-dom/client";
+import * as liveEvents from "@/lib/hooks/use-run-events";
 import type { RunEvent } from "@/lib/hooks/use-run-events";
+import type { RunDetail } from "@/components/repos/run-review-view";
 
 GlobalRegistrator.register();
 const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -175,8 +177,8 @@ test("test output has distinct tokenized results and a focusable scrolling regio
     />
   );
   expect(get("[data-testid=testing-section]").textContent).toContain("lint pass");
-  expect(get("[data-slot=badge].text-success").classList.contains("bg-surface")).toBe(true);
-  expect(get("[data-slot=badge].text-danger").classList.contains("bg-surface")).toBe(true);
+  expect(get("[data-slot=badge].text-success").classList.contains("bg-tint-success")).toBe(true);
+  expect(get("[data-slot=badge].text-danger").classList.contains("bg-tint-danger")).toBe(true);
   const log = get("pre[aria-label='test output']");
   expect(log.textContent).toBe(output);
   expect(log.classList.contains("overflow-auto")).toBe(true);
@@ -237,5 +239,89 @@ test.each([
   } finally {
     fetchSpy.mockRestore();
     router.mockRestore();
+  }
+});
+
+test("a live status transition removes approval controls before details refresh", async () => {
+  const initialRun: RunDetail = {
+    id: "run",
+    status: "awaiting_approval",
+    issueId: "issue",
+    plan: null,
+    planEditHistory: [],
+    rejectionReason: null,
+    modelName: null,
+    totalCost: null,
+    branchName: null,
+    updatedAt: "2026-12-29T11:59:00Z",
+  };
+  const executing: RunEvent = {
+    ...event,
+    id: "executing",
+    event_type: "status_changed",
+    summary_text: "executing",
+  };
+  let events: RunEvent[] = [];
+  const useRunEvents = spyOn(liveEvents, "useRunEvents").mockImplementation(() => ({
+    events,
+    connected: true,
+    loading: false,
+    totalCost: 0,
+  }));
+  const refresh = mock(() => {});
+  const router = spyOn(navigation, "useRouter").mockReturnValue({
+    refresh: () => refresh(),
+  } as ReturnType<typeof navigation.useRouter>);
+  const response = Promise.withResolvers<Response>();
+  const respond = mock(() => response.promise);
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(respond, { preconnect: () => undefined })
+  );
+  const view = () => (
+    <RunReviewView
+      orgId="org"
+      repoId="repo"
+      runId="run"
+      userRole="maintainer"
+      initialRun={initialRun}
+    />
+  );
+
+  try {
+    await mount(view());
+    expect(get("[data-testid=run-decision-form]")).toBeTruthy();
+    expect(respond).not.toHaveBeenCalled();
+
+    events = [executing];
+    await mount(view());
+    expect(get("[data-testid=run-review-status]").textContent).toBe("Executing");
+    expect(host.querySelector("[data-testid=run-decision-form]")).toBeNull();
+    expect(respond).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledWith("/api/orgs/org/repos/repo/runs/run", {
+      cache: "no-store",
+    });
+
+    await act(async () => {
+      response.resolve(
+        Response.json({
+          run: {
+            ...initialRun,
+            status: "executing",
+            updatedAt: executing.timestamp,
+            prUrl: "https://github.com/devorbyx/example/pull/42",
+          },
+        })
+      );
+    });
+    expect(get("[data-testid=run-pr-link]").getAttribute("href")).toBe(
+      "https://github.com/devorbyx/example/pull/42"
+    );
+    expect(host.querySelector("[data-testid=run-decision-form]")).toBeNull();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(respond).toHaveBeenCalledTimes(1);
+  } finally {
+    fetchSpy.mockRestore();
+    router.mockRestore();
+    useRunEvents.mockRestore();
   }
 });

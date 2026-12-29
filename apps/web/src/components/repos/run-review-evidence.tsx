@@ -1,24 +1,7 @@
 import { DiffEvidence, type DiffEvidenceProps } from "@/components/redesign/diff-evidence";
 import { RunTrack, type StepEvidence } from "@/components/redesign/run-track";
 import type { RunEvent } from "@/lib/hooks/use-run-events";
-import { getRunStatusMeta } from "@/lib/runs/status-meta";
 import type { RunDetail, RunReviewViewProps } from "./run-review-types";
-
-/** Uses newer recorded status events for display while leaving decisions on the existing action state. */
-export function getReportedRun(run: RunDetail, events: readonly RunEvent[]): RunDetail {
-  if (!run.updatedAt) return run;
-  const updated = Date.parse(run.updatedAt);
-  const latest = events.findLast(
-    (event) =>
-      event.run_id === run.id &&
-      event.event_type === "status_changed" &&
-      Date.parse(event.timestamp) > updated
-  );
-  if (!latest) return run;
-  const [status, reason] = latest.summary_text.split(" — ", 2);
-  if (getRunStatusMeta(status).label === "Unknown") return run;
-  return { ...run, status, rejectionReason: reason ?? run.rejectionReason };
-}
 
 type EvidenceProps = {
   run: RunDetail;
