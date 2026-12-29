@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   Table,
   TableBody,
@@ -22,85 +23,86 @@ const comparisonRows = [
 ];
 
 /** Displays plan quotas and features in a keyboard-scrollable comparison table. */
-export function PricingComparison() {
+export function PricingComparison({ children }: { children?: ReactNode } = {}) {
   return (
     <section aria-labelledby="pricing-comparison-title" className="space-y-4">
       <div className="space-y-2">
         <h2
           id="pricing-comparison-title"
-          className="font-heading text-2xl font-semibold tracking-tight sm:text-display"
+          className="text-title font-medium tracking-tight text-balance sm:text-display sm:tracking-display"
         >
           Compare Plan Features & Quotas
         </h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-ui text-text-muted">
           Detailed breakdown of capabilities across all tiers.
         </p>
-        <p className="text-sm text-muted-foreground sm:hidden">Scroll to compare all plans.</p>
+        {!children && (
+          <p className="text-ui text-text-muted sm:hidden">Scroll to compare all plans.</p>
+        )}
       </div>
 
-      <div
-        role="region"
-        aria-labelledby="pricing-comparison-title"
-        tabIndex={0}
-        className="overflow-x-auto rounded-xl border border-border focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-      >
-        <div className="min-w-xl">
-          <Table className="tabular-nums">
-            <TableCaption className="sr-only">DevOrbyx plan features and quotas</TableCaption>
-            <TableHeader className="bg-surface">
-              <TableRow>
-                <TableHead scope="col" className="w-1/3 px-4 text-foreground">
-                  Feature
-                </TableHead>
-                {planColumns.map((plan) => (
-                  <TableHead
-                    key={plan}
-                    scope="col"
-                    className={cn(
-                      "px-4 text-center text-foreground",
-                      plan === "Pro" && "font-semibold"
-                    )}
-                  >
-                    {plan}
+      {children ?? (
+        <div
+          role="region"
+          aria-labelledby="pricing-comparison-title"
+          tabIndex={0}
+          className="overflow-x-auto rounded-xl border border-hairline bg-panel focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
+          <div className="min-w-xl">
+            <Table className="tabular-nums">
+              <TableCaption className="sr-only">DevOrbyx plan features and quotas</TableCaption>
+              <TableHeader className="bg-surface">
+                <TableRow>
+                  <TableHead scope="col" className="w-1/3 px-4 text-text">
+                    Feature
                   </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {comparisonRows.map(([feature, ...values]) => (
-                <TableRow key={feature}>
-                  <TableHead
-                    scope="row"
-                    className="px-4 py-3 leading-snug whitespace-normal text-foreground"
-                  >
-                    {feature}
-                  </TableHead>
-                  {values.map((value, index) => (
-                    <TableCell
-                      key={planColumns[index]}
-                      className={cn(
-                        "px-4 py-3 text-center leading-snug whitespace-normal",
-                        index === 1 && "font-semibold",
-                        value === "Included" && "text-success"
-                      )}
+                  {planColumns.map((plan) => (
+                    <TableHead
+                      key={plan}
+                      scope="col"
+                      className={cn("px-4 text-center text-text", plan === "Pro" && "font-medium")}
                     >
-                      {value === "Included" && <span aria-hidden="true">✓ </span>}
-                      {value === "—" ? (
-                        <>
-                          <span aria-hidden="true">—</span>
-                          <span className="sr-only">Not included</span>
-                        </>
-                      ) : (
-                        value
-                      )}
-                    </TableCell>
+                      {plan}
+                    </TableHead>
                   ))}
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+              </TableHeader>
+              <TableBody>
+                {comparisonRows.map(([feature, ...values]) => (
+                  <TableRow key={feature}>
+                    <TableHead
+                      scope="row"
+                      className="px-4 py-3 leading-snug whitespace-normal text-text"
+                    >
+                      {feature}
+                    </TableHead>
+                    {values.map((value, index) => (
+                      <TableCell
+                        key={planColumns[index]}
+                        className={cn(
+                          "px-4 py-3 text-center leading-snug whitespace-normal",
+                          index === 1 && "font-medium",
+                          value === "Included" && "text-success"
+                        )}
+                      >
+                        {value === "Included" && <span aria-hidden="true">✓ </span>}
+                        {value === "—" ? (
+                          <>
+                            <span aria-hidden="true">—</span>
+                            <span className="sr-only">Not included</span>
+                          </>
+                        ) : (
+                          value
+                        )}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }

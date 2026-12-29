@@ -6,7 +6,6 @@ import * as navigation from "next/navigation";
 // Mock next/font/google before dynamic imports
 mock.module("next/font/google", () => ({
   Geist: () => ({ variable: "font-sans", className: "font-sans" }),
-  Instrument_Serif: () => ({ variable: "font-serif", className: "font-serif" }),
   Geist_Mono: () => ({ variable: "font-mono", className: "font-mono" }),
 }));
 
@@ -152,8 +151,9 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
 
     it("validates public pricing page SEO metadata", () => {
       expect(pricingMetadata).toBeDefined();
-      expect(pricingMetadata.title).toContain("Pricing");
-      expect(pricingMetadata.title).toContain("DevOrbyx");
+      expect(pricingMetadata.title).toEqual({
+        absolute: "DevOrbyx Pricing — Transparent Plans for Fast Teams",
+      });
       expect(pricingMetadata.description).toContain("plan");
       expect(pricingMetadata.openGraph?.title).toContain("Pricing");
     });

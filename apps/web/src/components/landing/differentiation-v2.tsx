@@ -32,14 +32,13 @@ const ROWS = [
 /** Compares governed and single-player agent workflows. */
 export function Differentiation() {
   return (
-    <section className="border-y border-border bg-surface py-12 lg:py-16">
-      <div className="mx-auto max-w-6xl px-6 lg:px-12">
+    <section className="border-y border-hairline bg-surface py-12 lg:py-16">
+      <div className="mx-auto max-w-[79rem] px-4 sm:px-6 xl:px-8">
         <SectionHeader
-          align="center"
-          title="Not another coding agent."
-          lede="DevOrbyx wraps any model with governance. You pick the model — we enforce the rules."
+          title="What governance adds"
+          lede="Choose your coding agent and apply the same workspace rules to each run."
         />
-        <div className="mt-8 rounded-xl border border-border bg-bg">
+        <div className="mt-8 rounded-xl border border-hairline bg-panel">
           <Table className="table-fixed" aria-label="Agent governance comparison">
             <TableHeader>
               <tr>
@@ -51,7 +50,7 @@ export function Differentiation() {
                 </TableHead>
                 <TableHead
                   scope="col"
-                  className="w-1/2 border-l border-border px-3 py-4 leading-snug whitespace-normal text-text md:px-6"
+                  className="w-1/2 border-l border-hairline px-3 py-4 leading-snug whitespace-normal text-text md:px-6"
                 >
                   With DevOrbyx
                 </TableHead>
@@ -59,12 +58,12 @@ export function Differentiation() {
             </TableHeader>
             <TableBody>
               {ROWS.map((row) => (
-                <tr key={row.capability} className="border-b border-border">
+                <tr key={row.capability} className="border-b border-hairline last:border-b-0">
                   <TableCell className="px-3 py-4 align-top leading-relaxed whitespace-normal md:px-6">
                     <p className="font-medium">{row.capability}</p>
                     <p className="mt-1 text-text-muted">{row.before}</p>
                   </TableCell>
-                  <TableCell className="border-l border-border px-3 py-4 align-top leading-relaxed whitespace-normal md:px-6">
+                  <TableCell className="border-l border-hairline px-3 py-4 align-top leading-relaxed whitespace-normal md:px-6">
                     <p className="font-medium">{row.capability}</p>
                     <p className="mt-1 text-text-muted">{row.after}</p>
                   </TableCell>

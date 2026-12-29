@@ -5,18 +5,37 @@ import { renderToString } from "react-dom/server";
 import { Hero } from "../src/components/landing/hero";
 import { Nav } from "../src/components/landing/nav";
 
-describe("landing hero artwork and motion", () => {
+describe("landing hero inspector and motion", () => {
   const html = renderToString(createElement(Hero));
 
   it("links Watch to the on-page governance loop", () => {
     expect(html).toMatch(/<a\b[^>]*href="#how-it-works"[^>]*>Watch the governance loop/);
   });
 
-  it("reserves space for the decorative AVIF and JPEG without putting text over the image", () => {
-    expect(html).toMatch(/<picture\b[^>]*aria-hidden="true"[^>]*aspect-\[16\/9\]/);
-    expect(html).toMatch(/<source\b[^>]*srcSet="\/images\/hero-beams\.avif"/i);
-    expect(html).toMatch(/<img\b(?=[^>]*src="\/images\/hero-beams\.jpg")(?=[^>]*alt="")[^>]*>/);
-    expect(html.indexOf("Watch the governance loop")).toBeLessThan(html.indexOf("<picture"));
+  it("renders the synthetic Run Track beside the copy in place of the beam artwork", () => {
+    expect(html).toContain("Synthetic preview · One workspace");
+    expect(html).toContain('aria-label="Simulated run track"');
+    expect(html).toContain('aria-label="Run stages"');
+    expect(html).toContain("Simulation scenario");
+    expect(html.match(/type="radio"/g)).toHaveLength(4);
+    for (const label of ["Safe change", "No-Go Zone", "Over budget", "Diff drift"]) {
+      expect(html).toContain(label);
+    }
+    for (const stage of [
+      "Trigger",
+      "Draft Plan",
+      "Gate 1 Intent",
+      "Approval",
+      "Sandbox",
+      "Gate 2 Outcome",
+      "PR Created",
+    ]) {
+      expect(html).toContain(stage);
+    }
+    expect(html.indexOf("Watch the governance loop")).toBeLessThan(
+      html.indexOf("Synthetic preview")
+    );
+    expect(html).not.toMatch(/<picture\b|hero-beams\.(?:avif|jpg)/);
     expect(html).not.toContain('style="opacity:0');
   });
 
