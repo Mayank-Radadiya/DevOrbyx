@@ -76,6 +76,7 @@ describe("GitHub Pull Request Generator for .devorbit.yml (Task 141)", () => {
   it("creates a PR updating existing .devorbit.yml with correct SHA and branch", async () => {
     const result = await createConfigPullRequest({
       repoId: testRepoId,
+      orgId: testOrgId,
       incomingConfig: {
         blast_radius: { max_files: 12 },
       },
@@ -115,6 +116,7 @@ describe("GitHub Pull Request Generator for .devorbit.yml (Task 141)", () => {
 
     const result = await createConfigPullRequest({
       repoId: testRepoId,
+      orgId: testOrgId,
       incomingConfig: {
         no_go_zones: ["secret/**"],
       },

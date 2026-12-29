@@ -10,6 +10,36 @@ const ALLOWED_DOMAINS = [
   "127.0.0.1",
 ];
 
+const LOCAL_REDIRECT_ORIGIN = "https://redirect.invalid";
+const AMBIGUOUS_PATH_PREFIX = /^\/(?:\/|%(?:25)*(?:2f|5c))/i;
+const ENCODED_PATH_CONTROL = /%(?:25)*(?:[01][\da-f]|7f)/i;
+// eslint-disable-next-line no-control-regex -- URL parsing can strip raw control characters.
+const UNSAFE_REDIRECT_CHARACTER = /[\s\\\u0000-\u001f\u007f-\u009f]/u;
+
+/** Returns a same-origin root-relative redirect path, including its query and fragment. */
+export function getLocalRedirectPath(value: string | null | undefined): string | null {
+  if (
+    !value?.startsWith("/") ||
+    AMBIGUOUS_PATH_PREFIX.test(value) ||
+    UNSAFE_REDIRECT_CHARACTER.test(value)
+  ) {
+    return null;
+  }
+
+  const url = new URL(value, LOCAL_REDIRECT_ORIGIN);
+  // Check the parsed path too because URL parsing resolves dot segments.
+  if (
+    url.origin !== LOCAL_REDIRECT_ORIGIN ||
+    !url.pathname.startsWith("/") ||
+    AMBIGUOUS_PATH_PREFIX.test(url.pathname) ||
+    ENCODED_PATH_CONTROL.test(url.pathname)
+  ) {
+    return null;
+  }
+
+  return value;
+}
+
 /**
  * Validates whether a redirection target URL is safe.
  *

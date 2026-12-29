@@ -23,9 +23,6 @@ name: Production Deployment Pipeline
 # ==============================================================================
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 concurrency:
@@ -230,6 +227,9 @@ jobs:
     needs: migrate
     runs-on: ubuntu-latest
     environment: production
+    env:
+      AWS_CONFIGURED: ${{ secrets.AWS_ROLE_TO_ASSUME != '' }}
+      FLY_CONFIGURED: ${{ secrets.FLY_API_TOKEN != '' }}
 
     steps:
       - name: Checkout repository
@@ -237,7 +237,7 @@ jobs:
 
       # OIDC Authentication: Ephemeral cloud provider token exchange
       - name: Configure AWS credentials via OIDC (if configured)
-        if: "${{ secrets.AWS_ROLE_TO_ASSUME != '' }}"
+        if: env.AWS_CONFIGURED == 'true'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
@@ -267,18 +267,18 @@ jobs:
 
       # Rolling deployment with 15m graceful shutdown timeout for active sandboxes
       - name: Setup flyctl (if Fly.io configured)
-        if: "${{ secrets.FLY_API_TOKEN != '' }}"
+        if: env.FLY_CONFIGURED == 'true'
         uses: superfly/flyctl-actions/setup-flyctl@master
 
       - name: Deploy Temporal Worker to Fly.io (Rolling Update)
-        if: "${{ secrets.FLY_API_TOKEN != '' }}"
+        if: env.FLY_CONFIGURED == 'true'
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           flyctl deploy -c fly.temporal-worker.toml --remote-only
 
       - name: Deploy SSE Relay to Fly.io (Rolling Update)
-        if: "${{ secrets.FLY_API_TOKEN != '' }}"
+        if: env.FLY_CONFIGURED == 'true'
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |

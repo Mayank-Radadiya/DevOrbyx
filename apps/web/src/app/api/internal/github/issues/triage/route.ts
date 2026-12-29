@@ -167,6 +167,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // 7. Append to the AI action history ledger (telemetry only, never blocks the response)
     if (commentCreated) {
       await logAiAction({
+        installationId: installation_id,
         repoFullName: repo_full_name,
         actionType: "issue_triage",
         githubNumber: issue_number,

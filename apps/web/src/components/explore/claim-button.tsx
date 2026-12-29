@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -40,14 +41,23 @@ export function ClaimButton({ issueId, claimed }: { issueId: string; claimed: bo
   }
 
   return (
-    <div className="space-y-1">
-      <Button onClick={() => void claim()} disabled={busy || claimed} data-testid="claim-button">
+    <div className="max-w-full min-w-0 space-y-2">
+      <Button
+        onClick={() => void claim()}
+        disabled={busy || claimed}
+        aria-busy={busy || undefined}
+        data-testid="claim-button"
+      >
         {claimed ? "Claimed" : busy ? "Claiming…" : "Claim"}
       </Button>
       {error ? (
-        <p data-testid="claim-error" className="max-w-xs text-destructive text-xs">
+        <Alert
+          variant="destructive"
+          data-testid="claim-error"
+          className="max-w-xs rounded-lg px-3 py-2 text-xs wrap-anywhere"
+        >
           {error}
-        </p>
+        </Alert>
       ) : null}
     </div>
   );

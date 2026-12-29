@@ -160,13 +160,28 @@ describe("Next.js Structured Error Handling & Masking (Task 151)", () => {
   });
 
   it("handles duck-typed 4xx errors properly", async () => {
-    const customAuthError = new Error("Session has expired");
-    (customAuthError as any).status = 401;
+    const customAuthError = Object.assign(new Error("Session has expired"), { status: 401 });
 
     const res = toErrorResponse(customAuthError);
     expect(res.status).toBe(401);
     const json = await res.json();
     expect(json.error.code).toBe("UNAUTHORIZED");
     expect(json.error.message).toBe("Session has expired");
+  });
+
+  it("uses string fallbacks for malformed duck-typed 4xx error fields", async () => {
+    const response = toErrorResponse({
+      status: 400,
+      code: { unexpected: true },
+      message: 17,
+      details: { field: "email" },
+    });
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toMatchObject({
+      code: "BAD_REQUEST",
+      message: "Client error",
+      details: { field: "email" },
+    });
   });
 });

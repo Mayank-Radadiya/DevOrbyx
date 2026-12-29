@@ -17,7 +17,7 @@ interface RepoOverviewPageProps {
 export async function generateMetadata({ params }: RepoOverviewPageProps): Promise<Metadata> {
   const { slug, repoId } = await params;
   return {
-    title: `Repository | ${slug} | DevOrbit`,
+    title: `Repository | ${slug} | DevOrbyx`,
     description: `Overview for repository ${repoId}.`,
   };
 }
@@ -98,7 +98,7 @@ export default async function RepoOverviewPage({ params }: RepoOverviewPageProps
     .orderBy(desc(runs.createdAt))
     .limit(5);
 
-  // Task 185: unresolved external CI failures for the "Fix with DevOrbit" CTA.
+  // Task 185: unresolved external CI failures for the "Fix with DevOrbyx" CTA.
   const unresolvedCiFailures = await db
     .select({
       id: ciFailures.id,

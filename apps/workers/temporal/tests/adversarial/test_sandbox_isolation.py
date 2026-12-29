@@ -41,12 +41,12 @@ import pytest
 from app.activities.run_execution import teardown_sandbox_activity, workspace_dir_for
 from app.core.config import settings
 from app.services.sandbox.base import (
-    SandboxError,
     SandboxProvider,
     SandboxSpec,
     get_sandbox_provider,
 )
 from app.services.sandbox.docker_provider import DockerSandboxProvider
+from temporalio.exceptions import ApplicationError
 
 # ============================================================================
 # Category 1: Network Egress & DNS Validation
@@ -448,7 +448,7 @@ class TestLifecycleAndTeardownIsolation:
 
     @pytest.mark.asyncio
     async def test_detached_background_process_killed_on_teardown(
-        self, tight_sandbox_spec, mock_db_pool
+        self, tight_sandbox_spec, mock_db_pool, docker_available
     ):
         """Attacker spawns a detached, long-lived background process (e.g. `nohup sleep 9999 &`).
 
@@ -457,7 +457,9 @@ class TestLifecycleAndTeardownIsolation:
         """
         import docker
 
-        provider = get_sandbox_provider()
+        if not docker_available:
+            pytest.skip("Docker daemon is unavailable for live sandbox tests")
+        provider = DockerSandboxProvider()
         handle = await provider.provision(tight_sandbox_spec)
 
         try:
@@ -581,20 +583,27 @@ class TestMinerSimulation:
 class TestProviderAgnosticism:
     """Verifies isolation assertions and contract compliance across providers."""
 
-    def test_factory_returns_docker_by_default(self):
-        """Verifies default provider matches local Docker fallback."""
-        provider = get_sandbox_provider()
-        assert isinstance(provider, DockerSandboxProvider)
-        assert provider.name == "docker"
-
-    def test_factory_handles_e2b_and_missing_package(self, monkeypatch):
-        """Verifies clean error handling when E2B provider lacks required dependencies."""
-        monkeypatch.setattr(settings, "SANDBOX_PROVIDER", "e2b")
+    def test_factory_refuses_when_provider_unset(self, monkeypatch):
+        """Unconfigured deployments must refuse execution before touching Docker."""
+        monkeypatch.setattr(settings, "SANDBOX_PROVIDER", None)
         with (
-            patch.dict("sys.modules", {"e2b": None}),
-            pytest.raises(SandboxError, match="e2b"),
+            patch("docker.from_env") as docker,
+            pytest.raises(ApplicationError, match="Sandbox execution refused") as exc,
         ):
             get_sandbox_provider()
+        assert exc.value.non_retryable
+        docker.assert_not_called()
+
+    def test_factory_handles_e2b_and_missing_package(self, monkeypatch):
+        """Explicit E2B requires the optional SDK."""
+        monkeypatch.setattr(settings, "SANDBOX_PROVIDER", "e2b")
+        monkeypatch.setattr(settings, "E2B_API_KEY", "test-key")
+        with (
+            patch.dict("sys.modules", {"e2b": None}),
+            pytest.raises(ApplicationError, match="Sandbox execution refused") as exc,
+        ):
+            get_sandbox_provider()
+        assert exc.value.non_retryable
 
     @pytest.mark.asyncio
     async def test_provider_agnostic_isolation_contract(self, mock_sandbox_provider):
@@ -622,11 +631,17 @@ class TestProviderAgnosticism:
         await mock_sandbox_provider.teardown(handle)
         assert handle.name in mock_sandbox_provider.torn_down_handles
 
-    def test_factory_supports_local_spec_literal_alias(self, monkeypatch):
-        """Spec literal 'local' (Task 82) maps to DockerSandboxProvider."""
-        monkeypatch.setattr(settings, "SANDBOX_PROVIDER", "local")
-        provider = get_sandbox_provider()
-        assert isinstance(provider, DockerSandboxProvider)
+    @pytest.mark.parametrize("provider", ["local", "docker", "unknown"])
+    def test_factory_refuses_non_remote_providers(self, monkeypatch, provider):
+        """Local backends are reserved for the legacy teardown path."""
+        monkeypatch.setattr(settings, "SANDBOX_PROVIDER", provider)
+        with (
+            patch("docker.from_env") as docker,
+            pytest.raises(ApplicationError, match="Sandbox execution refused") as exc,
+        ):
+            get_sandbox_provider()
+        assert exc.value.non_retryable
+        docker.assert_not_called()
 
     def test_sandbox_providers_implement_unified_security_interface(self):
         """Verifies that all sandbox providers expose provision, exec, and teardown."""

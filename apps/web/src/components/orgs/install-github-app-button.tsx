@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { githubInstallStartPath } from "@/lib/github/install-url";
 
 function GitHubIcon({ className }: { className?: string }) {
   return (
@@ -22,64 +22,34 @@ function GitHubIcon({ className }: { className?: string }) {
 }
 
 export interface InstallGitHubAppButtonProps {
-  appSlug?: string;
-  orgId?: string;
+  orgId: string;
+  onboarding?: boolean;
   className?: string;
   variant?: "default" | "outline" | "secondary";
   size?: "default" | "sm" | "lg";
   disabled?: boolean;
 }
 
-/**
- * InstallGitHubAppButton (Task 169)
- *
- * Client component button on the organization settings page that initiates the automated
- * GitHub App onboarding flow by redirecting the user to GitHub's public app installation page:
- * https://github.com/apps/<appSlug>/installations/new
- */
+/** Starts a server-authorized GitHub App installation for this organization. */
 export function InstallGitHubAppButton({
-  appSlug = process.env.NEXT_PUBLIC_GITHUB_APP_SLUG || "devorbit-ai",
   orgId,
+  onboarding = false,
   className,
   variant = "default",
   size = "default",
   disabled = false,
 }: InstallGitHubAppButtonProps) {
-  const [loading, setLoading] = useState(false);
-
-  const resolvedSlug = appSlug || "devorbit-ai";
-  const targetUrl = `https://github.com/apps/${resolvedSlug}/installations/new`;
-
-  const handleInstall = (e: React.MouseEvent) => {
-    if (disabled || loading) {
-      e.preventDefault();
-      return;
-    }
-    setLoading(true);
-
-    // Persist active org ID in cookie for cross-tenant protection during GitHub App setup redirect
-    if (orgId && typeof document !== "undefined") {
-      document.cookie = `devorbit_active_org_id=${encodeURIComponent(
-        orgId
-      )}; path=/; max-age=3600; SameSite=Lax`;
-    }
-
-    if (typeof window !== "undefined") {
-      window.location.href = targetUrl;
-    }
-  };
-
   return (
     <Button
       variant={variant}
       size={size}
       className={className}
-      disabled={disabled || loading}
-      onClick={handleInstall}
+      disabled={disabled}
+      render={disabled ? undefined : <a href={githubInstallStartPath(orgId, onboarding)} />}
       data-testid="install-github-app-button"
     >
       <GitHubIcon className="size-4 mr-2" />
-      <span>{loading ? "Redirecting to GitHub..." : "Install GitHub App"}</span>
+      <span>Install GitHub App</span>
       <ExternalLink className="size-3.5 ml-1.5 opacity-70" />
     </Button>
   );

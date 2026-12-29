@@ -575,6 +575,48 @@
       "when": 1788993000000,
       "tag": "0081_pr_negotiation",
       "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1788994000000,
+      "tag": "0082_user_display_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1788996000000,
+      "tag": "0083_github_installation_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1788997000000,
+      "tag": "0084_scim_deactivated_members",
+      "breakpoints": true
+    },
+    {
+      "idx": 85,
+      "version": "7",
+      "when": 1788998000000,
+      "tag": "0085_repair_0076_roi_metrics",
+      "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1788999000000,
+      "tag": "0086_preview_cleanup_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1789000000000,
+      "tag": "0087_compliance_logs",
+      "breakpoints": true
     }
   ]
 }

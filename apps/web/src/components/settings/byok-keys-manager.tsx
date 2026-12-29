@@ -18,7 +18,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Trash2, KeyRound, CheckCircle2, Loader2 } from "lucide-react";
 
 type Provider = "anthropic" | "openai";
@@ -30,20 +33,23 @@ interface ByokRow {
   updatedAt: string;
 }
 
+/** Lets owners manage masked provider credentials. */
 export function ByokKeysManager({ orgId }: { orgId: string }) {
   const [rows, setRows] = useState<ByokRow[]>([]);
   const [provider, setProvider] = useState<Provider>("openai");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ message: string; error?: boolean } | null>(null);
+  const [listState, setListState] = useState<"loading" | "ready" | "error">("loading");
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/orgs/${orgId}/byok`);
       const payload = await res.json();
       setRows(payload.data ?? []);
+      setListState(res.ok ? "ready" : "error");
     } catch {
-      // list is non-critical; keep previous
+      setListState("error");
     }
   }, [orgId]);
 
@@ -53,7 +59,7 @@ export function ByokKeysManager({ orgId }: { orgId: string }) {
 
   async function save() {
     if (key.trim().length < 8) {
-      setNotice("Key looks too short.");
+      setNotice({ message: "Key looks too short.", error: true });
       return;
     }
     setBusy(true);
@@ -66,11 +72,11 @@ export function ByokKeysManager({ orgId }: { orgId: string }) {
       });
       const payload = await res.json().catch(() => ({}));
       if (res.ok) {
-        setNotice(`${provider} key saved.`);
+        setNotice({ message: `${provider} key saved.` });
         setKey("");
         await load();
       } else {
-        setNotice(payload.error || "Failed to save key.");
+        setNotice({ message: payload.error || "Failed to save key.", error: true });
       }
     } finally {
       setBusy(false);
@@ -85,10 +91,10 @@ export function ByokKeysManager({ orgId }: { orgId: string }) {
     try {
       const res = await fetch(`/api/orgs/${orgId}/byok?provider=${p}`, { method: "DELETE" });
       if (res.ok) {
-        setNotice(`${p} key removed.`);
+        setNotice({ message: `${p} key removed.` });
         await load();
       } else {
-        setNotice("Failed to remove key.");
+        setNotice({ message: "Failed to remove key.", error: true });
       }
     } finally {
       setBusy(false);
@@ -97,15 +103,19 @@ export function ByokKeysManager({ orgId }: { orgId: string }) {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-lg border p-4">
-        <div className="flex flex-wrap items-end gap-3">
+      <section className="space-y-4" aria-labelledby="byok-form-title">
+        <h2 id="byok-form-title" className="text-xl font-semibold">
+          Add or replace a key
+        </h2>
+        <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
           <div className="space-y-1">
-            <label className="text-sm font-medium" htmlFor="byok-provider">
+            <span id="byok-provider-label" className="text-sm font-medium">
               Provider
-            </label>
+            </span>
             <Select value={provider} onValueChange={(v) => setProvider(v as Provider)}>
               <SelectTrigger
-                className="w-44"
+                aria-labelledby="byok-provider-label"
+                className="w-full"
                 data-testid="byok-provider-select"
                 aria-label="Provider"
               >
@@ -117,7 +127,7 @@ export function ByokKeysManager({ orgId }: { orgId: string }) {
               </SelectContent>
             </Select>
           </div>
-          <div className="min-w-64 flex-1 space-y-1">
+          <div className="min-w-0 space-y-1">
             <label className="text-sm font-medium" htmlFor="byok-key">
               API key
             </label>
@@ -131,68 +141,120 @@ export function ByokKeysManager({ orgId }: { orgId: string }) {
               data-testid="byok-key-input"
             />
           </div>
-          <Button onClick={() => void save()} disabled={busy} data-testid="byok-save">
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <KeyRound className="size-4" />}
+          <Button
+            onClick={() => void save()}
+            disabled={busy}
+            data-testid="byok-save"
+            className="justify-self-start"
+          >
+            {busy ? (
+              <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+            ) : (
+              <KeyRound aria-hidden="true" className="size-4" />
+            )}
             Save key
           </Button>
         </div>
-        <p className="text-muted-foreground mt-2 text-xs">
+        <p className="text-muted-foreground text-sm">
           The key is sent once over TLS to Vault and never displayed again.
         </p>
-        {notice && (
-          <p className="mt-2 text-sm" data-testid="byok-notice">
-            {notice}
-          </p>
+        {notice?.error && (
+          <Alert variant="destructive" data-testid="byok-notice">
+            <AlertDescription>{notice.message}</AlertDescription>
+          </Alert>
         )}
-      </div>
+        <div role="status">
+          {notice && !notice.error && (
+            <p className="text-sm text-success" data-testid="byok-notice">
+              {notice.message}
+            </p>
+          )}
+        </div>
+      </section>
 
-      <div className="rounded-lg border" data-testid="byok-configured-list">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Provider</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Last updated</TableHead>
-              <TableHead className="w-12" />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={4} className="text-muted-foreground text-center text-sm">
-                  No provider keys configured — using platform keys.
-                </TableCell>
+      <section
+        className="space-y-4 border-t border-border pt-6"
+        aria-labelledby="byok-list-title"
+        data-testid="byok-configured-list"
+      >
+        <h2 id="byok-list-title" className="text-xl font-semibold">
+          Configured provider keys
+        </h2>
+        {listState === "loading" && (
+          <div role="status">
+            <span className="sr-only">Loading configured provider keys</span>
+            <Skeleton aria-hidden="true" className="h-24 motion-reduce:animate-none" />
+          </div>
+        )}
+        {listState === "error" && (
+          <Alert variant="destructive">
+            <AlertDescription className="space-y-3">
+              <p>Provider keys could not be loaded.</p>
+              <Button variant="outline" onClick={() => void load()}>
+                Retry
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        {listState === "ready" && rows.length === 0 && (
+          <EmptyState
+            heading="h3"
+            title="No provider keys configured"
+            description="DevOrbyx is using platform keys. Save a provider key above to use it for this organization."
+            className="rounded-[var(--radius-panel)] border border-border bg-surface"
+          />
+        )}
+        {rows.length > 0 && (
+          <Table
+            aria-label="Configured provider key metadata"
+            className="[&_td]:whitespace-normal [&_td]:leading-5 [&_th]:whitespace-normal"
+            render={<div className="rounded-[var(--radius-panel)] border border-border" />}
+          >
+            <TableHeader>
+              <TableRow className="border-border bg-surface">
+                <TableHead scope="col">Provider</TableHead>
+                <TableHead scope="col">Status</TableHead>
+                <TableHead scope="col">Last updated</TableHead>
+                <TableHead scope="col" className="w-12">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
-            )}
-            {rows.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell className="font-medium capitalize">{r.provider}</TableCell>
-                <TableCell>
-                  {r.isActive ? (
-                    <Badge variant="secondary">
-                      <CheckCircle2 className="mr-1 size-3" /> active
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline">inactive</Badge>
-                  )}
-                </TableCell>
-                <TableCell>{new Date(r.updatedAt).toLocaleString()}</TableCell>
-                <TableCell>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    disabled={busy}
-                    aria-label={`Remove ${r.provider} key`}
-                    onClick={() => void remove(r.provider)}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.id} className="border-border">
+                  <TableCell className="font-medium capitalize wrap-anywhere">
+                    {r.provider}
+                  </TableCell>
+                  <TableCell>
+                    {r.isActive ? (
+                      <Badge variant="secondary">
+                        <CheckCircle2 aria-hidden="true" className="size-3 text-success" /> Active
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline">Inactive</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-xs text-muted-foreground tabular-nums">
+                    {new Date(r.updatedAt).toLocaleString()}
+                  </TableCell>
+                  <TableCell>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      disabled={busy}
+                      aria-label={`Remove ${r.provider} key`}
+                      onClick={() => void remove(r.provider)}
+                    >
+                      <Trash2 aria-hidden="true" className="size-4 text-danger" />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </section>
     </div>
   );
 }

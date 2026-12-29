@@ -2,15 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Download, FileJson2, Loader2, ScrollText } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileJson2 } from "lucide-react";
+import { TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { AuditSettingsError } from "@/components/audit/settings-feedback";
 import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-} from "@/components/ui/table";
+  AUDIT_LOG_COLUMNS,
+  AuditSettingsTable,
+  AuditSettingsTableSkeleton,
+} from "@/components/audit/settings-table";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,14 +38,17 @@ interface AuditLogsTableProps {
   orgSlug: string;
   /** Server-rendered first page; skips the initial client fetch when present. */
   initialLogs?: AuditLogEntry[] | null;
+  initialHasMore?: boolean;
   /** CSV export is owner-only; hides the Download button otherwise. */
   canExport?: boolean;
 }
 
+/** Displays the audit trail with category filtering and paginated results. */
 export function AuditLogsTable({
   orgId,
   orgSlug,
   initialLogs,
+  initialHasMore = false,
   canExport = false,
 }: AuditLogsTableProps) {
   const router = useRouter();
@@ -54,7 +57,7 @@ export function AuditLogsTable({
 
   const [page, setPage] = useState(initialPage);
   const [logs, setLogs] = useState<AuditLogEntry[] | null>(initialLogs ?? null);
-  const [hasMore, setHasMore] = useState(false);
+  const [hasMore, setHasMore] = useState(initialHasMore);
   const [isLoading, setIsLoading] = useState(!initialLogs);
   const [error, setError] = useState<string | null>(null);
   const [category, setCategory] = useState("all");
@@ -111,11 +114,11 @@ export function AuditLogsTable({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-muted-foreground text-xs">
-          Newest first. Entries are immutable and cannot be edited or deleted.
+      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+        <p className="text-sm text-muted-foreground">
+          Entries are read-only and appear newest first.
         </p>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {canExport && (
             <Button
               variant="outline"
@@ -127,7 +130,7 @@ export function AuditLogsTable({
             </Button>
           )}
           <Select value={category} onValueChange={setCategory}>
-            <SelectTrigger className="w-full sm:w-48" aria-label="Filter by category">
+            <SelectTrigger className="w-full min-w-0 sm:w-48" aria-label="Filter by category">
               <SelectValue placeholder="Filter by category" />
             </SelectTrigger>
             <SelectContent>
@@ -141,64 +144,41 @@ export function AuditLogsTable({
         </div>
       </div>
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Timestamp</TableHead>
-            <TableHead>Actor</TableHead>
-            <TableHead>Action</TableHead>
-            <TableHead>Target</TableHead>
-            <TableHead className="w-12">
-              <span className="sr-only">Details</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {error ? (
+      {error ? (
+        <AuditSettingsError message={error} retry={() => loadLogs(orgId, page)} />
+      ) : isLoading ? (
+        <AuditSettingsTableSkeleton columns={AUDIT_LOG_COLUMNS} label="Loading audit events…" />
+      ) : visibleLogs.length === 0 ? (
+        <EmptyState
+          heading="h3"
+          className="rounded-xl border border-border bg-background"
+          title="No audit events to show."
+          description={
+            category === "all"
+              ? "Organization activity appears here as events are recorded."
+              : "No actions match this filter on the current page."
+          }
+        />
+      ) : (
+        <AuditSettingsTable label="Organization audit events">
+          <TableHeader className="bg-surface">
             <TableRow>
-              <TableCell colSpan={5}>
-                <div className="flex flex-col items-center gap-3 py-8 text-center">
-                  <p className="text-muted-foreground text-sm">{error}</p>
-                  <Button variant="outline" size="sm" onClick={() => loadLogs(orgId, page)}>
-                    Retry
-                  </Button>
-                </div>
-              </TableCell>
+              {AUDIT_LOG_COLUMNS.map((column) => (
+                <TableHead key={column} scope="col">
+                  {column === "Details" ? <span className="sr-only">{column}</span> : column}
+                </TableHead>
+              ))}
             </TableRow>
-          ) : isLoading ? (
-            Array.from({ length: 3 }).map((_, i) => (
-              <TableRow key={`loading-${i}`}>
-                <TableCell colSpan={5} className="py-5">
-                  <span className="flex items-center gap-2 text-muted-foreground text-sm">
-                    <Loader2 className="size-3.5 animate-spin" />
-                    Loading audit events…
-                  </span>
-                </TableCell>
-              </TableRow>
-            ))
-          ) : visibleLogs.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={5}>
-                <div className="flex flex-col items-center gap-1 py-8 text-center">
-                  <ScrollText className="text-muted-foreground/60 size-6" />
-                  <p className="text-muted-foreground text-sm">No audit events to show.</p>
-                  {category !== "all" && (
-                    <p className="text-muted-foreground/80 text-xs">
-                      No actions match this filter on the current page.
-                    </p>
-                  )}
-                </div>
-              </TableCell>
-            </TableRow>
-          ) : (
-            visibleLogs.map((log) => (
+          </TableHeader>
+          <TableBody>
+            {visibleLogs.map((log) => (
               <TableRow key={log.id}>
-                <TableCell className="whitespace-nowrap text-muted-foreground text-xs">
+                <TableCell className="whitespace-nowrap text-muted-foreground text-xs tabular-nums">
                   {formatAuditTimestamp(log.createdAt)}
                 </TableCell>
                 <TableCell>
                   {log.actor ? (
-                    <div className="flex min-w-0 flex-col">
+                    <div className="flex max-w-48 min-w-0 flex-col">
                       <span className="truncate font-medium text-foreground">
                         {log.actor.name || log.actor.githubUsername || log.actor.email}
                       </span>
@@ -223,7 +203,10 @@ export function AuditLogsTable({
                   </div>
                 </TableCell>
                 <TableCell className="max-w-40">
-                  <span className="block truncate font-mono text-xs text-muted-foreground">
+                  <span
+                    className="block truncate font-mono text-xs tabular-nums text-muted-foreground"
+                    title={log.targetId ? `${log.targetType}: ${log.targetId}` : log.targetType}
+                  >
                     {log.targetType}
                     {log.targetId ? `: ${log.targetId}` : ""}
                   </span>
@@ -247,13 +230,16 @@ export function AuditLogsTable({
                   </Button>
                 </TableCell>
               </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
+            ))}
+          </TableBody>
+        </AuditSettingsTable>
+      )}
 
-      <div className="flex items-center justify-between border-t border-border/60 pt-3">
-        <span className="text-muted-foreground text-xs">
+      <nav
+        aria-label="Audit log pagination"
+        className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"
+      >
+        <span role="status" className="text-sm tabular-nums text-muted-foreground">
           Page {page}
           {logs ? ` · ${logs.length} events loaded` : ""}
         </span>
@@ -277,7 +263,7 @@ export function AuditLogsTable({
             <ChevronRight className="size-4" />
           </Button>
         </div>
-      </div>
+      </nav>
 
       <AuditLogMetadataDialog log={selectedLog} open={detailsOpen} onOpenChange={setDetailsOpen} />
     </div>

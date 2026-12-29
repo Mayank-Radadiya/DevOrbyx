@@ -1,23 +1,23 @@
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
 import "./globals.css";
-import { Geist, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { Geist, Instrument_Serif, Geist_Mono } from "next/font/google";
 import { cn } from "@/lib/utils";
 import Provider from "@/provider/provider";
 import { CommandMenu } from "@/components/layout/command-menu";
 import { CookieBanner } from "@/components/compliance/cookie-banner";
 import { AnalyticsProvider } from "@/components/analytics/analytics-provider";
 
-const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 const instrumentSerif = Instrument_Serif({
   weight: "400",
   style: ["normal", "italic"],
   subsets: ["latin"],
-  variable: "--font-serif",
+  variable: "--font-instrument-serif",
 });
-const jetbrainsMono = JetBrains_Mono({
+const geistMono = Geist_Mono({
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--font-geist-mono",
 });
 
 const baseUrl =
@@ -31,15 +31,15 @@ const baseUrl =
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
   title: {
-    default: "DevOrbit — Autonomous AI Software Engineering Platform",
-    template: "%s | DevOrbit",
+    default: "DevOrbyx — Autonomous AI Software Engineering Platform",
+    template: "%s | DevOrbyx",
   },
   description:
     "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
-  applicationName: "DevOrbit",
-  authors: [{ name: "DevOrbit Team", url: baseUrl }],
-  creator: "DevOrbit",
-  publisher: "DevOrbit",
+  applicationName: "DevOrbyx",
+  authors: [{ name: "DevOrbyx Team", url: baseUrl }],
+  creator: "DevOrbyx",
+  publisher: "DevOrbyx",
   keywords: [
     "AI Code Review",
     "Autonomous AI Agent",
@@ -50,14 +50,14 @@ export const metadata: Metadata = {
     "Developer Tools",
     "Engineering Analytics",
     "Code Quality",
-    "DevOrbit",
+    "DevOrbyx",
   ],
   openGraph: {
     type: "website",
     locale: "en_US",
     url: baseUrl,
-    siteName: "DevOrbit",
-    title: "DevOrbit — Autonomous AI Software Engineering Platform",
+    siteName: "DevOrbyx",
+    title: "DevOrbyx — Autonomous AI Software Engineering Platform",
     description:
       "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
     images: [
@@ -65,13 +65,13 @@ export const metadata: Metadata = {
         url: "/images/hero-beams.jpg",
         width: 1200,
         height: 630,
-        alt: "DevOrbit — Autonomous AI Software Engineering Platform",
+        alt: "DevOrbyx — Autonomous AI Software Engineering Platform",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "DevOrbit — Autonomous AI Software Engineering Platform",
+    title: "DevOrbyx — Autonomous AI Software Engineering Platform",
     description:
       "Accelerate engineering velocity with autonomous AI pull request reviews, deterministic security guardrails, deep code analytics, and multi-agent developer workflows.",
     images: ["/images/hero-beams.jpg"],
@@ -95,6 +95,7 @@ export const metadata: Metadata = {
   },
 };
 
+/** Applies self-hosted interface and code fonts to every route. */
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html
@@ -104,7 +105,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         "font-sans",
         geist.variable,
         instrumentSerif.variable,
-        jetbrainsMono.variable
+        geistMono.variable
       )}
       suppressHydrationWarning
     >

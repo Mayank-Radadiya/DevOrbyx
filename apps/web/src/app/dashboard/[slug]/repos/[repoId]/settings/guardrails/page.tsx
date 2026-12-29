@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 export const metadata: Metadata = {
-  title: `Repo Guardrails | DevOrbit`,
+  title: `Repo Guardrails | DevOrbyx`,
   description: "Moved to the repository settings Guardrails tab.",
 };
 

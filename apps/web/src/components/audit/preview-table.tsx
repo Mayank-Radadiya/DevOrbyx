@@ -1,16 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, ScrollText } from "lucide-react";
+import { TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { EmptyState } from "@/components/ui/empty-state";
+import { AuditSettingsError } from "./settings-feedback";
 import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-} from "@/components/ui/table";
-import { Button } from "@/components/ui/button";
+  AUDIT_PREVIEW_COLUMNS,
+  AuditSettingsTable,
+  AuditSettingsTableSkeleton,
+} from "./settings-table";
 import { formatAuditTimestamp } from "@/lib/date-utils";
 import { buildAuditLedgerPreviewUrl, type AuditLedgerEntry } from "@/lib/audit-logs";
 import { handleApiError } from "@/lib/utils/error-handler";
@@ -34,6 +32,7 @@ function planSummaryOf(entry: AuditLedgerEntry): string {
   return raw.length > 80 ? `${raw.slice(0, 80)}…` : raw;
 }
 
+/** Fetches the ledger preview and enables download when entries exist. */
 export function AuditPreviewTable({
   orgId,
   from,
@@ -73,57 +72,37 @@ export function AuditPreviewTable({
 
   return (
     <div data-testid="audit-preview-table">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Authorizer</TableHead>
-            <TableHead>Plan summary</TableHead>
-            <TableHead>Changed</TableHead>
-            <TableHead>Cost</TableHead>
-            <TableHead>Outcome</TableHead>
-            <TableHead className="whitespace-nowrap text-muted-foreground text-xs">
-              Timestamp
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {error ? (
+      {error ? (
+        <AuditSettingsError message={error} retry={load} />
+      ) : isLoading ? (
+        <AuditSettingsTableSkeleton
+          columns={AUDIT_PREVIEW_COLUMNS}
+          label="Loading audit preview…"
+        />
+      ) : !rows?.length ? (
+        <EmptyState
+          heading="h3"
+          className="rounded-xl border border-border bg-background"
+          title="No audit records found for this date range"
+          description="Select a different date range to preview its entries."
+        />
+      ) : (
+        <AuditSettingsTable label="Audit export preview">
+          <TableHeader className="bg-surface">
             <TableRow>
-              <TableCell colSpan={6}>
-                <div className="flex flex-col items-center gap-3 py-8 text-center">
-                  <p className="text-muted-foreground text-sm">{error}</p>
-                  <Button variant="outline" size="sm" onClick={load}>
-                    Retry
-                  </Button>
-                </div>
-              </TableCell>
+              {AUDIT_PREVIEW_COLUMNS.map((column) => (
+                <TableHead key={column} scope="col">
+                  {column}
+                </TableHead>
+              ))}
             </TableRow>
-          ) : isLoading ? (
-            <TableRow>
-              <TableCell colSpan={6} className="py-5">
-                <span className="flex items-center gap-2 text-muted-foreground text-sm">
-                  <Loader2 className="size-3.5 animate-spin" />
-                  Loading audit preview…
-                </span>
-              </TableCell>
-            </TableRow>
-          ) : (rows ?? []).length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={6}>
-                <div className="flex flex-col items-center gap-1 py-8 text-center">
-                  <ScrollText className="text-muted-foreground/60 size-6" />
-                  <p className="text-muted-foreground text-sm">
-                    No audit records found for this date range
-                  </p>
-                </div>
-              </TableCell>
-            </TableRow>
-          ) : (
-            (rows ?? []).map((entry) => (
+          </TableHeader>
+          <TableBody>
+            {rows.map((entry) => (
               <TableRow key={entry.run_id}>
                 <TableCell>
                   <span className="font-medium text-foreground">
-                    {entry.authorizer ?? "system@devorbit.com"}
+                    {entry.authorizer ?? "System"}
                   </span>
                 </TableCell>
                 <TableCell>
@@ -142,16 +121,18 @@ export function AuditPreviewTable({
                     {entry.changes || "—"}
                   </span>
                 </TableCell>
-                <TableCell className="text-muted-foreground text-xs">{entry.cost}</TableCell>
+                <TableCell className="text-muted-foreground text-xs tabular-nums">
+                  {entry.cost}
+                </TableCell>
                 <TableCell className="text-muted-foreground text-xs">{entry.outcome}</TableCell>
-                <TableCell className="whitespace-nowrap text-muted-foreground text-xs">
+                <TableCell className="whitespace-nowrap text-muted-foreground text-xs tabular-nums">
                   {formatAuditTimestamp(entry.created_at)}
                 </TableCell>
               </TableRow>
-            ))
-          )}
-        </TableBody>
-      </Table>
+            ))}
+          </TableBody>
+        </AuditSettingsTable>
+      )}
     </div>
   );
 }

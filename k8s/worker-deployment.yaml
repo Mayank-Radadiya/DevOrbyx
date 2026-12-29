@@ -97,6 +97,12 @@ spec:
         - name: devorbit-worker
           image: us-docker.pkg.dev/devorbit-prod/devorbit-registry/temporal-worker:latest
           imagePullPolicy: IfNotPresent
+          ports:
+            - name: health
+              containerPort: 8080
+          env:
+            - name: WORKER_HEALTH_PORT
+              value: "8080"
           envFrom:
             - configMapRef:
                 name: devorbit-config
@@ -109,23 +115,24 @@ spec:
             limits:
               cpu: 2000m
               memory: 4Gi
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: health
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 24
           livenessProbe:
-            exec:
-              command:
-                - python
-                - -c
-                - "import os, sys; sys.exit(0 if os.path.exists('/tmp') else 1)"
-            initialDelaySeconds: 15
+            httpGet:
+              path: /health/live
+              port: health
             periodSeconds: 20
             timeoutSeconds: 5
             failureThreshold: 3
           readinessProbe:
-            exec:
-              command:
-                - python
-                - -c
-                - "import sys; sys.exit(0)"
-            initialDelaySeconds: 5
+            httpGet:
+              path: /health/ready
+              port: health
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 2

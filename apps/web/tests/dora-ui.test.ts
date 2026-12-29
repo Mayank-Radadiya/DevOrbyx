@@ -108,10 +108,28 @@ describe("DORA Metrics Executive Dashboard UI Suite", () => {
 
       expect(html).toContain('data-testid="dora-charts"');
       expect(html).toContain('data-testid="chart-mttr"');
+      expect(html).toContain("<figcaption");
+      expect(html).toContain("resolved incidents");
+      expect(html).toContain('role="status"');
       expect(html).toContain('data-testid="chart-cfr"');
       expect(html).toContain('data-testid="chart-lead-time"');
       expect(html).toContain("Mean Time to Recovery (MTTR)");
       expect(html).toContain("Change Failure Rate &amp; Deployments");
+    });
+
+    it("shows empty chart states for zero-filled days without any observations", () => {
+      const emptyDay = {
+        date: "2026-08-20",
+        deployments: 0,
+        failedDeployments: 0,
+        changeFailureRate: 0,
+        medianLeadTimeMinutes: null,
+        meanTimeToRecoveryMinutes: 0,
+        totalIncidents: 0,
+        resolvedIncidents: 0,
+      };
+      const html = renderToString(React.createElement(DoraCharts, { timeSeries: [emptyDay] }));
+      expect(html.match(/data-slot="empty-state"/g)).toHaveLength(3);
     });
 
     it("handles empty time series gracefully with empty states", () => {
@@ -181,7 +199,7 @@ describe("DORA Metrics Executive Dashboard UI Suite", () => {
         params: Promise.resolve({ slug: "acme-corp" }),
       });
 
-      expect(meta.title).toBe("DORA Metrics | acme-corp | DevOrbit");
+      expect(meta.title).toBe("DORA Metrics | acme-corp | DevOrbyx");
     });
   });
 });

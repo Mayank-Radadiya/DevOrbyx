@@ -147,7 +147,36 @@ export async function verifyScimToken(
   const computedHash = hashScimToken(rawToken);
 
   try {
-    // 1. Fetch organization first
+    const [tokenRecord] = await db
+      .select()
+      .from(scimTokens)
+      .where(and(eq(scimTokens.orgId, expectedOrgId), eq(scimTokens.tokenHash, computedHash)))
+      .limit(1);
+
+    if (!tokenRecord) {
+      return {
+        valid: false,
+        error: "Unauthorized: Invalid SCIM Bearer token",
+        statusCode: 401,
+      };
+    }
+
+    // Constant-time timingSafeEqual comparison against in-memory buffer
+    const tokenHashBuf = Buffer.from(tokenRecord.tokenHash, "utf-8");
+    const computedHashBuf = Buffer.from(computedHash, "utf-8");
+
+    if (
+      tokenHashBuf.length !== computedHashBuf.length ||
+      !crypto.timingSafeEqual(tokenHashBuf, computedHashBuf)
+    ) {
+      return {
+        valid: false,
+        error: "Unauthorized: Invalid SCIM Bearer token",
+        statusCode: 401,
+      };
+    }
+
+    // Resolve the tenant only after the token has been authenticated.
     const [org] = await db
       .select()
       .from(orgs)
@@ -168,36 +197,6 @@ export async function verifyScimToken(
         valid: false,
         error: "Forbidden: SCIM 2.0 directory sync requires an active Enterprise subscription",
         statusCode: 403,
-      };
-    }
-
-    // 3. Query token record
-    const [tokenRecord] = await db
-      .select()
-      .from(scimTokens)
-      .where(and(eq(scimTokens.orgId, expectedOrgId), eq(scimTokens.tokenHash, computedHash)))
-      .limit(1);
-
-    if (!tokenRecord) {
-      return {
-        valid: false,
-        error: "Unauthorized: Invalid SCIM Bearer token",
-        statusCode: 401,
-      };
-    }
-
-    // 4. Constant-time timingSafeEqual comparison against in-memory buffer
-    const tokenHashBuf = Buffer.from(tokenRecord.tokenHash, "utf-8");
-    const computedHashBuf = Buffer.from(computedHash, "utf-8");
-
-    if (
-      tokenHashBuf.length !== computedHashBuf.length ||
-      !crypto.timingSafeEqual(tokenHashBuf, computedHashBuf)
-    ) {
-      return {
-        valid: false,
-        error: "Unauthorized: Invalid SCIM Bearer token",
-        statusCode: 401,
       };
     }
 
@@ -387,62 +386,5 @@ export function parseScimFilter(filter?: string | null): ParsedScimFilter | null
     field: normalizedField,
     operator: operator.toLowerCase(),
     value: value.trim(),
-  };
-}
-
-/**
- * Extracts and normalizes user fields from an incoming SCIM User creation or update payload.
- */
-export function parseScimUserPayload(body: any): {
-  email: string | null;
-  userName: string | null;
-  formattedName: string | null;
-  givenName: string | null;
-  familyName: string | null;
-  active: boolean;
-} {
-  if (!body || typeof body !== "object") {
-    return {
-      email: null,
-      userName: null,
-      formattedName: null,
-      givenName: null,
-      familyName: null,
-      active: true,
-    };
-  }
-
-  let email: string | null = null;
-  if (Array.isArray(body.emails) && body.emails.length > 0) {
-    const primary = body.emails.find((e: any) => e.primary && typeof e.value === "string");
-    email = primary?.value || body.emails[0]?.value || null;
-  }
-
-  const userName = typeof body.userName === "string" ? body.userName.trim() : null;
-
-  // If email is not in emails array, check if userName is an email
-  if (!email && userName && userName.includes("@")) {
-    email = userName;
-  }
-
-  const formattedName =
-    typeof body.name?.formatted === "string"
-      ? body.name.formatted.trim()
-      : typeof body.displayName === "string"
-        ? body.displayName.trim()
-        : null;
-
-  const givenName = typeof body.name?.givenName === "string" ? body.name.givenName.trim() : null;
-  const familyName = typeof body.name?.familyName === "string" ? body.name.familyName.trim() : null;
-
-  const active = typeof body.active === "boolean" ? body.active : true;
-
-  return {
-    email: email ? email.toLowerCase().trim() : null,
-    userName,
-    formattedName,
-    givenName,
-    familyName,
-    active,
   };
 }

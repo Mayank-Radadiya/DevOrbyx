@@ -125,7 +125,7 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
               <CardTitle className="text-lg font-semibold">Export Your Platform Data</CardTitle>
               <CardDescription className="text-sm text-muted-foreground">
                 In compliance with GDPR (Article 20) and CCPA, export a complete archive of your
-                personal DevOrbit metadata.
+                personal DevOrbyx metadata.
               </CardDescription>
             </div>
           </div>
@@ -207,7 +207,7 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
               </CardTitle>
               <CardDescription className="text-sm text-destructive/80">
                 Exercise your "Right to be Forgotten" (GDPR Article 17) by permanently erasing your
-                DevOrbit account.
+                DevOrbyx account.
               </CardDescription>
             </div>
           </div>
@@ -261,7 +261,7 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
               <span>Confirm Permanent Deletion</span>
             </DialogTitle>
             <DialogDescription className="space-y-2 pt-1 text-sm text-muted-foreground">
-              Are you absolutely sure you want to permanently delete your DevOrbit account?
+              Are you absolutely sure you want to permanently delete your DevOrbyx account?
             </DialogDescription>
           </DialogHeader>
 

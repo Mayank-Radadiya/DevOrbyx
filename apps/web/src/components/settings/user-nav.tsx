@@ -14,19 +14,23 @@ import {
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { signOutAndRedirect, useSession } from "@/lib/auth-client";
 import { FeedbackModal } from "@/components/feedback/feedback-modal";
+import { useHydrated } from "@/lib/hooks/use-hydrated";
 import { cn } from "@/lib/utils";
 
 export interface UserNavProps {
   className?: string;
 }
 
+/** Renders the account menu with a consistent avatar during hydration. */
 export function UserNav({ className }: UserNavProps) {
   const { data: session } = useSession();
+  const isHydrated = useHydrated();
   const [isOpen, setIsOpen] = useState(false);
   const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const user = session?.user;
+  // Another consumer can load the session before this header hydrates.
+  const user = isHydrated ? session?.user : undefined;
   const name = user?.name || "Developer";
   const email = user?.email || "";
   const avatarUrl = user?.image || undefined;

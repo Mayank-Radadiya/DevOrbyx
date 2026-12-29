@@ -7,6 +7,7 @@ import {
 import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
 import * as temporalModule from "../src/lib/temporal";
+import { useEmptyIpAllowlist } from "./setup/ip-allowlist";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -41,6 +42,8 @@ const mockAuthSession = {
 };
 
 describe("Task 172: Repository Ingestion Trigger API (POST /api/repos/:repoId/ingest)", () => {
+  useEmptyIpAllowlist(testOrgId);
+
   let getSessionSpy: ReturnType<typeof spyOn>;
   let startWorkflowSpy: ReturnType<typeof spyOn>;
 

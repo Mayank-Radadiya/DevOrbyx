@@ -406,7 +406,10 @@ testing:
     with (
         patch("app.activities.run_testing.get_db_pool", new=AsyncMock(return_value=pool)),
         patch("app.activities.run_execution.workspace_dir_for", return_value=str(tmp_path)),
-        patch("app.activities.run_testing.DockerSandboxProvider", return_value=mock_sandbox),
+        patch(
+            "app.activities.run_testing.get_sandbox_execution",
+            return_value=(mock_sandbox, MagicMock()),
+        ),
         patch("app.activities.run_testing.emit_event", new=AsyncMock()),
     ):
         result = await run_tests_activity("run-123")

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, beforeEach, spyOn } from "bun:test";
 import { NextRequest } from "next/server";
-import { getTableName } from "drizzle-orm";
+import { getTableName, type SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { POST as handleIncidentWebhook } from "../src/app/api/webhooks/incidents/route";
 import { db, readDb } from "../src/db";
 
@@ -19,7 +20,7 @@ afterEach(() => {
 });
 
 describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
-  const INTERNAL_SECRET = "devorbyx_dev_internal_api_secret_32chars_long!!";
+  const INTERNAL_SECRET = "incident-webhook-test-credential";
   const AUTHED_HEADERS = {
     "Content-Type": "application/json",
     "X-Internal-Secret": INTERNAL_SECRET,
@@ -51,6 +52,8 @@ describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
   let existingIncidentRow: any = null;
   let repoFound: boolean = true;
   let deploymentFound: boolean = true;
+  const recordFilters = new Map<string, SQL>();
+  const dialect = new PgDialect();
 
   beforeEach(() => {
     process.env.INTERNAL_API_SECRET = INTERNAL_SECRET;
@@ -59,6 +62,7 @@ describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
     existingIncidentRow = null;
     repoFound = true;
     deploymentFound = true;
+    recordFilters.clear();
 
     // Table-aware mock for readDb.select
     trackedSpyOn(readDb, "select").mockImplementation((() => ({
@@ -70,23 +74,26 @@ describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
           tableName = "";
         }
         return {
-          where: () => ({
-            limit: () => {
-              if (tableName === "repos") {
+          where: (filter: SQL) => {
+            recordFilters.set(tableName, filter);
+            return {
+              limit: () => {
+                if (tableName === "repos") {
+                  return Promise.resolve(repoFound ? [mockRepo] : []);
+                }
+                if (tableName === "incidents") {
+                  return Promise.resolve(existingIncidentRow ? [existingIncidentRow] : []);
+                }
+                if (tableName === "deployments") {
+                  return Promise.resolve(deploymentFound ? [mockRecentDeployment] : []);
+                }
                 return Promise.resolve(repoFound ? [mockRepo] : []);
-              }
-              if (tableName === "incidents") {
-                return Promise.resolve(existingIncidentRow ? [existingIncidentRow] : []);
-              }
-              if (tableName === "deployments") {
-                return Promise.resolve(deploymentFound ? [mockRecentDeployment] : []);
-              }
-              return Promise.resolve(repoFound ? [mockRepo] : []);
-            },
-            orderBy: () => ({
-              limit: () => Promise.resolve(deploymentFound ? [mockRecentDeployment] : []),
-            }),
-          }),
+              },
+              orderBy: () => ({
+                limit: () => Promise.resolve(deploymentFound ? [mockRecentDeployment] : []),
+              }),
+            };
+          },
         };
       },
     })) as any);
@@ -242,6 +249,25 @@ describe("Incident Ingestion Webhook (/api/webhooks/incidents)", () => {
     expect(data.action).toBe("updated");
     expect(data.incident.status).toBe("resolved");
     expect(data.incident.resolvedAt).toBe("2026-08-25T10:45:00.000Z");
+  });
+
+  it.each([
+    ["incidents", { id: mockIncidentId }],
+    ["deployments", { deployment_id: mockDeploymentId }],
+  ])("scopes the explicit %s lookup to the resolved repository", async (table, fields) => {
+    const req = new NextRequest("http://localhost:3000/api/webhooks/incidents", {
+      method: "POST",
+      headers: AUTHED_HEADERS,
+      body: JSON.stringify({ repo_id: mockRepoId, ...fields }),
+    });
+
+    await handleIncidentWebhook(req);
+
+    const filter = recordFilters.get(table);
+    expect(filter).toBeDefined();
+    const query = dialect.sqlToQuery(filter!);
+    expect(query.sql).toContain(`"${table}"."repo_id" =`);
+    expect(query.params).toContain(mockRepoId);
   });
 
   it("returns 404 when target repository is not found", async () => {

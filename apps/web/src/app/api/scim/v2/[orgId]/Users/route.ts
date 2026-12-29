@@ -1,18 +1,26 @@
 import crypto from "crypto";
+import { z } from "zod";
 import { type NextRequest } from "next/server";
-import { and, asc, count, eq, ilike, isNull, or } from "drizzle-orm";
-import { db, orgMemberships, users, type User } from "@/db";
+import { and, asc, count, eq, gt, ilike, isNull, or, sql } from "drizzle-orm";
+import { db, orgInvites, orgMemberships, users } from "@/db";
 import {
   createScimError,
   createScimResponse,
   extractBearerToken,
   getScimBaseUrl,
   parseScimFilter,
-  parseScimUserPayload,
   toScimUser,
   verifyScimToken,
   SCIM_LIST_RESPONSE_SCHEMA,
 } from "@/lib/scim";
+import { invalidateUserMembershipsCache } from "@/lib/rbac";
+import {
+  grantScimMembership,
+  lockScimOrganization,
+  removeScimMembership,
+  scimRemovalError,
+} from "@/lib/scim-memberships";
+import { isSsoDomainApprovedForOrg } from "@/lib/sso/verified-domains";
 
 export const dynamic = "force-dynamic";
 
@@ -109,6 +117,14 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
   }
 }
 
+const scimProvisioningSchema = z.object({
+  userName: z.string().optional(),
+  emails: z.array(z.object({ value: z.string(), primary: z.boolean().optional() })).optional(),
+  name: z.object({ formatted: z.string().optional(), givenName: z.string().optional() }).optional(),
+  displayName: z.string().optional(),
+  active: z.boolean().optional(),
+});
+
 /**
  * POST /api/scim/v2/[orgId]/Users
  *
@@ -129,15 +145,21 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
   const baseUrl = getScimBaseUrl(req);
 
   // 2. Parse and validate SCIM User payload
-  let body: any;
+  let body: unknown;
   try {
     body = await req.json();
   } catch {
     return createScimError(400, "Invalid JSON payload in SCIM request");
   }
 
-  const parsed = parseScimUserPayload(body);
-  if (!parsed.email) {
+  const payload = scimProvisioningSchema.safeParse(body);
+  if (!payload.success) return createScimError(400, "Invalid SCIM User payload", "invalidValue");
+
+  const { userName, emails, name, displayName, active = true } = payload.data;
+  const directoryEmail =
+    emails?.find((email) => email.primary)?.value || emails?.[0]?.value || userName;
+  const email = directoryEmail?.trim().toLowerCase();
+  if (!email || !z.string().email().safeParse(email).success) {
     return createScimError(
       400,
       "Missing required SCIM field: userName or emails.value must contain a valid email address",
@@ -146,76 +168,98 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
   }
 
   try {
-    // 3. Check if user already exists globally in DevOrbit
-    const [existingUser] = await db
-      .select()
-      .from(users)
-      .where(and(eq(users.email, parsed.email), isNull(users.deletedAt)))
-      .limit(1);
+    if (!active) {
+      const [entry] = await db
+        .select({ user: users })
+        .from(orgMemberships)
+        .innerJoin(users, eq(orgMemberships.userId, users.id))
+        .where(
+          and(eq(orgMemberships.orgId, orgId), eq(users.email, email), isNull(users.deletedAt))
+        )
+        .limit(1);
 
-    let targetUser: User;
+      if (!entry) return scimRemovalError("missing");
 
-    if (existingUser) {
-      targetUser = existingUser;
-    } else {
-      // Create new user profile in DevOrbit
-      const usernameSeed = parsed.formattedName || parsed.givenName || parsed.email.split("@")[0];
+      const result = await removeScimMembership(orgId, entry.user.id);
+      if (result !== "removed") return scimRemovalError(result);
+
+      const resource = toScimUser(entry.user, orgId, baseUrl, false);
+      return createScimResponse(resource, 201, { Location: resource.meta.location });
+    }
+
+    const result = await db.transaction(async (tx) => {
+      if (!(await lockScimOrganization(tx, orgId))) {
+        return { error: createScimError(404, "Organization not found") };
+      }
+
+      const matches = await tx
+        .select()
+        .from(users)
+        .where(and(eq(sql`lower(${users.email})`, email), isNull(users.deletedAt)))
+        .limit(2)
+        .for("update");
+
+      const denied = () => createScimError(403, "Account linking is not authorized");
+      if (matches.length > 1) return { error: denied() };
+      const [existingUser] = matches;
+
+      if (existingUser) {
+        const [membership] = await tx
+          .select({ id: orgMemberships.id })
+          .from(orgMemberships)
+          .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, existingUser.id)))
+          .for("share");
+        if (membership) return { user: existingUser, joined: false };
+
+        const domain = email.slice(email.lastIndexOf("@") + 1);
+        if (!isSsoDomainApprovedForOrg(domain, orgId)) {
+          const [invite] = await tx
+            .select({ id: orgInvites.id })
+            .from(orgInvites)
+            .where(
+              and(
+                eq(orgInvites.orgId, orgId),
+                eq(sql`lower(${orgInvites.email})`, email),
+                gt(orgInvites.expiresAt, sql`now()`)
+              )
+            )
+            .limit(1)
+            .for("share");
+          if (!invite) return { error: denied() };
+        }
+
+        await grantScimMembership(tx, orgId, existingUser.id);
+        return { user: existingUser, joined: true };
+      }
+
+      const usernameSeed =
+        name?.formatted?.trim() ||
+        displayName?.trim() ||
+        name?.givenName?.trim() ||
+        email.split("@")[0];
       const baseUsername = usernameSeed.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 30);
       const uniqueSuffix = crypto.randomBytes(3).toString("hex");
       const githubUsername = `${baseUsername}_${uniqueSuffix}`.slice(0, 39);
       const githubId = `scim_${crypto.randomUUID()}`;
 
-      const [createdUser] = await db
+      const [user] = await tx
         .insert(users)
         .values({
           githubId,
           githubUsername,
-          email: parsed.email,
+          email,
           emailVerified: true,
         })
         .returning();
-
-      targetUser = createdUser;
-    }
-
-    // 4. Ensure Organization Membership
-    const [existingMembership] = await db
-      .select()
-      .from(orgMemberships)
-      .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, targetUser.id)))
-      .limit(1);
-
-    let isActive = parsed.active;
-
-    if (!existingMembership) {
-      if (parsed.active !== false) {
-        await db.insert(orgMemberships).values({
-          orgId,
-          userId: targetUser.id,
-          role: "viewer",
-        });
-        isActive = true;
-      } else {
-        isActive = false;
-      }
-    } else {
-      if (parsed.active === false) {
-        // De-provision / revoke membership for this org
-        await db
-          .delete(orgMemberships)
-          .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, targetUser.id)));
-        isActive = false;
-      } else {
-        isActive = true;
-      }
-    }
-
-    const scimUser = toScimUser(targetUser, orgId, baseUrl, isActive);
-    const location = `${baseUrl}/api/scim/v2/${orgId}/Users/${targetUser.id}`;
-
-    return createScimResponse(scimUser, 201, {
-      Location: location,
+      await grantScimMembership(tx, orgId, user.id);
+      return { user, joined: true };
     });
+
+    if (result.error) return result.error;
+    if (result.joined) await invalidateUserMembershipsCache(result.user.id);
+
+    const resource = toScimUser(result.user, orgId, baseUrl);
+    return createScimResponse(resource, 201, { Location: resource.meta.location });
   } catch {
     return createScimError(500, "Internal error provisioning user");
   }

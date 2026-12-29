@@ -79,3 +79,13 @@ describe("Task 118: Cryptographic Encryption Utility (AES-256-GCM)", () => {
     expect(() => decrypt(ciphertext, "different_wrong_key_67890")).toThrow();
   });
 });
+
+it("requires encryption configuration when a master key is not passed", () => {
+  const previous = process.env.ENCRYPTION_KEY;
+  delete process.env.ENCRYPTION_KEY;
+  try {
+    expect(() => encrypt("test credential")).toThrow("ENCRYPTION_KEY is not configured");
+  } finally {
+    if (previous !== undefined) process.env.ENCRYPTION_KEY = previous;
+  }
+});

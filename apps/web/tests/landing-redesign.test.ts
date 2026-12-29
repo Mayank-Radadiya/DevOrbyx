@@ -1,57 +1,81 @@
 import { describe, expect, it } from "bun:test";
-import * as React from "react";
+import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { Reveal } from "../src/components/landing/reveal";
 import { Nav } from "../src/components/landing/nav";
 import { Footer } from "../src/components/landing/footer";
+import { Hero } from "../src/components/landing/hero";
+import HomePage from "../src/app/page";
 
-describe("landing foundation", () => {
-  it("Reveal renders children", () => {
-    const html = renderToString(React.createElement(Reveal, null, "hello"));
-    expect(html).toContain("hello");
+describe("landing nav and footer", () => {
+  it("keeps the platform destinations and names the mobile menu control", () => {
+    const html = renderToString(createElement(Nav));
+    for (const [href, label] of [
+      ["/sign-in", "Start building"],
+      ["/pricing", "Pricing"],
+      ["/developers/api", "Developers"],
+      ["/status", "Status"],
+    ]) {
+      expect(html).toContain(`href="${href}"`);
+      expect(html).toContain(label);
+    }
+    expect(html).toMatch(/<button\b[^>]*aria-label="Open menu"/);
+    expect(html).toContain('aria-label="DevOrbyx home"');
   });
-});
 
-describe("landing nav footer", () => {
-  it("Nav has platform links and start building CTA", () => {
-    const html = renderToString(React.createElement(Nav));
-    expect(html).toContain('href="/sign-in"');
-    expect(html).toContain("Start building");
-    expect(html).toContain("Pricing");
-  });
-  it("Footer has legal and status", () => {
-    const html = renderToString(React.createElement(Footer));
+  it("keeps both legal destinations and status in the footer", () => {
+    const html = renderToString(createElement(Footer));
     expect(html).toContain('href="/legal/privacy"');
+    expect(html).toContain('href="/legal/terms"');
     expect(html).toContain('href="/status"');
   });
 });
 
 describe("landing hero", () => {
-  it("hero keeps platform copy and CTAs", async () => {
-    const { Hero } = await import("../src/components/landing/hero");
-    const html = renderToString(React.createElement(Hero));
-    // StaggerLine emits one span per word, so the headline is only contiguous
-    // per-word in SSR output — assert the words, not the joined sentence.
-    for (const w of ["AI", "agents", "write", "code."]) {
-      expect(html).toContain(`>${w}</span>`);
-    }
-    expect(html).toContain("Your team writes the rules");
-    // The period is a separate amber span, so the sentence is not contiguous
-    // in SSR output. Assert the punctuation device too.
-    expect(html).toMatch(/not-italic">\.<\/span>/);
-    expect(html).toContain("Start building");
-    expect(html).toContain("Watch the governance loop");
-    expect(html).toContain('href="/sign-in"');
-    expect(html).toContain('href="/developers"');
+  it("renders the complete headline and keeps both CTA destinations", () => {
+    const html = renderToString(createElement(Hero));
+    const heading = html.match(/<h1\b[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, "");
+    expect(heading).toBe("AI agents write code. Your team writes the rules.");
+    expect(html).toMatch(/<a\b[^>]*href="\/sign-in"[^>]*>Start building/);
+    expect(html).toMatch(/<a\b[^>]*href="\/developers\/api"[^>]*>Watch the governance loop/);
   });
 });
 
 describe("landing full page", () => {
-  it("home renders nav hero footer", async () => {
-    const { default: HomePage } = await import("../src/app/page");
-    const html = renderToString(React.createElement(HomePage));
-    for (const s of ["code.", "Your team writes the rules", "Start building"]) {
-      expect(html).toContain(s);
+  const html = renderToString(createElement(HomePage));
+
+  it("renders one top-level heading before the section headings", () => {
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html.indexOf("<h1")).toBeLessThan(html.indexOf("<h2"));
+    const headings = [...html.matchAll(/<h([1-6])\b/g)].map((match) => Number(match[1]));
+    expect(headings[0]).toBe(1);
+    for (let i = 1; i < headings.length; i++) {
+      expect(headings[i]).toBeLessThanOrEqual(headings[i - 1] + 1);
     }
+  });
+
+  it("keeps landing plan links paired with their existing action labels", () => {
+    expect(html).toMatch(/<a\b[^>]*href="\/sign-in\?plan=pro"[^>]*>Start 14-day trial/);
+    expect(html).toMatch(/<a\b[^>]*href="\/sign-in\?plan=free"[^>]*>Connect a repo/);
+    expect(html).toMatch(/<a\b[^>]*href="mailto:eng@devorbyx\.io"[^>]*>Talk to engineering/);
+  });
+
+  it("renders all five independently operable FAQ disclosures, initially closed", () => {
+    const items = [...html.matchAll(/<details\b([^>]*)><summary\b[^>]*>([^<]*)/g)];
+    expect(items.map((item) => item[2])).toEqual([
+      "Does DevOrbyx replace my coding agent?",
+      "How fast can I start?",
+      "What happens if an agent exceeds its budget?",
+      "Can outside contributors use AI on my repo?",
+      "Do you train on my code?",
+    ]);
+    for (const [, attributes] of items) {
+      expect(attributes).not.toMatch(/\s(?:open|name)(?:=|\s|$)/);
+    }
+  });
+
+  it("keeps the two waitlist forms and their labelled email inputs", () => {
+    expect(html.match(/<form\b[^>]*data-testid="waitlist-form"/g)).toHaveLength(2);
+    expect(html.match(/<input\b[^>]*aria-label="Email address"/g)).toHaveLength(2);
+    expect(html.match(/>Join waitlist</g)).toHaveLength(2);
   });
 });

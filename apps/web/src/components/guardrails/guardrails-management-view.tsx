@@ -1,24 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  Shield,
-  Plus,
-  Search,
-  Filter,
-  ShieldAlert,
-  AlertTriangle,
-  Info,
-  Sparkles,
-  Lightbulb,
-  CheckCircle2,
-} from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import type { GuardrailWithRepo, GuardrailSeverity } from "@/lib/validations/guardrail";
 import type { OrgRole } from "@/lib/validations/org";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { GuardrailCard } from "./guardrail-card";
 import { GuardrailDialog, type RepoOption } from "./guardrail-dialog";
 
@@ -30,11 +19,16 @@ export interface GuardrailsManagementViewProps {
   repos: RepoOption[];
 }
 
-const EXAMPLE_GUARDRAIL_TEMPLATES: Array<{
+type GuardrailTemplate = {
   name: string;
   severity: GuardrailSeverity;
   description: string;
-}> = [
+};
+
+type GuardrailDialogState =
+  { mode: "create"; template?: GuardrailTemplate } | { mode: "edit"; guardrail: GuardrailWithRepo };
+
+const EXAMPLE_GUARDRAIL_TEMPLATES: GuardrailTemplate[] = [
   {
     name: "Enforce Conventional Commits",
     severity: "warning",
@@ -61,9 +55,9 @@ const EXAMPLE_GUARDRAIL_TEMPLATES: Array<{
   },
 ];
 
+/** Lists guardrails and exposes filtering and role-gated rule management. */
 export function GuardrailsManagementView({
   orgId,
-  orgSlug: _orgSlug,
   currentUserRole,
   initialGuardrails,
   repos,
@@ -73,8 +67,7 @@ export function GuardrailsManagementView({
   const [severityFilter, setSeverityFilter] = useState<"all" | GuardrailSeverity>("all");
   const [scopeFilter, setScopeFilter] = useState<"all" | "global" | "repo">("all");
 
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [editingGuardrail, setEditingGuardrail] = useState<GuardrailWithRepo | null>(null);
+  const [dialog, setDialog] = useState<GuardrailDialogState | null>(null);
 
   const canManage = currentUserRole === "owner" || currentUserRole === "maintainer";
 
@@ -131,267 +124,172 @@ export function GuardrailsManagementView({
     setGuardrails((prev) => prev.filter((g) => g.id !== id));
   };
 
-  const handleUseTemplate = (template: (typeof EXAMPLE_GUARDRAIL_TEMPLATES)[number]) => {
-    setEditingGuardrail({
-      id: "",
-      orgId,
-      repoId: null,
-      name: template.name,
-      description: template.description,
-      severity: template.severity,
-      isActive: true,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-    setCreateDialogOpen(true);
-  };
+  function openCreateDialog() {
+    setDialog({ mode: "create" });
+  }
 
   return (
-    <div className="space-y-6">
-      {/* Top Metrics Row */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-xs">
-          <div className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Shield className="size-5" />
+    <section aria-labelledby="guardrail-rules" className="min-w-0 space-y-4">
+      <dl className="grid gap-x-6 gap-y-3 rounded-(--radius-panel) border border-border bg-surface p-4 sm:grid-cols-3">
+        {[
+          ["Configured Rules", totalCount],
+          ["Active & Enforcing", activeCount],
+          ["Strict Blockers", strictCount],
+        ].map(([label, count]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-sm text-muted-foreground">{label}</dt>
+            <dd className="text-xl font-semibold tabular-nums">{count}</dd>
           </div>
-          <div>
-            <p className="text-muted-foreground text-xs font-medium">Configured Rules</p>
-            <p className="text-xl font-bold text-foreground">{totalCount}</p>
-          </div>
-        </div>
+        ))}
+      </dl>
 
-        <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-xs">
-          <div className="flex size-10 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-500">
-            <CheckCircle2 className="size-5" />
-          </div>
-          <div>
-            <p className="text-muted-foreground text-xs font-medium">Active & Enforcing</p>
-            <p className="text-xl font-bold text-foreground">{activeCount}</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-card p-4 shadow-xs">
-          <div className="flex size-10 items-center justify-center rounded-lg bg-red-500/10 text-red-500">
-            <ShieldAlert className="size-5" />
-          </div>
-          <div>
-            <p className="text-muted-foreground text-xs font-medium">Strict Blockers</p>
-            <p className="text-xl font-bold text-foreground">{strictCount}</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Action and Filter Bar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
-          {/* Search Input */}
-          <div className="relative w-full max-w-sm">
-            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search rules or AI instructions..."
-              className="pl-9 text-xs sm:text-sm"
-            />
-          </div>
-
-          {/* Severity Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-            <button
-              type="button"
-              onClick={() => setSeverityFilter("all")}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                severityFilter === "all"
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted/60 text-muted-foreground hover:bg-muted"
-              }`}
-            >
-              All ({guardrails.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setSeverityFilter("strict")}
-              className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                severityFilter === "strict"
-                  ? "bg-red-500/20 text-red-400 border border-red-500/40"
-                  : "bg-muted/60 text-muted-foreground hover:bg-muted"
-              }`}
-            >
-              <ShieldAlert className="size-3" />
-              <span>Strict</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSeverityFilter("warning")}
-              className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                severityFilter === "warning"
-                  ? "bg-amber-500/20 text-amber-400 border border-amber-500/40"
-                  : "bg-muted/60 text-muted-foreground hover:bg-muted"
-              }`}
-            >
-              <AlertTriangle className="size-3" />
-              <span>Warning</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setSeverityFilter("info")}
-              className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                severityFilter === "info"
-                  ? "bg-blue-500/20 text-blue-400 border border-blue-500/40"
-                  : "bg-muted/60 text-muted-foreground hover:bg-muted"
-              }`}
-            >
-              <Info className="size-3" />
-              <span>Info</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Create Guardrail Trigger Button */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <h2 id="guardrail-rules" className="text-xl font-semibold">
+          Rules
+        </h2>
         {canManage && (
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              onClick={() => {
-                setEditingGuardrail(null);
-                setCreateDialogOpen(true);
-              }}
-              className="gap-2 font-medium"
-              data-testid="add-guardrail-button"
-            >
-              <Plus className="size-4" />
-              <span>Create Guardrail</span>
-            </Button>
-          </div>
+          <Button onClick={openCreateDialog} data-testid="add-guardrail-button">
+            <Plus aria-hidden="true" className="size-4" />
+            Create Guardrail
+          </Button>
         )}
       </div>
 
-      {/* Scope Filter Tabs */}
-      <div className="flex items-center gap-2 text-xs text-muted-foreground border-b border-border/60 pb-2">
-        <span className="font-medium flex items-center gap-1">
-          <Filter className="size-3.5" /> Scope:
-        </span>
-        <button
-          type="button"
-          onClick={() => setScopeFilter("all")}
-          className={`hover:text-foreground transition-colors ${
-            scopeFilter === "all" ? "font-semibold text-primary" : ""
-          }`}
+      <div className="space-y-3 border-b border-border pb-4">
+        <div className="relative w-full max-w-sm">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            aria-label="Search rules or AI instructions"
+            placeholder="Search rules or AI instructions..."
+            className="pl-9"
+          />
+        </div>
+
+        <div
+          role="group"
+          aria-label="Filter by severity"
+          className="flex flex-wrap items-center gap-2"
         >
-          All Scope
-        </button>
-        <span>•</span>
-        <button
-          type="button"
-          onClick={() => setScopeFilter("global")}
-          className={`hover:text-foreground transition-colors ${
-            scopeFilter === "global" ? "font-semibold text-primary" : ""
-          }`}
+          <span aria-hidden="true" className="text-sm text-muted-foreground">
+            Severity
+          </span>
+          {(
+            [
+              ["all", `All (${guardrails.length})`],
+              ["strict", "Strict"],
+              ["warning", "Warning"],
+              ["info", "Info"],
+            ] as const
+          ).map(([value, label]) => (
+            <Button
+              key={value}
+              size="sm"
+              variant={severityFilter === value ? "default" : "outline"}
+              aria-pressed={severityFilter === value}
+              onClick={() => setSeverityFilter(value)}
+              className="tabular-nums"
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+
+        <div
+          role="group"
+          aria-label="Filter by repository scope"
+          className="flex flex-wrap items-center gap-2"
         >
-          Global Rules ({guardrails.filter((g) => g.repoId === null).length})
-        </button>
-        <span>•</span>
-        <button
-          type="button"
-          onClick={() => setScopeFilter("repo")}
-          className={`hover:text-foreground transition-colors ${
-            scopeFilter === "repo" ? "font-semibold text-primary" : ""
-          }`}
-        >
-          Repo-Specific ({guardrails.filter((g) => g.repoId !== null).length})
-        </button>
+          <span aria-hidden="true" className="text-sm text-muted-foreground">
+            Scope
+          </span>
+          {(
+            [
+              ["all", "All Scope"],
+              ["global", `Global Rules (${guardrails.filter((g) => g.repoId === null).length})`],
+              ["repo", `Repo-Specific (${guardrails.filter((g) => g.repoId !== null).length})`],
+            ] as const
+          ).map(([value, label]) => (
+            <Button
+              key={value}
+              size="sm"
+              variant={scopeFilter === value ? "default" : "outline"}
+              aria-pressed={scopeFilter === value}
+              onClick={() => setScopeFilter(value)}
+              className="tabular-nums"
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
       </div>
 
-      {/* List / Empty State View */}
       {guardrails.length === 0 ? (
-        <Card className="border-dashed border-border/80 bg-card/40">
-          <CardContent className="flex flex-col items-center justify-center p-8 text-center sm:p-12">
-            <div className="flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary mb-4 ring-8 ring-primary/5">
-              <Shield className="size-7" />
-            </div>
-            <h3 className="text-lg font-semibold text-foreground">
-              No Custom Guardrails Configured
-            </h3>
-            <p className="mt-1.5 max-w-md text-sm text-muted-foreground">
-              Custom guardrails enable you to specify natural-language guidelines and compliance
-              policies that the AI enforces during PR reviews and issue triage.
-            </p>
-
-            {canManage && (
-              <div className="mt-6 flex flex-col items-center gap-4">
-                <Button
-                  onClick={() => {
-                    setEditingGuardrail(null);
-                    setCreateDialogOpen(true);
-                  }}
-                  className="gap-2"
-                >
-                  <Plus className="size-4" />
-                  <span>Create Your First Guardrail</span>
-                </Button>
-
-                {/* Quick start template cards */}
-                <div className="mt-6 w-full max-w-2xl text-left border-t border-border/60 pt-6">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-                    <Sparkles className="size-3.5 text-primary" />
-                    <span>Quick-Start Example Templates</span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    {EXAMPLE_GUARDRAIL_TEMPLATES.map((tmpl) => (
-                      <button
-                        key={tmpl.name}
-                        type="button"
-                        onClick={() => handleUseTemplate(tmpl)}
-                        className="group flex flex-col items-start gap-1.5 rounded-lg border border-border/70 bg-card p-3 text-left transition-all hover:border-primary/50 hover:bg-accent/40"
-                      >
-                        <div className="flex w-full items-center justify-between">
-                          <span className="font-medium text-xs text-foreground group-hover:text-primary">
-                            {tmpl.name}
-                          </span>
-                          <Badge
-                            variant="outline"
-                            className="text-[10px] uppercase font-mono px-1.5 py-0"
-                          >
-                            {tmpl.severity}
-                          </Badge>
-                        </div>
-                        <p className="line-clamp-2 text-[11px] text-muted-foreground leading-relaxed">
-                          {tmpl.description}
-                        </p>
-                        <span className="mt-1 flex items-center gap-1 text-[11px] font-medium text-primary opacity-90 group-hover:underline">
-                          <Lightbulb className="size-3" />
-                          <span>Use this template</span>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
+        <div className="space-y-4">
+          <EmptyState
+            heading="h3"
+            className="rounded-(--radius-panel) border border-dashed border-border"
+            title="No Custom Guardrails Configured"
+            description="Guardrails define the rules DevOrbyx checks during pull request reviews and issue triage."
+            action={
+              canManage && <Button onClick={openCreateDialog}>Create Your First Guardrail</Button>
+            }
+          />
+          {canManage && (
+            <section aria-labelledby="guardrail-templates" className="space-y-3">
+              <h3 id="guardrail-templates" className="text-base font-semibold">
+                Quick-Start Example Templates
+              </h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {EXAMPLE_GUARDRAIL_TEMPLATES.map((tmpl) => (
+                  <button
+                    key={tmpl.name}
+                    type="button"
+                    onClick={() => setDialog({ mode: "create", template: tmpl })}
+                    className="group flex min-w-0 cursor-pointer flex-col items-start gap-2 rounded-(--radius-control) border border-input bg-background p-3 text-left hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium">{tmpl.name}</span>
+                      <Badge variant="outline" className="capitalize">
+                        {tmpl.severity}
+                      </Badge>
+                    </div>
+                    <p className="line-clamp-2 text-xs text-muted-foreground">{tmpl.description}</p>
+                    <span className="mt-auto text-xs font-medium text-primary group-hover:underline">
+                      Use this template
+                    </span>
+                  </button>
+                ))}
               </div>
-            )}
-          </CardContent>
-        </Card>
-      ) : filteredGuardrails.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border p-12 text-center">
-          <Search className="size-8 text-muted-foreground/60 mb-2" />
-          <h4 className="text-sm font-semibold text-foreground">No matching rules found</h4>
-          <p className="text-xs text-muted-foreground mt-1 max-w-xs">
-            No guardrails match your current search query or filter criteria.
-          </p>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setSearchQuery("");
-              setSeverityFilter("all");
-              setScopeFilter("all");
-            }}
-            className="mt-4 text-xs"
-          >
-            Clear all filters
-          </Button>
+            </section>
+          )}
         </div>
+      ) : filteredGuardrails.length === 0 ? (
+        <EmptyState
+          heading="h3"
+          className="rounded-(--radius-panel) border border-dashed border-border"
+          title="No matching rules found"
+          description="No guardrails match your current search query or filter criteria."
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setSearchQuery("");
+                setSeverityFilter("all");
+                setScopeFilter("all");
+              }}
+            >
+              Clear all filters
+            </Button>
+          }
+        />
       ) : (
-        <div className="grid grid-cols-1 gap-4">
+        <div className="grid min-w-0 gap-4">
           {filteredGuardrails.map((guardrail) => (
             <GuardrailCard
               key={guardrail.id}
@@ -399,10 +297,7 @@ export function GuardrailsManagementView({
               orgId={orgId}
               currentUserRole={currentUserRole}
               onToggleActive={handleToggleActive}
-              onEdit={(g) => {
-                setEditingGuardrail(g);
-                setCreateDialogOpen(true);
-              }}
+              onEdit={(guardrail) => setDialog({ mode: "edit", guardrail })}
               onDelete={handleDelete}
             />
           ))}
@@ -415,15 +310,15 @@ export function GuardrailsManagementView({
           orgId={orgId}
           currentUserRole={currentUserRole}
           repos={repos}
-          guardrail={editingGuardrail}
-          open={createDialogOpen}
+          guardrail={dialog?.mode === "edit" ? dialog.guardrail : null}
+          createDefaults={dialog?.mode === "create" ? dialog.template : undefined}
+          open={dialog !== null}
           onOpenChange={(isOpen) => {
-            setCreateDialogOpen(isOpen);
-            if (!isOpen) setEditingGuardrail(null);
+            if (!isOpen) setDialog(null);
           }}
           onSuccess={handleCreateOrUpdateSuccess}
         />
       )}
-    </div>
+    </section>
   );
 }

@@ -2,19 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import {
-  Building2,
-  Settings,
-  CheckCircle2,
-  AlertTriangle,
-  GitBranch,
-  GitFork,
-  ExternalLink,
-} from "lucide-react";
+import { AlertTriangle, CheckCircle2, GitFork } from "lucide-react";
 import { db, orgs, orgMemberships, repos, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { BillingSettingsFrame } from "@/components/settings/billing-settings-frame";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { InstallGitHubAppButton } from "@/components/orgs/install-github-app-button";
 
@@ -29,14 +24,16 @@ interface GitHubSettingsPageProps {
   }>;
 }
 
+/** Names the workspace GitHub integration route. */
 export async function generateMetadata({ params }: GitHubSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `GitHub App Integration | ${slug} | DevOrbit`,
-    description: `Manage the DevOrbit GitHub App integration and repository synchronization for ${slug}.`,
+    title: `GitHub App Integration | ${slug} | DevOrbyx`,
+    description: `Manage the DevOrbyx GitHub App integration and repository synchronization for ${slug}.`,
   };
 }
 
+/** Shows installation status and the active repositories synced from GitHub. */
 export default async function GitHubSettingsPage({
   params,
   searchParams,
@@ -104,221 +101,134 @@ export default async function GitHubSettingsPage({
   const isOwner = currentUserRole === "owner";
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-5xl space-y-6">
-        {/* Breadcrumb Navigation */}
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2.5 text-muted-foreground text-sm">
-            <Link
-              href={`/dashboard/${org.slug}`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </Link>
-            <span>/</span>
-            <Link
-              href={`/dashboard/${org.slug}/settings`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Settings className="size-4" />
-              <span>Settings</span>
-            </Link>
-            <span>/</span>
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              GitHub Integration
-            </span>
-          </div>
+    <BillingSettingsFrame
+      title="GitHub App Integration"
+      description="Connect the DevOrbyx GitHub App to sync repositories and enable AI pull request reviews."
+      breadcrumb={{ org, current: "GitHub Integration" }}
+    >
+      {sync === "success" && (
+        <Alert role="status" variant="success" data-testid="sync-success-banner">
+          <CheckCircle2 aria-hidden="true" className="size-4" />
+          <p className="font-semibold">GitHub App successfully installed and synced!</p>
+          <AlertDescription>
+            Authorized repositories have been ingested into your DevOrbyx workspace.
+          </AlertDescription>
+        </Alert>
+      )}
 
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                <span>GitHub App Integration</span>
-                <Badge variant="secondary" className="font-mono text-xs font-normal">
-                  {org.slug}
-                </Badge>
-              </h1>
-              <p className="text-muted-foreground text-sm">
-                Install and configure the DevOrbit GitHub App to enable automated repository sync,
-                AI PR reviews, and code intelligence.
-              </p>
-            </div>
-          </div>
+      {sync === "error" && (
+        <Alert variant="destructive" data-testid="sync-error-banner">
+          <AlertTriangle aria-hidden="true" className="size-4" />
+          <p className="font-semibold">Repository synchronization notice</p>
+          <AlertDescription>
+            GitHub App was linked, but some repositories could not be immediately fetched. You can
+            retry syncing or check repository permissions.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <section aria-labelledby="github-connection" className="min-w-0 space-y-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h2 id="github-connection" className="text-xl font-semibold">
+            Connection status
+          </h2>
+          {isConnected ? (
+            <Badge variant="success">
+              <CheckCircle2 aria-hidden="true" className="size-3" />
+              Active &amp; Connected
+            </Badge>
+          ) : (
+            <Badge variant="secondary">Not Installed</Badge>
+          )}
         </div>
-
-        {/* Sync Success / Error Alert Notification */}
-        {sync === "success" && (
-          <div
-            data-testid="sync-success-banner"
-            className="flex items-center gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-4 text-emerald-700 dark:text-emerald-400"
-          >
-            <CheckCircle2 className="size-5 shrink-0" />
-            <div className="text-sm">
-              <p className="font-semibold">GitHub App successfully installed and synced!</p>
-              <p className="text-xs opacity-90">
-                Authorized repositories have been ingested into your DevOrbit workspace.
+        <p className="max-w-prose text-sm text-muted-foreground">
+          The DevOrbyx GitHub App requires read/write access to code, pull requests, and issues.
+        </p>
+        <div className="flex min-w-0 flex-col items-start gap-4 rounded-(--radius-panel) border border-border bg-surface p-4 md:flex-row md:items-center md:justify-between">
+          {isConnected ? (
+            <>
+              <p className="min-w-0 wrap-anywhere font-mono text-sm tabular-nums text-muted-foreground">
+                {`Installation ID: ${org.githubInstallationId}`}
               </p>
-            </div>
-          </div>
-        )}
-
-        {sync === "error" && (
-          <div
-            data-testid="sync-error-banner"
-            className="flex items-center gap-3 rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-destructive"
-          >
-            <AlertTriangle className="size-5 shrink-0" />
-            <div className="text-sm">
-              <p className="font-semibold">Repository synchronization notice</p>
-              <p className="text-xs opacity-90">
-                GitHub App was linked, but some repositories could not be immediately fetched. You
-                can retry syncing or check repository permissions.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Installation Status Card */}
-        <Card className="border-border/80 shadow-sm">
-          <CardHeader className="pb-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <CardTitle className="text-lg font-semibold">Connection Status</CardTitle>
+              <Button render={<Link href={`/dashboard/${org.slug}/repos/connect`} />}>
+                <GitFork aria-hidden="true" className="size-4" />
+                Configure Repos
+              </Button>
+            </>
+          ) : (
+            <>
+              <div className="min-w-0 space-y-1">
+                <p className="font-medium">Connect your GitHub organization</p>
+                <p className="max-w-prose text-sm text-muted-foreground">
+                  Continue to GitHub to install the DevOrbyx App and select authorized repositories.
+                </p>
               </div>
-              {isConnected ? (
-                <Badge
-                  variant="outline"
-                  className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-medium flex items-center gap-1"
-                >
-                  <CheckCircle2 className="size-3" />
-                  Active & Connected
-                </Badge>
+              {isOwner ? (
+                <InstallGitHubAppButton orgId={org.id} />
               ) : (
-                <Badge variant="secondary" className="font-normal text-muted-foreground">
-                  Not Installed
-                </Badge>
+                <p className="text-sm text-muted-foreground">
+                  Owner permissions required to install the GitHub App.
+                </p>
               )}
-            </div>
-            <CardDescription>
-              The DevOrbit GitHub App requires read/write access to code, pull requests, and issues.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {isConnected ? (
-              <div className="space-y-4">
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border/60 bg-muted/20 p-4">
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium text-foreground">GitHub App Installed</p>
-                    <p className="text-xs text-muted-foreground font-mono">
-                      {`Installation ID: ${org.githubInstallationId}`}
+            </>
+          )}
+        </div>
+      </section>
+
+      <section
+        aria-labelledby="github-repositories"
+        className="min-w-0 space-y-3 border-t border-border pt-6"
+      >
+        <h2 id="github-repositories" className="text-xl font-semibold">
+          Synced repositories
+        </h2>
+        {orgRepos.length > 0 ? (
+          <>
+            <p className="text-sm tabular-nums text-muted-foreground">
+              {`${orgRepos.length} ${orgRepos.length === 1 ? "repository" : "repositories"} synchronized from GitHub.`}
+            </p>
+            <ul className="divide-y divide-border rounded-(--radius-panel) border border-border">
+              {orgRepos.map((repo) => (
+                <li
+                  key={repo.id}
+                  className="flex min-w-0 flex-wrap items-start justify-between gap-2 px-4 py-3"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                      <Link
+                        href={`/dashboard/${org.slug}/repos/${repo.id}`}
+                        className="min-w-0 wrap-anywhere rounded-(--radius-control) text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                      >
+                        {repo.fullName}
+                      </Link>
+                      <span className="min-w-0 wrap-anywhere font-mono text-xs text-muted-foreground">
+                        {repo.defaultBranch}
+                      </span>
+                    </div>
+                    <p className="wrap-anywhere font-mono text-xs tabular-nums text-muted-foreground">
+                      GitHub ID: {repo.githubRepoId}
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {isOwner && (
-                      <InstallGitHubAppButton
-                        orgId={org.id}
-                        variant="outline"
-                        className="text-xs"
-                      />
-                    )}
-                    <Link
-                      href={`/dashboard/${org.slug}/repos/connect`}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-all hover:bg-primary/90 shadow-xs"
-                    >
-                      <GitFork className="size-3.5" />
-                      <span>Configure Repos</span>
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-4 rounded-lg border border-border/60 bg-muted/20 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-foreground">
-                    Connect your GitHub Organization
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    You will be redirected to GitHub to install the DevOrbit app and select
-                    authorized repositories.
-                  </p>
-                </div>
-                {isOwner ? (
-                  <InstallGitHubAppButton orgId={org.id} />
-                ) : (
-                  <p className="text-xs text-muted-foreground italic">
-                    Owner permissions required to install the GitHub App.
-                  </p>
-                )}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Synced Repositories Card */}
-        <Card className="border-border/80 shadow-sm">
-          <CardHeader className="pb-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle className="text-lg font-semibold flex items-center gap-2">
-                  <GitBranch className="size-4 text-primary" />
-                  <span>Synced Repositories</span>
-                </CardTitle>
-                <CardDescription>
-                  {orgRepos.length > 0
-                    ? `${orgRepos.length} repository${orgRepos.length === 1 ? "" : "ies"} synchronized from GitHub.`
-                    : "No repositories synchronized yet. Complete the GitHub App installation to sync repositories."}
-                </CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {orgRepos.length > 0 ? (
-              <div className="divide-y divide-border/60 rounded-lg border border-border/60 overflow-hidden">
-                {orgRepos.map((repo) => (
-                  <div
-                    key={repo.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 hover:bg-muted/10 transition-colors"
-                  >
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <Link
-                          href={`/dashboard/${org.slug}/repos/${repo.id}`}
-                          className="font-medium text-sm text-foreground hover:underline flex items-center gap-1.5"
-                        >
-                          <span>{repo.fullName}</span>
-                          <ExternalLink className="size-3 text-muted-foreground" />
-                        </Link>
-                        <Badge variant="outline" className="text-xs font-mono">
-                          {repo.defaultBranch}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground font-mono">
-                        GitHub ID: {repo.githubRepoId}
-                      </p>
-                    </div>
-                    <div>
-                      <Badge
-                        variant="outline"
-                        className={
-                          repo.ingestionStatus === "ready"
-                            ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-xs"
-                            : "bg-amber-500/10 text-amber-600 border-amber-500/30 text-xs"
-                        }
-                      >
-                        {repo.ingestionStatus}
-                      </Badge>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="py-8 text-center text-sm text-muted-foreground">
-                No repositories have been synchronized yet.
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+                  <Badge variant={repo.ingestionStatus === "ready" ? "success" : "warning"}>
+                    {repo.ingestionStatus}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <EmptyState
+            heading="h3"
+            className="rounded-(--radius-panel) border border-dashed border-border"
+            title="No repositories have been synchronized yet."
+            description={
+              isConnected
+                ? "Use Configure Repos to select repositories to sync from GitHub."
+                : "Connect the GitHub App to select repositories to sync."
+            }
+          />
+        )}
+      </section>
+    </BillingSettingsFrame>
   );
 }

@@ -67,7 +67,7 @@ export function StepFirstInteraction() {
             </h2>
           </div>
           <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
-            DevOrbit grounds LLM reasoning directly into your repository AST symbols, dependencies,
+            DevOrbyx grounds LLM reasoning directly into your repository AST symbols, dependencies,
             and file structures.
           </p>
         </div>
@@ -180,7 +180,7 @@ export function StepFirstInteraction() {
             <div className="space-y-2 pt-2 border-t border-zinc-800/80">
               <div className="flex items-center gap-1.5 text-emerald-400 text-[11px]">
                 <Sparkles className="size-3" />
-                <span>DevOrbit Intelligence:</span>
+                <span>DevOrbyx Intelligence:</span>
               </div>
               <div className="text-[11px] leading-relaxed text-zinc-300 whitespace-pre-line pl-4 border-l-2 border-emerald-500/40">
                 {selectedSample.previewResponse}
@@ -200,7 +200,7 @@ export function StepFirstInteraction() {
                 Automated Pull Request Reviews Enabled
               </h4>
               <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                Whenever anyone on your team opens a PR on an active repository, DevOrbit
+                Whenever anyone on your team opens a PR on an active repository, DevOrbyx
                 automatically analyzes the diff, checks architectural blast radius, and posts
                 structured review findings.
               </p>

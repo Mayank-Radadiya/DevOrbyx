@@ -26,7 +26,7 @@ const baseProps = {
   userRole: "maintainer" as const,
 };
 
-describe("Task 184: run conflict handoff alert", () => {
+describe("RunReviewView", () => {
   let routerSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
@@ -91,5 +91,21 @@ describe("Task 184: run conflict handoff alert", () => {
       })
     );
     expect(html).not.toContain('data-testid="run-conflict-alert"');
+  });
+
+  it.each([
+    ["viewer", false],
+    ["contributor", false],
+    ["maintainer", true],
+    ["owner", true],
+  ] as const)("gates Retry tests for the %s role", (userRole, visible) => {
+    const html = renderToString(
+      React.createElement(RunReviewView, {
+        ...baseProps,
+        userRole,
+        initialRun: makeRun({ status: "test_failed", rejectionReason: null }),
+      })
+    );
+    expect(html.includes("Retry tests")).toBe(visible);
   });
 });

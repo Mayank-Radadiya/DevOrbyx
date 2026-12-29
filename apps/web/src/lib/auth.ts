@@ -24,6 +24,8 @@ export const auth = betterAuth({
       generateId: () => crypto.randomUUID(),
     },
   },
+  // Profile changes go through the app route because auth's name maps to the GitHub login.
+  disabledPaths: ["/update-user"],
   user: {
     fields: {
       name: "githubUsername",
@@ -36,19 +38,28 @@ export const auth = betterAuth({
         required: true,
       },
       isSuperAdmin: {
+        input: false,
         type: "boolean",
         required: false,
         defaultValue: false,
       },
+      deletedAt: {
+        type: "date",
+        required: false,
+        input: false,
+      },
       tosAcceptedAt: {
+        input: false,
         type: "date",
         required: false,
       },
       privacyAcceptedAt: {
+        input: false,
         type: "date",
         required: false,
       },
       legalDocumentVersion: {
+        input: false,
         type: "string",
         required: false,
       },
@@ -58,6 +69,7 @@ export const auth = betterAuth({
     github: {
       clientId: process.env.GITHUB_CLIENT_ID || "",
       clientSecret: process.env.GITHUB_CLIENT_SECRET || "",
+      scope: ["read:org"],
       mapProfileToUser: async (profile) => {
         // GitHub users can hide public emails; fallback to verified/noreply format
         const email =
@@ -73,7 +85,6 @@ export const auth = betterAuth({
           githubUsername: profile.login || profile.name || `user-${profile.id}`,
           avatarUrl: profile.avatar_url || undefined,
           githubId: String(profile.id),
-          emailVerified: true,
         };
       },
     },

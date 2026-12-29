@@ -2,8 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, orgs, repos } from "@/db";
 import { requireUser, createUnauthorizedResponse } from "@/lib/auth-utils";
-import { createForbiddenResponse } from "@/lib/api-middlewares";
-import { checkPermission, isValidUuid } from "@/lib/rbac";
+import { getUserOrgRole, isValidUuid } from "@/lib/rbac";
+import { enforceOrgIpAllowlist } from "@/lib/ip-allowlist";
 import { getInstallationOctokit } from "@/lib/github";
 import {
   fetchFileBlame,
@@ -89,15 +89,13 @@ export async function GET(
     .where(eq(repos.id, repoId))
     .limit(1);
 
-  if (!repo || !repo.isActive) {
+  // Use the same response for missing, inactive, and inaccessible repositories.
+  if (!repo?.isActive || !(await getUserOrgRole(user.id, repo.orgId))) {
     return NextResponse.json({ error: "Repository not found or inactive" }, { status: 404 });
   }
 
-  // 5. RBAC Enforcement: User must have at least Viewer access to repository's organization
-  const hasViewerAccess = await checkPermission(user.id, repo.orgId, "viewer");
-  if (!hasViewerAccess) {
-    return createForbiddenResponse("Forbidden: Insufficient permissions");
-  }
+  const denial = await enforceOrgIpAllowlist(req, repo.orgId);
+  if (denial) return denial;
 
   // 6. Resolve GitHub App Installation for the repository's organization
   const [org] = await db

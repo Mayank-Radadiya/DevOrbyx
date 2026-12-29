@@ -30,7 +30,7 @@ export default function RootError({
 
   return (
     <ErrorState
-      title="DevOrbit ran into a problem"
+      title="DevOrbyx ran into a problem"
       eventId={eventId || undefined}
       digest={error.digest}
       onRetry={handleRetry}

@@ -104,7 +104,7 @@ export function DangerZone({
             <div className="text-xs text-muted-foreground max-w-xl">
               This action initiates an automated GDPR/CCPA right-to-be-forgotten erasure. All
               proprietary code embeddings and agent run history will be completely and permanently
-              wiped from DevOrbit servers.
+              wiped from DevOrbyx servers.
             </div>
             <Button
               type="button"

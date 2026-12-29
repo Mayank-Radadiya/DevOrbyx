@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
-import { db, orgs, userFeedback } from "@/db";
+import { db, userFeedback } from "@/db";
+import { findFeedbackOrganization } from "@/lib/feedback-context";
 import { withAuth } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { feedbackSubmissionSchema } from "@/lib/validations/feedback";
@@ -82,28 +82,13 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
   }
 
   const pageUrl = data.page_url || data.pageUrl || null;
-  let orgId = data.org_id || data.orgId || null;
-  let resolvedOrgSlug: string | undefined = undefined;
-
-  // 3. Best-effort org resolution from context if orgId is not provided
+  const requestedOrgId = data.org_id || data.orgId;
   const parsedSlug = parseOrgSlugFromPath(pageUrl);
-  if (parsedSlug) {
-    resolvedOrgSlug = parsedSlug;
-    if (!orgId) {
-      try {
-        const [org] = await db
-          .select({ id: orgs.id })
-          .from(orgs)
-          .where(eq(orgs.slug, parsedSlug))
-          .limit(1);
-        if (org) {
-          orgId = org.id;
-        }
-      } catch (err) {
-        console.warn("[Feedback API] Failed to resolve org from slug:", err);
-      }
-    }
-  }
+  const organization = requestedOrgId
+    ? await findFeedbackOrganization(user.id, { id: requestedOrgId })
+    : parsedSlug
+      ? await findFeedbackOrganization(user.id, { slug: parsedSlug })
+      : undefined;
 
   try {
     // 4. Insert row into user_feedback table
@@ -111,7 +96,7 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
       .insert(userFeedback)
       .values({
         userId: user.id,
-        orgId: orgId ?? null,
+        orgId: organization?.id ?? null,
         type: data.type,
         message: data.message,
         pageUrl: pageUrl ?? null,
@@ -125,7 +110,7 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
       userId: user.id,
       userEmail: user.email,
       userName: user.name || (user as { githubUsername?: string }).githubUsername,
-      orgSlug: resolvedOrgSlug,
+      orgSlug: organization?.slug,
       type: data.type,
       message: data.message,
       pageUrl: pageUrl ?? null,

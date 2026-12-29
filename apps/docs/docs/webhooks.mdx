@@ -5,13 +5,13 @@ description: "Inbound GitHub webhook processing and custom organization outbound
 
 # Webhooks
 
-DevOrbit relies on real-time webhook events to synchronize repository state, trigger agent execution, and broadcast lifecycle updates to third-party monitoring tools.
+DevOrbyx relies on real-time webhook events to synchronize repository state, trigger agent execution, and broadcast lifecycle updates to third-party monitoring tools.
 
 ---
 
 ## Inbound Webhooks
 
-DevOrbit listens for GitHub events at `/api/internal/github/webhooks`:
+DevOrbyx listens for GitHub events at `/api/internal/github/webhooks`:
 
 - `issues`: Triggers Gate A evaluation when `/devorbit run` comments are posted.
 - `push`: Re-indexes default branch configuration (`.devorbit.yml`).
@@ -34,4 +34,4 @@ Organizations on Pro and Enterprise tiers can configure outbound webhooks to rec
 | `run.completed`         | Pull request opened or run finalized.                   |
 | `guardrail.violated`    | Agent exceeded limits specified in `.devorbit.yml`.     |
 
-Configure webhooks in the DevOrbit dashboard under **Settings > Integrations > Webhooks**.
+Configure webhooks in the DevOrbyx dashboard under **Settings > Integrations > Webhooks**.

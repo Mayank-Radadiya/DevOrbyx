@@ -17,8 +17,8 @@ export async function generateMetadata({ params }: ProfilePageProps): Promise<Me
   const { username } = await params;
   const handle = decodeURIComponent(username);
   return {
-    title: `@${handle} | DevOrbit`,
-    description: `AI-assisted contribution stats for @${handle} on DevOrbit.`,
+    title: `@${handle} | DevOrbyx`,
+    description: `AI-assisted contribution stats for @${handle} on DevOrbyx.`,
   };
 }
 
@@ -59,7 +59,7 @@ export default async function UserProfilePage({ params }: ProfilePageProps) {
             >
               @{profile.user.githubUsername}
             </h1>
-            <p className="text-sm text-muted-foreground">DevOrbit contributor · Joined {joined}</p>
+            <p className="text-sm text-muted-foreground">DevOrbyx contributor · Joined {joined}</p>
           </div>
         </div>
 

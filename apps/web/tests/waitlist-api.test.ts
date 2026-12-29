@@ -51,6 +51,7 @@ describe("Task 177: Waitlist lead capture API (POST /api/waitlist)", () => {
     const data = await res.json();
     expect(data.success).toBe(true);
     expect(data.message).toContain("Thanks for joining");
+    expect(Object.keys(data).sort()).toEqual(["message", "success"]);
     expect(insertSpy.mock.calls.length).toBeGreaterThan(0);
   });
 

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { db, orgMemberships, users } from "@/db";
+import { db, orgMemberships, repos, runs, users } from "@/db";
 import { verifyInternalApiSecret } from "@/lib/internal-auth";
 import { generateMagicLinkToken } from "@/lib/auth/magic-links";
 import { sendApprovalMagicLinkEmail } from "@/lib/email";
@@ -30,7 +30,7 @@ const approvalEmailDispatchSchema = z.object({
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   // 1. Authenticate internal worker request
-  if (!verifyInternalApiSecret(req)) {
+  if (!process.env.INTERNAL_API_SECRET?.trim() || !verifyInternalApiSecret(req)) {
     return NextResponse.json(
       { error: "Unauthorized: Missing or invalid X-Internal-Secret header" },
       { status: 401 }
@@ -51,6 +51,18 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     parsed.data;
 
   try {
+    // Bind the worker's recipient organization to the run before handling plan details.
+    const [run] = await db
+      .select({ id: runs.id })
+      .from(runs)
+      .innerJoin(repos, eq(runs.repoId, repos.id))
+      .where(and(eq(runs.id, runId), eq(repos.orgId, orgId)))
+      .limit(1);
+
+    if (!run) {
+      return NextResponse.json({ error: "Run not found in this organization" }, { status: 404 });
+    }
+
     // 3. Resolve all Owners and Maintainers with configured email addresses
     const maintainers = await db
       .select({
@@ -123,29 +135,25 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
       if (emailResult.success) {
         dispatched.push(member.email);
-      } else {
-        console.warn(
-          `[Approval Email Dispatch] Failed to send email to ${member.email}:`,
-          emailResult.error
-        );
       }
+    }
+
+    // Only retry total failures. Retrying after partial delivery can duplicate emails.
+    if (dispatched.length === 0) {
+      return NextResponse.json({ error: "Failed to dispatch approval emails" }, { status: 502 });
     }
 
     return NextResponse.json(
       {
         success: true,
-        status: "sent",
+        status: dispatched.length === maintainers.length ? "sent" : "partial",
         recipientCount: dispatched.length,
         recipients: dispatched,
       },
       { status: 200 }
     );
-  } catch (error: unknown) {
-    const err = error as { message?: string };
-    console.error("[Approval Email Dispatch] Unexpected failure:", error);
-    return NextResponse.json(
-      { error: "Failed to dispatch approval emails", details: err?.message || String(error) },
-      { status: 500 }
-    );
+  } catch {
+    console.error("[Approval Email Dispatch] Unexpected failure");
+    return NextResponse.json({ error: "Failed to dispatch approval emails" }, { status: 500 });
   }
 }

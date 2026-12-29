@@ -112,7 +112,7 @@ describe("Task 74: Billing & Subscription Management UI", () => {
       params: Promise.resolve({ slug: "acme-corp" }),
       searchParams: Promise.resolve({}),
     });
-    expect(metadata.title).toBe("Billing | acme-corp | DevOrbit");
+    expect(metadata.title).toBe("Billing | acme-corp | DevOrbyx");
   });
 
   it("redirects unauthenticated callers to /sign-in with billing callbackUrl", async () => {
@@ -146,6 +146,10 @@ describe("Task 74: Billing & Subscription Management UI", () => {
     const html = await renderPage();
 
     expect(html).toContain("Current Plan");
+    expect(html).toMatch(/data-slot="card-title"[^>]*>Current Plan</);
+    expect(html).toMatch(/data-slot="badge"[^>]*>Free</);
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<main[ >]/);
     expect(html).toContain("Free");
     expect(html).toContain("Only organization owners can manage billing");
     expect(html).not.toContain("Upgrade to Pro");
@@ -163,13 +167,13 @@ describe("Task 74: Billing & Subscription Management UI", () => {
     expect(html).toContain("Only organization owners can manage billing");
   });
 
-  it("owners on the Free plan see the Upgrade to Pro call to action", async () => {
+  it("renders the Free owner's upgrade button disabled until hydration", async () => {
     const dbSpy = mockBillingPageDb(mockOrgRow, [{ role: "owner" }]);
     activeSpies.push(dbSpy);
 
     const html = await renderPage();
 
-    expect(html).toContain("Upgrade to Pro");
+    expect(html).toMatch(/<button[^>]*\sdisabled=""[^>]*>Upgrade to Pro<\/button>/);
     expect(html).not.toContain("Manage Subscription");
   });
 
@@ -261,6 +265,7 @@ describe("Task 74: Billing & Subscription Management UI", () => {
 
     const html = await renderPage();
 
+    expect(html).toContain("No usage recorded this cycle.");
     expect(html).toContain("0 / 1");
     expect(html).toContain("0 / 10");
     expect(html).toContain("0 / 50");

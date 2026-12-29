@@ -4,14 +4,14 @@ import { NextRequest } from "next/server";
 import { POST as webhookPost } from "../../src/app/api/github/webhooks/route";
 import { POST as planPost } from "../../src/app/api/orgs/[orgId]/repos/[repoId]/issues/[issueId]/plan/route";
 import { POST as takeoverPost } from "../../src/app/api/runs/[runId]/takeover/route";
+import { useEmptyIpAllowlist } from "../setup/ip-allowlist";
 import { auth } from "../../src/lib/auth";
 import { db } from "../../src/db";
 import * as temporalModule from "../../src/lib/temporal";
 import * as webhookRouterModule from "../../src/lib/webhook-router";
 import * as notificationsModule from "../../src/lib/notifications";
 import * as auditLoggerModule from "../../src/lib/audit-logger";
-import { resetRateLimitStore } from "../../src/lib/rate-limit";
-import { installRedisMocks, resetRedisMocks } from "../setup/redis-mock";
+import { mockRedisForRouteTests } from "../setup/redis-mock";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -75,20 +75,18 @@ function webhookReq(body: string, event: string, delivery?: string): NextRequest
   });
 }
 
+mockRedisForRouteTests();
+
 beforeEach(() => {
   process.env.GITHUB_APP_WEBHOOK_SECRET = TEST_SECRET;
-  resetRateLimitStore();
-  resetRedisMocks();
-  installRedisMocks();
 });
 
 afterEach(() => {
-  process.env.GITHUB_APP_WEBHOOK_SECRET = originalSecret;
+  if (originalSecret === undefined) delete process.env.GITHUB_APP_WEBHOOK_SECRET;
+  else process.env.GITHUB_APP_WEBHOOK_SECRET = originalSecret;
   while (activeSpies.length > 0) {
     activeSpies.pop()?.mockRestore();
   }
-  resetRedisMocks();
-  resetRateLimitStore();
 });
 
 describe("Phase 1b hardening: config pipeline via webhook dedup", () => {
@@ -275,6 +273,20 @@ describe("Phase 1b hardening: plan concurrency + rate limiting", () => {
 });
 
 describe("Phase 1b hardening: takeover preservation E2E", () => {
+  useEmptyIpAllowlist(testOrgId);
+
+  let originalInternalSecret: string | undefined;
+
+  beforeEach(() => {
+    originalInternalSecret = process.env.INTERNAL_API_SECRET;
+    process.env.INTERNAL_API_SECRET = "phase1b-takeover-test-only";
+  });
+
+  afterEach(() => {
+    if (originalInternalSecret === undefined) delete process.env.INTERNAL_API_SECRET;
+    else process.env.INTERNAL_API_SECRET = originalInternalSecret;
+  });
+
   it("takeover on test_failed run: sandbox torn down, branch preserved, diff-link notification sent", async () => {
     trackSpy(spyOn(authApi, "getSession")).mockResolvedValue({
       user: mockAuthUser,

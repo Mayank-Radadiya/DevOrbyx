@@ -10,7 +10,7 @@ import {
   DELETE as removeMemberDelete,
 } from "../src/app/api/orgs/[orgId]/members/[userId]/route";
 import { auth } from "../src/lib/auth";
-import { db } from "../src/db";
+import { db, orgs } from "../src/db";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -298,207 +298,45 @@ describe("Task 2: Org Members List & Add API (/api/orgs/[orgId]/members)", () =>
       }
     });
 
-    it("prevents maintainer from escalating someone to owner (Escalation Defense)", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
-
-      // Role check: caller is maintainer
-      const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(
-        () =>
-          ({
-            from: () => ({
-              where: () => ({
-                limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
-              }),
-            }),
-          }) as unknown as MockDbChain
-      );
-
-      try {
-        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/members`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ identifier: "octocat", role: "owner" }),
+    it.each([
+      { actor: "maintainer", payload: { githubUsername: "new-owner", role: "owner" } },
+      { actor: "owner", payload: { identifier: "unknown-user" } },
+      { actor: "owner", payload: { email: "existing-member@example.com" } },
+      { actor: "owner", payload: { github_username: "existing-user" } },
+    ])(
+      "retires direct membership creation for $actor with $payload",
+      async ({ actor, payload }) => {
+        const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
+          user: mockAuthUser,
+          session: mockAuthSession,
         });
-
-        const res = await addMemberPost(req, { params: Promise.resolve({ orgId: testOrgId }) });
-        expect(res.status).toBe(403);
-        const data = await res.json();
-        expect(data.error).toContain("Maintainers cannot assign the owner role");
-      } finally {
-        getSessionSpy.mockRestore();
-        selectSpy.mockRestore();
-      }
-    });
-
-    it("returns 404 when target user has never signed in (not found in users table)", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
-
-      let callCount = 0;
-      const selectSpy = spyOn(dbMock, "select").mockImplementation(
-        () =>
-          ({
-            from: () => ({
-              where: () => ({
-                limit: async () => {
-                  callCount++;
-                  if (callCount === 1) {
-                    // 1. RBAC check for caller -> owner
-                    return [{ orgId: testOrgId, role: "owner" }];
-                  }
-                  // 2. User lookup for target -> not found
-                  return [];
-                },
+        const selectSpy = spyOn(dbMock, "select").mockImplementation(
+          () =>
+            ({
+              from: () => ({
+                where: () => ({
+                  limit: async () => [{ orgId: testOrgId, role: actor }],
+                }),
               }),
-            }),
-          }) as unknown as MockDbChain
-      );
+            }) as unknown as MockDbChain
+        );
 
-      try {
-        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/members`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ identifier: "non_existent_user", role: "contributor" }),
-        });
-
-        const res = await addMemberPost(req, { params: Promise.resolve({ orgId: testOrgId }) });
-        expect(res.status).toBe(404);
-        const data = await res.json();
-        expect(data.error).toContain("User not found");
-      } finally {
-        getSessionSpy.mockRestore();
-        selectSpy.mockRestore();
+        try {
+          const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/members`, {
+            method: "POST",
+            body: JSON.stringify(payload),
+          });
+          const res = await addMemberPost(req, { params: { orgId: testOrgId } });
+          expect(res.status).toBe(410);
+          expect(await res.json()).toEqual({ error: expect.stringContaining("/invites") });
+          expect(selectSpy).toHaveBeenCalledTimes(1);
+          expect(defaultInsertSpy).not.toHaveBeenCalled();
+        } finally {
+          getSessionSpy.mockRestore();
+          selectSpy.mockRestore();
+        }
       }
-    });
-
-    it("returns 409 Conflict if target user is already a member of the org", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
-
-      const mockTargetUser = {
-        id: testUser2Id,
-        githubUsername: "octocat_target",
-        email: "target@devorbit.com",
-        avatarUrl: null,
-      };
-
-      let callCount = 0;
-      const selectSpy = spyOn(dbMock, "select").mockImplementation(
-        () =>
-          ({
-            from: () => ({
-              where: () => ({
-                limit: async () => {
-                  callCount++;
-                  if (callCount === 1) return [{ orgId: testOrgId, role: "owner" }]; // RBAC check
-                  if (callCount === 2) return [mockTargetUser]; // User lookup
-                  return [{ id: "mem_existing_123" }]; // Existing membership check -> found!
-                },
-              }),
-            }),
-          }) as unknown as MockDbChain
-      );
-
-      try {
-        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/members`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ identifier: "octocat_target", role: "contributor" }),
-        });
-
-        const res = await addMemberPost(req, { params: Promise.resolve({ orgId: testOrgId }) });
-        expect(res.status).toBe(409);
-        const data = await res.json();
-        expect(data.error).toContain("already a member");
-      } finally {
-        getSessionSpy.mockRestore();
-        selectSpy.mockRestore();
-      }
-    });
-
-    it("successfully adds new member and returns 201 Created", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
-
-      const mockTargetUser = {
-        id: testUser2Id,
-        githubUsername: "octocat_target",
-        email: "target@devorbit.com",
-        avatarUrl: "https://github.com/target.png",
-      };
-
-      let selectCount = 0;
-      const selectSpy = spyOn(dbMock, "select").mockImplementation(
-        () =>
-          ({
-            from: () => ({
-              where: () => ({
-                limit: async () => {
-                  selectCount++;
-                  if (selectCount === 1) return [{ orgId: testOrgId, role: "owner" }]; // RBAC
-                  if (selectCount === 2) return [mockTargetUser]; // User lookup
-                  return []; // Existing membership -> none
-                },
-              }),
-            }),
-          }) as unknown as MockDbChain
-      );
-
-      const mockNewMembership = {
-        id: "mem_new_456",
-        orgId: testOrgId,
-        userId: testUser2Id,
-        role: "contributor",
-        createdAt: new Date(),
-      };
-
-      let memberInserted = false;
-      const insertSpy = spyOn(dbMock, "insert").mockImplementation(
-        () =>
-          ({
-            values: () => {
-              if (!memberInserted) {
-                memberInserted = true;
-                return {
-                  returning: async () => [mockNewMembership],
-                };
-              }
-              return {
-                returning: async () => [{ id: "mock_audit_id" }],
-              };
-            },
-          }) as unknown as MockDbChain
-      );
-
-      try {
-        const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/members`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ identifier: "octocat_target", role: "contributor" }),
-        });
-
-        const res = await addMemberPost(req, { params: Promise.resolve({ orgId: testOrgId }) });
-        expect(res.status).toBe(201);
-        const data = await res.json();
-        expect(data.id).toBe("mem_new_456");
-        expect(data.userId).toBe(testUser2Id);
-        expect(data.role).toBe("contributor");
-        expect(data.user.githubUsername).toBe("octocat_target");
-      } finally {
-        getSessionSpy.mockRestore();
-        selectSpy.mockRestore();
-        insertSpy.mockRestore();
-      }
-    });
+    );
   });
 
   describe("GET /api/orgs/[orgId]/members", () => {
@@ -567,6 +405,28 @@ describe("Task 2: Org Members List & Add API (/api/orgs/[orgId]/members)", () =>
 });
 
 describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[userId])", () => {
+  let transactionSpy: ReturnType<typeof spyOn>;
+
+  beforeEach(() => {
+    transactionSpy = spyOn(dbMock, "transaction").mockImplementation(async (run) =>
+      run({
+        ...dbMock,
+        update: (table) => dbMock.update(table),
+        delete: (table) => dbMock.delete(table),
+        select: (fields) => {
+          if ((fields as { id?: unknown } | undefined)?.id === orgs.id) {
+            return {
+              from: () => ({ where: () => ({ for: async () => [{ id: testOrgId }] }) }),
+            } as unknown as MockDbChain;
+          }
+          return dbMock.select(fields);
+        },
+      })
+    );
+  });
+
+  afterEach(() => transactionSpy.mockRestore());
+
   describe("PATCH /api/orgs/[orgId]/members/[userId]", () => {
     it("rejects contributors with 403 Forbidden on update role endpoint", async () => {
       const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
@@ -615,7 +475,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
       let selectCount = 0;
       const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           // RBAC check: maintainer
           return {
             from: () => ({
@@ -666,7 +526,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
       let selectCount = 0;
       const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           // RBAC check: maintainer
           return {
             from: () => ({
@@ -717,7 +577,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
       let selectCount = 0;
       const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           // RBAC check: maintainer
           return {
             from: () => ({
@@ -788,7 +648,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
       let selectCount = 0;
       const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           // RBAC check: owner
           return {
             from: () => ({
@@ -798,7 +658,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
             }),
           } as unknown as MockDbChain;
         }
-        if (selectCount === 2) {
+        if (selectCount === 3) {
           // Target member lookup: current role is owner
           return {
             from: () => ({
@@ -811,7 +671,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
         // Owner count query: only 1 owner exists
         return {
           from: () => ({
-            where: async () => [{ id: "mem_owner" }],
+            where: () => ({ limit: async () => [{ id: "mem_owner" }] }),
           }),
         } as unknown as MockDbChain;
       });
@@ -847,7 +707,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
       let selectCount = 0;
       const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           // RBAC check: owner
           return {
             from: () => ({
@@ -857,7 +717,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
             }),
           } as unknown as MockDbChain;
         }
-        if (selectCount === 2) {
+        if (selectCount === 3) {
           // Target member lookup
           return {
             from: () => ({
@@ -870,7 +730,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
         // Owner count query: 2 owners exist
         return {
           from: () => ({
-            where: async () => [{ id: "mem_owner_1" }, { id: "mem_owner_2" }],
+            where: () => ({ limit: async () => [{ id: "mem_owner_1" }, { id: "mem_owner_2" }] }),
           }),
         } as unknown as MockDbChain;
       });
@@ -928,7 +788,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
       let selectCount = 0;
       const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           // RBAC check: caller is maintainer
           return {
             from: () => ({
@@ -977,7 +837,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
       let selectCount = 0;
       const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           // RBAC check: caller is owner
           return {
             from: () => ({
@@ -987,7 +847,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
             }),
           } as unknown as MockDbChain;
         }
-        if (selectCount === 2) {
+        if (selectCount === 3) {
           // Target lookup: target is owner
           return {
             from: () => ({
@@ -1000,7 +860,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
         // Owner count: 1
         return {
           from: () => ({
-            where: async () => [{ id: "mem_self_owner" }],
+            where: () => ({ limit: async () => [{ id: "mem_self_owner" }] }),
           }),
         } as unknown as MockDbChain;
       });
@@ -1034,7 +894,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
       let selectCount = 0;
       const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           // RBAC check: caller is owner
           return {
             from: () => ({
@@ -1044,7 +904,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
             }),
           } as unknown as MockDbChain;
         }
-        if (selectCount === 2) {
+        if (selectCount === 3) {
           // Target lookup: target is owner
           return {
             from: () => ({
@@ -1057,7 +917,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
         // Owner count: 2 owners exist
         return {
           from: () => ({
-            where: async () => [{ id: "mem_owner_1" }, { id: "mem_owner_2" }],
+            where: () => ({ limit: async () => [{ id: "mem_owner_1" }, { id: "mem_owner_2" }] }),
           }),
         } as unknown as MockDbChain;
       });
@@ -1100,7 +960,7 @@ describe("Task 3: Update Role & Remove Member API (/api/orgs/[orgId]/members/[us
       let selectCount = 0;
       const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           // RBAC: caller is maintainer
           return {
             from: () => ({

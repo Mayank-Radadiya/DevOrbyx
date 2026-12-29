@@ -1,6 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
+import AuditStreamingError from "../src/app/dashboard/[slug]/settings/audit-streaming/error";
+import {
+  AUDIT_STREAMING_COLUMNS,
+  AuditSettingsTableSkeleton,
+} from "../src/components/audit/settings-table";
 import { Dialog } from "../src/components/ui/dialog";
 import { EnterprisePaywallCard } from "../src/app/dashboard/[slug]/settings/audit-streaming/page";
 import {
@@ -63,6 +68,7 @@ describe("Task 118: Audit Log Streaming UI Suite", () => {
         })
       );
 
+      expect(html).toContain('data-slot="empty-state"');
       expect(html).toContain("No SIEM Destinations Configured");
       expect(html).toContain("Forward organization security audit logs in real-time");
       expect(html).toContain("Configure First Destination");
@@ -92,6 +98,10 @@ describe("Task 118: Audit Log Streaming UI Suite", () => {
       // Active / Paused status badges
       expect(html).toContain("Active");
       expect(html).toContain("Paused");
+      expect(html).toContain("bg-surface text-success");
+      expect(html).toContain("bg-surface text-warning");
+      expect(html).toContain('aria-label="SIEM streaming destinations table scroll area"');
+      expect(html).toContain('tabindex="0"');
 
       // Row actions
       expect(html).toContain("Pause");
@@ -128,6 +138,15 @@ describe("Task 118: Audit Log Streaming UI Suite", () => {
       expect(html).toContain("Ingest Endpoint URL");
       expect(html).toContain("Encrypted at rest with AES-256-GCM");
       expect(html).toContain("Save Destination");
+      for (const id of [
+        "destination-provider-select",
+        "destination-url-input",
+        "destination-token-input",
+      ]) {
+        expect(html).toContain(`for="${id}"`);
+      }
+      expect(html).toContain('type="password"');
+      expect(html).toContain('aria-describedby="destination-token-description"');
     });
 
     it("renders validation error message when present", () => {
@@ -151,6 +170,7 @@ describe("Task 118: Audit Log Streaming UI Suite", () => {
       );
 
       expect(html).toContain("Invalid endpoint URL format");
+      expect(html).toContain('role="alert"');
     });
   });
 
@@ -171,8 +191,26 @@ describe("Task 118: Audit Log Streaming UI Suite", () => {
 
       expect(html).toContain("Remove SIEM Destination");
       expect(html).toContain(sampleDestinations[0].endpointUrl);
-      expect(html).toContain("DevOrbit will immediately cease forwarding audit logs");
+      expect(html).toContain("DevOrbyx will immediately cease forwarding audit logs");
       expect(html).toContain("Remove Endpoint");
     });
   });
+});
+
+it("renders a labeled destination skeleton and a route-level error", () => {
+  const loading = renderToString(
+    React.createElement(AuditSettingsTableSkeleton, {
+      columns: AUDIT_STREAMING_COLUMNS,
+      label: "Loading SIEM destinations…",
+      withToolbar: true,
+    })
+  );
+  expect(loading).toContain('aria-busy="true"');
+  expect(loading).toContain('role="status"');
+  expect(loading).toContain("motion-reduce:animate-none");
+
+  const error = renderToString(React.createElement(AuditStreamingError, { retry: () => {} }));
+  expect(error).toContain('role="alert"');
+  expect(error.match(/<h1[ >]/g)).toHaveLength(1);
+  expect(error).not.toMatch(/<main[ >]/);
 });

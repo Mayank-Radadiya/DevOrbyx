@@ -53,11 +53,15 @@ export async function POST(req: NextRequest): Promise<Response> {
   }
 
   // team_id → org_id is the single trust bridge for tenant isolation.
-  const [installation] = await db
-    .select({ orgId: slackInstallations.orgId })
+  const installations = await db
+    .select({
+      orgId: slackInstallations.orgId,
+      botTokenEncrypted: slackInstallations.botTokenEncrypted,
+    })
     .from(slackInstallations)
     .where(eq(slackInstallations.teamId, teamId))
-    .limit(1);
+    .limit(2);
+  const installation = installations.length === 1 ? installations[0] : undefined;
 
   if (!installation) {
     return NextResponse.json({
@@ -76,6 +80,7 @@ export async function POST(req: NextRequest): Promise<Response> {
 
   const response = await routeSlackCommand({
     orgId: installation.orgId,
+    botTokenEncrypted: installation.botTokenEncrypted,
     teamId,
     command,
     text,

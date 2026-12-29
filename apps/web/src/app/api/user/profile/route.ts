@@ -16,6 +16,7 @@ export const GET = withAuth(async (_req: NextRequest, { user }) => {
       .select({
         id: users.id,
         githubUsername: users.githubUsername,
+        displayName: users.displayName,
         email: users.email,
         avatarUrl: users.avatarUrl,
         emailVerified: users.emailVerified,
@@ -43,7 +44,7 @@ export const GET = withAuth(async (_req: NextRequest, { user }) => {
       {
         user: {
           id: dbUser.id,
-          name: dbUser.githubUsername,
+          name: dbUser.displayName ?? dbUser.githubUsername,
           githubUsername: dbUser.githubUsername,
           email: dbUser.email,
           avatarUrl: dbUser.avatarUrl,
@@ -54,11 +55,8 @@ export const GET = withAuth(async (_req: NextRequest, { user }) => {
       { status: 200 }
     );
   } catch (error) {
-    const errMessage = error instanceof Error ? error.message : "Internal error";
-    return NextResponse.json(
-      { error: "Failed to fetch user profile", details: errMessage },
-      { status: 500 }
-    );
+    console.error("[Profile API] Failed to fetch user profile:", error);
+    return NextResponse.json({ error: "Failed to fetch user profile" }, { status: 500 });
   }
 });
 
@@ -96,13 +94,13 @@ export const PATCH = withAuth(async (req: NextRequest, { user }) => {
     const [updatedUser] = await db
       .update(users)
       .set({
-        githubUsername: name,
+        displayName: name,
         updatedAt: new Date(),
       })
       .where(eq(users.id, user.id))
       .returning({
         id: users.id,
-        githubUsername: users.githubUsername,
+        displayName: users.displayName,
         email: users.email,
         avatarUrl: users.avatarUrl,
       });
@@ -113,7 +111,7 @@ export const PATCH = withAuth(async (req: NextRequest, { user }) => {
         message: "Profile updated successfully",
         user: {
           id: updatedUser?.id || user.id,
-          name: updatedUser?.githubUsername || name,
+          name: updatedUser?.displayName ?? name,
           email: updatedUser?.email || user.email,
           avatarUrl: updatedUser?.avatarUrl || user.image,
         },
@@ -121,10 +119,7 @@ export const PATCH = withAuth(async (req: NextRequest, { user }) => {
       { status: 200 }
     );
   } catch (error) {
-    const errMessage = error instanceof Error ? error.message : "Internal error";
-    return NextResponse.json(
-      { error: "Failed to update profile", details: errMessage },
-      { status: 500 }
-    );
+    console.error("[Profile API] Failed to update profile:", error);
+    return NextResponse.json({ error: "Failed to update profile" }, { status: 500 });
   }
 });

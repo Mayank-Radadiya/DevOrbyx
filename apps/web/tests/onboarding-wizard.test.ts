@@ -1,3 +1,4 @@
+import * as authority from "../src/lib/github/installation-authority";
 import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { GET as githubSetupGet } from "../src/app/api/github/setup/route";
@@ -7,6 +8,8 @@ import { db } from "../src/db";
 import * as syncModule from "../src/lib/github/sync";
 import { createOrgSchema, slugify } from "../src/lib/validations/org";
 import { PLANS } from "../src/lib/billing/plans";
+import { mockUnclaimedInstallationTransaction } from "./helpers/github-database";
+import { mockGitHubStateStore } from "./helpers/github-state";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -58,9 +61,14 @@ describe("Task 170: Self-Serve Onboarding Wizard", () => {
     let selectSpy: ReturnType<typeof spyOn>;
     let updateSpy: ReturnType<typeof spyOn>;
     let syncSpy: ReturnType<typeof spyOn>;
+    let authoritySpy: ReturnType<typeof spyOn<typeof authority, "canManageGitHubInstallation">>;
     let getSessionSpy: ReturnType<typeof spyOn>;
+    let transaction: ReturnType<typeof mockUnclaimedInstallationTransaction>;
+    let stateStore: ReturnType<typeof mockGitHubStateStore>;
 
     beforeEach(() => {
+      stateStore = mockGitHubStateStore();
+      authoritySpy = spyOn(authority, "canManageGitHubInstallation").mockResolvedValue(true);
       getSessionSpy = spyOn(authApi, "getSession").mockResolvedValue({
         user: { id: testUserId, email: "owner@wizard.co" },
         session: { id: "sess_wizard_1" },
@@ -78,13 +86,14 @@ describe("Task 170: Self-Serve Onboarding Wizard", () => {
         return chain;
       }) as any);
 
-      updateSpy = spyOn(db, "update").mockImplementation((() => {
-        const chain: any = {
-          set: () => chain,
-          where: async () => [{ id: testOrgId, githubInstallationId: testInstallationId }],
-        };
-        return chain;
-      }) as any);
+      updateSpy = spyOn(db, "update").mockImplementation((() => ({
+        set: () => ({
+          where: () => ({
+            returning: async () => [{ id: testOrgId }],
+          }),
+        }),
+      })) as unknown as typeof db.update);
+      transaction = mockUnclaimedInstallationTransaction();
 
       syncSpy = spyOn(syncModule, "syncRepositories").mockResolvedValue({
         success: true,
@@ -94,37 +103,55 @@ describe("Task 170: Self-Serve Onboarding Wizard", () => {
     });
 
     afterEach(() => {
+      stateStore.mockRestore();
+      authoritySpy.mockRestore();
+      transaction.mockRestore();
       getSessionSpy?.mockRestore();
       selectSpy?.mockRestore();
       updateSpy?.mockRestore();
       syncSpy?.mockRestore();
     });
 
-    it("redirects to /onboarding?step=3&orgId= and clears the flow cookie when install came from the wizard", async () => {
+    it("returns to onboarding step 3 when signed state has the onboarding action", async () => {
+      const state = await stateStore.state(testUserId, testOrgId, { action: "onboarding" });
       const req = new NextRequest(
-        `http://localhost:3000/api/github/setup?installation_id=${testInstallationId}&setup_action=install`,
+        `http://localhost:3000/api/github/setup?installation_id=${testInstallationId}&state=${state}`
+      );
+      const res = await githubSetupGet(req);
+
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toBe(
+        `http://localhost:3000/onboarding?step=3&orgId=${testOrgId}`
+      );
+    });
+
+    it("returns to GitHub settings when signed state has the link action", async () => {
+      const state = await stateStore.state(testUserId, testOrgId, { action: "link" });
+      const req = new NextRequest(
+        `http://localhost:3000/api/github/setup?installation_id=${testInstallationId}&state=${state}`
+      );
+      const res = await githubSetupGet(req);
+
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toBe(
+        `http://localhost:3000/dashboard/${testOrgSlug}/settings/github?sync=success`
+      );
+    });
+
+    it.each([
+      ["missing state", "", 400],
+      ["a raw org ID as state", `&state=${testOrgId}`, 403],
+    ])("rejects the legacy flow cookie with %s", async (_scenario, query, status) => {
+      const req = new NextRequest(
+        `http://localhost:3000/api/github/setup?installation_id=${testInstallationId}&setup_action=install${query}`,
         { headers: { cookie: "devorbit_onboarding_flow=1" } }
       );
       const res = await githubSetupGet(req);
 
-      expect([301, 302, 307, 308]).toContain(res.status);
-      const location = res.headers.get("location") ?? "";
-      expect(location).toContain("/onboarding?step=3");
-      expect(location).toContain(`orgId=${testOrgId}`);
-
-      const cleared = res.headers.get("set-cookie") ?? "";
-      expect(cleared).toContain("devorbit_onboarding_flow=");
-    });
-
-    it("keeps the legacy settings redirect when the flow cookie is absent", async () => {
-      const req = new NextRequest(
-        `http://localhost:3000/api/github/setup?installation_id=${testInstallationId}&setup_action=install`
-      );
-      const res = await githubSetupGet(req);
-
-      const location = res.headers.get("location") ?? "";
-      expect(location).toContain(`/dashboard/${testOrgSlug}/settings/github?sync=success`);
-      expect(location).not.toContain("/onboarding");
+      expect(res.status).toBe(status);
+      expect(res.headers.get("location")).toBeNull();
+      expect(transaction).not.toHaveBeenCalled();
+      expect(syncSpy).not.toHaveBeenCalled();
     });
   });
 

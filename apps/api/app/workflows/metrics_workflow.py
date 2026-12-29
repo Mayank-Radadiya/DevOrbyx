@@ -28,6 +28,7 @@ with workflow.unsafe.imports_passed_through():
         upsert_repo_metrics_activity,
     )
     from app.core.config import settings
+    from app.core.schedule_config import schedule_cron
 
 logger = logging.getLogger("devorbyx.workflows.metrics")
 
@@ -74,7 +75,9 @@ def _daily_metrics_schedule(task_queue: str) -> Schedule:
             id=f"{DAILY_METRICS_SCHEDULE_ID}-workflow",
             task_queue=task_queue,
         ),
-        spec=ScheduleSpec(cron_expressions=[_DAILY_METRICS_CRON]),
+        spec=ScheduleSpec(
+            cron_expressions=[schedule_cron("TEMPORAL_METRICS_CRON", _DAILY_METRICS_CRON)]
+        ),
     )
 
 

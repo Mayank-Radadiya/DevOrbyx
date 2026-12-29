@@ -28,7 +28,16 @@ const VALID_FEEDBACK = {
 function buildThenableChain(rowsQueue: unknown[][]) {
   let rows: unknown[] | null = null;
   const hybrid: Record<string, any> = {};
-  for (const m of ["from", "where", "orderBy", "limit", "offset", "values", "returning"]) {
+  for (const m of [
+    "from",
+    "innerJoin",
+    "where",
+    "orderBy",
+    "limit",
+    "offset",
+    "values",
+    "returning",
+  ]) {
     hybrid[m] = () => hybrid;
   }
   hybrid.then = (onFulfilled?: (v: unknown[]) => unknown, onRejected?: (e: unknown) => unknown) => {
@@ -142,6 +151,24 @@ describe("Task 124: In-App User Feedback & Bug Reporting API (POST /api/feedback
     // Message exceeding 1000 chars
     const res3 = await POST(createRequest({ type: "bug", message: "x".repeat(1001) }), {} as never);
     expect(res3.status).toBe(400);
+  });
+
+  it.each([
+    { org_id: "12345678-1111-4111-8111-111111111111", page_url: null },
+    { page_url: "/dashboard/another-org" },
+  ])("omits unauthorized organization context from feedback", async (context) => {
+    activeSpies.push(spyOn(authApi, "getSession").mockResolvedValue(mockSession));
+    stubDb([]);
+    const send = spyOn(feedbackWebhook, "sendFeedbackWebhookNotification").mockResolvedValue(
+      undefined
+    );
+    activeSpies.push(send);
+
+    const res = await POST(createRequest({ ...VALID_FEEDBACK, ...context }));
+
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ feedback: { orgId: null } });
+    expect(send.mock.calls[0]?.[0].orgSlug).toBeUndefined();
   });
 
   it("successfully inserts feedback into user_feedback table and returns 201", async () => {

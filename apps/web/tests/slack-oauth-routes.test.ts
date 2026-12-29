@@ -1,4 +1,4 @@
-import { describe, expect, it, spyOn, afterEach } from "bun:test";
+import { describe, expect, it, spyOn, beforeEach, afterEach } from "bun:test";
 import { NextRequest } from "next/server";
 import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
@@ -54,15 +54,26 @@ function mockMembership(role: string) {
   );
 }
 
+let previousStateSecret: string | undefined;
+
+beforeEach(() => {
+  previousStateSecret = process.env.SLACK_STATE_SECRET;
+  process.env.SLACK_STATE_SECRET = "local-test-state-secret-at-least-32-characters";
+});
+
 afterEach(() => {
   delete process.env.SLACK_CLIENT_ID;
+  if (previousStateSecret === undefined) delete process.env.SLACK_STATE_SECRET;
+  else process.env.SLACK_STATE_SECRET = previousStateSecret;
 });
 
 describe("Task 164: Slack OAuth routes", () => {
   describe("GET /api/slack/oauth/callback — state verification", () => {
     it("rejects a tampered state with 400 before any Slack/DB call", async () => {
       const valid = await signSlackState({ orgId: testOrgId, userId: testUserId });
-      const tampered = valid.slice(0, -1) + (valid.endsWith("a") ? "b" : "a");
+      const [header, payload, signature] = valid.split(".");
+      const alteredSignature = (signature.startsWith("a") ? "b" : "a") + signature.slice(1);
+      const tampered = `${header}.${payload}.${alteredSignature}`;
       const fetchSpy = spyOn(globalThis, "fetch");
 
       try {
@@ -76,6 +87,33 @@ describe("Task 164: Slack OAuth routes", () => {
         expect(fetchSpy).not.toHaveBeenCalled();
       } finally {
         fetchSpy.mockRestore();
+      }
+    });
+
+    it("refuses to issue state when signing credentials are unavailable", async () => {
+      const previousEncryptionKey = process.env.ENCRYPTION_KEY;
+      delete process.env.SLACK_STATE_SECRET;
+      delete process.env.ENCRYPTION_KEY;
+      try {
+        await expect(signSlackState({ orgId: testOrgId, userId: testUserId })).rejects.toThrow();
+      } finally {
+        if (previousEncryptionKey !== undefined) process.env.ENCRYPTION_KEY = previousEncryptionKey;
+      }
+    });
+
+    it("refuses valid state after the owner's access is removed", async () => {
+      const state = await signSlackState({ orgId: testOrgId, userId: testUserId });
+      const select = mockMembership("viewer");
+      const fetchStub = spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: false }));
+      try {
+        const res = await callbackGet(
+          new NextRequest(`http://localhost/api/slack/oauth/callback?code=local&state=${state}`)
+        );
+        expect(res.status).toBe(403);
+        expect(fetchStub).not.toHaveBeenCalled();
+      } finally {
+        select.mockRestore();
+        fetchStub.mockRestore();
       }
     });
 

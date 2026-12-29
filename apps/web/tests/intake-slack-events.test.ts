@@ -16,6 +16,7 @@ const trackedSpyOn: typeof spyOn = ((obj: any, key: string) => {
 
 describe("Task 179: Slack Events Webhook (/api/webhooks/slack/events)", () => {
   const TEST_SIGNING_SECRET = "test_slack_signing_secret_0123456789abcdef";
+  const TEST_ENCRYPTION_KEY = "slack-events-test-encryption-key";
   const mockOrgId = "11111111-2222-3333-4444-555555555555";
   const mockUserId = "66666666-7777-8888-9999-000000000000";
   const mockRepoId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
@@ -35,7 +36,7 @@ describe("Task 179: Slack Events Webhook (/api/webhooks/slack/events)", () => {
     orgId: mockOrgId,
     teamId: mockTeamId,
     botUserId: mockBotUserId,
-    botTokenEncrypted: encrypt("xoxb-mock-bot-token"),
+    botTokenEncrypted: encrypt("xoxb-mock-bot-token", TEST_ENCRYPTION_KEY),
     defaultChannelId: mockDesignatedChannel,
   };
 
@@ -50,6 +51,9 @@ describe("Task 179: Slack Events Webhook (/api/webhooks/slack/events)", () => {
   let userFound: boolean = true;
   let userRole: string = "maintainer";
   let originalSigningSecret: string | undefined;
+  let originalEncryptionKey: string | undefined;
+  let originalLiteLLMProxyUrl: string | undefined;
+  let originalLiteLLMMasterKey: string | undefined;
   let originalFetch: typeof global.fetch;
 
   function signSlackPayload(
@@ -91,8 +95,12 @@ describe("Task 179: Slack Events Webhook (/api/webhooks/slack/events)", () => {
 
     originalSigningSecret = process.env.SLACK_SIGNING_SECRET;
     process.env.SLACK_SIGNING_SECRET = TEST_SIGNING_SECRET;
+    originalEncryptionKey = process.env.ENCRYPTION_KEY;
+    process.env.ENCRYPTION_KEY = TEST_ENCRYPTION_KEY;
 
     originalFetch = global.fetch;
+    originalLiteLLMProxyUrl = process.env.LITELLM_PROXY_URL;
+    originalLiteLLMMasterKey = process.env.LITELLM_MASTER_KEY;
     process.env.LITELLM_PROXY_URL = "http://localhost:4000";
     process.env.LITELLM_MASTER_KEY = "test_key";
 
@@ -149,6 +157,12 @@ describe("Task 179: Slack Events Webhook (/api/webhooks/slack/events)", () => {
     spies.length = 0;
     if (originalSigningSecret === undefined) delete process.env.SLACK_SIGNING_SECRET;
     else process.env.SLACK_SIGNING_SECRET = originalSigningSecret;
+    if (originalEncryptionKey === undefined) delete process.env.ENCRYPTION_KEY;
+    else process.env.ENCRYPTION_KEY = originalEncryptionKey;
+    if (originalLiteLLMProxyUrl === undefined) delete process.env.LITELLM_PROXY_URL;
+    else process.env.LITELLM_PROXY_URL = originalLiteLLMProxyUrl;
+    if (originalLiteLLMMasterKey === undefined) delete process.env.LITELLM_MASTER_KEY;
+    else process.env.LITELLM_MASTER_KEY = originalLiteLLMMasterKey;
     global.fetch = originalFetch;
   });
 
@@ -164,7 +178,7 @@ describe("Task 179: Slack Events Webhook (/api/webhooks/slack/events)", () => {
 
     expect(res.status).toBe(200);
     const data = await res.json();
-    expect(data.challenge).toBe("3eZbrAqImPVSmqlOKJwEDnjZL7bvMbx5gwCwuUqXDi6VD3ur4Az3");
+    expect(data).toEqual({ challenge: "3eZbrAqImPVSmqlOKJwEDnjZL7bvMbx5gwCwuUqXDi6VD3ur4Az3" });
     expect(insertedRecords.length).toBe(0);
   });
 
@@ -382,8 +396,29 @@ describe("Task 179: Slack Events Webhook (/api/webhooks/slack/events)", () => {
     expect(res.status).toBe(200);
     const data = await res.json();
     expect(data.ignored).toBe(true);
-    expect(data.reason).toBe("unmapped_sender");
+    expect(data.reason).toBe("insufficient_permissions");
     expect(insertedRecords.length).toBe(0);
+  });
+
+  it("requires the sender identity lookup even when an event includes profile metadata", async () => {
+    const fetchStub = trackedSpyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ ok: false })
+    );
+    const response = await handleSlackEvents(
+      createSignedRequest("http://localhost/api/webhooks/slack/events", {
+        type: "event_callback",
+        team_id: mockTeamId,
+        event: {
+          type: "app_mention",
+          user: "U_UNMAPPED",
+          user_profile: { email: knownUser.email },
+          text: "Intake test",
+        },
+      })
+    );
+    expect(response.status).toBe(200);
+    expect(fetchStub).toHaveBeenCalledTimes(1);
+    expect(insertedRecords).toHaveLength(0);
   });
 
   it("Route Alias: /api/slack/events functions identically", async () => {

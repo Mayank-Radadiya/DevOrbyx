@@ -4,7 +4,7 @@ import { TooManyRequestsView } from "@/components/rate-limit/too-many-requests-v
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Too Many Requests (429) — DevOrbit",
+  title: "Too Many Requests (429) — DevOrbyx",
 };
 
 interface TooManyRequestsPageProps {

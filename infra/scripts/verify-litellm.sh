@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
+set +x
 set -e
 
+# shellcheck source=infra/scripts/secret-script-inputs.sh
+source "$(dirname -- "${BASH_SOURCE[0]}")/secret-script-inputs.sh"
+
 LITELLM_PROXY_URL="${LITELLM_PROXY_URL:-http://127.0.0.1:4000}"
-LITELLM_MASTER_KEY="${LITELLM_MASTER_KEY:-}"
 
 load_env() {
   local file="$1"
@@ -25,14 +28,10 @@ load_env "infra/.env"
 load_env ".env.local"
 load_env ".env"
 
-LITELLM_MASTER_KEY="${LITELLM_MASTER_KEY:-sk-litellm-master-key}"
+require_inputs LITELLM_MASTER_KEY
 
 litellm_curl() {
-  if [ -n "$LITELLM_MASTER_KEY" ]; then
-    curl -H "Authorization: Bearer ${LITELLM_MASTER_KEY}" "$@"
-  else
-    curl "$@"
-  fi
+  curl -q -H "Authorization: Bearer ${LITELLM_MASTER_KEY}" "$@"
 }
 
 echo "🔍 Verifying LiteLLM Proxy status at ${LITELLM_PROXY_URL}..."

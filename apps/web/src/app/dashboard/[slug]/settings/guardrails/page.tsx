@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
-import { Shield, Settings, Building2, ChevronRight } from "lucide-react";
 import {
   db,
   orgs,
@@ -14,7 +12,7 @@ import {
 } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import type { GuardrailWithRepo } from "@/lib/validations/guardrail";
-import { Badge } from "@/components/ui/badge";
+import { BillingSettingsFrame } from "@/components/settings/billing-settings-frame";
 import { GuardrailsManagementView } from "@/components/guardrails/guardrails-management-view";
 
 export const dynamic = "force-dynamic";
@@ -25,14 +23,16 @@ interface GuardrailsSettingsPageProps {
   }>;
 }
 
+/** Names the workspace guardrails route. */
 export async function generateMetadata({ params }: GuardrailsSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Custom Guardrails | ${slug} | DevOrbit`,
-    description: `Manage rules, compliance standards, and AI review guardrails for ${slug} on DevOrbit.`,
+    title: `Custom Guardrails | ${slug} | DevOrbyx`,
+    description: `Manage rules, compliance standards, and AI review guardrails for ${slug} on DevOrbyx.`,
   };
 }
 
+/** Shows the workspace guardrails and management controls available to the current role. */
 export default async function GuardrailsSettingsPage({ params }: GuardrailsSettingsPageProps) {
   const { slug } = await params;
   const session = await getServerSession();
@@ -127,58 +127,18 @@ export default async function GuardrailsSettingsPage({ params }: GuardrailsSetti
   }));
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-5xl space-y-6">
-        {/* Breadcrumb & Navigation Header */}
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
-            <Link
-              href={`/dashboard/${org.slug}`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <Link
-              href={`/dashboard/${org.slug}/settings`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Settings className="size-4" />
-              <span>Settings</span>
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <Shield className="size-4 text-primary" />
-              <span>Custom Guardrails</span>
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between pt-1">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2.5">
-                <span>Custom AI Guardrails</span>
-                <Badge variant="secondary" className="font-mono text-xs font-normal">
-                  {org.slug}
-                </Badge>
-              </h1>
-              <p className="text-muted-foreground text-sm max-w-2xl">
-                Configure explicit rules, coding standards, and compliance instructions for the AI
-                Project Brain to enforce during PR reviews and issue triage.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Guardrails Management View */}
-        <GuardrailsManagementView
-          orgId={org.id}
-          orgSlug={org.slug}
-          currentUserRole={currentUserRole}
-          initialGuardrails={initialGuardrails}
-          repos={orgRepos}
-        />
-      </div>
-    </div>
+    <BillingSettingsFrame
+      title="Custom AI Guardrails"
+      description="Set rules and compliance standards for AI pull request reviews and issue triage."
+      breadcrumb={{ org, current: "Custom Guardrails" }}
+    >
+      <GuardrailsManagementView
+        orgId={org.id}
+        orgSlug={org.slug}
+        currentUserRole={currentUserRole}
+        initialGuardrails={initialGuardrails}
+        repos={orgRepos}
+      />
+    </BillingSettingsFrame>
   );
 }

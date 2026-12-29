@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=(".env", ".env.local"),
         env_file_encoding="utf-8",
+        hide_input_in_errors=True,
         extra="ignore",
     )
 
@@ -31,24 +32,25 @@ class Settings(BaseSettings):
     TEMPORAL_ADDRESS: str = "localhost:7233"
     TEMPORAL_NAMESPACE: str = "default"
     TEMPORAL_TASK_QUEUE: str = "devorbyx-ingestion-queue"
-    SANDBOX_PROVIDER: str = "docker"  # 'docker' (= spec's 'local') | 'e2b'
+    SANDBOX_PROVIDER: str | None = None
+    E2B_API_KEY: str | None = Field(default=None, repr=False)
     # Test hook: JSON array of scripted agent actions (see agent_loop._default_llm)
     RUN_AGENT_LLM_STUB: str = ""
     # Test hook: raise AgentBudgetExceededError on first LLM call (Task 91).
     RUN_SIMULATE_BUDGET_EXCEEDED: str = ""
-    SANDBOX_IMAGE: str = "python:3.12"  # must include git for the commit tool
+    SANDBOX_IMAGE: str = "base"  # E2B template name or ID
     SANDBOX_TIMEOUT_SECONDS: int = 1800  # Task 83: sandbox lifetime cap (default 30 min)
 
     # Secrets Management (Vault & Doppler)
     VAULT_ADDR: str = "http://127.0.0.1:8200"
-    VAULT_TOKEN: str = "devorbyx-vault-root-token"
+    VAULT_TOKEN: str = ""
     VAULT_PATH: str = "devorbyx/dev"
 
     # Cryptographic & Auth Secrets
-    AUTH_SECRET: str = "devorbyx_dev_auth_secret_32chars_long_key!!"
-    JWT_SECRET: str = "devorbyx_dev_jwt_secret_32chars_long_key!!"
-    ENCRYPTION_KEY: str = "devorbyx_dev_aes_key_32chars_secure!!"
-    INTERNAL_API_SECRET: str = "devorbyx_dev_internal_api_secret_32chars_long!!"
+    AUTH_SECRET: str = ""
+    JWT_SECRET: str = ""
+    ENCRYPTION_KEY: str = ""
+    INTERNAL_API_SECRET: str = ""
 
     # Repository Ingestion & Storage
     CLONE_BASE_DIR: str = "/tmp/devorbit/clones"
@@ -105,6 +107,13 @@ class Settings(BaseSettings):
     MOCK_LLM_RESPONSES: str | bool | None = None
     NEXT_PUBLIC_BYPASS_AUTH: str | bool | None = None
 
+    def require_internal_api_secret(self) -> str:
+        """Return the configured credential for outgoing internal requests."""
+        secret = self.INTERNAL_API_SECRET.strip()
+        if not secret:
+            raise RuntimeError("INTERNAL_API_SECRET is not configured")
+        return secret
+
     @model_validator(mode="after")
     def validate_production_mode(self) -> "Settings":
         import os
@@ -158,6 +167,10 @@ class Settings(BaseSettings):
 
         if "localhost" in self.TEMPORAL_ADDRESS or "127.0.0.1" in self.TEMPORAL_ADDRESS:
             raise ValueError("TEMPORAL_ADDRESS cannot point to localhost/127.0.0.1 in production")
+
+        for name in ("AUTH_SECRET", "JWT_SECRET", "ENCRYPTION_KEY", "INTERNAL_API_SECRET"):
+            if not getattr(self, name).strip():
+                raise ValueError(f"{name} is not configured")
 
         # 4. Dev Secret Placeholders
         for ph in ["devorbyx_dev", "replace_in_prod", "must_be_set_in_vault"]:

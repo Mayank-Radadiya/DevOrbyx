@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
+import type { Repo } from "../src/db";
 import { RepoStatusBadge } from "../src/components/repos/repo-status-badge";
 import {
   RepoConnectView,
@@ -8,6 +9,26 @@ import {
   AvailableReposTable,
 } from "../src/components/repos/repo-connect-view";
 import { generateMetadata } from "../src/app/dashboard/[slug]/repos/connect/page";
+
+const readyRepo: Repo = {
+  id: "repo-1",
+  orgId: "org-1234-uuid",
+  githubRepoId: "123456",
+  fullName: "acme-corp/project",
+  defaultBranch: "main",
+  isActive: true,
+  isPrivate: false,
+  isSponsored: false,
+  sponsorOrgId: null,
+  aiIssueTriageEnabled: true,
+  aiPrReviewEnabled: true,
+  ingestionStatus: "ready",
+  ingestionError: null,
+  testCommand: null,
+  lintCommand: null,
+  createdAt: new Date(0),
+  updatedAt: new Date(0),
+};
 
 describe("Task 48: Repository Connection & Activation UI Suite", () => {
   describe("RepoStatusBadge Unit Tests", () => {
@@ -41,7 +62,7 @@ describe("Task 48: Repository Connection & Activation UI Suite", () => {
       const metadata = await generateMetadata({
         params: Promise.resolve({ slug: "acme-corp" }),
       });
-      expect(metadata.title).toBe("Connect Repositories | acme-corp | DevOrbit");
+      expect(metadata.title).toBe("Connect Repositories | acme-corp | DevOrbyx");
       expect(metadata.description).toContain("acme-corp");
     });
   });
@@ -79,6 +100,25 @@ describe("Task 48: Repository Connection & Activation UI Suite", () => {
       expect(html).toContain("Live");
       expect(html).toContain("Active");
       expect(html).toContain("Available");
+    });
+
+    it("renders one page heading inside the inherited main and names keyboard controls", () => {
+      const html = renderToString(
+        React.createElement("main", null, React.createElement(RepoConnectView, defaultProps))
+      );
+
+      expect(html.match(/<main[ >]/g)).toHaveLength(1);
+      expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+      expect(html).toContain('aria-current="page"');
+      expect(html).toContain('aria-label="Search active repos"');
+      expect(html).toContain('aria-label="Filter repositories by availability"');
+      expect(html).toContain('aria-pressed="true"');
+      expect(html).toContain('aria-expanded="false"');
+      const disclosureId = html.match(/aria-controls="([^"]+)"/)?.[1];
+      expect(disclosureId).toBeDefined();
+      expect(html).toContain(`id="${disclosureId}" hidden=""`);
+      expect(html).toContain("focus-visible:ring-ring");
+      expect(html).toContain("border-input");
     });
 
     it("renders theme toggle button in navbar", () => {
@@ -121,22 +161,21 @@ describe("Task 48: Repository Connection & Activation UI Suite", () => {
       );
     });
 
-    it("renders custom GitHub App installation URL with state parameter when githubAppSlug is supplied", () => {
+    it("routes GitHub installation through the state endpoint", () => {
       const html = renderToString(
         React.createElement(RepoConnectView, {
           ...defaultProps,
           githubInstallationId: null,
           githubAppSlug: "devorbit-app",
+          currentUserRole: "owner",
         })
       );
 
-      expect(html).toContain(
-        "https://github.com/apps/devorbit-app/installations/new?state=org-1234-uuid"
-      );
+      expect(html).toContain("/api/github/install-state?orgId=org-1234-uuid");
       expect(html).toContain("Connect GitHub");
     });
 
-    it("renders onboarding 3-step checklist and telemetry panel in right column", () => {
+    it("renders onboarding 3-step checklist and telemetry", () => {
       const html = renderToString(React.createElement(RepoConnectView, defaultProps));
 
       expect(html).toContain("Grant GitHub access");
@@ -167,6 +206,7 @@ describe("Task 48: Repository Connection & Activation UI Suite", () => {
       expect(html).toContain("No repositories activated");
       expect(html).toContain("Switch to the Available tab to activate your first repository");
       expect(html).toContain('data-testid="empty-active-repos"');
+      expect(html).toContain('data-slot="empty-state"');
     });
 
     it("renders 'View Available Repositories' button when availableCount > 0", () => {
@@ -181,7 +221,7 @@ describe("Task 48: Repository Connection & Activation UI Suite", () => {
       expect(html).toContain('data-testid="switch-to-available-btn"');
     });
 
-    it("renders loading state spinner when isLoading is true", () => {
+    it("renders a reduced-motion skeleton and announces loading", () => {
       const html = renderToString(
         React.createElement(ActiveReposTable, {
           ...tableProps,
@@ -189,6 +229,24 @@ describe("Task 48: Repository Connection & Activation UI Suite", () => {
         })
       );
       expect(html).toContain("Loading repositories…");
+      expect(html).toContain('role="status"');
+      expect(html).toContain('data-slot="skeleton"');
+      expect(html).toContain("motion-reduce:animate-none");
+    });
+
+    it("renders a named inventory table with an accessible disconnect action", () => {
+      const html = renderToString(
+        React.createElement(ActiveReposTable, { ...tableProps, repos: [readyRepo] })
+      );
+
+      expect(html).toContain('<table aria-label="Active repositories"');
+      expect(html).toContain('scope="col"');
+      expect(html).toContain('data-testid="active-repo-row-repo-1"');
+      expect(html).toContain('href="/dashboard/acme-corp/repos/project"');
+      expect(html).toContain('aria-label="Disconnect acme-corp/project"');
+      expect(html).toContain('data-testid="status-badge-ready"');
+      expect(html).toContain("border-success bg-surface text-success");
+      expect(html).not.toMatch(/(?:text|bg|border)-(?:zinc|emerald|blue|red)-/);
     });
   });
 
@@ -229,6 +287,15 @@ describe("Task 48: Repository Connection & Activation UI Suite", () => {
       expect(html).toContain('data-testid="all-activated-notice"');
     });
 
+    it("announces the available inventory loading state", () => {
+      const html = renderToString(
+        React.createElement(AvailableReposTable, { ...availableProps, isLoading: true })
+      );
+      expect(html).toContain('role="status"');
+      expect(html).toContain("Fetching repositories from GitHub…");
+      expect(html).toContain('data-slot="skeleton"');
+    });
+
     it("renders error banner and retry button when availableError is present", () => {
       const html = renderToString(
         React.createElement(AvailableReposTable, {
@@ -236,6 +303,7 @@ describe("Task 48: Repository Connection & Activation UI Suite", () => {
           availableError: "GitHub API rate limit exceeded",
         })
       );
+      expect(html).toContain('role="alert"');
       expect(html).toContain("GitHub API rate limit exceeded");
       expect(html).toContain("Retry");
     });

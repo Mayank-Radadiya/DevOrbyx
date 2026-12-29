@@ -104,7 +104,10 @@ describe("Task 89: Responsive workspace navigation (sidebar + mobile sheet)", ()
       expect(html).toContain("acme");
 
       // Active route is marked for assistive tech and styling
-      expect(html).toContain('aria-current="page"');
+      expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+      expect(html).toMatch(/<a(?=[^>]*href="\/dashboard\/acme\/repos")[^>]*aria-current="page"/);
+      expect(html).toContain("bg-sidebar-primary text-sidebar-primary-foreground");
+      expect(html).toContain("focus-visible:inset-ring-sidebar-primary-foreground");
     });
   });
 
@@ -123,6 +126,8 @@ describe("Task 89: Responsive workspace navigation (sidebar + mobile sheet)", ()
       expect(html).toContain('data-testid="mobile-nav-brand-link"');
       expect(html).toContain("acme");
       expect(html).toContain('data-testid="notification-bell-button"');
+      expect(html).toContain('aria-label="Open command palette"');
+      expect(html).toContain('aria-haspopup="dialog"');
 
       // Closed sheet must not leak into the DOM
       expect(html).not.toContain('data-testid="mobile-nav-sheet"');
@@ -151,7 +156,7 @@ describe("Task 89: Responsive workspace navigation (sidebar + mobile sheet)", ()
         "utf8"
       );
       expect(source).toContain("<MobileNav orgSlug={slug} orgName={org.name} />");
-      // Desktop Header stays pixel-identical but yields to MobileNav on phones
+      // Desktop header yields to MobileNav on phones.
       expect(source).toContain('className="max-md:hidden"');
       expect(source).toContain("<Sidebar orgSlug={slug} orgName={org.name} orgs={memberOrgs} />");
     });
@@ -162,6 +167,16 @@ describe("Task 89: Responsive workspace navigation (sidebar + mobile sheet)", ()
         "utf8"
       );
       expect(source).toContain("<ScrollArea");
+    });
+
+    it("exposes a focusable skip target inside the root main landmark", () => {
+      const source = fs.readFileSync(
+        path.join(WEB_ROOT, "app", "dashboard", "[slug]", "layout.tsx"),
+        "utf8"
+      );
+      expect(source).toContain('href="#workspace-content"');
+      expect(source).toContain('id="workspace-content" tabIndex={-1}');
+      expect(source).not.toContain("<main");
     });
   });
 });

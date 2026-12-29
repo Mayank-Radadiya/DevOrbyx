@@ -255,6 +255,8 @@ export async function handleInstallationEvent(
           continue;
         }
 
+        const isPrivate = repoItem.private !== false;
+
         await db
           .insert(repos)
           .values({
@@ -263,6 +265,7 @@ export async function handleInstallationEvent(
             fullName,
             defaultBranch,
             isActive: true,
+            isPrivate,
             ingestionStatus: "pending",
             updatedAt: new Date(),
           })
@@ -273,6 +276,7 @@ export async function handleInstallationEvent(
               fullName,
               defaultBranch,
               isActive: true,
+              isPrivate,
               ingestionStatus: "pending",
               updatedAt: new Date(),
             },

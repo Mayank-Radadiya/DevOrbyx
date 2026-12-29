@@ -4,14 +4,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { Users, Settings, Building2, ChevronLeft, MailX } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { db, orgs, orgMemberships, users, orgInvites, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
 import type { MemberWithUser } from "@/lib/validations/org";
 import type { PendingInvite } from "@/lib/validations/invite";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { MembersTable } from "@/components/orgs/members-table";
 import { PendingInvitesList } from "@/components/team/pending-invites-list";
 import { TableSkeleton } from "@/components/settings/table-skeleton";
@@ -27,8 +27,8 @@ interface TeamSettingsPageProps {
 export async function generateMetadata({ params }: TeamSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Team & Members | ${slug} | DevOrbit`,
-    description: `Manage team members, roles, and access permissions for ${slug} on DevOrbit.`,
+    title: `Team & Members | ${slug} | DevOrbyx`,
+    description: `Manage team members, roles, and access permissions for ${slug} on DevOrbyx.`,
   };
 }
 
@@ -88,6 +88,7 @@ export async function TeamMembersSection({
       currentUserId={currentUserId}
       currentUserRole={currentUserRole}
       initialMembers={members}
+      showInvite={false}
     />
   );
 }
@@ -132,6 +133,30 @@ export async function PendingInvitesSection({
   );
 }
 
+function TeamTableLoading({ invites = false }: { invites?: boolean }) {
+  return (
+    <div className="space-y-4" role="status">
+      <span className="sr-only">
+        {invites ? "Loading pending invitations" : "Loading active members"}
+      </span>
+      <Skeleton
+        className={
+          invites
+            ? "ml-auto h-9 w-36 motion-reduce:animate-none"
+            : "h-9 w-full max-w-sm motion-reduce:animate-none"
+        }
+      />
+      <div
+        aria-hidden="true"
+        className="overflow-hidden rounded-[var(--radius-panel)] border border-border motion-reduce:[&_[data-slot=skeleton]]:animate-none"
+      >
+        <TableSkeleton columns={4} rows={3} />
+      </div>
+    </div>
+  );
+}
+
+/** Shows the workspace roster and email invitations under the dashboard shell. */
 export default async function TeamSettingsPage({ params }: TeamSettingsPageProps) {
   const { slug } = await params;
   const session = await getServerSession();
@@ -173,95 +198,61 @@ export default async function TeamSettingsPage({ params }: TeamSettingsPageProps
   const canManageInvites = hasRequiredRole(currentUserRole, "maintainer");
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-5xl space-y-6">
-        {/* Page Header */}
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2.5 text-muted-foreground text-sm">
-            <span className="flex items-center gap-1.5 hover:text-foreground transition-colors">
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </span>
-            <span>/</span>
-            <Link
-              href={`/dashboard/${org.slug}/settings`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Settings className="size-4" />
-              <span>Settings</span>
-            </Link>
-            <span>/</span>
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <Users className="size-4" />
-              <span>Team</span>
-            </span>
-          </div>
+    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
+      <header className="space-y-3 border-b border-border pb-6">
+        <Button
+          variant="outline"
+          size="sm"
+          render={<Link href={`/dashboard/${org.slug}/settings`} />}
+        >
+          <ChevronLeft aria-hidden="true" />
+          Organization settings
+        </Button>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[2rem]">
+          Team settings
+        </h1>
+        <p className="max-w-prose wrap-anywhere text-sm text-muted-foreground">
+          Manage members, roles, and invitations for {org.name}.
+        </p>
+      </header>
 
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                <span>Team & Member Management</span>
-                <Badge variant="secondary" className="font-mono text-xs font-normal">
-                  {org.slug}
-                </Badge>
-              </h1>
-              <p className="text-muted-foreground text-sm">
-                Manage roles, permissions, and active memberships for {org.name}.
-              </p>
-            </div>
-
-            <Link
-              href={`/dashboard/${org.slug}/settings`}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ChevronLeft className="size-3.5" />
-              <span>Back to Organization Settings</span>
-            </Link>
-          </div>
+      <section aria-labelledby="active-members-heading" className="min-w-0 space-y-4">
+        <div className="space-y-1">
+          <h2 id="active-members-heading" className="text-xl font-semibold">
+            Active Members
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            View who has access to this workspace and which role they hold.
+          </p>
         </div>
+        <Suspense fallback={<TeamTableLoading />}>
+          <TeamMembersSection
+            orgId={org.id}
+            orgSlug={org.slug}
+            currentUserId={session.user.id}
+            currentUserRole={currentUserRole}
+          />
+        </Suspense>
+      </section>
 
-        {/* Team Members Card */}
-        <Card className="border-border/80 shadow-sm">
-          <CardHeader className="pb-4">
-            <div className="flex items-center gap-2">
-              <Users className="size-5 text-primary" />
-              <CardTitle className="text-lg font-semibold">Active Members</CardTitle>
-            </div>
-            <CardDescription>
-              Assign roles or remove members. Maintainers and Owners have elevated permissions to
-              manage team access.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Suspense fallback={<TableSkeleton columns={4} />}>
-              <TeamMembersSection
-                orgId={org.id}
-                orgSlug={org.slug}
-                currentUserId={session.user.id}
-                currentUserRole={currentUserRole}
-              />
-            </Suspense>
-          </CardContent>
-        </Card>
-
-        {/* Pending Invitations Card */}
-        {canManageInvites && (
-          <Card className="border-border/80 shadow-sm">
-            <CardHeader className="pb-4">
-              <div className="flex items-center gap-2">
-                <MailX className="size-5 text-primary" />
-                <CardTitle className="text-lg font-semibold">Pending Invitations</CardTitle>
-              </div>
-              <CardDescription>Email invitations that have not been accepted yet.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Suspense fallback={<TableSkeleton columns={4} />}>
-                <PendingInvitesSection orgId={org.id} currentUserRole={currentUserRole} />
-              </Suspense>
-            </CardContent>
-          </Card>
-        )}
-      </div>
+      {canManageInvites && (
+        <section
+          aria-labelledby="pending-invitations-heading"
+          className="min-w-0 space-y-4 border-t border-border pt-6"
+        >
+          <div className="space-y-1">
+            <h2 id="pending-invitations-heading" className="text-xl font-semibold">
+              Pending Invitations
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Review email invitations and their expiration dates.
+            </p>
+          </div>
+          <Suspense fallback={<TeamTableLoading invites />}>
+            <PendingInvitesSection orgId={org.id} currentUserRole={currentUserRole} />
+          </Suspense>
+        </section>
+      )}
     </div>
   );
 }

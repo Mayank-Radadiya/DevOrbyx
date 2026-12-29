@@ -11,6 +11,8 @@ from app.activities.email_activities import (
     send_email_gate_notification_activity,
 )
 
+pytestmark = pytest.mark.usefixtures("internal_service_credential")
+
 
 class MockResponse:
     def __init__(self, status_code=200, json_data=None, text=""):

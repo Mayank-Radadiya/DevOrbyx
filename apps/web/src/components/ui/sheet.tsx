@@ -41,12 +41,12 @@ export function SheetContent({
   return (
     <DialogPrimitive.Portal {...portalProps}>
       <DialogPrimitive.Backdrop
-        className="fixed inset-0 z-50 bg-black/32 backdrop-blur-sm transition-all duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0"
+        className="fixed inset-0 z-50 bg-black/32 backdrop-blur-sm transition-opacity duration-(--duration-dialog) ease-(--ease-enter) data-ending-style:ease-(--ease-exit) data-ending-style:opacity-0 data-starting-style:opacity-0"
         data-slot="sheet-backdrop"
       />
       <DialogPrimitive.Popup
         className={cn(
-          "fixed z-50 flex flex-col gap-2 overflow-y-auto bg-background p-4 shadow-lg outline-none transition-transform duration-200 ease-in-out will-change-transform",
+          "fixed z-50 flex flex-col gap-2 overflow-y-auto bg-background p-4 shadow-floating outline-none transition-transform duration-(--duration-dialog) ease-(--ease-enter) data-ending-style:ease-(--ease-exit) will-change-transform",
           sheetSideClasses[side],
           className
         )}

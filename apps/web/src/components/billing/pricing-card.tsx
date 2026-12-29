@@ -15,6 +15,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { PLANS, type PlanPricing, type PlanTier } from "@/lib/billing/plans";
+import { useHydrated } from "@/lib/hooks/use-hydrated";
 import { cn } from "@/lib/utils";
 
 const BILLING_ERROR_TOAST = {
@@ -30,7 +31,9 @@ interface PricingCardProps {
   isOwner: boolean;
 }
 
+/** Displays a plan and enables checkout for eligible owners once the button is interactive. */
 export function PricingCard({ plan, currentPlan, orgId, isOwner }: PricingCardProps) {
+  const isHydrated = useHydrated();
   const [isLoading, setIsLoading] = useState(false);
   const isCurrentPlan = currentPlan === plan.id;
   const canUpgrade =
@@ -66,23 +69,19 @@ export function PricingCard({ plan, currentPlan, orgId, isOwner }: PricingCardPr
   };
 
   return (
-    <Card
-      className={cn(
-        "flex flex-col",
-        plan.id === "pro" && "border-primary/40 shadow-sm",
-        isCurrentPlan && "border-primary"
-      )}
-    >
+    <Card className={cn("flex min-w-0 flex-col", isCurrentPlan && "border-primary")}>
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>{plan.name}</CardTitle>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle role="heading" aria-level={3}>
+            {plan.name}
+          </CardTitle>
           {isCurrentPlan && <Badge variant="secondary">Current Plan</Badge>}
         </div>
         <CardDescription>{plan.description}</CardDescription>
       </CardHeader>
       <CardContent className="flex-1 space-y-4">
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-3xl font-bold tracking-tight text-foreground">
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-2xl font-semibold tabular-nums tracking-tight text-foreground">
             {plan.id === "enterprise"
               ? "Custom"
               : plan.monthlyPrice === null
@@ -96,18 +95,18 @@ export function PricingCard({ plan, currentPlan, orgId, isOwner }: PricingCardPr
         <ul className="space-y-2.5">
           {plan.features.map((feature) => (
             <li key={feature} className="flex items-start gap-2 text-muted-foreground text-sm">
-              <Check className="size-4 shrink-0 translate-y-0.5 text-primary" />
-              <span>{feature}</span>
+              <Check aria-hidden="true" className="size-4 shrink-0 translate-y-0.5 text-success" />
+              <span className="tabular-nums wrap-anywhere">{feature}</span>
             </li>
           ))}
         </ul>
       </CardContent>
       <CardFooter>
         {canUpgrade ? (
-          <Button onClick={handleUpgrade} disabled={isLoading} className="w-full">
+          <Button onClick={handleUpgrade} disabled={!isHydrated || isLoading} className="w-full">
             {isLoading ? (
               <>
-                <Spinner className="size-4" />
+                <Spinner className="size-4 motion-reduce:animate-none" />
                 Redirecting to Stripe...
               </>
             ) : (
@@ -124,13 +123,14 @@ export function PricingCard({ plan, currentPlan, orgId, isOwner }: PricingCardPr
   );
 }
 
+/** Lays out the subscription tiers for the available workspace width. */
 export function PricingCards({
   currentPlan,
   orgId,
   isOwner,
 }: Pick<PricingCardProps, "currentPlan" | "orgId" | "isOwner">) {
   return (
-    <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-4 lg:grid-cols-3">
       {PLANS.map((plan) => (
         <PricingCard
           key={plan.id}
@@ -144,6 +144,7 @@ export function PricingCards({
   );
 }
 
+/** Opens the billing portal for eligible owners. */
 export function ManageSubscriptionButton({ orgId }: { orgId: string }) {
   const [isLoading, setIsLoading] = useState(false);
 
@@ -176,7 +177,7 @@ export function ManageSubscriptionButton({ orgId }: { orgId: string }) {
     <Button variant="outline" onClick={handleManage} disabled={isLoading}>
       {isLoading ? (
         <>
-          <Spinner className="size-4" />
+          <Spinner className="size-4 motion-reduce:animate-none" />
           Opening Stripe Portal...
         </>
       ) : (

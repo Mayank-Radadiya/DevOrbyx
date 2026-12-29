@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npx --yes bun@1.4.0 install --frozen-lockfile",
+  "git": {
+    "deploymentEnabled": false
+  },
+  "crons": [
+    {
+      "path": "/api/cron/preview-cleanup",
+      "schedule": "10 3 * * *"
+    },
+    {
+      "path": "/api/cron/negotiation-sweep",
+      "schedule": "40 3 * * *"
+    }
+  ]
+}

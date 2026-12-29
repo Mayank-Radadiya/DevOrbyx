@@ -2,14 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { Building2, ChevronLeft, KeyRound, Settings } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { db, orgMemberships, orgs, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
 import { listOrgApiKeys } from "@/lib/api-auth";
 import type { OrgApiKeyResponse } from "@/lib/validations/api-key";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { ApiKeysManager } from "@/components/settings/api-keys-manager";
 
 export const dynamic = "force-dynamic";
@@ -23,11 +21,12 @@ interface ApiKeysSettingsPageProps {
 export async function generateMetadata({ params }: ApiKeysSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `API Keys | ${slug} | DevOrbit`,
-    description: `Manage organization API keys for the public REST API of ${slug} on DevOrbit.`,
+    title: `API Keys | ${slug} | DevOrbyx`,
+    description: `Manage organization API keys for the public REST API of ${slug} on DevOrbyx.`,
   };
 }
 
+/** Displays organization API keys for authorized maintainers. */
 export default async function ApiKeysSettingsPage({ params }: ApiKeysSettingsPageProps) {
   const { slug } = await params;
   const session = await getServerSession();
@@ -84,70 +83,22 @@ export default async function ApiKeysSettingsPage({ params }: ApiKeysSettingsPag
   }));
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-5xl space-y-6">
-        {/* Page Header */}
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2.5 text-muted-foreground text-sm">
-            <span className="flex items-center gap-1.5 hover:text-foreground transition-colors">
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </span>
-            <span>/</span>
-            <Link
-              href={`/dashboard/${org.slug}/settings`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Settings className="size-4" />
-              <span>Settings</span>
-            </Link>
-            <span>/</span>
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <KeyRound className="size-4" />
-              <span>API Keys</span>
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                <span>Developer API Keys</span>
-                <Badge variant="secondary" className="font-mono text-xs font-normal">
-                  {org.slug}
-                </Badge>
-              </h1>
-              <p className="text-muted-foreground text-sm">
-                Headless machine-to-machine keys for the public REST API (/api/v1) of {org.name}.
-              </p>
-            </div>
-
-            <Link
-              href={`/dashboard/${org.slug}/settings`}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ChevronLeft className="size-3.5" />
-              <span>Back to Organization Settings</span>
-            </Link>
-          </div>
-        </div>
-
-        {/* Active Keys Card */}
-        <Card className="border-border/80 shadow-sm">
-          <CardHeader className="pb-4">
-            <div className="flex items-center gap-2">
-              <KeyRound className="text-primary size-5" />
-              <CardTitle className="text-lg font-semibold">Organization API Keys</CardTitle>
-            </div>
-            <CardDescription>
-              Scoped keys that authenticate CI/CD pipelines, scripts, and internal developer portals
-              against the versioned public API — no user account required.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ApiKeysManager orgId={org.id} initialKeys={initialKeys} />
-          </CardContent>
-        </Card>
-      </div>
+    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
+      <header className="space-y-3">
+        <Link
+          href={`/dashboard/${org.slug}/settings`}
+          className="inline-flex items-center gap-1 rounded-md text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
+          <ChevronLeft aria-hidden="true" className="size-4" />
+          Back to Organization Settings
+        </Link>
+        <h1 className="text-2xl font-semibold tracking-tight">Developer API Keys</h1>
+        <p className="max-w-prose text-sm text-muted-foreground wrap-anywhere">
+          Manage scoped credentials that let scripts and CI/CD pipelines access the DevOrbyx public
+          REST API for {org.name}.
+        </p>
+      </header>
+      <ApiKeysManager orgId={org.id} initialKeys={initialKeys} />
     </div>
   );
 }

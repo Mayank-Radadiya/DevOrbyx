@@ -5,6 +5,7 @@ import { POST as commandsPost } from "../src/app/api/slack/commands/route";
 import { verifySlackRequest } from "../src/lib/slack/verify";
 import { RUN_NOT_FOUND_TEXT } from "../src/lib/slack/command-handlers";
 import * as temporalModule from "../src/lib/temporal";
+import * as userMapping from "../src/lib/slack/user-mapping";
 import { db } from "../src/db";
 
 const TEST_SECRET = "test_slack_signing_secret_0123456789abcdef";
@@ -14,14 +15,20 @@ const RUN_ID_ORG1 = "d4444444-4444-4444-4444-444444444444";
 const RUN_ID_ORG2 = "e5555555-5555-5555-5555-555555555555";
 const RESPONSE_URL = "https://hooks.slack.com/workspaces/T01WORKSPACEA/x";
 
+let memberSpy: ReturnType<typeof spyOn<typeof userMapping, "resolveSlackUserToMember">>;
 let originalSigningSecret: string | undefined;
 
 beforeEach(() => {
+  memberSpy = spyOn(userMapping, "resolveSlackUserToMember").mockResolvedValue({
+    userId: "linked-user",
+    role: "maintainer",
+  });
   originalSigningSecret = process.env.SLACK_SIGNING_SECRET;
   process.env.SLACK_SIGNING_SECRET = TEST_SECRET;
 });
 
 afterEach(() => {
+  memberSpy.mockRestore();
   if (originalSigningSecret === undefined) delete process.env.SLACK_SIGNING_SECRET;
   else process.env.SLACK_SIGNING_SECRET = originalSigningSecret;
 });
@@ -240,6 +247,30 @@ describe("Task 167: POST /api/slack/commands", () => {
       selectSpy.mockRestore();
     }
   });
+
+  it.each(["status", "cancel"])(
+    "denies %s to a workspace user without org membership",
+    async (subcommand) => {
+      memberSpy.mockResolvedValue(null);
+      const selectSpy = mockSelectQueue([{ orgId: ORG_ID_1 }], [{ id: RUN_ID_ORG1 }]);
+      const cancelSpy = spyOn(temporalModule, "cancelRunWorkflow").mockResolvedValue(undefined);
+      try {
+        const body = encodeCommandBody({
+          teamId: TEAM_ID_1,
+          command: "/devorbit",
+          text: `${subcommand} ${RUN_ID_ORG1}`,
+          responseUrl: RESPONSE_URL,
+        });
+        const response = await commandsPost(buildCommandRequest(body));
+        expect(flattenBlocks(await response.json())).toBe(RUN_NOT_FOUND_TEXT);
+        expect(selectSpy).toHaveBeenCalledTimes(1);
+        expect(cancelSpy).not.toHaveBeenCalled();
+      } finally {
+        selectSpy.mockRestore();
+        cancelSpy.mockRestore();
+      }
+    }
+  );
 
   it("status <run_id> returns an ephemeral message with run state, issue, and events", async () => {
     const selectSpy = mockSelectQueue(

@@ -155,7 +155,7 @@ async def dispatch_secret_alert_activity(payload: dict[str, Any]) -> dict[str, A
 
     endpoint = f"{web_base_url}/api/internal/webhooks/dispatch"
     headers = {
-        "X-Internal-Secret": settings.INTERNAL_API_SECRET,
+        "X-Internal-Secret": settings.require_internal_api_secret(),
         "Content-Type": "application/json",
     }
     body = {

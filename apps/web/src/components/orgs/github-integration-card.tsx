@@ -4,6 +4,7 @@ import type { OrgRole } from "@/db";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { githubInstallStartPath } from "@/lib/github/install-url";
 
 function GitHubIcon({ className }: { className?: string }) {
   return (
@@ -33,7 +34,7 @@ export interface GitHubIntegrationCardProps {
 /**
  * GitHub Integration Settings Card.
  *
- * Provides the entry point for installing the DevOrbit GitHub App with org-scoped state linking.
+ * Provides the entry point for installing the DevOrbyx GitHub App with org-scoped state linking.
  * - Connected State: Displays active confirmation badge, installation ID, and repository management link.
  * - Unconnected State (Owner/Maintainer): Displays "Connect GitHub" button linking to GitHub App install flow with ?state=<orgId>.
  * - Unconnected State (Contributor/Viewer): Displays read-only message restricting installation actions.
@@ -46,21 +47,18 @@ export function GitHubIntegrationCard({
   githubAppSlug = process.env.NEXT_PUBLIC_GITHUB_APP_SLUG,
 }: GitHubIntegrationCardProps) {
   const isConnected = Boolean(githubInstallationId && githubInstallationId.trim().length > 0);
-  const canManage = currentUserRole === "owner" || currentUserRole === "maintainer";
+  const canInstall = currentUserRole === "owner";
 
   return (
-    <Card className="border-border/80 shadow-sm" data-slot="github-integration-card">
+    <Card className="border-border" data-slot="github-integration-card">
       <CardHeader className="pb-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <GitHubIcon className="size-5 text-foreground" />
             <CardTitle className="text-lg font-semibold">GitHub Integration</CardTitle>
           </div>
           {isConnected ? (
-            <Badge
-              variant="outline"
-              className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 font-medium flex items-center gap-1"
-            >
+            <Badge variant="success">
               <CheckCircle2 className="size-3" />
               Connected
             </Badge>
@@ -71,13 +69,13 @@ export function GitHubIntegrationCard({
           )}
         </div>
         <CardDescription>
-          Connect your organization with the DevOrbit GitHub App to enable automated AI code
+          Connect your organization with the DevOrbyx GitHub App to enable automated AI code
           reviews, triage, and pull request workflows.
         </CardDescription>
       </CardHeader>
       <CardContent>
         {isConnected ? (
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border/60 bg-muted/20 p-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border bg-background p-4">
             <div className="space-y-1">
               <p className="text-sm font-medium text-foreground">GitHub App is active and linked</p>
               <p className="text-xs text-muted-foreground font-mono">
@@ -89,8 +87,8 @@ export function GitHubIntegrationCard({
               Manage Repositories
             </Button>
           </div>
-        ) : canManage ? (
-          <div className="flex flex-col gap-4 rounded-lg border border-border/60 bg-muted/20 p-4">
+        ) : canInstall ? (
+          <div className="flex flex-col gap-4 rounded-lg border border-border bg-background p-4">
             {!githubAppSlug ? (
               <div className="space-y-3">
                 <p className="text-sm text-destructive flex items-center gap-1.5 font-medium">
@@ -116,7 +114,7 @@ export function GitHubIntegrationCard({
                 <Button
                   render={
                     <a
-                      href={`https://github.com/apps/${githubAppSlug}/installations/new?state=${orgId}`}
+                      href={githubInstallStartPath(orgId)}
                       target="_blank"
                       rel="noopener noreferrer"
                     />
@@ -130,7 +128,7 @@ export function GitHubIntegrationCard({
             )}
           </div>
         ) : (
-          <div className="rounded-lg border border-border/60 bg-muted/30 p-4 text-sm text-muted-foreground">
+          <div className="rounded-lg border border-border bg-background p-4 text-sm text-muted-foreground">
             GitHub is not connected. Contact an org owner.
           </div>
         )}

@@ -1,9 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { orgMemberships, users } from "@/db";
-import { extractEmailDomain, findActiveConnectionByDomain } from "@/lib/sso/connections";
-import { getJacksonService, getSsoCallbackUrl } from "@/lib/sso/jackson";
+import { db, orgMemberships, users } from "@/db";
+import {
+  extractEmailDomain,
+  findActiveConnectionByDomain,
+  isSsoDomainApprovedForOrg,
+} from "@/lib/sso/connections";
+import {
+  getAppBaseUrl,
+  getJacksonService,
+  getSsoCallbackUrl,
+  getSsoProduct,
+  SSO_VERIFIER_COOKIE,
+  SSO_VERIFIER_COOKIE_OPTIONS,
+} from "@/lib/sso/jackson";
 import { attachSsoSession } from "@/lib/sso/session";
 
 export const dynamic = "force-dynamic";
@@ -18,32 +28,17 @@ const AUTH_REJECTED = "SSO sign-in rejected: the identity provider response coul
  * standard platform session. Any validation failure rejects the login without
  * touching the database.
  */
-async function exchangeCodeForProfile(code: string): Promise<{
-  email: string;
-  firstName?: string;
-  lastName?: string;
-} | null> {
+async function exchangeCodeForProfile(code: string, verifier: string) {
   const jackson = await getJacksonService();
 
-  // Dummy-client flow: Jackson resolves tenant/product from the code's session
-  // server-side; the real connection credentials are never exposed here.
   const tokenRes = await jackson.oauthController.token({
     grant_type: "authorization_code",
     code,
     redirect_uri: getSsoCallbackUrl(),
-    client_id: "dummy",
-    client_secret: "dummy",
+    code_verifier: verifier,
   });
 
-  const profile = await jackson.oauthController.userInfo(tokenRes.access_token);
-  if (!profile?.email) {
-    return null;
-  }
-  return {
-    email: profile.email,
-    firstName: profile.firstName,
-    lastName: profile.lastName,
-  };
+  return jackson.oauthController.userInfo(tokenRes.access_token);
 }
 
 async function handleCallback(
@@ -51,6 +46,11 @@ async function handleCallback(
   samlResponse: string | null,
   relayState: string | null
 ): Promise<NextResponse> {
+  const verifier = request.cookies.get(SSO_VERIFIER_COOKIE)?.value;
+  if (!verifier) {
+    return NextResponse.json({ error: AUTH_REJECTED }, { status: 401 });
+  }
+
   try {
     const jackson = await getJacksonService();
 
@@ -81,16 +81,28 @@ async function handleCallback(
       return NextResponse.json({ error: AUTH_REJECTED }, { status: 401 });
     }
 
-    const profile = await exchangeCodeForProfile(code);
-    if (!profile) {
+    const profile = await exchangeCodeForProfile(code, verifier);
+    if (!profile?.email) {
       return NextResponse.json({ error: AUTH_REJECTED }, { status: 401 });
     }
 
-    // Defense-in-depth: the asserted email's domain must match a configured,
-    // active connection tenant.
+    // Jackson supplies the initiating tenant and product from its own session.
+    // A profile's email alone cannot establish which organization authorized it.
     const domain = extractEmailDomain(profile.email);
-    const connection = domain ? await findActiveConnectionByDomain(domain) : null;
-    if (!connection) {
+    if (
+      !domain ||
+      profile.requested?.tenant !== domain ||
+      profile.requested?.product !== getSsoProduct()
+    ) {
+      return NextResponse.json({ error: AUTH_REJECTED }, { status: 403 });
+    }
+
+    const connection = await findActiveConnectionByDomain(domain);
+    if (
+      !connection ||
+      connection.tenant !== domain ||
+      !isSsoDomainApprovedForOrg(domain, connection.orgId)
+    ) {
       return NextResponse.json({ error: AUTH_REJECTED }, { status: 403 });
     }
 
@@ -98,6 +110,7 @@ async function handleCallback(
 
     const res = NextResponse.redirect(new URL("/dashboard", getAppBaseUrl()), { status: 302 });
     await attachSsoSession(request, res, user.id);
+    res.cookies.set(SSO_VERIFIER_COOKIE, "", { ...SSO_VERIFIER_COOKIE_OPTIONS, maxAge: 0 });
     return res;
   } catch (error) {
     console.error("[sso/callback] rejected IdP response:", error);
@@ -179,19 +192,13 @@ async function jitProvisionUser(
   return user;
 }
 
+/** Completes an OIDC sign-in for the initiating browser. */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   return handleCallback(request, null, null);
 }
 
+/** Completes a SAML sign-in for the initiating browser. */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const { samlResponse, relayState } = await extractSamlPostFields(request);
   return handleCallback(request, samlResponse, relayState);
-}
-
-function getAppBaseUrl(): string {
-  return (
-    process.env.NEXT_PUBLIC_APP_URL ||
-    process.env.BETTER_AUTH_URL ||
-    (process.env.NODE_ENV === "production" ? "https://app.devorbit.io" : "http://localhost:3000")
-  );
 }

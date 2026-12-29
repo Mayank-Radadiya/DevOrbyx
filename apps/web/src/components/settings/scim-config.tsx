@@ -17,7 +17,7 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Label } from "@/components/ui/label";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   Dialog,
   DialogContent,
@@ -159,25 +159,25 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
   return (
     <div className="space-y-6" data-testid="scim-config-container">
       {/* SCIM Base URL Endpoint Card */}
-      <Card className="border-border/80 shadow-sm">
+      <Card>
         <CardHeader className="pb-4">
           <div className="flex items-center gap-2">
             <Building className="size-5 text-primary" />
-            <CardTitle className="text-lg font-semibold">SCIM 2.0 Base URL</CardTitle>
+            <CardTitle className="text-lg font-semibold">
+              <h2>SCIM 2.0 Base URL</h2>
+            </CardTitle>
           </div>
           <CardDescription>
             Provide this endpoint URL in your Identity Provider (Okta, Azure AD, OneLogin) to
-            connect DevOrbit directory sync.
+            connect DevOrbyx directory sync.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              SCIM Connector Base URL
-            </Label>
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-border/80 bg-muted/50 p-2.5">
+            <p className="text-xs font-medium text-muted-foreground">SCIM Connector Base URL</p>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-(--radius-control) border border-border bg-background p-3">
               <pre
-                className="flex-1 overflow-x-auto font-mono text-xs font-medium text-foreground select-all"
+                className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere font-mono text-xs font-medium text-foreground select-all"
                 data-testid="scim-base-url"
               >
                 {baseUrl}
@@ -192,7 +192,7 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
               >
                 {copiedBaseUrl ? (
                   <>
-                    <Check className="size-3.5 text-emerald-500" />
+                    <Check className="size-3.5 text-success" />
                     <span>Copied!</span>
                   </>
                 ) : (
@@ -208,12 +208,14 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
       </Card>
 
       {/* SCIM API Bearer Token Card */}
-      <Card className="border-border/80 shadow-sm">
-        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/60 pb-5">
+      <Card>
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
           <div>
-            <CardTitle className="text-lg font-semibold tracking-tight text-foreground flex items-center gap-2">
-              <Key className="size-4 text-primary" />
-              <span>SCIM Authentication Token</span>
+            <CardTitle>
+              <h2 className="text-lg font-semibold tracking-tight text-foreground flex items-center gap-2">
+                <Key className="size-4 text-primary" />
+                <span>SCIM Authentication Token</span>
+              </h2>
             </CardTitle>
             <CardDescription className="text-xs sm:text-sm text-muted-foreground mt-1">
               Bearer token used by your IdP to authenticate SCIM provisioning requests.
@@ -225,7 +227,7 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
               type="button"
               onClick={() => setGenerateDialogOpen(true)}
               data-testid="generate-scim-token-button"
-              className="gap-1.5 self-start sm:self-auto font-medium shadow-xs"
+              className="gap-1.5 self-start sm:self-auto font-medium"
             >
               <Plus className="size-4" />
               <span>Generate SCIM Token</span>
@@ -246,50 +248,37 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
 
         <CardContent className="pt-6">
           {!token ? (
-            <div
-              className="flex flex-col items-center justify-center p-6 text-center"
+            <EmptyState
+              heading="h3"
+              className="rounded-(--radius-panel) border border-dashed border-border bg-background"
               data-testid="empty-scim-token-state"
-            >
-              <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary mb-3.5 ring-1 ring-primary/20">
-                <Key className="size-6" />
-              </div>
-              <h3 className="text-base font-semibold text-foreground">No SCIM Token Configured</h3>
-              <p className="text-sm text-muted-foreground max-w-md mt-1 mb-5">
-                Generate an API Bearer token to connect your Identity Provider and enable automatic
-                user provisioning and de-provisioning.
-              </p>
-              <Button
-                type="button"
-                onClick={() => setGenerateDialogOpen(true)}
-                data-testid="empty-state-generate-button"
-                className="gap-1.5"
-              >
-                <Plus className="size-4" />
-                <span>Generate SCIM Token</span>
-              </Button>
-            </div>
+              title="No SCIM Token Configured"
+              description="Generate an API Bearer token to connect your Identity Provider and enable automatic user provisioning and de-provisioning."
+              action={
+                <Button
+                  type="button"
+                  onClick={() => setGenerateDialogOpen(true)}
+                  data-testid="empty-state-generate-button"
+                >
+                  <Plus className="size-4" />
+                  <span>Generate SCIM Token</span>
+                </Button>
+              }
+            />
           ) : (
             <div className="space-y-4" data-testid="active-scim-token-card">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-4 rounded-xl border border-border/80 bg-card/60 shadow-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 p-4 rounded-(--radius-panel) border border-border bg-background">
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold text-sm text-foreground">
                       Active Bearer Token
                     </span>
-                    <Badge
-                      variant="outline"
-                      className="text-[11px] font-mono bg-primary/5 text-primary border-primary/20"
-                    >
+                    <Badge variant="outline" className="font-mono tabular-nums">
                       {token.prefix ? `${token.prefix}...` : "do_scim_••••"}
                     </Badge>
-                    <Badge
-                      variant="secondary"
-                      className="text-[11px] font-normal text-emerald-600 dark:text-emerald-400 bg-emerald-500/10"
-                    >
-                      Active
-                    </Badge>
+                    <Badge variant="success">Active</Badge>
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums text-muted-foreground pt-1">
                     <span>
                       Created:{" "}
                       <strong className="font-medium text-foreground">
@@ -336,21 +325,23 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
       </Card>
 
       {/* Identity Provider Configuration Guide */}
-      <Card className="border-border/80 shadow-sm">
+      <Card>
         <CardHeader className="pb-4">
-          <CardTitle className="text-lg font-semibold">Identity Provider Setup Guide</CardTitle>
+          <CardTitle className="text-lg font-semibold">
+            <h2>Identity Provider Setup Guide</h2>
+          </CardTitle>
           <CardDescription>
             Step-by-step instructions for configuring automated SCIM directory sync in your IdP.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 text-sm text-muted-foreground">
-          <div className="rounded-lg border border-border/60 p-4 space-y-2">
-            <h4 className="font-semibold text-foreground flex items-center gap-1.5">
+          <div className="rounded-lg border border-border p-4 space-y-2">
+            <h3 className="font-semibold text-foreground flex items-center gap-1.5">
               <span>Okta SCIM Integration</span>
-            </h4>
+            </h3>
             <ol className="list-decimal list-inside space-y-1.5 text-xs text-muted-foreground">
               <li>
-                In your Okta Admin Console, navigate to <strong>Applications &gt; DevOrbit</strong>.
+                In your Okta Admin Console, navigate to <strong>Applications &gt; DevOrbyx</strong>.
               </li>
               <li>
                 Under the <strong>Provisioning</strong> tab, click{" "}
@@ -374,16 +365,16 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
             </ol>
           </div>
 
-          <div className="rounded-lg border border-border/60 p-4 space-y-2">
-            <h4 className="font-semibold text-foreground flex items-center gap-1.5">
+          <div className="rounded-lg border border-border p-4 space-y-2">
+            <h3 className="font-semibold text-foreground flex items-center gap-1.5">
               <span>Microsoft Entra ID (Azure AD)</span>
-            </h4>
+            </h3>
             <ol className="list-decimal list-inside space-y-1.5 text-xs text-muted-foreground">
               <li>
                 Go to <strong>Enterprise Applications</strong> in the Azure portal.
               </li>
               <li>
-                Select your DevOrbit application and navigate to{" "}
+                Select your DevOrbyx application and navigate to{" "}
                 <strong>Provisioning &gt; Admin Credentials</strong>.
               </li>
               <li>
@@ -400,7 +391,10 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
 
       {/* Generate / Regenerate Token Dialog */}
       <Dialog open={generateDialogOpen} onOpenChange={setGenerateDialogOpen}>
-        <DialogContent className="sm:max-w-lg" data-testid="generate-scim-dialog-content">
+        <DialogContent
+          className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
+          data-testid="generate-scim-dialog-content"
+        >
           {!rawToken ? (
             <div className="space-y-4">
               <DialogHeader>
@@ -452,7 +446,7 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
             <div className="space-y-5" data-testid="scim-token-secret-display">
               <DialogHeader>
                 <DialogTitle className="flex items-center gap-2 text-foreground font-semibold">
-                  <ShieldCheck className="size-5 text-emerald-500" />
+                  <ShieldCheck className="size-5 text-success" />
                   <span>SCIM Token Generated</span>
                 </DialogTitle>
                 <DialogDescription>
@@ -460,28 +454,22 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
                 </DialogDescription>
               </DialogHeader>
 
-              <Alert
-                variant="destructive"
-                className="border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300"
-                data-testid="scim-token-warning"
-              >
-                <AlertTriangle className="size-4 shrink-0 text-red-600 dark:text-red-400" />
-                <AlertDescription className="font-bold text-xs sm:text-sm leading-snug">
+              <Alert variant="destructive" data-testid="scim-token-warning">
+                <AlertTriangle className="size-4 shrink-0 text-danger" />
+                <AlertDescription className="font-semibold text-xs sm:text-sm leading-snug">
                   Make sure to copy your SCIM Bearer token now. You won&apos;t be able to see it
                   again!
                 </AlertDescription>
               </Alert>
 
               <div className="space-y-2">
-                <Label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  SCIM Bearer Token
-                </Label>
+                <p className="text-xs font-medium text-muted-foreground">SCIM Bearer Token</p>
                 <div
-                  className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/60 p-3 shadow-inner"
+                  className="flex items-center justify-between gap-3 rounded-(--radius-panel) border border-border bg-background p-3"
                   data-testid="scim-secret-box"
                 >
                   <pre
-                    className="flex-1 overflow-x-auto font-mono text-xs font-semibold text-foreground select-all py-1"
+                    className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere font-mono text-xs font-semibold text-foreground select-all py-1"
                     data-testid="raw-scim-token-value"
                   >
                     {rawToken}
@@ -491,12 +479,12 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
                     size="sm"
                     variant="outline"
                     onClick={() => copyToClipboard(rawToken, false)}
-                    className="shrink-0 gap-1.5 font-medium shadow-xs"
+                    className="shrink-0 gap-1.5 font-medium"
                     data-testid="copy-scim-token-button"
                   >
                     {copiedToken ? (
                       <>
-                        <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <Check className="size-3.5 text-success" />
                         <span>Copied!</span>
                       </>
                     ) : (

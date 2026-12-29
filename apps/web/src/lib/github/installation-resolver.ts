@@ -1,6 +1,7 @@
 import { db, orgs, orgMemberships, users } from "@/db";
 import { eq, and, or } from "drizzle-orm";
 import { getAppOctokit } from "@/lib/github";
+import { bindGitHubInstallation, GitHubInstallationConflict } from "./installation-binding";
 import type { Octokit } from "@octokit/rest";
 
 export interface ResolveInstallationOptions {
@@ -23,13 +24,12 @@ export interface ResolveInstallationOptions {
  * Discovery strategy:
  * A. Checks candidate usernames (calling user, org owners, org maintainers) via `getUserInstallation`.
  * B. Checks candidate organization names/slugs via `getOrgInstallation`.
- * C. Fallback: inspects all active installations of the GitHub App, matching by login.
- *    If exactly one active installation exists across the app, associates it.
+ * C. Inspects active installations of the GitHub App, requiring a matching login.
  *
  * If a valid active installation is discovered:
  * - Updates `orgs.github_installation_id` in the database.
  * - Returns the discovered installation ID.
- * Otherwise returns null.
+ * Returns null if none is found and throws if the discovered installation belongs to another org.
  */
 export async function resolveActiveInstallation(
   options: ResolveInstallationOptions
@@ -68,32 +68,28 @@ export async function resolveActiveInstallation(
           .limit(1);
         callingUser = foundUser;
       } catch {
-        // Safe fallback in mocked test environments
+        // Continue with the available identities if this lookup fails.
       }
     }
 
     // 3. Retrieve maintainers and owners of the organization
     let orgMaintainers: Array<{ githubUsername?: string | null; email?: string | null }> = [];
     try {
-      const fromQuery: any = db
+      orgMaintainers = await db
         .select({
           githubUsername: users.githubUsername,
           email: users.email,
         })
-        .from(orgMemberships);
-
-      if (typeof fromQuery?.innerJoin === "function") {
-        orgMaintainers = await fromQuery
-          .innerJoin(users, eq(orgMemberships.userId, users.id))
-          .where(
-            and(
-              eq(orgMemberships.orgId, orgId),
-              or(eq(orgMemberships.role, "owner"), eq(orgMemberships.role, "maintainer"))
-            )
-          );
-      }
+        .from(orgMemberships)
+        .innerJoin(users, eq(orgMemberships.userId, users.id))
+        .where(
+          and(
+            eq(orgMemberships.orgId, orgId),
+            or(eq(orgMemberships.role, "owner"), eq(orgMemberships.role, "maintainer"))
+          )
+        );
     } catch {
-      // Safe fallback in mocked test environments
+      // Continue with the available identities if this lookup fails.
     }
 
     // 4. Instantiate GitHub App Octokit
@@ -126,14 +122,10 @@ export async function resolveActiveInstallation(
           !instData.suspended_at &&
           String(instData.id) !== excludeInstallationId
         ) {
-          const instId = String(instData.id);
-          await db
-            .update(orgs)
-            .set({ githubInstallationId: instId, updatedAt: new Date() })
-            .where(eq(orgs.id, orgId));
-          return instId;
+          return await bindGitHubInstallation(orgId, String(instData.id));
         }
       } catch (err: unknown) {
+        if (err instanceof GitHubInstallationConflict) throw err;
         const status = (err as { status?: number })?.status;
         if (status !== 404) {
           console.warn(`[installation-resolver] getUserInstallation error for ${username}:`, err);
@@ -156,14 +148,10 @@ export async function resolveActiveInstallation(
           !instData.suspended_at &&
           String(instData.id) !== excludeInstallationId
         ) {
-          const instId = String(instData.id);
-          await db
-            .update(orgs)
-            .set({ githubInstallationId: instId, updatedAt: new Date() })
-            .where(eq(orgs.id, orgId));
-          return instId;
+          return await bindGitHubInstallation(orgId, String(instData.id));
         }
       } catch (err: unknown) {
+        if (err instanceof GitHubInstallationConflict) throw err;
         const status = (err as { status?: number })?.status;
         if (status !== 404) {
           console.warn(`[installation-resolver] getOrgInstallation error for ${orgName}:`, err);
@@ -187,32 +175,15 @@ export async function resolveActiveInstallation(
         const isOrgMatch = Array.from(candidateOrgNames).some((o) => o.toLowerCase() === login);
 
         if (isUserMatch || isOrgMatch) {
-          const instId = String(inst.id);
-          await db
-            .update(orgs)
-            .set({ githubInstallationId: instId, updatedAt: new Date() })
-            .where(eq(orgs.id, orgId));
-          return instId;
+          return await bindGitHubInstallation(orgId, String(inst.id));
         }
       }
-
-      // Single active installation fallback for self-hosted / private apps
-      if (
-        installations.length === 1 &&
-        (candidateUsernames.size > 0 || candidateOrgNames.size > 0)
-      ) {
-        const singleInst = installations[0];
-        const instId = String(singleInst.id);
-        await db
-          .update(orgs)
-          .set({ githubInstallationId: instId, updatedAt: new Date() })
-          .where(eq(orgs.id, orgId));
-        return instId;
-      }
     } catch (listErr: unknown) {
+      if (listErr instanceof GitHubInstallationConflict) throw listErr;
       console.warn("[installation-resolver] listInstallations error:", listErr);
     }
   } catch (error) {
+    if (error instanceof GitHubInstallationConflict) throw error;
     console.error("[installation-resolver] Unexpected reconciliation error:", error);
   }
 

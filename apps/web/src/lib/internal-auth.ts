@@ -26,38 +26,38 @@ export function appendAiFooter(text: string): string {
   return `${trimmed}${AI_FOOTER_DIVIDER}`;
 }
 
-/**
- * Validates that an incoming internal API request contains a cryptographically valid `X-Internal-Secret` header.
- *
- * Security:
- * - Uses constant-time comparison via crypto.timingSafeEqual to eliminate timing attack vectors.
- * - Fails securely if header is missing, malformed, or lengths mismatch.
- *
- * @param req NextRequest or Request object
- * @returns boolean indicating whether the internal secret matches
- */
+function matchesConfiguredSecret(
+  provided: string | undefined,
+  expected: string | undefined
+): boolean {
+  if (!provided || !expected) return false;
+
+  const providedBuffer = Buffer.from(provided, "utf-8");
+  const expectedBuffer = Buffer.from(expected, "utf-8");
+  return (
+    providedBuffer.length === expectedBuffer.length &&
+    crypto.timingSafeEqual(providedBuffer, expectedBuffer)
+  );
+}
+
+/** Reads the shared credential used for internal API calls. */
+export function getInternalApiSecret(): string | undefined {
+  return process.env.INTERNAL_API_SECRET?.trim() || undefined;
+}
+
+/** Validates the configured credential on a trusted service request. */
 export function verifyInternalApiSecret(req: NextRequest | Request): boolean {
-  const provided = req.headers.get("x-internal-secret")?.trim();
-  if (!provided) {
-    return false;
-  }
+  return matchesConfiguredSecret(
+    req.headers.get("x-internal-secret")?.trim(),
+    getInternalApiSecret()
+  );
+}
 
-  const expected = (
-    process.env.INTERNAL_API_SECRET?.trim() || "devorbyx_dev_internal_api_secret_32chars_long!!"
-  ).trim();
-
-  try {
-    const providedBuffer = Buffer.from(provided, "utf-8");
-    const expectedBuffer = Buffer.from(expected, "utf-8");
-
-    if (providedBuffer.length !== expectedBuffer.length) {
-      return false;
-    }
-
-    return crypto.timingSafeEqual(providedBuffer, expectedBuffer);
-  } catch {
-    return false;
-  }
+/** Validates scheduler credentials, including the legacy cron header. */
+export function verifyCronSecret(req: Request): boolean {
+  const bearer = req.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  const provided = bearer ?? req.headers.get("x-cron-secret") ?? undefined;
+  return matchesConfiguredSecret(provided, process.env.CRON_SECRET?.trim());
 }
 
 export type GitHubReviewEvent = "APPROVE" | "REQUEST_CHANGES" | "COMMENT";

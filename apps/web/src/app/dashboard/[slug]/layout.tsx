@@ -96,14 +96,22 @@ export default async function WorkspaceLayout({ children, params }: WorkspaceLay
 
   // 4. Onboarded workspace layout (responsive navigation shell)
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    <div className="flex min-h-svh flex-col bg-background">
+      <a
+        href="#workspace-content"
+        className="sr-only focus-visible:not-sr-only focus-visible:fixed focus-visible:start-4 focus-visible:top-2 focus-visible:z-50 focus-visible:rounded-md focus-visible:bg-primary focus-visible:px-4 focus-visible:py-2 focus-visible:text-sm focus-visible:font-medium focus-visible:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      >
+        Skip to main content
+      </a>
       <MobileNav orgSlug={slug} orgName={org.name} />
       <Header className="max-md:hidden" />
       {/* Workspace Page Content */}
-      <div className="flex flex-1">
+      <div className="flex min-w-0 flex-1">
         <Sidebar orgSlug={slug} orgName={org.name} orgs={memberOrgs} />
         <div className="flex min-w-0 flex-1 flex-col justify-between">
-          <main className="min-w-0 flex-1">{children}</main>
+          <div id="workspace-content" tabIndex={-1} className="min-w-0 flex-1 scroll-mt-14">
+            {children}
+          </div>
           <Footer />
         </div>
       </div>

@@ -1,3 +1,4 @@
+import * as authority from "../src/lib/github/installation-authority";
 import { describe, expect, it, beforeEach, afterEach, spyOn } from "bun:test";
 import crypto from "node:crypto";
 import { NextRequest } from "next/server";
@@ -15,6 +16,8 @@ import * as githubLib from "../src/lib/github";
 import * as pushModule from "../src/lib/webhooks/push";
 import * as issuesModule from "../src/lib/webhooks/issues";
 import * as installationModule from "../src/lib/webhooks/installation";
+import { mockUnclaimedInstallationTransaction } from "./helpers/github-database";
+import { mockGitHubStateStore } from "./helpers/github-state";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -101,6 +104,9 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
   let selectSpy: ReturnType<typeof spyOn>;
   let insertSpy: ReturnType<typeof spyOn>;
   let updateSpy: ReturnType<typeof spyOn>;
+  let transaction: ReturnType<typeof mockUnclaimedInstallationTransaction>;
+  let stateStore: ReturnType<typeof mockGitHubStateStore>;
+  let authoritySpy: ReturnType<typeof spyOn<typeof authority, "canManageGitHubInstallation">>;
   let octokitSpy: ReturnType<typeof spyOn>;
   let reindexSpy: ReturnType<typeof spyOn>;
   let triageSpy: ReturnType<typeof spyOn>;
@@ -108,6 +114,7 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
   let repoCleanupSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
+    stateStore = mockGitHubStateStore();
     process.env.GITHUB_APP_WEBHOOK_SECRET = testSecret;
 
     // Reset simulated DB state
@@ -177,7 +184,8 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
               githubInstallationId: updateSet.githubInstallationId as string | null,
               updatedAt: new Date(),
             };
-            return Promise.resolve([orgState]);
+            const rows = [orgState];
+            return Object.assign(Promise.resolve(rows), { returning: async () => rows });
           }
 
           if (tableObj === repos || "isActive" in updateSet) {
@@ -202,6 +210,7 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
         },
       }),
     })) as any);
+    transaction = mockUnclaimedInstallationTransaction();
 
     insertSpy = spyOn(db, "insert").mockImplementation(((tableObj: any) => ({
       values: (val: Record<string, unknown>) => ({
@@ -274,6 +283,7 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
       }),
     })) as any);
 
+    authoritySpy = spyOn(authority, "canManageGitHubInstallation").mockResolvedValue(true);
     octokitSpy = spyOn(githubLib, "getInstallationOctokit").mockReturnValue({
       paginate: async () => [
         {
@@ -299,12 +309,15 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
   });
 
   afterEach(() => {
+    stateStore.mockRestore();
+    transaction.mockRestore();
     process.env.GITHUB_APP_WEBHOOK_SECRET = originalSecret;
     getSessionSpy.mockRestore();
     selectSpy.mockRestore();
     insertSpy.mockRestore();
     updateSpy.mockRestore();
     octokitSpy.mockRestore();
+    authoritySpy.mockRestore();
     reindexSpy.mockRestore();
     triageSpy.mockRestore();
     disconnectCleanupSpy.mockRestore();
@@ -313,10 +326,11 @@ describe("Epic 4: GitHub App Integration End-to-End Flow Test Suite", () => {
 
   it("Full End-to-End Lifecycle: Install -> Connect -> Activate -> Push -> Issue (with Idempotency) -> Teardown -> Deactivate", async () => {
     // =========================================================================
-    // STEP 1 & 2: Complete GitHub App installation callback as Owner with state=<orgId>
+    // STEP 1 & 2: Complete GitHub App installation as the owner using signed state
     // =========================================================================
+    const state = await stateStore.state(testUserId, testOrgId);
     const callbackReq = new NextRequest(
-      `http://localhost:3000/api/github/callback?installation_id=${testInstallationId}&state=${testOrgId}`
+      `http://localhost:3000/api/github/callback?installation_id=${testInstallationId}&state=${state}`
     );
     const callbackRes = await githubCallbackGet(callbackReq);
 

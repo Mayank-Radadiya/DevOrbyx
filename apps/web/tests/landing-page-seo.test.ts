@@ -7,13 +7,13 @@ import * as navigation from "next/navigation";
 mock.module("next/font/google", () => ({
   Geist: () => ({ variable: "font-sans", className: "font-sans" }),
   Instrument_Serif: () => ({ variable: "font-serif", className: "font-serif" }),
-  JetBrains_Mono: () => ({ variable: "font-mono", className: "font-mono" }),
+  Geist_Mono: () => ({ variable: "font-mono", className: "font-mono" }),
 }));
 
 import robots from "../src/app/robots";
 import sitemap from "../src/app/sitemap";
 import { metadata as pricingMetadata } from "../src/app/pricing/page";
-import HomePage from "../src/app/page";
+import HomePage, { metadata as landingMetadata } from "../src/app/page";
 import PricingPage from "../src/app/pricing/page";
 import { PricingView } from "../src/app/pricing/pricing-view";
 import * as authClient from "../src/lib/auth-client";
@@ -121,28 +121,28 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
       // Title & template
       const titleObj = rootMetadata.title as { default?: string; template?: string } | null;
       if (titleObj && typeof titleObj === "object") {
-        expect(titleObj.default).toContain("DevOrbit");
-        expect(titleObj.template).toBe("%s | DevOrbit");
+        expect(titleObj.default).toContain("DevOrbyx");
+        expect(titleObj.template).toBe("%s | DevOrbyx");
       }
 
       // Descriptions & keywords
       expect(rootMetadata.description).toContain("autonomous AI");
-      expect(rootMetadata.applicationName).toBe("DevOrbit");
+      expect(rootMetadata.applicationName).toBe("DevOrbyx");
       expect(Array.isArray(rootMetadata.keywords)).toBe(true);
       expect(rootMetadata.keywords).toContain("AI Code Review");
       expect(rootMetadata.keywords).toContain("Security Guardrails");
 
       // OpenGraph
-      const og = rootMetadata.openGraph as Record<string, any> | undefined;
+      const og = rootMetadata.openGraph;
       expect(og).toBeDefined();
       expect(og?.title).toBeDefined();
-      expect(og?.siteName).toBe("DevOrbit");
-      expect(og?.type).toBe("website");
+      expect(og?.siteName).toBe("DevOrbyx");
+      expect(og).toMatchObject({ type: "website" });
 
       // Twitter Cards
-      const twitter = rootMetadata.twitter as Record<string, any> | undefined;
+      const twitter = rootMetadata.twitter;
       expect(twitter).toBeDefined();
-      expect(twitter?.card).toBe("summary_large_image");
+      expect(twitter).toMatchObject({ card: "summary_large_image" });
       expect(twitter?.title).toBeDefined();
 
       // Robots
@@ -152,28 +152,56 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
     it("validates public pricing page SEO metadata", () => {
       expect(pricingMetadata).toBeDefined();
       expect(pricingMetadata.title).toContain("Pricing");
-      expect(pricingMetadata.title).toContain("DevOrbit");
+      expect(pricingMetadata.title).toContain("DevOrbyx");
       expect(pricingMetadata.description).toContain("plan");
       expect(pricingMetadata.openGraph?.title).toContain("Pricing");
     });
   });
 
   describe("3. Public Landing Page (/)", () => {
+    it("uses the root layout's single main landmark", async () => {
+      const { default: RootLayout } = await import("../src/app/layout");
+      const html = renderToString(
+        React.createElement(RootLayout, { children: React.createElement(HomePage) })
+      );
+      expect(html.match(/<main\b/g)).toHaveLength(1);
+      expect(html).toMatch(/<main>.*<h1\b/);
+    });
+
+    it("preserves landing metadata and branded share previews", () => {
+      const title = "DevOrbyx — AI Agents Write Code. Your Team Writes the Rules.";
+      const description =
+        "Define who can dispatch agents, what code they can touch, and what they can spend.";
+
+      expect(landingMetadata).toEqual({
+        title,
+        description:
+          "Define who can dispatch agents, what code they can touch, and what they can spend — the governance and trust layer for AI coding agents.",
+        openGraph: {
+          title,
+          description,
+          type: "website",
+          siteName: "DevOrbyx",
+          images: [{ url: "/images/hero-beams.jpg", width: 1200, height: 630, alt: title }],
+        },
+        twitter: {
+          card: "summary_large_image",
+          title,
+          description,
+          images: ["/images/hero-beams.jpg"],
+        },
+      });
+    });
+
     it("renders the editorial platform hero with copy and CTAs", () => {
       const html = renderToString(React.createElement(HomePage));
 
-      // StaggerLine emits one span per word — headline is per-word contiguous only.
-      for (const w of ["AI", "agents", "write", "code."]) {
-        expect(html).toContain(`>${w}</span>`);
-      }
-      expect(html).toContain("Your team writes the rules");
-      // Period is a separate amber span, so it is not contiguous in SSR output.
-      expect(html).toMatch(/not-italic">\.<\/span>/);
+      const heading = html.match(/<h1\b[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, "");
+      expect(heading).toBe("AI agents write code. Your team writes the rules.");
       expect(html).toContain("Now in early access");
       expect(html).toContain("Start building");
-      expect(html).toContain("Watch the governance loop");
       expect(html).toContain('href="/sign-in"');
-      expect(html).toContain('href="/developers"');
+      expect(html).toMatch(/<a\b[^>]*href="\/developers\/api"[^>]*>Watch the governance loop/);
     });
   });
 

@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { DELETE as deleteUser } from "../src/app/api/user/route";
 import { auth } from "../src/lib/auth";
 import * as temporalModule from "../src/lib/temporal";
-import { db, users, sessions } from "@/db";
+import { db, readDb, users, sessions } from "@/db";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -36,6 +36,8 @@ const mockAuthSession = {
 
 describe("DELETE /api/user (account soft-delete)", () => {
   let getSessionSpy: ReturnType<typeof spyOn>;
+  let readSelectSpy: ReturnType<typeof spyOn>;
+  let selectSpy: ReturnType<typeof spyOn>;
   let insertSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
@@ -43,6 +45,12 @@ describe("DELETE /api/user (account soft-delete)", () => {
       user: mockAuthUser,
       session: mockAuthSession,
     });
+    readSelectSpy = spyOn(readDb, "select").mockImplementation((() => ({
+      from: () => ({ where: async () => [] }),
+    })) as unknown as typeof readDb.select);
+    selectSpy = spyOn(db, "select").mockImplementation((() => ({
+      from: () => ({ innerJoin: () => ({ where: async () => [] }) }),
+    })) as unknown as typeof db.select);
     insertSpy = spyOn(
       db as unknown as { insert: (...args: any[]) => any },
       "insert"
@@ -56,6 +64,8 @@ describe("DELETE /api/user (account soft-delete)", () => {
   afterEach(() => {
     getSessionSpy.mockRestore();
     insertSpy.mockRestore();
+    selectSpy.mockRestore();
+    readSelectSpy.mockRestore();
   });
 
   it("returns 401 Unauthorized when session is missing", async () => {

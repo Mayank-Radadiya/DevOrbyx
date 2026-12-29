@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { RepoStatusBadge } from "@/components/repos/repo-status-badge";
 import { useOnboarding } from "./onboarding-context";
 import { cn } from "@/lib/utils";
+import { githubInstallStartPath } from "@/lib/github/install-url";
 
 function GitHubIcon({ className }: { className?: string }) {
   return (
@@ -40,6 +41,7 @@ function GitHubIcon({ className }: { className?: string }) {
   );
 }
 
+/** Lets organization members select repositories during onboarding. */
 export function StepActivateRepo() {
   const {
     org,
@@ -115,9 +117,14 @@ export function StepActivateRepo() {
     );
   }, [activeRepos, searchQuery]);
 
-  const connectGitHubUrl = githubAppSlug
-    ? `https://github.com/apps/${githubAppSlug}/installations/new?state=${org.id}`
-    : `/dashboard/${org.slug}/settings`;
+  const connectedInstallationId = !isAppNotConnected && org.githubInstallationId;
+  const canConnectGitHub = Boolean(connectedInstallationId) || currentUserRole === "owner";
+  let connectGitHubUrl = `/dashboard/${org.slug}/settings`;
+  if (connectedInstallationId) {
+    connectGitHubUrl = `https://github.com/settings/installations/${connectedInstallationId}`;
+  } else if (githubAppSlug && canConnectGitHub) {
+    connectGitHubUrl = githubInstallStartPath(org.id);
+  }
 
   const hasActiveRepos = activeRepos.length > 0;
 
@@ -164,16 +171,18 @@ export function StepActivateRepo() {
               <span>Refresh</span>
             </Button>
 
-            <a
-              href={connectGitHubUrl}
-              target={githubAppSlug ? "_blank" : "_self"}
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-200 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
-            >
-              <GitHubIcon className="size-3.5" />
-              <span>Configure GitHub App</span>
-              <ExternalLink className="size-3 opacity-60" />
-            </a>
+            {canConnectGitHub && (
+              <a
+                href={connectGitHubUrl}
+                target={githubAppSlug ? "_blank" : "_self"}
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-200 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
+              >
+                <GitHubIcon className="size-3.5" />
+                <span>Configure GitHub App</span>
+                <ExternalLink className="size-3 opacity-60" />
+              </a>
+            )}
           </div>
         </div>
 
@@ -209,21 +218,27 @@ export function StepActivateRepo() {
                 GitHub App Not Connected
               </h3>
               <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                Connect your organization to the DevOrbit GitHub App to grant read access to your
+                Connect your organization to the DevOrbyx GitHub App to grant read access to your
                 repositories for AST indexing and PR reviews.
               </p>
             </div>
-            <a
-              href={connectGitHubUrl}
-              target={githubAppSlug ? "_blank" : "_self"}
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
-              data-testid="reconnect-github-btn"
-            >
-              <GitHubIcon className="size-4" />
-              <span>Connect GitHub App</span>
-              <ExternalLink className="size-3" />
-            </a>
+            {canConnectGitHub ? (
+              <a
+                href={connectGitHubUrl}
+                target={githubAppSlug ? "_blank" : "_self"}
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                data-testid="reconnect-github-btn"
+              >
+                <GitHubIcon className="size-4" />
+                <span>Connect GitHub App</span>
+                <ExternalLink className="size-3" />
+              </a>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Contact an org owner to connect GitHub.
+              </p>
+            )}
           </div>
         ) : availableError ? (
           <div
@@ -243,16 +258,24 @@ export function StepActivateRepo() {
                 GitHub App.
               </p>
             </div>
-            <a
-              href={connectGitHubUrl}
-              target={githubAppSlug ? "_blank" : "_self"}
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
-              data-testid="reconnect-github-app-error-btn"
-            >
-              <RefreshCw className="size-3.5" />
-              <span>Reconnect GitHub App</span>
-            </a>
+            {canConnectGitHub ? (
+              <a
+                href={connectGitHubUrl}
+                target={githubAppSlug ? "_blank" : "_self"}
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                data-testid="reconnect-github-app-error-btn"
+              >
+                <RefreshCw className="size-3.5" />
+                <span>
+                  {connectedInstallationId ? "Configure GitHub App" : "Reconnect GitHub App"}
+                </span>
+              </a>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Contact an org owner to connect GitHub.
+              </p>
+            )}
           </div>
         ) : null}
 

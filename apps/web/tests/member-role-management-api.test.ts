@@ -5,7 +5,7 @@ import {
   DELETE as removeMemberDelete,
 } from "../src/app/api/orgs/[orgId]/members/[userId]/route";
 import { auth } from "../src/lib/auth";
-import { db } from "../src/db";
+import { db, orgs } from "../src/db";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -27,6 +27,7 @@ type MockDbClient = {
   update: (table?: unknown) => MockDbChain;
   delete: (table?: unknown) => MockDbChain;
   insert: (table?: unknown) => MockDbChain;
+  transaction: <T>(cb: (tx: MockDbClient) => Promise<T>) => Promise<T>;
 };
 const dbMock = db as unknown as MockDbClient;
 
@@ -83,6 +84,23 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
         }) as unknown as MockDbChain
     );
     activeSpies.push(insertSpy);
+    activeSpies.push(
+      spyOn(dbMock, "transaction").mockImplementation(async (run) =>
+        run({
+          ...dbMock,
+          update: (table) => dbMock.update(table),
+          delete: (table) => dbMock.delete(table),
+          select: (fields) => {
+            if ((fields as { id?: unknown } | undefined)?.id === orgs.id) {
+              return {
+                from: () => ({ where: () => ({ for: async () => [{ id: testOrgId }] }) }),
+              } as unknown as MockDbChain;
+            }
+            return dbMock.select(fields);
+          },
+        })
+      )
+    );
   });
 
   afterEach(() => {
@@ -229,7 +247,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
       let selectCount = 0;
       const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           // RBAC check
           return {
             from: () => ({
@@ -278,7 +296,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
       let selectCount = 0;
       const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           return {
             from: () => ({
               where: () => ({
@@ -327,7 +345,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
       let selectCount = 0;
       const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           return {
             from: () => ({
               where: () => ({
@@ -374,7 +392,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
       let selectCount = 0;
       const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           // Caller role: owner
           return {
             from: () => ({
@@ -384,7 +402,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
             }),
           } as unknown as MockDbChain;
         }
-        if (selectCount === 2) {
+        if (selectCount === 3) {
           // Target member: owner
           return {
             from: () => ({
@@ -397,7 +415,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
         // Owner count query: only 1 owner
         return {
           from: () => ({
-            where: async () => [{ id: "mem_owner" }],
+            where: () => ({ limit: async () => [{ id: "mem_owner" }] }),
           }),
         } as unknown as MockDbChain;
       });
@@ -431,7 +449,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
       let selectCount = 0;
       const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           return {
             from: () => ({
               where: () => ({
@@ -500,7 +518,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
       let selectCount = 0;
       const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           return {
             from: () => ({
               where: () => ({
@@ -616,7 +634,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
       let selectCount = 0;
       const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           return {
             from: () => ({
               where: () => ({
@@ -659,7 +677,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
       let selectCount = 0;
       const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           return {
             from: () => ({
               where: () => ({
@@ -668,7 +686,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
             }),
           } as unknown as MockDbChain;
         }
-        if (selectCount === 2) {
+        if (selectCount === 3) {
           return {
             from: () => ({
               where: () => ({
@@ -679,7 +697,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
         }
         return {
           from: () => ({
-            where: async () => [{ id: "mem_owner" }],
+            where: () => ({ limit: async () => [{ id: "mem_owner" }] }),
           }),
         } as unknown as MockDbChain;
       });
@@ -709,7 +727,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
       let selectCount = 0;
       const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           return {
             from: () => ({
               where: () => ({
@@ -718,7 +736,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
             }),
           } as unknown as MockDbChain;
         }
-        if (selectCount === 2) {
+        if (selectCount === 3) {
           return {
             from: () => ({
               where: () => ({
@@ -731,7 +749,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
         }
         return {
           from: () => ({
-            where: async () => [{ id: "mem_owner_1" }, { id: "mem_owner_2" }],
+            where: () => ({ limit: async () => [{ id: "mem_owner_1" }, { id: "mem_owner_2" }] }),
           }),
         } as unknown as MockDbChain;
       });
@@ -769,7 +787,7 @@ describe("Task 71: Active Member Role Management & Removal API Suite", () => {
       let selectCount = 0;
       const dbSpy = spyOn(dbMock, "select").mockImplementation(() => {
         selectCount++;
-        if (selectCount === 1) {
+        if (selectCount <= 2) {
           return {
             from: () => ({
               where: () => ({

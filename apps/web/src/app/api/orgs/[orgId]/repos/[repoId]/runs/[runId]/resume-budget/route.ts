@@ -23,7 +23,7 @@ function resolveTargetRepoId(raw: string | string[] | undefined): string | null 
  * the Temporal workflow continues the agent loop from its saved step count
  * instead of restarting (which would re-spend consumed budget).
  */
-export const POST = withRole("maintainer", async (req, { user, orgId, params }) => {
+export const POST = withRole("maintainer", async (req, { user, orgId, userRole, params }) => {
   const resolved = (await params) ?? {};
   const repoId = resolveTargetRepoId(resolved.repoId);
   const runId = resolveTargetRepoId(resolved.runId);
@@ -60,6 +60,12 @@ export const POST = withRole("maintainer", async (req, { user, orgId, params }) 
   // Task 92: raise the repo's per-repo monthly cap when requested, so the
   // resumed run does not immediately re-trip the same budget hook.
   if (parsed.data.newCapAmount !== undefined) {
+    if (userRole !== "owner") {
+      return NextResponse.json(
+        { error: "Only organization owners can update budget caps" },
+        { status: 403 }
+      );
+    }
     const updated = await db
       .update(budgetCaps)
       .set({ capAmount: String(parsed.data.newCapAmount), updatedAt: new Date() })

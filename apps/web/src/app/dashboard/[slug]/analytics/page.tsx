@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { redirect, notFound } from "next/navigation";
 import { and, asc, eq, gte, sql } from "drizzle-orm";
-import { BarChart3, Building2, Flame } from "lucide-react";
 import { db, readDb, orgs, orgMemberships, repoMetrics, repos, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
 import { AnalyticsDashboardView } from "@/components/analytics/analytics-dashboard-view";
 import { TokenTracker, getOrgMonthlySpend } from "@/components/analytics/token-tracker";
 import { budgetForPlan } from "@/lib/litellm-admin";
+
+import { AnalyticsHeader } from "./analytics-header";
 
 export const dynamic = "force-dynamic";
 
@@ -17,14 +18,16 @@ interface AnalyticsPageProps {
   }>;
 }
 
+/** Builds the metadata for workspace overview analytics. */
 export async function generateMetadata({ params }: AnalyticsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Analytics | ${slug} | DevOrbit`,
-    description: `Organization-wide AI throughput, approval rates, and security health analytics across ${slug} on DevOrbit.`,
+    title: `Analytics | ${slug} | DevOrbyx`,
+    description: `Organization-wide AI throughput, approval rates, and security health analytics across ${slug} on DevOrbyx.`,
   };
 }
 
+/** Checks workspace access and loads the overview analytics view. */
 export default async function OrgAnalyticsPage({ params }: AnalyticsPageProps) {
   const { slug } = await params;
   const session = await getServerSession();
@@ -68,19 +71,14 @@ export default async function OrgAnalyticsPage({ params }: AnalyticsPageProps) {
   // If user does not have owner or maintainer role, redirect or show restricted state
   if (!isAuthorized) {
     return (
-      <div className="min-h-screen bg-background p-4 sm:p-8">
-        <div className="mx-auto max-w-5xl space-y-6">
-          <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              Organization Analytics
-            </h1>
-            <p className="text-muted-foreground text-sm">
-              Macro-level organizational analytics are restricted to organization owners and
-              maintainers.
-            </p>
-          </div>
-        </div>
-      </div>
+      <AnalyticsHeader
+        section="overview"
+        slug={slug}
+        organization={org.name}
+        title="Organization analytics"
+        description="Macro-level organizational analytics are restricted to organization owners and maintainers."
+        restricted
+      />
     );
   }
 
@@ -205,81 +203,35 @@ export default async function OrgAnalyticsPage({ params }: AnalyticsPageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-6xl space-y-6">
-        {/* Page Header */}
-        <div className="flex flex-col gap-4 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2.5 text-muted-foreground text-sm">
-            <span className="flex items-center gap-1.5">
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </span>
-            <span aria-hidden="true">/</span>
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <BarChart3 className="size-4 text-primary" />
-              <span>Analytics</span>
-            </span>
-          </div>
+    <>
+      <AnalyticsHeader
+        section="overview"
+        slug={slug}
+        organization={org.name}
+        title="Organization analytics"
+        description="Review AI pull request activity, approvals, and security findings across your repositories."
+      />
 
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                Organization Analytics &amp; Insights
-              </h1>
-              <p className="text-muted-foreground text-sm">
-                Executive macro-level view of AI ROI, pull request throughput, and security health
-                across all repositories.
-              </p>
-            </div>
-
-            {/* Sub-nav Tabs */}
-            <div className="flex items-center gap-1 rounded-lg border border-border bg-card p-1 text-xs">
-              <a
-                href={`/dashboard/${slug}/analytics`}
-                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground shadow-xs"
-              >
-                <BarChart3 className="size-3.5" />
-                <span>Overview</span>
-              </a>
-              <a
-                href={`/dashboard/${slug}/analytics/roi`}
-                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground"
-              >
-                <Flame className="size-3.5 text-emerald-500" />
-                <span>ROI</span>
-              </a>
-              <a
-                href={`/dashboard/${slug}/analytics/dora`}
-                className="flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium text-muted-foreground hover:text-foreground"
-              >
-                <Flame className="size-3.5 text-amber-500" />
-                <span>DORA Metrics</span>
-              </a>
-            </div>
-          </div>
-        </div>
-
-        {/* Token Tracker (visible only to Organization Owners) */}
-        {currentUserRole === "owner" && (
-          <TokenTracker
-            orgId={org.id}
-            userRole={currentUserRole}
-            plan={org.plan}
-            currentSpend={ownerMonthlySpend}
-            maxBudget={budgetForPlan(org.plan)}
-          />
-        )}
-
-        {/* Interactive Dashboard View */}
-        <AnalyticsDashboardView
+      {/* Token Tracker (visible only to Organization Owners) */}
+      {currentUserRole === "owner" && (
+        <TokenTracker
           orgId={org.id}
-          orgSlug={org.slug}
-          initialSummary={initialSummary}
-          initialTimeSeries={initialTimeSeries}
-          initialMostActive={initialMostActive}
-          initialMostViolations={initialMostViolations}
+          userRole={currentUserRole}
+          plan={org.plan}
+          currentSpend={ownerMonthlySpend}
+          maxBudget={budgetForPlan(org.plan)}
         />
-      </div>
-    </div>
+      )}
+
+      {/* Interactive Dashboard View */}
+      <AnalyticsDashboardView
+        orgId={org.id}
+        orgSlug={org.slug}
+        initialSummary={initialSummary}
+        initialTimeSeries={initialTimeSeries}
+        initialMostActive={initialMostActive}
+        initialMostViolations={initialMostViolations}
+      />
+    </>
   );
 }

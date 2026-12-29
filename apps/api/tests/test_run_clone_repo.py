@@ -8,6 +8,9 @@ not an empty directory" on every run.
 import asyncio
 from unittest.mock import AsyncMock, patch
 
+import pytest
+from temporalio.exceptions import ApplicationError
+
 import app.activities.run_execution as rexec
 
 
@@ -64,3 +67,63 @@ def test_clone_runs_inside_workspace(tmp_path):
     assert clone_call[1] == str(tmp_path), "clone must execute inside the workspace dir"
     checkout = next(c for c in calls if c[0][1] == "checkout")
     assert checkout[1] == str(tmp_path)
+
+
+@pytest.mark.asyncio
+async def test_refused_provision_does_not_clone(monkeypatch):
+    monkeypatch.setattr(rexec.settings, "SANDBOX_PROVIDER", "")
+    with patch.object(rexec, "_clone_repo", new_callable=AsyncMock) as clone:
+        with pytest.raises(ApplicationError, match="Sandbox execution refused") as exc:
+            await rexec.provision_sandbox_activity(
+                "22222222-2222-4222-8222-222222222222", "repo", "user"
+            )
+    assert exc.value.non_retryable
+    clone.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_workspace_setup_failure_destroys_provisioned_sandbox(tmp_path):
+    provider = AsyncMock()
+    provider.prepare_workspace.side_effect = rexec.SandboxRefusal("workspace_setup_failed")
+    with (
+        patch.object(rexec, "get_sandbox_provider", return_value=provider),
+        patch.object(rexec, "_clone_repo", return_value="run-branch") as clone,
+        patch.object(rexec, "workspace_dir_for", return_value=str(tmp_path / "workspace")),
+    ):
+        with pytest.raises(ApplicationError, match="Sandbox execution refused") as exc:
+            await rexec.provision_sandbox_activity("run", "repo", "user")
+    assert exc.value.non_retryable
+    clone.assert_awaited_once()
+    provider.teardown.assert_awaited_once_with(provider.provision.return_value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fail", [True, False])
+async def test_cancel_teardown_retains_handle_on_failure(fail):
+    from app.routers import runs_internal
+
+    conn = AsyncMock()
+    conn.fetchval.return_value = "remote-sandbox"
+    conn.execute.return_value = "UPDATE 1"
+    pool = AsyncMock()
+    pool.acquire = lambda: pool
+    pool.__aenter__.return_value = conn
+    run_id = "22222222-2222-4222-8222-222222222222"
+
+    with (
+        patch.object(runs_internal, "get_db_pool", return_value=pool),
+        patch.object(runs_internal, "teardown_sandbox", new_callable=AsyncMock) as teardown,
+        patch.object(runs_internal, "emit_event") as audit,
+    ):
+        if fail:
+            teardown.side_effect = RuntimeError("API unavailable")
+        result = await runs_internal.teardown_run_sandbox(run_id)
+
+    assert result == {"torn_down": not fail, "sandbox_id": "remote-sandbox"}
+    teardown.assert_awaited_once_with("remote-sandbox", run_id)
+    if fail:
+        conn.execute.assert_not_awaited()
+        audit.assert_not_awaited()
+    else:
+        conn.execute.assert_awaited_once()
+        audit.assert_awaited_once()

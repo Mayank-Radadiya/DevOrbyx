@@ -3,6 +3,7 @@ import * as navigation from "next/navigation";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
 import { auth } from "../src/lib/auth";
+import * as authClient from "../src/lib/auth-client";
 import { db } from "../src/db";
 import { ProfileForm } from "../src/components/settings/profile-form";
 import { NotificationPreferences } from "../src/components/settings/notification-preferences";
@@ -170,12 +171,24 @@ describe("Task 84: User Profile & Notification Preferences UI Suite", () => {
       const html = renderToString(React.createElement(UserNav));
       expect(html).toContain("user-nav-trigger");
     });
+
+    it("renders the same initial avatar even when the client session is already loaded", () => {
+      const initialHtml = renderToString(React.createElement(UserNav));
+      const sessionSpy = spyOn(authClient, "useSession").mockReturnValue({
+        data: { user: { name: "Early Session" } },
+        isPending: false,
+        error: null,
+      } as ReturnType<typeof authClient.useSession>);
+      activeSpies.push(sessionSpy);
+
+      expect(renderToString(React.createElement(UserNav))).toBe(initialHtml);
+    });
   });
 
   describe("Server Route Isolation & Layout (/settings/profile)", () => {
     it("generates correct metadata without orgSlug dependency", async () => {
       const meta = await generateMetadata();
-      expect(meta.title).toBe("User Settings | Profile & Preferences | DevOrbit");
+      expect(meta.title).toBe("User Settings | Profile & Preferences | DevOrbyx");
       expect(meta.description).toContain("personal developer profile");
     });
 

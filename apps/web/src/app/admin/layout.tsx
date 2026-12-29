@@ -8,7 +8,7 @@ import { AdminHeader } from "@/components/admin/admin-header";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Super-Admin Console | DevOrbit",
+  title: "Super-Admin Console | DevOrbyx",
   description: "Internal platform operations and system health dashboard.",
 };
 
@@ -40,11 +40,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      <AdminHeader user={session.user} />
-      <main className="flex-1 px-4 py-8 sm:px-8">
-        <div className="mx-auto max-w-7xl">{children}</div>
-      </main>
+    <div className="min-h-screen bg-background text-foreground">
+      <AdminHeader />
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-8 sm:py-8">{children}</div>
     </div>
   );
 }

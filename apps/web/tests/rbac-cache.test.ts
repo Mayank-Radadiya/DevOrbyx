@@ -150,10 +150,15 @@ describe("Task 106: cached user memberships", () => {
     expect(selectCalls).toBe(1);
   });
 
-  it("getUserOrgRole resolves from the shared cache (one SQL read for both lookups)", async () => {
-    await getUserOrgRole(USER_ID, ORG_B);
-    await getUserOrgRole(USER_ID, ORG_A);
-    expect(selectCalls).toBe(1);
+  it("reads the current role on each lookup even when the membership list is cached", async () => {
+    fakeRedis.store.set(
+      `user:${USER_ID}:memberships`,
+      JSON.stringify([{ orgId: ORG_A, role: "viewer" }])
+    );
+
+    expect(await getUserOrgRole(USER_ID, ORG_A)).toBe("owner");
+    expect(await getUserOrgRole(USER_ID, ORG_A)).toBe("owner");
+    expect(selectCalls).toBe(2);
   });
 
   it("getUserOrgRole returns null for malformed ids without touching cache or DB", async () => {

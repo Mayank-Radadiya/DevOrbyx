@@ -6,6 +6,7 @@ import { db } from "../src/db";
 import * as githubLib from "../src/lib/github";
 import * as rbacLib from "../src/lib/rbac";
 import * as vectorSearchLib from "../src/lib/ai/vector-search";
+import { useEmptyIpAllowlist } from "./setup/ip-allowlist";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -111,8 +112,10 @@ const mockGraphQLBlameResponse = {
 };
 
 describe("Task 187: Code Provenance API (GET /api/repos/[repoId]/provenance)", () => {
+  useEmptyIpAllowlist(testOrgId);
+
   let getSessionSpy: ReturnType<typeof spyOn>;
-  let checkPermissionSpy: ReturnType<typeof spyOn>;
+  let getUserOrgRoleSpy: ReturnType<typeof spyOn>;
   let getInstallationOctokitSpy: ReturnType<typeof spyOn>;
   let findRelevantCodeSpy: ReturnType<typeof spyOn>;
 
@@ -126,7 +129,7 @@ describe("Task 187: Code Provenance API (GET /api/repos/[repoId]/provenance)", (
       session: mockAuthSession,
     });
 
-    checkPermissionSpy = spyOn(rbacLib, "checkPermission").mockResolvedValue(true);
+    getUserOrgRoleSpy = spyOn(rbacLib, "getUserOrgRole").mockResolvedValue("viewer");
 
     mockGraphQLFn = spyOn({ fn: async () => mockGraphQLBlameResponse }, "fn").mockResolvedValue(
       mockGraphQLBlameResponse
@@ -154,7 +157,7 @@ describe("Task 187: Code Provenance API (GET /api/repos/[repoId]/provenance)", (
 
   afterEach(() => {
     getSessionSpy.mockRestore();
-    checkPermissionSpy.mockRestore();
+    getUserOrgRoleSpy.mockRestore();
     getInstallationOctokitSpy.mockRestore();
     findRelevantCodeSpy.mockRestore();
   });
@@ -162,6 +165,7 @@ describe("Task 187: Code Provenance API (GET /api/repos/[repoId]/provenance)", (
   function setupDbMocks(options?: {
     repo?: any;
     org?: any;
+    memberships?: rbacLib.UserMembership[];
     embeddings?: any[];
     customRules?: any[];
   }) {
@@ -177,6 +181,16 @@ describe("Task 187: Code Provenance API (GET /api/repos/[repoId]/provenance)", (
           from: () => ({
             where: () => ({
               limit: () => Promise.resolve(repoRecord ? [repoRecord] : []),
+            }),
+          }),
+        };
+      }
+
+      if (fields?.role) {
+        return {
+          from: () => ({
+            where: () => ({
+              limit: async () => options?.memberships ?? [],
             }),
           }),
         };
@@ -384,8 +398,8 @@ describe("Task 187: Code Provenance API (GET /api/repos/[repoId]/provenance)", (
       expect(data.error).toContain("Unauthorized");
     });
 
-    it("returns 403 Forbidden when checkPermission verifies user lacks Viewer access", async () => {
-      checkPermissionSpy.mockResolvedValueOnce(false);
+    it("returns 404 when the caller has no membership in the repository's org", async () => {
+      getUserOrgRoleSpy.mockResolvedValueOnce(null);
       const selectSpy = setupDbMocks();
 
       const req = new NextRequest(
@@ -395,12 +409,31 @@ describe("Task 187: Code Provenance API (GET /api/repos/[repoId]/provenance)", (
         params: Promise.resolve({ repoId: testRepoId }),
       });
 
-      expect(res.status).toBe(403);
+      expect(res.status).toBe(404);
       const data = await res.json();
-      expect(data.error).toContain("Forbidden");
-      expect(checkPermissionSpy).toHaveBeenCalledWith(testUserId, testOrgId, "viewer");
+      expect(data.error).toBe("Repository not found or inactive");
+      expect(getUserOrgRoleSpy).toHaveBeenCalledWith(testUserId, testOrgId);
 
       selectSpy.mockRestore();
+    });
+
+    it("conceals repositories outside the caller's organization", async () => {
+      getUserOrgRoleSpy.mockRestore();
+      const selectSpy = setupDbMocks({
+        memberships: [{ orgId: "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee", role: "owner" }],
+      });
+
+      const req = new NextRequest(
+        `http://localhost:3000/api/repos/${testRepoId}/provenance?file=src/auth.ts&line=1`
+      );
+      const res = await provenanceGet(req, {
+        params: Promise.resolve({ repoId: testRepoId }),
+      });
+
+      selectSpy.mockRestore();
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "Repository not found or inactive" });
+      expect(getInstallationOctokitSpy).not.toHaveBeenCalled();
     });
   });
 

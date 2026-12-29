@@ -6,6 +6,7 @@ import { db } from "../src/db";
 import { generateTakeoverSummary, notifyTakeover } from "../src/lib/notifications";
 import * as temporalModule from "../src/lib/temporal";
 import * as auditLoggerModule from "../src/lib/audit-logger";
+import { useEmptyIpAllowlist } from "./setup/ip-allowlist";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -282,6 +283,8 @@ describe("Task 145: Takeover Notification & Summary Unit Tests", () => {
   });
 
   describe("Integration: POST /api/runs/:runId/takeover dispatches takeover notification", () => {
+    useEmptyIpAllowlist(testOrgId);
+
     it("generates notification records for maintainers with GitHub diff URL when takeover is called", async () => {
       trackSpy(spyOn(authApi, "getSession")).mockResolvedValue({
         user: mockAuthUser,

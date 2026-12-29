@@ -56,6 +56,10 @@ export const orgs = pgTable(
     index("orgs_deleted_at_idx")
       .on(t.deletedAt)
       .where(sql`deleted_at IS NOT NULL`),
+    // Keep the installation reserved on soft deletion so the org can be restored safely.
+    uniqueIndex("orgs_github_installation_id_unique")
+      .on(t.githubInstallationId)
+      .where(sql`github_installation_id IS NOT NULL`),
     // Task 159: billing identity must be unique per Stripe customer/subscription.
     // Nullable columns: Postgres treats NULLs as distinct, so multiple free-tier
     // orgs with NULL billing ids coexist while duplicates are rejected.
@@ -78,6 +82,7 @@ export const users = pgTable(
       .default(sql`gen_random_uuid()`),
     githubId: varchar("github_id", { length: 255 }).notNull().unique(),
     githubUsername: varchar("github_username", { length: 255 }).notNull(),
+    displayName: varchar("display_name", { length: 100 }),
     email: varchar("email", { length: 255 }),
     avatarUrl: varchar("avatar_url", { length: 1024 }),
     emailVerified: boolean("email_verified").default(false).notNull(),
@@ -132,6 +137,23 @@ export const orgMemberships = pgTable(
 export type OrgRole = (typeof orgRoleEnum.enumValues)[number];
 export type OrgMembership = InferSelectModel<typeof orgMemberships>;
 export type NewOrgMembership = InferInsertModel<typeof orgMemberships>;
+
+/** SCIM reactivation records retained after a tenant membership is removed. */
+export const scimDeactivatedMembers = pgTable(
+  "scim_deactivated_members",
+  {
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.userId] }),
+    index("scim_deactivated_members_user_id_idx").on(t.userId),
+  ]
+);
 
 /**
  * Organization Invites table — Pending email invitations with RBAC role and secure token.
@@ -682,6 +704,10 @@ export const runs = pgTable(
     previewUrl: text("preview_url"),
     previewStatus: text("preview_status").default("none").notNull(),
     previewCreatedAt: timestamp("preview_created_at", { withTimezone: true, mode: "date" }),
+    previewTeardownRetryAt: timestamp("preview_teardown_retry_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
     modelName: varchar("model_name", { length: 64 }).default("unassigned").notNull(),
     totalCost: numeric("total_cost", { precision: 10, scale: 6 }).default("0.000000").notNull(),
     // Task 163: BYOK runs bypass LiteLLM metering — flag so cost dashboards ignore them.
@@ -696,6 +722,12 @@ export const runs = pgTable(
     index("runs_repo_id_status_idx").on(t.repoId, t.status),
     index("runs_issue_id_idx").on(t.issueId),
     index("runs_status_idx").on(t.status),
+    index("runs_preview_cleanup_idx")
+      .on(t.previewCreatedAt, t.id)
+      .where(
+        sql`${t.previewCreatedAt} IS NOT NULL AND ${t.previewStatus}
+          IN ('active', 'pending', 'failed', 'teardown_pending')`
+      ),
   ]
 );
 

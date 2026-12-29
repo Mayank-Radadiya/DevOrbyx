@@ -17,7 +17,7 @@ from app.activities.byok_activities import resolve_execution_byok
 from app.core.config import settings
 from app.core.litellm import byok_request_fields
 from app.services import tools
-from app.services.sandbox.base import SandboxHandle, SandboxProvider
+from app.services.sandbox.base import SandboxHandle, SandboxProvider, SandboxRefusal
 
 logger = logging.getLogger(__name__)
 
@@ -485,7 +485,7 @@ async def run_agent_loop(
                 co_author_trailer=co_authored_by,
                 rag_search_fn=rag_search_fn,
             )
-        except SandboxCommandTimeoutError:
+        except (SandboxCommandTimeoutError, SandboxRefusal):
             raise  # Task 93: a timed-out command kills the run, not just the step.
         except Exception as exc:  # noqa: BLE001 — feed failure back to the model
             observation = f"ERROR: {exc}"

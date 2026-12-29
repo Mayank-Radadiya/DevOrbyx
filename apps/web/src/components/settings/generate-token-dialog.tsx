@@ -127,7 +127,7 @@ export function GenerateTokenForm({
           <span>Generate New Token</span>
         </DialogTitle>
         <DialogDescription>
-          Personal access tokens function like API keys and grant access to the DevOrbit API and
+          Personal access tokens function like API keys and grant access to the DevOrbyx API and
           CLI.
         </DialogDescription>
       </DialogHeader>

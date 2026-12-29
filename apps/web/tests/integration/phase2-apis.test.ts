@@ -1,5 +1,9 @@
-import { describe, expect, it, beforeEach, afterEach, spyOn } from "bun:test";
+import { describe, expect, it, afterEach, beforeEach, mock, spyOn } from "bun:test";
 import { NextRequest } from "next/server";
+import { renderToReadableStream } from "react-dom/server";
+import { type SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
+import { drizzle } from "drizzle-orm/pg-proxy";
 import { auth } from "../../src/lib/auth";
 import {
   db,
@@ -11,8 +15,7 @@ import {
   prNegotiationQueue,
   SYSTEM_ACTOR_EMAIL,
 } from "../../src/db";
-import { resetRateLimitStore } from "../../src/lib/rate-limit";
-import { installRedisMocks, resetRedisMocks } from "../setup/redis-mock";
+import { mockRedisForRouteTests } from "../setup/redis-mock";
 import * as temporalModule from "../../src/lib/temporal";
 import * as auditModule from "../../src/lib/audit-logger";
 import * as githubModule from "../../src/lib/github";
@@ -106,18 +109,12 @@ const mockRepo = {
   isActive: true,
 };
 
-beforeEach(() => {
-  resetRateLimitStore();
-  resetRedisMocks();
-  installRedisMocks();
-});
+mockRedisForRouteTests();
 
 afterEach(() => {
   while (activeSpies.length > 0) {
     activeSpies.pop()?.mockRestore();
   }
-  resetRedisMocks();
-  resetRateLimitStore();
 });
 
 describe("Phase 2: ChatOps approval routes to Temporal signal", () => {
@@ -760,7 +757,10 @@ describe("Phase 2: public claim flow + sponsored budgets", () => {
   function mockClaimDb(opts: { isPrivate: boolean; activeRun: unknown | null }) {
     const updates: Array<{ table: unknown; values: unknown }> = [];
     let calls = 0;
-    trackSpy(spyOn(db, "select")).mockImplementation((() => {
+    trackSpy(spyOn(db, "select")).mockImplementation(((fields?: Record<string, unknown>) => {
+      if (fields?.membershipId) {
+        return { from: () => ({ where: () => ({ limit: async () => [] }) }) };
+      }
       calls++;
       if (calls === 1) {
         return {
@@ -787,7 +787,7 @@ describe("Phase 2: public claim flow + sponsored budgets", () => {
         return {
           from: () => ({
             where: () => ({
-              orderBy: () => ({ limit: async () => (opts.activeRun ? [opts.activeRun] : []) }),
+              limit: async () => (opts.activeRun ? [opts.activeRun] : []),
             }),
           }),
         };
@@ -800,9 +800,11 @@ describe("Phase 2: public claim flow + sponsored budgets", () => {
     }) as never);
     trackSpy(spyOn(db, "update")).mockImplementation(((table: unknown) => ({
       set: (values: unknown) => ({
-        where: async () => {
+        where: () => {
           updates.push({ table, values });
-          return [];
+          return Object.assign(Promise.resolve([]), {
+            returning: async () => [{ id: testIssueId }],
+          });
         },
       }),
     })) as never);
@@ -896,132 +898,95 @@ describe("Phase 2: public claim flow + sponsored budgets", () => {
 
 describe("Phase 2: public discovery page (no sign-in to browse)", () => {
   function mockExploreDb() {
-    let calls = 0;
-    trackSpy(spyOn(db, "select")).mockImplementation((() => {
-      calls++;
-      if (calls === 1) {
-        return {
-          from: () => ({
-            where: () => ({
-              orderBy: () => ({
-                limit: async () => [
-                  { id: "r1", fullName: "acme/demo", isSponsored: true },
-                  { id: "r2", fullName: "acme/docs", isSponsored: false },
-                ],
-              }),
-            }),
-          }),
-        };
-      }
-      const issueRows =
-        calls === 2
-          ? [{ aiSolvability: { score: "high" } }, { aiSolvability: null }]
-          : [{ aiSolvability: { score: "low" } }];
-      return { from: () => ({ where: () => ({ limit: async () => issueRows }) }) };
-    }) as never);
+    const updatedAt = "2026-01-01T12:00:00.000123Z";
+    const demo = [testRepoId, "acme/demo", true, updatedAt, "2", "1", "0", "0", "1"];
+    const docs = [testRunId, "acme/docs", false, updatedAt, "1", "0", "0", "1", "0"];
+    const query = mock(async (sql: string, params: unknown[]) => {
+      const highParam = sql.match(
+        / having count\("issues"\."id"\) filter \(where .*? = \$(\d+)\) > 0/
+      );
+      const filtersHigh = highParam && params[Number(highParam[1]) - 1] === "high";
+      return { rows: filtersHigh ? [demo] : [demo, docs] };
+    });
+    const reader = drizzle(query);
+    trackSpy(spyOn(db, "select")).mockImplementation(reader.select.bind(reader));
+    return query;
   }
 
-  function findAll(
-    node: unknown,
-    pred: (n: Record<string, unknown>) => boolean
-  ): Array<Record<string, unknown>> {
-    const out: Array<Record<string, unknown>> = [];
-    const seen = new Set<unknown>();
-    const walk = (n: unknown) => {
-      if (!n || typeof n !== "object") return;
-      if (seen.has(n)) return;
-      seen.add(n);
-      if (Array.isArray(n)) {
-        n.forEach(walk);
-        return;
-      }
-      const rec = n as Record<string, unknown>;
-      if (rec.props && typeof rec.props === "object") {
-        if (pred(rec)) out.push(rec);
-        walk((rec.props as Record<string, unknown>).children);
-      }
-    };
-    walk(node);
-    return out;
-  }
-
-  /** Cycle-safe text extraction from a React element tree. */
-  function treeText(node: unknown): string {
-    const parts: string[] = [];
-    const seen = new Set<unknown>();
-    const walk = (n: unknown) => {
-      if (typeof n === "string" || typeof n === "number") {
-        parts.push(String(n));
-        return;
-      }
-      if (!n || typeof n !== "object") return;
-      if (seen.has(n)) return;
-      seen.add(n);
-      if (Array.isArray(n)) {
-        n.forEach(walk);
-        return;
-      }
-      const props = (n as Record<string, unknown>).props;
-      if (props && typeof props === "object") walk((props as Record<string, unknown>).children);
-    };
-    walk(node);
-    return parts.join(" ");
+  async function renderDiscovery(difficulty: "all" | "high") {
+    const page = ExplorePage({ searchParams: Promise.resolve({ q: "", difficulty }) });
+    const stream = await renderToReadableStream(page);
+    await stream.allReady;
+    return (await new Response(stream).text()).replaceAll("<!-- -->", "");
   }
 
   it("lists public repos with solvable counts + sponsored badge, no auth needed", async () => {
-    mockExploreDb();
-    const el = await ExplorePage({ searchParams: Promise.resolve({ q: "", difficulty: "all" }) });
+    const query = mockExploreDb();
+    const session = trackSpy(spyOn(authApi, "getSession")).mockResolvedValue(null);
+    const html = await renderDiscovery("all");
 
-    const flat = treeText(el);
-    expect(flat).toContain("acme/demo");
-    expect(flat).toContain("acme/docs");
-    expect(flat).toContain("Sponsored compute");
-    expect(flat).toContain("AI-solvable");
-
-    const grids = findAll(
-      el,
-      (n) => (n.props as Record<string, unknown>)["data-testid"] === "explore-grid"
-    );
-    expect(grids).toHaveLength(1);
-    const cards = (grids[0].props as Record<string, unknown>).children;
-    expect(Array.isArray(cards) ? cards.length : 0).toBe(2);
+    expect(html.match(/data-testid="explore-grid"/g)).toHaveLength(1);
+    expect(html.match(/<a[^>]+href="\/explore\/[^"]+"/g)).toHaveLength(2);
+    expect(html).toContain("acme/demo");
+    expect(html).toContain("acme/docs");
+    expect(html).toContain("Sponsored compute");
+    expect(html).toContain("2 open issues · 1 AI-solvable");
+    expect(html).toContain("1 open issues · 1 AI-solvable");
+    expect(session).not.toHaveBeenCalled();
+    expect(query).toHaveBeenCalledTimes(1);
   });
 
   it("difficulty filter keeps only repos with high-solvability issues", async () => {
-    mockExploreDb();
-    const el = await ExplorePage({ searchParams: Promise.resolve({ q: "", difficulty: "high" }) });
+    const query = mockExploreDb();
+    const html = await renderDiscovery("high");
 
-    const grids = findAll(
-      el,
-      (n) => (n.props as Record<string, unknown>)["data-testid"] === "explore-grid"
-    );
-    const cards = (grids[0].props as Record<string, unknown>).children;
-    const list = Array.isArray(cards) ? cards : [cards];
-    expect(list).toHaveLength(1);
-    expect(treeText(list[0])).toContain("acme/demo");
+    expect(html.match(/<a[^>]+href="\/explore\/[^"]+"/g)).toHaveLength(1);
+    expect(html).toContain("acme/demo");
+    expect(html).not.toContain("acme/docs");
+    expect(query).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("Phase 2: PR preview lifecycle", () => {
+  const originalProvider = process.env.PREVIEW_PROVIDER_URL;
+  const dialect = new PgDialect();
+
+  beforeEach(() => {
+    process.env.PREVIEW_PROVIDER_URL = "https://provider.preview.test";
+  });
+
+  afterEach(() => {
+    if (originalProvider === undefined) delete process.env.PREVIEW_PROVIDER_URL;
+    else process.env.PREVIEW_PROVIDER_URL = originalProvider;
+  });
+
   function mockPreviewUpdate() {
     const updates: Array<{ table: unknown; values: unknown }> = [];
     trackSpy(spyOn(db, "update")).mockImplementation(((table: unknown) => ({
       set: (values: unknown) => ({
-        where: async () => {
-          updates.push({ table, values });
-          return [];
-        },
+        where: (condition: SQL) => ({
+          returning: async () => {
+            if (dialect.sqlToQuery(condition).sql.includes('"preview_created_at" >')) return [];
+            updates.push({ table, values });
+            return [{ id: testRunId }];
+          },
+        }),
       }),
     })) as never);
     return { updates };
   }
 
-  it("provisioning reserves a deterministic URL and marks the run active", async () => {
+  it("confirmed provisioning publishes a deterministic URL and marks the run active", async () => {
     const { updates } = mockPreviewUpdate();
+    const fetchProvider = trackSpy(spyOn(globalThis, "fetch")).mockResolvedValue(
+      Response.json({ ok: true })
+    );
     const res = await provisionPreview(testRunId, "devorbyx/fix-a");
 
+    expect(fetchProvider.mock.calls[0][0]).toBe("https://provider.preview.test/deploy");
+    if (!res.ok) throw new Error("Expected the provider to confirm the preview deployment");
     expect(res.url).toContain("/p/d1111111");
-    const row = updates.find((u) => u.table === runs);
+    const row = updates.findLast((u) => u.table === runs);
     expect(row).toBeDefined();
     expect(row!.values).toEqual(
       expect.objectContaining({ previewUrl: res.url, previewStatus: "active" })
@@ -1030,10 +995,14 @@ describe("Phase 2: PR preview lifecycle", () => {
 
   it("teardown on PR close clears the URL and marks the run torn down", async () => {
     const { updates } = mockPreviewUpdate();
+    const fetchProvider = trackSpy(spyOn(globalThis, "fetch")).mockResolvedValue(
+      Response.json({ ok: true })
+    );
     const res = await teardownPreview(testRunId, "closed");
 
-    expect(res).toEqual({ runId: testRunId, reason: "closed" });
-    const row = updates.find((u) => u.table === runs);
+    expect(fetchProvider.mock.calls[0][0]).toBe("https://provider.preview.test/destroy");
+    expect(res).toEqual({ runId: testRunId, reason: "closed", ok: true });
+    const row = updates.findLast((u) => u.table === runs);
     expect(row).toBeDefined();
     expect(row!.values).toEqual(
       expect.objectContaining({ previewStatus: "torn_down", previewUrl: null })

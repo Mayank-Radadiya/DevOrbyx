@@ -1,14 +1,22 @@
-import { eq } from "drizzle-orm";
-import { db, runs } from "@/db";
+import { and, eq } from "drizzle-orm";
+import { db, repos, runs } from "@/db";
 import { teardownPreview } from "./preview";
 
-// Shared by merge + close-without-merge paths (Task 162: both wired identically).
+/** Tears down previews on a branch in the repository that owns the PR head. */
 export async function teardownPreviewByBranch(
   branchName: string | undefined | null,
-  reason: "merged" | "closed"
+  reason: "merged" | "closed",
+  githubRepoId: string | undefined
 ) {
-  if (!branchName) return { cleaned: [] as string[] };
-  const rows = await db.select({ id: runs.id }).from(runs).where(eq(runs.branchName, branchName));
-  for (const row of rows) await teardownPreview(row.id, reason);
-  return { cleaned: rows.map((r) => r.id) };
+  if (!branchName || !githubRepoId) return { cleaned: [] as string[] };
+  const rows = await db
+    .select({ id: runs.id })
+    .from(runs)
+    .innerJoin(repos, eq(runs.repoId, repos.id))
+    .where(and(eq(runs.branchName, branchName), eq(repos.githubRepoId, githubRepoId)));
+  const cleaned: string[] = [];
+  for (const row of rows) {
+    if ((await teardownPreview(row.id, reason)).ok) cleaned.push(row.id);
+  }
+  return { cleaned };
 }

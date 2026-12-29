@@ -64,14 +64,16 @@ export async function processWebhookAsync(
       try {
         const pr = payload as unknown as {
           action?: string;
-          pull_request?: { merged?: boolean; head?: { ref?: string } };
-          repository?: { full_name?: string };
+          pull_request?: { merged?: boolean; head?: { ref?: string; repo?: { id?: number } } };
+          repository?: { id?: number };
         };
-        if (pr.action === "closed") {
+        const repoId = pr.repository?.id;
+        if (pr.action === "closed" && repoId && pr.pull_request?.head?.repo?.id === repoId) {
           const { teardownPreviewByBranch } = await import("./preview-teardown");
           await teardownPreviewByBranch(
             pr.pull_request?.head?.ref,
-            pr.pull_request?.merged ? "merged" : "closed"
+            pr.pull_request?.merged ? "merged" : "closed",
+            String(repoId)
           );
         }
       } catch (err) {

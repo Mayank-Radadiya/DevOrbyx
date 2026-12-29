@@ -1,63 +1,143 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { randomUUID } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { SQL } from "drizzle-orm";
 import { NextRequest } from "next/server";
-import { GET as githubCallbackGet } from "../src/app/api/github/callback/route";
+import {
+  GET as githubCallbackGet,
+  POST as githubCallbackPost,
+} from "../src/app/api/github/callback/route";
+import { orgMemberships, orgs, orgUsage, db, type OrgRole } from "../src/db";
 import { auth } from "../src/lib/auth";
-import { db } from "../src/db";
+import * as authority from "../src/lib/github/installation-authority";
+import { resetRateLimitStore } from "../src/lib/rate-limit";
+import { mockGitHubStateStore } from "./helpers/github-state";
 
-type MockAuthApi = {
-  getSession: (ctx?: unknown) => Promise<unknown>;
-};
-const authApi = auth.api as unknown as MockAuthApi;
-
-type MockDbChain = {
-  from: (table?: unknown) => MockDbChain;
-  innerJoin: (table?: unknown, condition?: unknown) => MockDbChain;
-  where: (condition?: unknown) => Promise<unknown[]> & MockDbChain;
-  limit: (n: number) => Promise<unknown[]>;
-  values: (vals?: unknown) => MockDbChain;
-  returning: () => Promise<unknown[]>;
-  set: (vals?: unknown) => MockDbChain;
-};
-
-type MockDbClient = {
-  select: (fields?: unknown) => MockDbChain;
-  insert: (table?: unknown) => MockDbChain;
-  update: (table?: unknown) => MockDbChain;
-  delete: (table?: unknown) => MockDbChain;
-  transaction: <T>(cb: (tx: MockDbClient) => Promise<T>) => Promise<T>;
-};
-const dbMock = db as unknown as MockDbClient;
-
+const authApi = auth.api as unknown as { getSession: () => Promise<unknown> };
 const testUserId = "a1111111-1111-1111-1111-111111111111";
 const testOrgId = "b1111111-1111-1111-1111-111111111111";
 const testInstallationId = "98765432";
+const requestUrl = "http://localhost:3000/api/github/callback";
+const dialect = new PgDialect();
 
-const mockAuthUser = {
-  id: testUserId,
-  email: "developer@devorbit.com",
-  name: "octodev",
-  githubUsername: "octodev",
-  avatarUrl: "https://github.com/octodev.png",
-  githubId: "98765432",
-  emailVerified: true,
-  createdAt: new Date(),
-  updatedAt: new Date(),
-};
+describe("GitHub App Installation Callback Handler", () => {
+  let stateStore: ReturnType<typeof mockGitHubStateStore>;
+  let authoritySpy: ReturnType<typeof spyOn<typeof authority, "canManageGitHubInstallation">>;
+  let sessionSpy: ReturnType<typeof spyOn<typeof authApi, "getSession">>;
+  let transaction: ReturnType<typeof spyOn<typeof db, "transaction">>;
+  let restore: Array<() => void>;
+  let role: OrgRole | null;
+  let orgSlug: string | null;
+  let existingInstallation: string | null;
+  let slugTaken: boolean;
+  const inserts = new Map<object, Record<string, unknown>>();
+  const save = mock((condition: SQL, installationId: string) => {
+    const query = dialect.sqlToQuery(condition);
+    if (
+      existingInstallation &&
+      query.sql.includes('"orgs"."github_installation_id" is null') &&
+      !query.params.includes(existingInstallation)
+    ) {
+      return [];
+    }
+    existingInstallation = installationId;
+    return [{ id: testOrgId }];
+  });
 
-const mockAuthSession = {
-  id: "sess_github_test_123",
-  userId: testUserId,
-  token: "valid_github_test_token",
-  expiresAt: new Date(Date.now() + 3600000),
-  createdAt: new Date(),
-  updatedAt: new Date(),
-  ipAddress: "127.0.0.1",
-  userAgent: "GitHub-Callback-Tester/1.0",
-};
+  beforeEach(() => {
+    resetRateLimitStore();
+    stateStore = mockGitHubStateStore();
+    role = "owner";
+    orgSlug = "acme-corp";
+    existingInstallation = null;
+    slugTaken = false;
+    inserts.clear();
+    save.mockClear();
 
-describe("Task 44: GitHub App Installation Callback Handler (/api/github/callback)", () => {
+    sessionSpy = spyOn(authApi, "getSession").mockResolvedValue({
+      user: { id: testUserId, name: "octodev", email: "octodev@example.com" },
+      session: { id: "github-callback-session" },
+    });
+    authoritySpy = spyOn(authority, "canManageGitHubInstallation").mockResolvedValue(true);
+    const selectSpy = spyOn(db, "select").mockImplementation(((
+      fields?: Record<string, unknown>
+    ) => ({
+      from: () => ({
+        where: () => ({
+          limit: async () =>
+            fields?.role
+              ? role
+                ? [{ orgId: testOrgId, role }]
+                : []
+              : orgSlug
+                ? [{ id: testOrgId, slug: orgSlug }]
+                : [],
+        }),
+      }),
+    })) as unknown as typeof db.select);
+
+    type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+    transaction = spyOn(db, "transaction").mockImplementation(async (run) => {
+      const tx = {
+        select: () => ({
+          from: () => ({
+            where: (condition: SQL) => ({
+              limit: async () => {
+                const { params } = dialect.sqlToQuery(condition);
+                return slugTaken && params[0] === "octodev" ? [{ id: randomUUID() }] : [];
+              },
+            }),
+          }),
+        }),
+        update: () => ({
+          set: ({ githubInstallationId }: { githubInstallationId: string }) => ({
+            where: (condition: SQL) => ({
+              returning: async () => save(condition, githubInstallationId),
+            }),
+          }),
+        }),
+        insert: (table: object) => ({
+          values: (values: Record<string, unknown>) => {
+            inserts.set(table, values);
+            return { returning: async () => [values] };
+          },
+        }),
+      };
+      return run(tx as unknown as Transaction);
+    });
+
+    restore = [sessionSpy, authoritySpy, selectSpy, transaction].map(
+      (spy) => () => spy.mockRestore()
+    );
+  });
+
+  afterEach(() => {
+    stateStore.mockRestore();
+    restore.forEach((cleanup) => cleanup());
+  });
+
+  async function linkRequest({ cancelled = false, expiration = 600 } = {}) {
+    const params = new URLSearchParams({
+      state: await stateStore.state(testUserId, testOrgId, { expiresIn: expiration }),
+    });
+    if (!cancelled) params.set("installation_id", testInstallationId);
+    return new NextRequest(`${requestUrl}?${params}`);
+  }
+
+  async function provisioningState(userId = testUserId) {
+    return stateStore.state(userId, testOrgId, {
+      action: "provision",
+      installationId: testInstallationId,
+    });
+  }
+
+  function confirm(state?: string) {
+    const body = new URLSearchParams(state ? { state } : {});
+    return githubCallbackPost(new NextRequest(requestUrl, { method: "POST", body }));
+  }
+
   describe("Authentication Enforcement", () => {
-    it("redirects unauthenticated caller to /sign-in preserving callbackUrl", async () => {
+    it("redirects to sign-in with a local callback path and its query", async () => {
       const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce(null);
 
       try {
@@ -67,520 +147,158 @@ describe("Task 44: GitHub App Installation Callback Handler (/api/github/callbac
         const res = await githubCallbackGet(req);
 
         expect(res.status).toBe(307);
-        const location = res.headers.get("location");
-        expect(location).toContain("/sign-in");
-        expect(location).toContain("callbackUrl");
+        const location = new URL(res.headers.get("location") ?? "", req.url);
+        expect(location.pathname).toBe("/sign-in");
+        expect(location.searchParams.get("callbackUrl")).toBe(
+          `/api/github/callback?installation_id=${testInstallationId}&state=${testOrgId}`
+        );
       } finally {
         getSessionSpy.mockRestore();
       }
     });
   });
 
-  describe("Missing or Cancelled Installation ID Handling", () => {
-    it("gracefully redirects to /dashboard?error=installation_cancelled when installation_id is missing without state", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
+  it.each([null, "contributor", "maintainer"] as const)(
+    "rejects a caller with local role %s even when they administer the GitHub installation",
+    async (callerRole) => {
+      role = callerRole;
+      expect((await githubCallbackGet(await linkRequest())).status).toBe(403);
+      expect(transaction).not.toHaveBeenCalled();
+    }
+  );
 
-      try {
-        const req = new NextRequest("http://localhost:3000/api/github/callback");
-        const res = await githubCallbackGet(req);
-
-        expect(res.status).toBe(307);
-        const location = res.headers.get("location");
-        expect(location).toContain("/dashboard?error=installation_cancelled");
-      } finally {
-        getSessionSpy.mockRestore();
-      }
-    });
-
-    it("gracefully redirects to /dashboard/[orgSlug]/settings?error=installation_cancelled when installation_id is missing with state", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
-
-      const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(
-        () =>
-          ({
-            from: () => ({
-              where: () => ({
-                limit: async () => [{ slug: "acme-corp" }],
-              }),
-            }),
-          }) as unknown as MockDbChain
-      );
-
-      try {
-        const req = new NextRequest(`http://localhost:3000/api/github/callback?state=${testOrgId}`);
-        const res = await githubCallbackGet(req);
-
-        expect(res.status).toBe(307);
-        const location = res.headers.get("location");
-        expect(location).toContain("/dashboard/acme-corp/settings?error=installation_cancelled");
-      } finally {
-        getSessionSpy.mockRestore();
-        selectSpy.mockRestore();
-      }
-    });
+  it("limits linking and Marketplace provisioning together before consuming install state", async () => {
+    for (let i = 0; i < 5; i++) {
+      expect((await confirm()).status).toBe(403);
+    }
+    const request = await linkRequest();
+    const blocked = await githubCallbackGet(request);
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get("Retry-After")).toBeTruthy();
+    expect((await confirm(await provisioningState())).status).toBe(429);
+    expect(transaction).not.toHaveBeenCalled();
+    resetRateLimitStore();
+    expect((await githubCallbackGet(request)).status).toBe(307);
   });
 
-  describe("Logic Branch A: DevOrbit UI Install (state parameter present)", () => {
-    it("returns 403 Forbidden if state parameter is not a valid UUID", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
-
-      try {
-        const req = new NextRequest(
-          `http://localhost:3000/api/github/callback?installation_id=${testInstallationId}&state=NOT_A_UUID`
-        );
-        const res = await githubCallbackGet(req);
-
-        expect(res.status).toBe(403);
-        const data = await res.json();
-        expect(data.error).toContain("Invalid organization context");
-      } finally {
-        getSessionSpy.mockRestore();
-      }
-    });
-
-    it("IDOR Protection: returns 403 Forbidden if caller has no membership in target organization", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
-
-      // Mock getUserOrgRole query returning empty
-      const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(
-        () =>
-          ({
-            from: () => ({
-              where: () => ({
-                limit: async () => [],
-              }),
-            }),
-          }) as unknown as MockDbChain
-      );
-
-      try {
-        const req = new NextRequest(
-          `http://localhost:3000/api/github/callback?installation_id=${testInstallationId}&state=${testOrgId}`
-        );
-        const res = await githubCallbackGet(req);
-
-        expect(res.status).toBe(403);
-        const data = await res.json();
-        expect(data.error).toContain("Insufficient permissions");
-      } finally {
-        getSessionSpy.mockRestore();
-        selectSpy.mockRestore();
-      }
-    });
-
-    it("IDOR Protection: returns 403 Forbidden if caller only has 'contributor' role in target organization", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
-
-      // Mock getUserOrgRole query returning contributor
-      const selectSpy = spyOn(dbMock, "select").mockImplementationOnce(
-        () =>
-          ({
-            from: () => ({
-              where: () => ({
-                limit: async () => [{ orgId: testOrgId, role: "contributor" }],
-              }),
-            }),
-          }) as unknown as MockDbChain
-      );
-
-      try {
-        const req = new NextRequest(
-          `http://localhost:3000/api/github/callback?installation_id=${testInstallationId}&state=${testOrgId}`
-        );
-        const res = await githubCallbackGet(req);
-
-        expect(res.status).toBe(403);
-        const data = await res.json();
-        expect(data.error).toContain("Insufficient permissions");
-      } finally {
-        getSessionSpy.mockRestore();
-        selectSpy.mockRestore();
-      }
-    });
-
-    it("returns 404 Not Found if target organization does not exist", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
-
-      // 1. getUserOrgRole -> owner
-      // 2. targetOrg lookup -> empty
-      let callCount = 0;
-      const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
-        callCount++;
-        if (callCount === 1) {
-          return {
-            from: () => ({
-              where: () => ({
-                limit: async () => [{ orgId: testOrgId, role: "owner" }],
-              }),
-            }),
-          } as unknown as MockDbChain;
-        }
-        return {
-          from: () => ({
-            where: () => ({
-              limit: async () => [],
-            }),
-          }),
-        } as unknown as MockDbChain;
-      });
-
-      try {
-        const req = new NextRequest(
-          `http://localhost:3000/api/github/callback?installation_id=${testInstallationId}&state=${testOrgId}`
-        );
-        const res = await githubCallbackGet(req);
-
-        expect(res.status).toBe(404);
-        const data = await res.json();
-        expect(data.error).toContain("Organization not found");
-      } finally {
-        getSessionSpy.mockRestore();
-        selectSpy.mockRestore();
-      }
-    });
-
-    it("successfully links installation_id and redirects to /dashboard/[orgSlug]/repos/connect for an owner", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
-
-      let callCount = 0;
-      const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
-        callCount++;
-        if (callCount === 1) {
-          // getUserOrgRole
-          return {
-            from: () => ({
-              where: () => ({
-                limit: async () => [{ orgId: testOrgId, role: "owner" }],
-              }),
-            }),
-          } as unknown as MockDbChain;
-        }
-        // targetOrg query
-        return {
-          from: () => ({
-            where: () => ({
-              limit: async () => [{ id: testOrgId, slug: "orbit-labs" }],
-            }),
-          }),
-        } as unknown as MockDbChain;
-      });
-
-      let updatedValues: unknown = null;
-      const updateSpy = spyOn(dbMock, "update").mockImplementationOnce(
-        () =>
-          ({
-            set: (vals: unknown) => {
-              updatedValues = vals;
-              return {
-                where: async () => [{ id: testOrgId }],
-              };
-            },
-          }) as unknown as MockDbChain
-      );
-
-      try {
-        const req = new NextRequest(
-          `http://localhost:3000/api/github/callback?installation_id=${testInstallationId}&state=${testOrgId}`
-        );
-        const res = await githubCallbackGet(req);
-
-        expect(res.status).toBe(307);
-        const location = res.headers.get("location");
-        expect(location).toContain("/dashboard/orbit-labs/repos/connect");
-
-        expect(updatedValues).toBeDefined();
-        expect((updatedValues as { githubInstallationId?: string }).githubInstallationId).toBe(
-          testInstallationId
-        );
-      } finally {
-        getSessionSpy.mockRestore();
-        selectSpy.mockRestore();
-        updateSpy.mockRestore();
-      }
-    });
-
-    it("successfully links installation_id for a maintainer role", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
-
-      let callCount = 0;
-      const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
-        callCount++;
-        if (callCount === 1) {
-          // getUserOrgRole -> maintainer
-          return {
-            from: () => ({
-              where: () => ({
-                limit: async () => [{ orgId: testOrgId, role: "maintainer" }],
-              }),
-            }),
-          } as unknown as MockDbChain;
-        }
-        // targetOrg query
-        return {
-          from: () => ({
-            where: () => ({
-              limit: async () => [{ id: testOrgId, slug: "team-infra" }],
-            }),
-          }),
-        } as unknown as MockDbChain;
-      });
-
-      const updateSpy = spyOn(dbMock, "update").mockImplementationOnce(
-        () =>
-          ({
-            set: () => ({
-              where: async () => [{ id: testOrgId }],
-            }),
-          }) as unknown as MockDbChain
-      );
-
-      try {
-        const req = new NextRequest(
-          `http://localhost:3000/api/github/callback?installation_id=${testInstallationId}&state=${testOrgId}`
-        );
-        const res = await githubCallbackGet(req);
-
-        expect(res.status).toBe(307);
-        const location = res.headers.get("location");
-        expect(location).toContain("/dashboard/team-infra/repos/connect");
-      } finally {
-        getSessionSpy.mockRestore();
-        selectSpy.mockRestore();
-        updateSpy.mockRestore();
-      }
-    });
-
-    it("re-installation: cleanly overwrites existing github_installation_id", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
-
-      let callCount = 0;
-      const selectSpy = spyOn(dbMock, "select").mockImplementation(() => {
-        callCount++;
-        if (callCount === 1) {
-          return {
-            from: () => ({
-              where: () => ({
-                limit: async () => [{ orgId: testOrgId, role: "owner" }],
-              }),
-            }),
-          } as unknown as MockDbChain;
-        }
-        return {
-          from: () => ({
-            where: () => ({
-              limit: async () => [
-                { id: testOrgId, slug: "orbit-reinstall", githubInstallationId: "old-id-111" },
-              ],
-            }),
-          }),
-        } as unknown as MockDbChain;
-      });
-
-      let updatedPayload: unknown = null;
-      const updateSpy = spyOn(dbMock, "update").mockImplementationOnce(
-        () =>
-          ({
-            set: (vals: unknown) => {
-              updatedPayload = vals;
-              return {
-                where: async () => [{ id: testOrgId }],
-              };
-            },
-          }) as unknown as MockDbChain
-      );
-
-      try {
-        const req = new NextRequest(
-          `http://localhost:3000/api/github/callback?installation_id=new-installation-999&state=${testOrgId}`
-        );
-        const res = await githubCallbackGet(req);
-
-        expect(res.status).toBe(307);
-        const location = res.headers.get("location");
-        expect(location).toContain("/dashboard/orbit-reinstall/repos/connect");
-        expect((updatedPayload as { githubInstallationId?: string }).githubInstallationId).toBe(
-          "new-installation-999"
-        );
-      } finally {
-        getSessionSpy.mockRestore();
-        selectSpy.mockRestore();
-        updateSpy.mockRestore();
-      }
-    });
+  it("requires GitHub installation authority before changing an org binding", async () => {
+    authoritySpy.mockResolvedValue(false);
+    expect((await githubCallbackGet(await linkRequest())).status).toBe(403);
+    expect(transaction).not.toHaveBeenCalled();
   });
 
-  describe("Logic Branch B: Marketplace Origin Install (no state parameter)", () => {
-    it("The Marketplace Origin Test: provisions new org with owner role, saves installation_id, and redirects", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
+  it.each([testOrgId, "not-a-token"])("rejects invalid state (%s)", async (state) => {
+    const response = await githubCallbackGet(
+      new NextRequest(`${requestUrl}?installation_id=${testInstallationId}&state=${state}`)
+    );
+    expect(response.status).toBe(403);
+    expect(transaction).not.toHaveBeenCalled();
+  });
 
-      let insertedOrg: unknown = null;
-      let insertedMembership: unknown = null;
+  it("rejects expired state", async () => {
+    expect((await githubCallbackGet(await linkRequest({ expiration: -10 }))).status).toBe(403);
+    expect(transaction).not.toHaveBeenCalled();
+  });
 
-      const mockTx: MockDbClient = {
-        select: () =>
-          ({
-            from: () => ({
-              where: () => ({
-                limit: async () => [], // No existing slug collision
-              }),
-            }),
-          }) as unknown as MockDbChain,
-        insert: (_table?: unknown) =>
-          ({
-            values: (vals: unknown) => {
-              if ((vals as { slug?: string }).slug) {
-                insertedOrg = vals;
-                return {
-                  returning: async () => [
-                    {
-                      id: "new-org-uuid-999",
-                      name: (vals as { name: string }).name,
-                      slug: (vals as { slug: string }).slug,
-                      githubInstallationId: (vals as { githubInstallationId: string })
-                        .githubInstallationId,
-                    },
-                  ],
-                };
-              }
-              if ((vals as { role?: string }).role) {
-                insertedMembership = vals;
-                return {
-                  returning: async () => [vals],
-                };
-              }
-              return {
-                returning: async () => [vals],
-              };
-            },
-          }) as unknown as MockDbChain,
-        update: () => ({}) as unknown as MockDbChain,
-        delete: () => ({}) as unknown as MockDbChain,
-        transaction: async (cb) => cb(mockTx),
-      };
+  it("returns 404 if the selected org no longer exists", async () => {
+    orgSlug = null;
+    expect((await githubCallbackGet(await linkRequest())).status).toBe(404);
+    expect(transaction).not.toHaveBeenCalled();
+  });
 
-      const txSpy = spyOn(dbMock, "transaction").mockImplementationOnce(async (cb) => cb(mockTx));
+  it("returns to the appropriate page on cancellation", async () => {
+    const generic = await githubCallbackGet(new NextRequest(requestUrl));
+    expect(generic.headers.get("location")).toBe(
+      "http://localhost:3000/dashboard?error=installation_cancelled"
+    );
 
-      try {
-        const req = new NextRequest(
-          `http://localhost:3000/api/github/callback?installation_id=${testInstallationId}`
-        );
-        const res = await githubCallbackGet(req);
+    const scoped = await githubCallbackGet(await linkRequest({ cancelled: true }));
+    expect(scoped.headers.get("location")).toBe(
+      "http://localhost:3000/dashboard/acme-corp/settings?error=installation_cancelled"
+    );
 
-        expect(res.status).toBe(307);
-        const location = res.headers.get("location");
-        expect(location).toContain("/dashboard/octodev/welcome");
+    role = null;
+    const privateOrg = await githubCallbackGet(await linkRequest({ cancelled: true }));
+    expect(privateOrg.headers.get("location")).toBe(
+      "http://localhost:3000/dashboard?error=installation_cancelled"
+    );
+    expect(transaction).not.toHaveBeenCalled();
+  });
 
-        expect(insertedOrg).toBeDefined();
-        expect((insertedOrg as { name: string }).name).toBe("octodev's Org");
-        expect((insertedOrg as { slug: string }).slug).toBe("octodev");
-        expect((insertedOrg as { githubInstallationId: string }).githubInstallationId).toBe(
-          testInstallationId
-        );
+  it("links the installation to an owner's org and ignores an external next URL", async () => {
+    const url = new URL((await linkRequest()).url);
+    url.searchParams.set("next", "https://example.invalid/");
+    const response = await githubCallbackGet(new NextRequest(url));
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      "http://localhost:3000/dashboard/acme-corp/repos/connect?tab=available"
+    );
+    expect(existingInstallation).toBe(testInstallationId);
+  });
 
-        expect(insertedMembership).toBeDefined();
-        expect((insertedMembership as { orgId: string }).orgId).toBe("new-org-uuid-999");
-        expect((insertedMembership as { userId: string }).userId).toBe(testUserId);
-        expect((insertedMembership as { role: string }).role).toBe("owner");
-      } finally {
-        getSessionSpy.mockRestore();
-        txSpy.mockRestore();
-      }
+  it("returns 409 for a replacement and allows a new signed request after clearing", async () => {
+    existingInstallation = "111";
+    expect((await githubCallbackGet(await linkRequest())).status).toBe(409);
+    expect(existingInstallation).toBe("111");
+
+    existingInstallation = null;
+    expect((await githubCallbackGet(await linkRequest())).status).toBe(307);
+    expect<string | null>(existingInstallation).toBe(testInstallationId);
+  });
+
+  it("sends stateless Marketplace installs to confirmation without a database write", async () => {
+    const response = await githubCallbackGet(
+      new NextRequest(`${requestUrl}?installation_id=${testInstallationId}`)
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      `http://localhost:3000/dashboard/github/install?installation_id=${testInstallationId}`
+    );
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("requires an authenticated confirmation with a provision intent bound to the caller", async () => {
+    expect((await confirm()).status).toBe(403);
+    expect((await confirm(await stateStore.state(testUserId, testOrgId))).status).toBe(403);
+    expect((await confirm(await provisioningState(randomUUID()))).status).toBe(403);
+    sessionSpy.mockResolvedValueOnce(null);
+    expect((await confirm(await provisioningState())).status).toBe(401);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("rechecks GitHub authority at Marketplace confirmation", async () => {
+    authoritySpy.mockResolvedValue(false);
+    expect((await confirm(await provisioningState())).status).toBe(403);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it("only provisions once with the confirmed GitHub installation and owner", async () => {
+    const state = await provisioningState();
+    const response = await confirm(state);
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(
+      "http://localhost:3000/dashboard/octodev/welcome"
+    );
+    expect(inserts.get(orgs)).toMatchObject({
+      id: testOrgId,
+      name: "octodev's Org",
+      slug: "octodev",
+      githubInstallationId: testInstallationId,
     });
-
-    it("provisions new org with collision-safe slug when base slug is already taken", async () => {
-      const getSessionSpy = spyOn(authApi, "getSession").mockResolvedValueOnce({
-        user: mockAuthUser,
-        session: mockAuthSession,
-      });
-
-      let insertedOrg: unknown = null;
-
-      const mockTx: MockDbClient = {
-        select: () =>
-          ({
-            from: () => ({
-              where: () => ({
-                limit: async () => [{ id: "existing-org-id" }], // Slug collision exists
-              }),
-            }),
-          }) as unknown as MockDbChain,
-        insert: () =>
-          ({
-            values: (vals: unknown) => {
-              if (!insertedOrg) {
-                insertedOrg = vals;
-                return {
-                  returning: async () => [
-                    {
-                      id: "new-org-collision-uuid",
-                      name: (vals as { name: string }).name,
-                      slug: (vals as { slug: string }).slug,
-                      githubInstallationId: (vals as { githubInstallationId: string })
-                        .githubInstallationId,
-                    },
-                  ],
-                };
-              }
-              return {
-                returning: async () => [vals],
-              };
-            },
-          }) as unknown as MockDbChain,
-        update: () => ({}) as unknown as MockDbChain,
-        delete: () => ({}) as unknown as MockDbChain,
-        transaction: async (cb) => cb(mockTx),
-      };
-
-      const txSpy = spyOn(dbMock, "transaction").mockImplementationOnce(async (cb) => cb(mockTx));
-
-      try {
-        const req = new NextRequest(
-          `http://localhost:3000/api/github/callback?installation_id=${testInstallationId}`
-        );
-        const res = await githubCallbackGet(req);
-
-        expect(res.status).toBe(307);
-        const location = res.headers.get("location");
-        expect(location).toContain("/dashboard/");
-        expect(location).toContain("/welcome");
-
-        expect(insertedOrg).toBeDefined();
-        const slug = (insertedOrg as { slug: string }).slug;
-        expect(slug.startsWith("octodev-")).toBe(true);
-      } finally {
-        getSessionSpy.mockRestore();
-        txSpy.mockRestore();
-      }
+    expect(inserts.get(orgMemberships)).toEqual({
+      orgId: testOrgId,
+      userId: testUserId,
+      role: "owner",
     });
+    expect(inserts.get(orgUsage)).toMatchObject({ orgId: testOrgId });
+    expect((await confirm(state)).status).toBe(403);
+    expect(transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("provisions with a distinct slug when the default slug is already taken", async () => {
+    slugTaken = true;
+    const response = await confirm(await provisioningState());
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toMatch(/\/dashboard\/octodev-[a-f0-9]{8}\/welcome$/);
   });
 });

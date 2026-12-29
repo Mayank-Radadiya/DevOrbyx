@@ -87,7 +87,8 @@ export async function getUserContributorStats({
       SELECT pr.repo_id, pr.pr_number
       FROM ${pullRequests} pr
       INNER JOIN ${repos} ON pr.repo_id = ${repos.id}
-      LEFT JOIN ${runs} rn ON (pr.run_id = rn.id OR (pr.repo_id = rn.repo_id AND pr.pr_number = rn.pr_number))
+      LEFT JOIN ${runs} rn
+        ON rn.repo_id = pr.repo_id AND (pr.run_id = rn.id OR pr.pr_number = rn.pr_number)
       WHERE pr.merged = true
         AND ${repoAccessCondition}
         AND (
@@ -139,7 +140,8 @@ export async function getUserContributorStats({
       SELECT pr.repo_id, pr.pr_number
       FROM ${pullRequests} pr
       INNER JOIN ${repos} ON pr.repo_id = ${repos.id}
-      LEFT JOIN ${runs} rn ON (pr.run_id = rn.id OR (pr.repo_id = rn.repo_id AND pr.pr_number = rn.pr_number))
+      LEFT JOIN ${runs} rn
+        ON rn.repo_id = pr.repo_id AND (pr.run_id = rn.id OR pr.pr_number = rn.pr_number)
       WHERE pr.merged = true
         AND ${repoAccessCondition}
         AND (
@@ -209,19 +211,21 @@ export async function getUserContributorStats({
         OR i.assignee_github_username = ${userGithubUsername}
         OR EXISTS (
           SELECT 1 FROM ${pullRequests} pr
-          WHERE pr.issue_id = i.id
+          WHERE pr.issue_id = i.id AND pr.repo_id = i.repo_id
             AND (
               pr.author_user_id = ${userId}
               OR pr.author_github_username = ${userGithubUsername}
               OR pr.run_id IN (
-                SELECT id FROM ${runs}
-                WHERE approved_by_user_id = ${userId} OR triggered_by_user_id = ${userId}
+                SELECT run_for_pr.id FROM ${runs} run_for_pr
+                WHERE run_for_pr.repo_id = pr.repo_id
+                  AND (run_for_pr.approved_by_user_id = ${userId}
+                    OR run_for_pr.triggered_by_user_id = ${userId})
               )
             )
         )
         OR EXISTS (
           SELECT 1 FROM ${runs} rn
-          WHERE rn.issue_id = i.id
+          WHERE rn.issue_id = i.id AND rn.repo_id = i.repo_id
             AND (
               rn.triggered_by_user_id = ${userId}
               OR rn.approved_by_user_id = ${userId}

@@ -138,7 +138,7 @@ def generate_presigned_s3_url(
 
 @activity.defn(name="aggregate_user_data_activity")
 async def aggregate_user_data_activity(payload: dict[str, Any]) -> dict[str, Any]:
-    """Activity 1: Queries Postgres for all user-specific data and compiles payload."""
+    """Export the user's account data and their records in current organizations."""
     user_id = payload.get("user_id")
     if not user_id:
         raise ApplicationError("aggregate_user_data_activity requires 'user_id'")
@@ -184,33 +184,42 @@ async def aggregate_user_data_activity(payload: dict[str, Any]) -> dict[str, Any
                    om.role, om.created_at
             FROM org_memberships om
             INNER JOIN orgs o ON om.org_id = o.id
-            WHERE om.user_id = $1
+            WHERE om.user_id = $1 AND o.deleted_at IS NULL
             ORDER BY om.created_at ASC
             """,
             uid,
         )
         memberships_data = [dict(r) for r in org_rows]
 
-        # 4. User-initiated Audit Logs
+        # Audit entries can outlive the actor's membership in the organization.
         audit_rows = await conn.fetch(
             """
-            SELECT id, org_id, action, target_type, target_id, metadata, created_at
-            FROM audit_logs
-            WHERE actor_id = $1
-            ORDER BY created_at DESC
+            SELECT a.id, a.org_id, a.action, a.target_type, a.target_id, a.metadata, a.created_at
+            FROM audit_logs a
+            WHERE a.actor_id = $1 AND EXISTS (
+                SELECT 1 FROM org_memberships om
+                JOIN orgs o ON o.id = om.org_id
+                WHERE om.org_id = a.org_id AND om.user_id = $1 AND o.deleted_at IS NULL
+            )
+            ORDER BY a.created_at DESC
             LIMIT 1000
             """,
             uid,
         )
         audit_data = [dict(r) for r in audit_rows]
 
-        # 5. Chat Sessions & Messages
+        # Only fetch messages for sessions in repositories the user can still access by membership.
         session_rows = await conn.fetch(
             """
-            SELECT id, repo_id, title, created_at, updated_at
-            FROM chat_sessions
-            WHERE user_id = $1
-            ORDER BY created_at DESC
+            SELECT s.id, s.repo_id, s.title, s.created_at, s.updated_at
+            FROM chat_sessions s
+            JOIN repos r ON r.id = s.repo_id
+            WHERE s.user_id = $1 AND EXISTS (
+                SELECT 1 FROM org_memberships om
+                JOIN orgs o ON o.id = om.org_id
+                WHERE om.org_id = r.org_id AND om.user_id = $1 AND o.deleted_at IS NULL
+            )
+            ORDER BY s.created_at DESC
             """,
             uid,
         )
@@ -239,10 +248,14 @@ async def aggregate_user_data_activity(payload: dict[str, Any]) -> dict[str, Any
         # 6. User Feedback
         feedback_rows = await conn.fetch(
             """
-            SELECT id, org_id, type, message, page_url, status, created_at
-            FROM user_feedback
-            WHERE user_id = $1
-            ORDER BY created_at DESC
+            SELECT f.id, f.org_id, f.type, f.message, f.page_url, f.status, f.created_at
+            FROM user_feedback f
+            WHERE f.user_id = $1 AND (f.org_id IS NULL OR EXISTS (
+                SELECT 1 FROM org_memberships om
+                JOIN orgs o ON o.id = om.org_id
+                WHERE om.org_id = f.org_id AND om.user_id = $1 AND o.deleted_at IS NULL
+            ))
+            ORDER BY f.created_at DESC
             """,
             uid,
         )
@@ -251,10 +264,14 @@ async def aggregate_user_data_activity(payload: dict[str, Any]) -> dict[str, Any
         # 7. Notifications History
         notif_rows = await conn.fetch(
             """
-            SELECT id, org_id, type, title, message, action_url, is_read, created_at
-            FROM notifications
-            WHERE user_id = $1
-            ORDER BY created_at DESC
+            SELECT n.id, n.org_id, n.type, n.title, n.message, n.action_url, n.is_read, n.created_at
+            FROM notifications n
+            WHERE n.user_id = $1 AND (n.org_id IS NULL OR EXISTS (
+                SELECT 1 FROM org_memberships om
+                JOIN orgs o ON o.id = om.org_id
+                WHERE om.org_id = n.org_id AND om.user_id = $1 AND o.deleted_at IS NULL
+            ))
+            ORDER BY n.created_at DESC
             LIMIT 500
             """,
             uid,
@@ -398,7 +415,7 @@ async def notify_user_data_export_activity(payload: dict[str, Any]) -> dict[str,
 
     endpoint = f"{web_base_url}/api/internal/notifications"
     headers = {
-        "X-Internal-Secret": settings.INTERNAL_API_SECRET,
+        "X-Internal-Secret": settings.require_internal_api_secret(),
         "Content-Type": "application/json",
     }
 

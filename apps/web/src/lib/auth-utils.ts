@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { db, users } from "@/db";
 import { auth } from "./auth";
 import { verifyPersonalAccessToken } from "./pat";
+import { readRequestSession } from "./request-session";
 
 /**
  * Type definitions inferred from the Better Auth server instance
@@ -98,6 +99,8 @@ export async function getServerSession(
 ): Promise<AuthSessionData | null> {
   try {
     const reqHeaders = await extractHeaders(context);
+    const requestSession = await readRequestSession(reqHeaders);
+    if (requestSession) return requestSession;
 
     // 1. Check for Personal Access Token (PAT) in Authorization: Bearer header
     const authHeader = reqHeaders.get("authorization");
@@ -151,7 +154,7 @@ export async function getServerSession(
       headers: reqHeaders,
     });
 
-    if (!session || !session.user || !session.user.id) {
+    if (!session?.user?.id || session.user.deletedAt) {
       return null;
     }
 

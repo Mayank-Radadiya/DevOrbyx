@@ -24,7 +24,7 @@ interface RepoRunsPageProps {
 export async function generateMetadata({ params }: RepoRunsPageProps): Promise<Metadata> {
   const { slug, repoId } = await params;
   return {
-    title: `Agent Runs | ${slug} | DevOrbit`,
+    title: `Agent Runs | ${slug} | DevOrbyx`,
     description: `AI agent runs for repository ${repoId}.`,
   };
 }

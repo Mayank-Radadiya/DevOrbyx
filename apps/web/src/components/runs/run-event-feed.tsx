@@ -36,6 +36,7 @@ interface RunEventFeedProps {
   className?: string;
 }
 
+/** Renders live run events and follows new entries while pinned. */
 export function RunEventFeed({ events, connected, loading = false, className }: RunEventFeedProps) {
   const bottomRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -43,7 +44,11 @@ export function RunEventFeed({ events, connected, loading = false, className }: 
 
   useEffect(() => {
     if (pinned) {
-      bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      bottomRef.current?.scrollIntoView({
+        behavior: reduceMotion ? "auto" : "smooth",
+        block: "end",
+      });
     }
   }, [events.length, pinned]);
 

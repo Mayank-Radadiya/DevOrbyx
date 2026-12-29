@@ -7,6 +7,9 @@ import {
   type GitHubPushPayload,
 } from "../src/lib/webhooks/push";
 import * as temporalModule from "../src/lib/temporal";
+import { mockUnavailableTemporal } from "./setup/unavailable-temporal";
+
+mockUnavailableTemporal();
 
 describe("Task 183: Auto-rebase on base branch movement", () => {
   const mockRepoId = "c1111111-1111-1111-1111-111111111111";

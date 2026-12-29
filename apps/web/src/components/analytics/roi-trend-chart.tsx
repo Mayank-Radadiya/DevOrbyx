@@ -1,18 +1,19 @@
 "use client";
 
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { Calendar } from "lucide-react";
+import dynamic from "next/dynamic";
+import { ChartLoading } from "@/components/ui/chart-loading";
+
+import { EmptyState } from "@/components/ui/empty-state";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { RoiWeeklyPoint } from "@/lib/roi/queries";
+
+const Plot = dynamic(
+  () => import("./roi-trend-chart-plot").then((module) => module.RoiTrendChartPlot),
+  {
+    loading: ChartLoading,
+    ssr: false,
+  }
+);
 
 interface RoiTrendChartProps {
   trend: RoiWeeklyPoint[];
@@ -21,58 +22,38 @@ interface RoiTrendChartProps {
 /** Task 198 — weekly summed hours saved (methodology-based, not run counts). */
 export function RoiTrendChart({ trend }: RoiTrendChartProps) {
   const hasData = trend.some((p) => p.hoursSaved > 0);
+  const latest = trend.at(-1);
   return (
-    <Card className="border-border/80 bg-card shadow-xs">
-      <CardHeader className="pb-2">
-        <CardTitle className="text-base font-semibold">Hours saved — trend over time</CardTitle>
+    <Card className="min-w-0 bg-surface">
+      <CardHeader className="gap-2 px-4 pb-2 pt-4 sm:px-6">
+        <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+          Hours saved — trend over time
+        </CardTitle>
         <CardDescription className="text-xs">
           Summed per-PR hours saved per week (UTC Monday buckets)
         </CardDescription>
       </CardHeader>
-      <CardContent className="pt-4">
-        {!hasData ? (
-          <div className="flex h-48 flex-col items-center justify-center gap-2 text-muted-foreground">
-            <Calendar className="size-8 text-muted-foreground/40" />
-            <p className="text-sm">No hours-saved trend yet.</p>
-          </div>
+      <CardContent className="px-4 pt-4 sm:px-6 [&_[data-slot=skeleton]]:bg-border">
+        {!hasData || !latest ? (
+          <EmptyState
+            heading="h3"
+            className="h-54 justify-center"
+            title="No hours-saved trend yet."
+          />
         ) : (
-          <div className="h-48 w-full" data-testid="roi-trend-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={trend} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
-                <CartesianGrid
-                  strokeDasharray="4 4"
-                  className="stroke-border/40"
-                  vertical={false}
-                />
-                <XAxis
-                  dataKey="week"
-                  tickFormatter={(d: string) => d.slice(5)}
-                  tick={{ fontSize: 11 }}
-                  className="fill-muted-foreground"
-                  tickLine={false}
-                  axisLine={false}
-                  minTickGap={24}
-                />
-                <YAxis
-                  tick={{ fontSize: 11 }}
-                  className="fill-muted-foreground"
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <Tooltip
-                  cursor={{ fill: "hsl(var(--muted))", opacity: 0.4 }}
-                  contentStyle={{
-                    background: "hsl(var(--card))",
-                    border: "1px solid hsl(var(--border))",
-                    borderRadius: 8,
-                    fontSize: 12,
-                  }}
-                />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="hoursSaved" name="Hours saved" fill="#10b981" radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          <figure
+            className="min-w-0 [&_.recharts-surface]:focus-visible:outline-2 [&_.recharts-surface]:focus-visible:outline-ring"
+            data-testid="roi-trend-chart"
+          >
+            <div className="h-48 w-full min-w-0">
+              <Plot trend={trend} />
+            </div>
+            <figcaption className="mt-2 text-xs tabular-nums text-muted-foreground">
+              <>
+                Week of {latest.week} · {latest.hoursSaved} hours saved across {latest.count} PRs
+              </>
+            </figcaption>
+          </figure>
         )}
       </CardContent>
     </Card>

@@ -5,6 +5,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.activities.run_publish import create_pr_activity, format_ai_review_section
+from app.services.sandbox.base import ExecResult, SandboxProvider
+
+pytestmark = pytest.mark.usefixtures("internal_service_credential")
 
 RUN_ID = "11111111-1111-1111-1111-111111111111"
 REPO_ID = "22222222-2222-2222-2222-222222222222"
@@ -25,7 +28,7 @@ def _mock_pool(row):
 
 def _row(**overrides):
     base = {
-        "sandbox_id": None,
+        "sandbox_id": "sb-123",
         "branch_name": "devorbit/run-x",
         "plan": {"summary": "s"},
         "preflight_review": None,
@@ -92,6 +95,16 @@ def test_unknown_category_falls_back_to_potential_issue():
     assert "- x" in md
 
 
+@pytest.fixture
+def publish_sandbox(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Provide an empty sandbox diff for the PR body tests."""
+    provider = MagicMock(spec=SandboxProvider)
+    provider.name = "e2b"
+    provider.exec.return_value = ExecResult(exit_code=0, stdout="---FILES---\n---STAT---\n")
+    monkeypatch.setattr("app.services.sandbox.base.get_sandbox_provider", lambda: provider)
+
+
+@pytest.mark.usefixtures("publish_sandbox")
 @pytest.mark.asyncio
 async def test_pr_body_includes_ai_review_section():
     findings = [
@@ -116,6 +129,7 @@ async def test_pr_body_includes_ai_review_section():
     assert "### Potential Issue" in body
 
 
+@pytest.mark.usefixtures("publish_sandbox")
 @pytest.mark.asyncio
 async def test_pr_body_empty_findings_graceful():
     with (

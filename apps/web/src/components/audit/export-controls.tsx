@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Loader2 } from "lucide-react";
+import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -25,6 +25,7 @@ export interface ExportControlsProps {
   onDownload: () => void;
 }
 
+/** Renders the date range, format, and existing export action. */
 export function ExportControls({
   from,
   to,
@@ -38,26 +39,28 @@ export function ExportControls({
 }: ExportControlsProps): React.ReactElement {
   return (
     <div
-      className="flex flex-col gap-3 sm:flex-row sm:items-end"
+      className="grid min-w-0 gap-3 lg:grid-cols-[minmax(0,1fr)_10rem_auto] lg:items-end"
       data-testid="audit-export-controls"
     >
-      <div className="grid flex-1 grid-cols-2 gap-3">
-        <div className="space-y-1.5">
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <div className="min-w-0 space-y-1.5">
           <Label htmlFor="audit-export-from">From</Label>
           <Input
             id="audit-export-from"
             type="date"
+            className="tabular-nums"
             value={from}
             max={to || undefined}
             onChange={(e) => onFromChange(e.target.value)}
             data-testid="audit-export-from"
           />
         </div>
-        <div className="space-y-1.5">
+        <div className="min-w-0 space-y-1.5">
           <Label htmlFor="audit-export-to">To</Label>
           <Input
             id="audit-export-to"
             type="date"
+            className="tabular-nums"
             value={to}
             min={from || undefined}
             onChange={(e) => onToChange(e.target.value)}
@@ -66,8 +69,8 @@ export function ExportControls({
         </div>
       </div>
 
-      <div className="space-y-1.5 sm:w-40" data-testid="audit-export-format">
-        <Label>Format</Label>
+      <div className="min-w-0 space-y-1.5" data-testid="audit-export-format">
+        <span className="block text-sm font-medium">Export format</span>
         <Select value={format} onValueChange={(v) => onFormatChange(v as AuditExportFormat)}>
           <SelectTrigger className="w-full" aria-label="Export format">
             <SelectValue placeholder="Format" />
@@ -83,14 +86,10 @@ export function ExportControls({
         onClick={onDownload}
         disabled={downloadDisabled || isDownloading}
         loading={isDownloading}
-        className="gap-1.5 sm:w-auto"
+        className="justify-self-start"
         data-testid="audit-export-download"
       >
-        {isDownloading ? (
-          <Loader2 className="size-4 animate-spin" />
-        ) : (
-          <Download className="size-4" />
-        )}
+        <Download aria-hidden="true" className="size-4" />
         <span>Download</span>
       </Button>
     </div>

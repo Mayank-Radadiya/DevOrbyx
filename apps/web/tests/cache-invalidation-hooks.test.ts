@@ -4,9 +4,9 @@ import {
   PATCH as updateMemberRolePatch,
   DELETE as removeMemberDelete,
 } from "../src/app/api/orgs/[orgId]/members/[userId]/route";
-import { POST as addMemberPost } from "../src/app/api/orgs/[orgId]/members/route";
+import { POST as acceptInvitePost } from "../src/app/api/invites/[token]/accept/route";
 import { auth } from "../src/lib/auth";
-import { db, orgMemberships } from "../src/db";
+import { db, orgs } from "../src/db";
 import { setCacheRedisClientForTesting, type CacheRedisClient } from "../src/lib/redis-cache";
 
 type MockAuthApi = {
@@ -83,15 +83,27 @@ describe("Task 106: membership cache invalidation hooks", () => {
     let selectCount = 0;
     const spy = spyOn(db, "select").mockImplementation(() => {
       selectCount++;
-      if (selectCount === 1) {
-        // withRole RBAC check → caller is owner
+      if (selectCount <= 2) {
+        // Initial and locked RBAC checks → caller is owner
         return routed([{ orgId: ORG_ID, role: "owner" }]) as never;
       }
       // Target membership lookup
       return routed([{ id: "mem_1", role: "contributor", userId: TARGET_ID }]) as never;
     });
-    activeSpies.push(spy);
-    return () => selectCount;
+    activeSpies.push(
+      spy,
+      spyOn(db, "transaction").mockImplementation((async (run: (tx: unknown) => Promise<unknown>) =>
+        run({
+          select: (fields: { id?: unknown }) => {
+            if (fields?.id === orgs.id) {
+              return { from: () => ({ where: () => ({ for: async () => [{ id: ORG_ID }] }) }) };
+            }
+            return db.select();
+          },
+          update: (table: Parameters<typeof db.update>[0]) => db.update(table),
+          delete: (table: Parameters<typeof db.delete>[0]) => db.delete(table),
+        })) as never)
+    );
   }
 
   function routed(rows: unknown[]): Record<string, unknown> {
@@ -185,45 +197,41 @@ describe("Task 106: membership cache invalidation hooks", () => {
     expect(fakeRedis.deletedKeys).toContain(`user:${TARGET_ID}:memberships`);
   });
 
-  it("POST adding a member deletes the added user's memberships key", async () => {
-    let selectCount = 0;
-    const selectSpy = spyOn(db, "select").mockImplementation(() => {
-      selectCount++;
-      if (selectCount === 1) {
-        return routed([{ orgId: ORG_ID, role: "owner" }]) as never; // caller RBAC
-      }
-      if (selectCount === 2) {
-        return routed([
-          { id: TARGET_ID, githubUsername: "octo-t", email: "t@devorbit.com", avatarUrl: null },
-        ]) as never; // target user lookup
-      }
-      return routed([]) as never; // no existing membership
-    });
-    activeSpies.push(selectSpy);
-
-    const insertSpy = spyOn(db, "insert").mockImplementation((table) => {
-      if ((table as unknown) === orgMemberships) {
-        return {
-          values: () => ({
-            returning: async () => [
-              { id: "mem_new", orgId: ORG_ID, userId: TARGET_ID, role: "viewer" },
-            ],
+  it("accepting an invite deletes the joining user's memberships key", async () => {
+    const token = "unit-invite-token";
+    const email = "t@devorbit.com";
+    activeSpies.push(
+      spyOn(authApi, "getSession").mockResolvedValue({
+        user: { ...ownerUser, id: TARGET_ID, email },
+        session: { ...mockSession, userId: TARGET_ID },
+      }),
+      spyOn(db, "insert").mockImplementation(
+        () => ({ values: () => ({ returning: async () => [{ id: "audit_1" }] }) }) as never
+      ),
+      spyOn(db, "transaction").mockImplementation((async (run: (tx: unknown) => Promise<unknown>) =>
+        run({
+          select: (fields: unknown) => ({
+            from: () => ({
+              where: () =>
+                fields
+                  ? { for: async () => [{ id: ORG_ID, slug: "example" }] }
+                  : {
+                      limit: async () => [
+                        { orgId: ORG_ID, email, expiresAt: mockSession.expiresAt },
+                      ],
+                    },
+            }),
           }),
-        } as never;
-      }
-      // audit log insert
-      return { values: () => ({ returning: async () => [{ id: "audit_1" }] }) } as never;
-    });
-    activeSpies.push(insertSpy);
-
-    const req = new NextRequest(`http://localhost:3000/api/orgs/${ORG_ID}/members`, {
+          delete: () => ({ where: () => ({ returning: async () => [{ role: "viewer" }] }) }),
+          insert: () => ({ values: () => ({ onConflictDoNothing: async () => [] }) }),
+        })) as never)
+    );
+    const req = new NextRequest(`http://localhost:3000/api/invites/${token}/accept`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: "t@devorbit.com", role: "viewer" }),
     });
-    const res = await addMemberPost(req, { params: Promise.resolve({ orgId: ORG_ID }) });
+    const res = await acceptInvitePost(req, { params: { token } });
 
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(200);
     expect(fakeRedis.deletedKeys).toContain(`user:${TARGET_ID}:memberships`);
   });
 

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useHydrated } from "@/lib/hooks/use-hydrated";
 import { cn } from "@/lib/utils";
 
 interface IssueOption {
@@ -36,8 +37,10 @@ interface StartRunWizardProps {
 
 const BASE_STEPS = ["Title", "Issue", "Review"] as const;
 
+/** Opens the guided flow for creating a run in a repository. */
 export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
   const router = useRouter();
+  const isHydrated = useHydrated();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(0);
   const [title, setTitle] = useState("");
@@ -145,7 +148,12 @@ export function StartRunWizard({ orgId, slug, repoId }: StartRunWizardProps) {
 
   return (
     <>
-      <Button onClick={() => setOpen(true)} data-testid="start-run-button" className="gap-1.5">
+      <Button
+        onClick={() => setOpen(true)}
+        disabled={!isHydrated}
+        data-testid="start-run-button"
+        className="gap-1.5"
+      >
         <Sparkles className="size-4" />
         Start run
       </Button>

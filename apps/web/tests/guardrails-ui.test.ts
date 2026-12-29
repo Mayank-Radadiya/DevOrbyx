@@ -21,7 +21,7 @@ type MockDbChain = {
   from: (table?: unknown) => MockDbChain;
   leftJoin: (table?: unknown, condition?: unknown) => MockDbChain;
   where: (condition?: unknown) => MockDbChain;
-  orderBy: (order?: unknown) => any;
+  orderBy: (order?: unknown) => Promise<unknown[]>;
   limit: (n: number) => Promise<unknown[]>;
 };
 
@@ -101,7 +101,7 @@ describe("Task 61: Custom Guardrails UI Management Page", () => {
         params: Promise.resolve({ slug: "acme-corp" }),
       });
 
-      expect(metadata.title).toBe("Custom Guardrails | acme-corp | DevOrbit");
+      expect(metadata.title).toBe("Custom Guardrails | acme-corp | DevOrbyx");
       expect(metadata.description).toContain("acme-corp");
     });
 
@@ -144,7 +144,7 @@ describe("Task 61: Custom Guardrails UI Management Page", () => {
             from: () => chain,
             leftJoin: () => chain,
             where: () => chain,
-            orderBy: () => Promise.resolve([]) as any,
+            orderBy: () => Promise.resolve([]),
             limit: async () => [{ id: testOrgId, name: "Acme Corp", slug: "acme-corp" }],
           };
           return chain;
@@ -154,7 +154,7 @@ describe("Task 61: Custom Guardrails UI Management Page", () => {
             from: () => chain,
             leftJoin: () => chain,
             where: () => chain,
-            orderBy: () => Promise.resolve([]) as any,
+            orderBy: () => Promise.resolve([]),
             limit: async () => [],
           };
           return chain;
@@ -193,7 +193,7 @@ describe("Task 61: Custom Guardrails UI Management Page", () => {
           from: () => chain,
           leftJoin: () => chain,
           where: () => chain,
-          orderBy: () => Promise.resolve([]) as any,
+          orderBy: () => Promise.resolve([]),
           limit: async () => [], // Org not found
         };
         return chain;
@@ -235,7 +235,7 @@ describe("Task 61: Custom Guardrails UI Management Page", () => {
             from: () => chain,
             leftJoin: () => chain,
             where: () => chain,
-            orderBy: () => Promise.resolve([]) as any,
+            orderBy: () => Promise.resolve([]),
             limit: async () => [{ id: testOrgId, name: "Acme Corp", slug: "acme-corp" }],
           };
           return chain;
@@ -245,7 +245,7 @@ describe("Task 61: Custom Guardrails UI Management Page", () => {
             from: () => chain,
             leftJoin: () => chain,
             where: () => chain,
-            orderBy: () => Promise.resolve([]) as any,
+            orderBy: () => Promise.resolve([]),
             limit: async () => [{ role: "maintainer" }],
           };
           return chain;
@@ -255,7 +255,7 @@ describe("Task 61: Custom Guardrails UI Management Page", () => {
             from: () => chain,
             leftJoin: () => chain,
             where: () => chain,
-            orderBy: async () => mockRepos as any,
+            orderBy: async () => mockRepos,
             limit: async () => mockRepos,
           };
           return chain;
@@ -265,7 +265,7 @@ describe("Task 61: Custom Guardrails UI Management Page", () => {
             from: () => chain,
             leftJoin: () => chain,
             where: () => chain,
-            orderBy: async () => mockGuardrails as any,
+            orderBy: async () => mockGuardrails,
             limit: async () => mockGuardrails,
           };
           return chain;
@@ -279,7 +279,14 @@ describe("Task 61: Custom Guardrails UI Management Page", () => {
 
       const html = renderToString(pageComponent);
 
-      expect(html).toContain("Custom AI Guardrails");
+      expect(html).not.toMatch(/<main[ >]/);
+      expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+      expect(html).toContain(">Custom AI Guardrails</h1>");
+      expect(html).toContain('aria-label="Search rules or AI instructions"');
+      expect(html).toContain('aria-label="Filter by severity"');
+      expect(html).toContain('aria-label="Filter by repository scope"');
+      expect(html).toContain('aria-pressed="true"');
+      expect(html).toContain("focus-visible:ring-ring");
       expect(html).toContain("acme-corp");
       expect(html).toContain("Enforce Conventional Commits");
       expect(html).toContain("Zero Direct DB Mutations");
@@ -301,6 +308,11 @@ describe("Task 61: Custom Guardrails UI Management Page", () => {
       expect(htmlWarning).toContain("Enforce Conventional Commits");
       expect(htmlWarning).toContain("Global (All Repos)");
       expect(htmlWarning).toContain("Warning");
+      expect(htmlWarning).toContain("border-warning bg-surface text-warning");
+      expect(htmlWarning).toContain('role="switch"');
+      expect(htmlWarning).toContain(
+        'aria-label="Toggle active state for Enforce Conventional Commits"'
+      );
       expect(htmlWarning).toContain("Commit messages must follow conventional format");
 
       const htmlStrict = renderToString(
@@ -385,6 +397,7 @@ describe("Task 61: Custom Guardrails UI Management Page", () => {
         })
       );
 
+      expect(html).toContain('data-slot="empty-state"');
       expect(html).toContain("No Custom Guardrails Configured");
       expect(html).toContain("Create Your First Guardrail");
       expect(html).toContain("Quick-Start Example Templates");

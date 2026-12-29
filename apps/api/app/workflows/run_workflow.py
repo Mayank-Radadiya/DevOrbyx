@@ -59,6 +59,7 @@ with workflow.unsafe.imports_passed_through():
     from app.schemas.run import RunWorkflowInput
     from app.services.gate_a import evaluate_gate_a
     from app.services.gate_b import evaluate_gate_b
+    from app.services.sandbox.base import SANDBOX_REFUSAL, sandbox_refusal_cause
 
 logger = logging.getLogger("devorbyx.workflows.run")
 
@@ -67,7 +68,7 @@ DEFAULT_RETRY = RetryPolicy(
     backoff_coefficient=2.0,
     maximum_interval=timedelta(seconds=30),
     maximum_attempts=3,
-    non_retryable_error_types=["NotFoundError"],
+    non_retryable_error_types=["NotFoundError", SANDBOX_REFUSAL],
 )
 
 # Task 193: max clarifying questions per run before hard-failing to human
@@ -511,6 +512,7 @@ class RunWorkflow:
             input.org_id,
         )
 
+        sandbox_provisioning_started = False
         try:
             await workflow.execute_activity(
                 update_run_status_activity,
@@ -786,6 +788,7 @@ class RunWorkflow:
                     start_to_close_timeout=timedelta(minutes=1),
                     retry_policy=DEFAULT_RETRY,
                 )
+                sandbox_provisioning_started = True
                 await workflow.execute_activity(
                     provision_sandbox_activity,
                     args=[input.run_id, input.repo_id, input.triggered_by_user_id],
@@ -1293,6 +1296,8 @@ class RunWorkflow:
                     elif isinstance(review_result, list):
                         review_findings = review_result
                 except Exception as review_exc:
+                    if sandbox_refusal_cause(review_exc):
+                        raise
                     workflow.logger.warning(
                         "Pre-flight review failed for run %s: %s; opening PR anyway.",
                         input.run_id,
@@ -1325,7 +1330,9 @@ class RunWorkflow:
                             start_to_close_timeout=timedelta(minutes=1),
                             retry_policy=DEFAULT_RETRY,
                         )
-                except Exception:  # noqa: BLE001 - a PR failure must not kill a finished run
+                except Exception as publish_exc:
+                    if sandbox_refusal_cause(publish_exc):
+                        raise
                     workflow.logger.warning(
                         "PR creation failed for run %s; completing without a PR.",
                         input.run_id,
@@ -1420,6 +1427,18 @@ class RunWorkflow:
                 pass
             raise
         except Exception as exc:
+            refusal = sandbox_refusal_cause(exc)
+            if sandbox_provisioning_started:
+                try:
+                    await workflow.execute_activity(
+                        teardown_sandbox_activity,
+                        args=[input.run_id],
+                        start_to_close_timeout=timedelta(minutes=2),
+                        retry_policy=DEFAULT_RETRY,
+                    )
+                except Exception:
+                    workflow.logger.warning("Sandbox cleanup failed for run %s", input.run_id)
+
             logger.error("RunWorkflow failed for run %s: %s", input.run_id, exc, exc_info=True)
             # Task 168: tell the issue the run died even if the failure is ours.
             await self._update_issue_comment(input, _COMMENT_FAILED)
@@ -1432,12 +1451,16 @@ class RunWorkflow:
                     args=[
                         input.run_id,
                         "cancelled",
-                        f"Failed: {str(exc)[:300]}",
+                        f"Failed: {refusal.message if refusal else str(exc)[:300]}",
                     ],
                     start_to_close_timeout=timedelta(minutes=1),
                 )
             except Exception:  # noqa: BLE001
                 pass
+            if refusal:
+                raise ApplicationError(
+                    refusal.message, type=SANDBOX_REFUSAL, non_retryable=True
+                ) from None
             raise ApplicationError(f"RunWorkflow failed: {exc}") from exc
 
 

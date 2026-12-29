@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, count, eq, isNull } from "drizzle-orm";
-import { db, orgMemberships, orgs } from "@/db";
+import { checkAccountDeletionOwnership } from "@/lib/account-deletion";
 import { withAuth } from "@/lib/auth";
 import { invalidateUserMembershipsCache } from "@/lib/rbac";
 import { getStripeClient } from "@/lib/stripe";
@@ -17,70 +16,38 @@ export const dynamic = "force-dynamic";
  * 1. Validates authenticated user session.
  * 2. Checks Organization Ownership: If the user is the sole owner of ANY organization,
  *    the deletion request MUST be rejected with HTTP 400 Bad Request.
- * 3. Active Subscription Handling: If the user is the billing contact for an active
- *    Stripe subscription, synchronously cancels the active subscription before deletion.
- * 4. Enqueues the UserPurgeWorkflow for full hard-purge (sole-owned orgs,
- *    Vault keys, Postgres rows, embeddings, clone dirs) within 24h — the
- *    workflow owns FK-safe deletion order, since direct DELETE would violate
- *    ON DELETE RESTRICT foreign keys (e.g. byok_keys.created_by_user_id).
+ * 3. Cancels active subscriptions only when the caller owns the organization and
+ *    is the Stripe billing contact.
+ * 4. Enqueues the account purge. The worker rechecks ownership before deleting
+ *    the account and preserves organizations.
  * 5. Clears the user's authentication cookies.
  */
 export const DELETE = withAuth(async (_req, { user }) => {
   try {
-    // 1. Query all organizations where the user is an owner
-    const ownedMemberships = await db
-      .select({
-        orgId: orgMemberships.orgId,
-        orgName: orgs.name,
-        orgSlug: orgs.slug,
-        stripeSubscriptionId: orgs.stripeSubscriptionId,
-      })
-      .from(orgMemberships)
-      .innerJoin(orgs, eq(orgMemberships.orgId, orgs.id))
-      .where(
-        and(
-          eq(orgMemberships.userId, user.id),
-          eq(orgMemberships.role, "owner"),
-          isNull(orgs.deletedAt)
-        )
-      );
+    const ownership = await checkAccountDeletionOwnership(user.id);
+    if (ownership.rejection) return ownership.rejection;
 
-    // 2. Check if the user is the sole owner of any organization
-    for (const owned of ownedMemberships) {
-      const [ownerCountRow] = await db
-        .select({ count: count() })
-        .from(orgMemberships)
-        .where(and(eq(orgMemberships.orgId, owned.orgId), eq(orgMemberships.role, "owner")));
-
-      const ownerCount = Number(ownerCountRow?.count ?? 0);
-      if (ownerCount <= 1) {
-        return NextResponse.json(
-          {
-            error: `Cannot delete account while being the sole owner of organization '${owned.orgName}'. Please transfer ownership or delete the organization first.`,
-            code: "SOLE_OWNER_CONSTRAINT",
-            orgId: owned.orgId,
-            orgName: owned.orgName,
-          },
-          { status: 400 }
-        );
-      }
-    }
+    const ownedSubscriptionIds = new Set(
+      ownership.ownedOrganizations.flatMap((org) =>
+        org.stripeSubscriptionId ? [org.stripeSubscriptionId] : []
+      )
+    );
 
     // 3. Active Subscription Handling: Cancel Stripe subscriptions if billing contact
-    if (process.env.STRIPE_SECRET_KEY) {
+    if (process.env.STRIPE_SECRET_KEY && ownedSubscriptionIds.size > 0 && user.email) {
       try {
         const stripe = getStripeClient();
-        if (user.email) {
-          const customers = await stripe.customers.list({
-            email: user.email,
-            limit: 10,
+        const customers = await stripe.customers.list({
+          email: user.email,
+          limit: 10,
+        });
+        for (const customer of customers.data) {
+          const activeSubs = await stripe.subscriptions.list({
+            customer: customer.id,
+            status: "active",
           });
-          for (const customer of customers.data) {
-            const activeSubs = await stripe.subscriptions.list({
-              customer: customer.id,
-              status: "active",
-            });
-            for (const sub of activeSubs.data) {
+          for (const sub of activeSubs.data) {
+            if (ownedSubscriptionIds.has(sub.id)) {
               await stripe.subscriptions.cancel(sub.id);
             }
           }
@@ -122,12 +89,10 @@ export const DELETE = withAuth(async (_req, { user }) => {
 
     return response;
   } catch (error: unknown) {
-    const err = error as { message?: string };
-    console.error("[Account Deletion API] Failed to delete user account:", err);
+    console.error("[Account Deletion API] Failed to delete user account:", error);
     return NextResponse.json(
       {
         error: "Failed to delete account. Please contact support if the issue persists.",
-        details: err?.message || "Internal server error",
       },
       { status: 500 }
     );

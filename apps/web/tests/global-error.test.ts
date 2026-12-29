@@ -34,7 +34,7 @@ describe("Global Error Boundary & Sentry Exception Tracking (Task 121)", () => {
       })
     );
 
-    expect(html).toContain("DevOrbit ran into a problem");
+    expect(html).toContain("DevOrbyx ran into a problem");
     expect(html).toContain("digest-client-789");
     expect(html).toContain("Try again");
     expect(html).toContain("Return to Dashboard");

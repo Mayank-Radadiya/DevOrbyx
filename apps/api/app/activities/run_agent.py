@@ -25,7 +25,7 @@ from app.services.agent_loop import (
     SandboxCommandTimeoutError,
     run_agent_loop,
 )
-from app.services.sandbox.base import SandboxHandle, get_sandbox_provider
+from app.services.sandbox.base import SandboxHandle, SandboxProvider, get_sandbox_execution
 from app.services.tools import co_authored_trailer
 
 logger = logging.getLogger(__name__)
@@ -40,6 +40,8 @@ async def _record_step(
     action: dict[str, Any],
     observation: str,
     context: dict[str, Any],
+    provider: SandboxProvider,
+    handle: SandboxHandle,
 ) -> None:
     conn = await pool.acquire()
     try:
@@ -58,20 +60,12 @@ async def _record_step(
             )
             event_id = event_payload.get("id")
             # Best-effort commit SHA; pre-first-commit workspaces use a placeholder.
-            sha_row = await conn.fetchrow(
-                "SELECT sandbox_id FROM runs WHERE id=$1", uuid.UUID(run_id)
+            res = await provider.exec(handle, "git rev-parse HEAD", timeout_s=15)
+            sha = (
+                res.stdout.strip()[:40]
+                if res.exit_code == 0 and res.stdout.strip()
+                else NO_COMMIT_SHA
             )
-            sha = NO_COMMIT_SHA
-            if sha_row and sha_row["sandbox_id"]:
-                from app.services.sandbox.docker_provider import DockerSandboxProvider
-
-                provider = DockerSandboxProvider()
-                handle = SandboxHandle(
-                    provider="docker", name=sha_row["sandbox_id"], run_id=run_id, user_id=""
-                )
-                res = await provider.exec(handle, "git rev-parse HEAD", timeout_s=15)
-                if res.exit_code == 0 and res.stdout.strip():
-                    sha = res.stdout.strip()[:40]
 
             # Task 107 fidelity: store the real system/user prompts, conversation,
             # RAG excerpts, resolved model and raw LLM output (planning-phase parity).
@@ -124,8 +118,10 @@ async def execute_agent_loop_activity(
         )
     finally:
         await pool.release(conn)
-    if not row or not row["sandbox_id"]:
-        raise RuntimeError(f"Run {run_id} has no sandbox_id; provision first")
+    provider, handle = get_sandbox_execution(
+        row["sandbox_id"] if row else None, run_id, triggered_by_user_id or ""
+    )
+    assert row is not None
 
     from app.activities.run_execution import workspace_dir_for
 
@@ -151,14 +147,6 @@ async def execute_agent_loop_activity(
             await pool.release(_flag_conn)
         logger.info("Run %s flagged as BYOK execution", run_id)
 
-    provider = get_sandbox_provider()
-    handle = SandboxHandle(
-        provider=provider.name,
-        name=row["sandbox_id"],
-        run_id=run_id,
-        user_id=triggered_by_user_id or "",
-    )
-
     step_counter = {"n": completed_steps}
 
     # Task 85: attribute agent commits to the human approver via the
@@ -177,7 +165,7 @@ async def execute_agent_loop_activity(
     ) -> None:
         n = step_counter["n"]
         step_counter["n"] += 1
-        await _record_step(pool, run_id, n, action, observation, context)
+        await _record_step(pool, run_id, n, action, observation, context, provider, handle)
         activity.heartbeat()
 
     # Task 85: search_codebase hits Project-Brain semantic retrieval (Task 59)

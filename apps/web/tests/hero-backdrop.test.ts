@@ -1,36 +1,40 @@
 import { describe, expect, it } from "bun:test";
-import * as React from "react";
+import { readFile } from "node:fs/promises";
+import { createElement } from "react";
 import { renderToString } from "react-dom/server";
+import { Hero } from "../src/components/landing/hero";
+import { Nav } from "../src/components/landing/nav";
 
-describe("hero backdrop motion gate", () => {
-  it("wires the pause hook onto the hero section", async () => {
-    const { Hero } = await import("../src/components/landing/hero");
-    const html = renderToString(React.createElement(Hero));
+describe("landing hero artwork and motion", () => {
+  const html = renderToString(createElement(Hero));
 
-    // globals.css keys animation-play-state off these two.
-    expect(html).toContain("hero-motion");
-    expect(html).toContain('data-paused="false"');
+  it("links the developer CTA to the API reference", () => {
+    expect(html).toMatch(/<a\b[^>]*href="\/developers\/api"[^>]*>Watch the governance loop/);
   });
 
-  it("pauses every animated backdrop layer under [data-paused=true]", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const css = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
-
-    const rule = css.slice(css.indexOf('.hero-motion[data-paused="true"]'));
-    const block = rule.slice(0, rule.indexOf("}"));
-
-    for (const layer of ["hero-photo", "hero-sheen", "hero-shimmer"]) {
-      expect(block).toContain(layer);
-    }
-    expect(block).toContain("animation-play-state: paused");
+  it("reserves space for the decorative AVIF and JPEG without putting text over the image", () => {
+    expect(html).toMatch(/<picture\b[^>]*aria-hidden="true"[^>]*aspect-\[16\/9\]/);
+    expect(html).toMatch(/<source\b[^>]*srcSet="\/images\/hero-beams\.avif"/i);
+    expect(html).toMatch(/<img\b(?=[^>]*src="\/images\/hero-beams\.jpg")(?=[^>]*alt="")[^>]*>/);
+    expect(html.indexOf("Watch the governance loop")).toBeLessThan(html.indexOf("<picture"));
+    expect(html).not.toContain('style="opacity:0');
   });
 
-  it("leaves the shimmer class intact for the nav, which shares it", async () => {
-    const { readFile } = await import("node:fs/promises");
-    const css = await readFile(new URL("../src/app/globals.css", import.meta.url), "utf8");
-    const { Nav } = await import("../src/components/landing/nav");
+  it("does not load animation code or attach idle animation classes to the hero", async () => {
+    const source = await readFile(
+      new URL("../src/components/landing/hero.tsx", import.meta.url),
+      "utf8"
+    );
+    expect(source).not.toMatch(
+      /motion\/react|IntersectionObserver|animate-|hero-(?:photo|sheen|shimmer)/
+    );
+  });
 
-    expect(css).toContain(".hero-shimmer {");
-    expect(renderToString(React.createElement(Nav))).toContain("hero-shimmer");
+  it("keeps focused navigation visible and scopes scroll motion to motion-safe", () => {
+    const nav = renderToString(createElement(Nav));
+    expect(nav).toContain("focus-within:translate-y-0");
+    expect(nav).toContain("motion-safe:transition-transform");
+    expect(nav).not.toContain("hero-shimmer");
+    expect(nav).not.toContain('style="opacity:0');
   });
 });

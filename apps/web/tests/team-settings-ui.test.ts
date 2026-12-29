@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, spyOn, afterEach } from "bun:test";
 import * as navigation from "next/navigation";
 import * as React from "react";
@@ -11,8 +12,16 @@ import { formatExpiry } from "../src/lib/date-utils";
 import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
 import OrgTeamPage, { generateMetadata } from "../src/app/dashboard/[slug]/settings/team/page";
+import TeamSettingsError from "../src/app/dashboard/[slug]/settings/team/error";
 import { InviteMemberDialog, InviteRoleSelect } from "../src/components/orgs/invite-member-dialog";
 import { PendingInvitesList } from "../src/components/team/pending-invites-list";
+
+import {
+  clickInviteControl,
+  mountInviteUi,
+  spyOnInviteFetch,
+  submitInvite,
+} from "./helpers/invite-ui";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -141,11 +150,11 @@ describe("Task 69: Team Members & Invitations UI", () => {
     });
 
     it("formats days remaining", () => {
-      expect(formatExpiry(new Date(Date.now() + 10 * DAY_MS))).toBe("Expires in 10d");
+      expect(formatExpiry(new Date(Date.now() + 10.5 * DAY_MS))).toBe("Expires in 10d");
     });
 
     it("formats hours remaining", () => {
-      expect(formatExpiry(new Date(Date.now() + 6 * 60 * 60 * 1000))).toBe("Expires in 6h");
+      expect(formatExpiry(new Date(Date.now() + 6.5 * 60 * 60 * 1000))).toBe("Expires in 6h");
     });
   });
 
@@ -183,7 +192,6 @@ describe("Task 69: Team Members & Invitations UI", () => {
         React.createElement(InviteMemberDialog, {
           orgId: testOrgId,
           currentUserRole: "viewer",
-          mode: "email",
         })
       );
       expect(html).not.toContain("Invite Member");
@@ -194,7 +202,6 @@ describe("Task 69: Team Members & Invitations UI", () => {
         React.createElement(InviteMemberDialog, {
           orgId: testOrgId,
           currentUserRole: "contributor",
-          mode: "email",
         })
       );
       expect(html).not.toContain("Invite Member");
@@ -206,7 +213,6 @@ describe("Task 69: Team Members & Invitations UI", () => {
           React.createElement(InviteMemberDialog, {
             orgId: testOrgId,
             currentUserRole: role,
-            mode: "email",
           })
         );
         expect(html).toContain("Invite Member");
@@ -215,6 +221,116 @@ describe("Task 69: Team Members & Invitations UI", () => {
   });
 
   describe("PendingInvitesList", () => {
+    it("upserts sends and resends by normalized email", async () => {
+      const created = makeInvite({ id: "invite-new", email: "newbie@example.com", role: "viewer" });
+      const request = spyOnInviteFetch(async () => Response.json(created, { status: 201 }));
+      activeSpies.push(request);
+      const { host, cleanup } = await mountInviteUi(
+        React.createElement(PendingInvitesList, {
+          orgId: testOrgId,
+          currentUserRole: "owner",
+          initialInvites: [
+            makeInvite({
+              email: "Newbie@Example.COM",
+              role: "viewer",
+              expiresAt: new Date(Date.now() - DAY_MS),
+              isExpired: true,
+            }),
+          ],
+        })
+      );
+      try {
+        await clickInviteControl('[data-testid="resend-button-Newbie@Example.COM"]');
+        const rows = () => host.querySelectorAll('[data-testid="pending-invite-row"]');
+        expect(rows()).toHaveLength(1);
+        expect(rows()[0]?.getAttribute("data-invite-email")).toBe("newbie@example.com");
+        expect(rows()[0]?.textContent).not.toContain("Expired");
+
+        await submitInvite("Newbie@Example.COM");
+        expect(rows()).toHaveLength(1);
+        expect(rows()[0]?.textContent).toContain("newbie@example.com");
+        expect(request.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
+          [`/api/orgs/${testOrgId}/invites`, "POST"],
+          [`/api/orgs/${testOrgId}/invites`, "POST"],
+        ]);
+      } finally {
+        await cleanup();
+      }
+    });
+
+    it("adds a newly invited email to the pending list", async () => {
+      const request = spyOn(globalThis, "fetch").mockResolvedValue(
+        Response.json(makeInvite(), { status: 201 })
+      );
+      activeSpies.push(request);
+      const { host, cleanup } = await mountInviteUi(
+        React.createElement(PendingInvitesList, {
+          orgId: testOrgId,
+          currentUserRole: "owner",
+          initialInvites: [],
+        })
+      );
+      try {
+        await submitInvite("newbie@example.com");
+        const rows = host.querySelectorAll('[data-testid="pending-invite-row"]');
+        expect(rows).toHaveLength(1);
+        expect(rows[0]?.textContent).toContain("newbie@example.com");
+      } finally {
+        await cleanup();
+      }
+    });
+
+    it.each([
+      [
+        409,
+        { error: "User is already a member of this organization" },
+        "#invite-email-error",
+        "User is already a member of this organization",
+      ],
+      [
+        409,
+        { error: "An invitation already exists for this email" },
+        "#invite-email-error",
+        "An invitation already exists for this email",
+      ],
+      [
+        502,
+        { error: "Failed to send invitation email" },
+        '[role="alert"]',
+        "Failed to send invitation email",
+      ],
+      [
+        400,
+        {
+          error: "Validation failed",
+          details: { role: ["Role must be one of: owner, maintainer, contributor, viewer"] },
+        },
+        "#invite-role-error",
+        "Role must be one of: owner, maintainer, contributor, viewer",
+      ],
+    ] as const)(
+      "shows the invitation error for status %i",
+      async (status, body, selector, message) => {
+        activeSpies.push(
+          spyOn(globalThis, "fetch").mockResolvedValue(Response.json(body, { status }))
+        );
+        const { host, cleanup } = await mountInviteUi(
+          React.createElement(PendingInvitesList, {
+            orgId: testOrgId,
+            currentUserRole: "maintainer",
+            initialInvites: [],
+          })
+        );
+        try {
+          await submitInvite("newbie@example.com");
+          expect(document.querySelector(selector)?.textContent).toBe(message);
+          expect(host.querySelectorAll('[data-testid="pending-invite-row"]')).toHaveLength(0);
+        } finally {
+          await cleanup();
+        }
+      }
+    );
+
     it("renders pending invites with expiry labels and revoke actions", () => {
       const html = renderToString(
         React.createElement(PendingInvitesList, {
@@ -228,9 +344,11 @@ describe("Task 69: Team Members & Invitations UI", () => {
       expect(html).not.toContain("Expired</");
       expect(html).toContain("Revoke");
       expect(html).toContain("Invite Member");
+      expect(html).toMatch(/tabindex="0"/i);
+      expect(html).toContain("overflow-x-auto");
     });
 
-    it("dims expired rows and shows Expired badge with Resend action", () => {
+    it("keeps expired rows readable and shows Expired badge with Resend action", () => {
       const html = renderToString(
         React.createElement(PendingInvitesList, {
           orgId: testOrgId,
@@ -247,7 +365,8 @@ describe("Task 69: Team Members & Invitations UI", () => {
       );
       expect(html).toContain("stale@example.com");
       expect(html).toContain("Expired");
-      expect(html).toContain("opacity-60");
+      expect(html).not.toContain("opacity-60");
+      expect(html).toContain('data-testid="expired-badge"');
       expect(html).toContain("Resend");
     });
 
@@ -275,12 +394,47 @@ describe("Task 69: Team Members & Invitations UI", () => {
     });
   });
 
+  it("renders a single heading and an actionable error alert", () => {
+    const html = renderToString(React.createElement(TeamSettingsError, { retry: () => {} }));
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<main[ >]/);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Team settings could not be loaded.");
+    expect(html).toContain("Retry");
+  });
+
+  it("renders both loading placeholders while team data is pending", async () => {
+    activeSpies.push(
+      spyOn(authApi, "getSession").mockResolvedValue({
+        user: { id: testUserId, email: "user@example.com" },
+        session: { id: "sess_1", userId: testUserId },
+      })
+    );
+    let calls = 0;
+    activeSpies.push(
+      spyOn(dbMock, "select").mockImplementation(() => {
+        calls++;
+        if (calls === 1)
+          return makeChain([{ id: testOrgId, name: "Acme Corp", slug: "acme-corp" }]);
+        if (calls === 2) return makeChain([{ role: "maintainer" }]);
+        return makeChain([]);
+      })
+    );
+    const html = renderToString(
+      await OrgTeamPage({ params: Promise.resolve({ slug: "acme-corp" }) })
+    );
+    expect(html).toContain("Loading active members");
+    expect(html).toContain("Loading pending invitations");
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("motion-reduce:animate-none");
+  });
+
   describe("Server-Side Team Page (/dashboard/[slug]/settings/team/page.tsx)", () => {
     it("generates correct dynamic metadata for team page", async () => {
       const metadata = await generateMetadata({
         params: Promise.resolve({ slug: "acme-corp" }),
       });
-      expect(metadata.title).toBe("Team & Members | acme-corp | DevOrbit");
+      expect(metadata.title).toBe("Team & Members | acme-corp | DevOrbyx");
     });
 
     it("redirects unauthenticated callers to /sign-in with callbackUrl", async () => {
@@ -404,9 +558,12 @@ describe("Task 69: Team Members & Invitations UI", () => {
       const html = await renderToHtml(element as React.ReactElement);
 
       expect(selectCallCount).toBe(4);
+      expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+      expect(html).not.toMatch(/<main[ >]/);
       expect(html).toContain("octo-maintainer");
       expect(html).toContain("maintainer@example.com");
       expect(html).toContain("pending@example.com");
+      expect(html.match(/data-testid="invite-member-button"/g)).toHaveLength(1);
       expect(html).toContain("Revoke");
       expect(html).toContain("Invite Member");
     });
@@ -466,5 +623,47 @@ describe("Task 69: Team Members & Invitations UI", () => {
       expect(html).not.toContain("Pending Invitations");
       expect(html).not.toContain("Revoke");
     });
+  });
+});
+
+// Compare the actual theme token declarations using WCAG relative luminance.
+const themeCss = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+
+function luminance(hex: string) {
+  const channels = [1, 3, 5].map((offset) => {
+    const channel = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
+describe.each([
+  ["light", ":root"],
+  ["dark", ".dark"],
+] as const)("Settings contrast in %s", (_, selector) => {
+  const declarations = themeCss.split(`${selector} {`)[1].split("}")[0];
+  const token = (name: string) => {
+    const value = declarations.match(new RegExp(`--${name}: (#[0-9a-f]{6});`, "i"))?.[1];
+    if (!value) throw new Error(`Missing theme token ${name}`);
+    return luminance(value);
+  };
+  it.each([
+    ["text", "bg", 4.5],
+    ["text", "surface", 4.5],
+    ["text-muted", "bg", 4.5],
+    ["text-muted", "surface", 4.5],
+    ["on-accent", "accent", 4.5],
+    ["danger", "bg", 4.5],
+    ["danger", "surface", 4.5],
+    ["warning", "bg", 4.5],
+    ["warning", "surface", 4.5],
+    ["success", "surface", 4.5],
+    ["border-control", "bg", 3],
+    ["border-control", "surface", 3],
+    ["accent", "bg", 3],
+    ["accent", "surface", 3],
+  ] as const)("%s on %s meets %s:1", (foreground, background, minimum) => {
+    const [lighter, darker] = [token(foreground), token(background)].sort((a, b) => b - a);
+    expect((lighter + 0.05) / (darker + 0.05)).toBeGreaterThanOrEqual(minimum);
   });
 });

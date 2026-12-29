@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { redirect, notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { Database } from "lucide-react";
 import { db, orgs, orgMemberships, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
 import { getOrgFootprint } from "@/lib/footprint";
+import { BillingSettingsFrame } from "@/components/settings/billing-settings-frame";
 import { DataRetentionPanel } from "@/components/settings/data-retention-panel";
 
 export const dynamic = "force-dynamic";
@@ -14,11 +14,13 @@ interface DataSettingsPageProps {
   params: Promise<{ slug: string }>;
 }
 
+/** Names the workspace data retention route. */
 export async function generateMetadata({ params }: DataSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
-  return { title: `Data & Retention | ${slug} | DevOrbit` };
+  return { title: `Data & Retention | ${slug} | DevOrbyx` };
 }
 
+/** Shows the organization's data footprint and role-gated purge control. */
 export default async function DataSettingsPage({ params }: DataSettingsPageProps) {
   const { slug } = await params;
   const session = await getServerSession();
@@ -54,28 +56,17 @@ export default async function DataSettingsPage({ params }: DataSettingsPageProps
   const footprint = await getOrgFootprint(org.id);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-semibold">
-          <Database className="text-primary size-5" /> Data &amp; Retention
-        </h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Transparent view of your organization&apos;s data footprint on DevOrbit, plus the manual
-          purge control for organization owners.
-        </p>
-        {currentUserRole === "owner" && (
-          <p className="mt-2 inline-block rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs text-amber-700 dark:text-amber-400">
-            Owner-only purge control below
-          </p>
-        )}
-      </div>
-
+    <BillingSettingsFrame
+      title="Data & Retention"
+      description="Review your organization’s data footprint and retention policy on DevOrbyx."
+      breadcrumb={{ org, current: "Data & Retention" }}
+    >
       <DataRetentionPanel
         orgId={org.id}
         orgSlug={org.slug}
         currentUserRole={currentUserRole}
         initialFootprint={footprint}
       />
-    </div>
+    </BillingSettingsFrame>
   );
 }

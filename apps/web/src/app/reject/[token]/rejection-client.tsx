@@ -235,7 +235,7 @@ export function RejectionClient({
             <Alert variant="destructive" className="rounded-xl">
               <AlertTitle>Action Required</AlertTitle>
               <AlertDescription className="text-xs">
-                To manage this run, please log in directly to your DevOrbit dashboard.
+                To manage this run, please log in directly to your DevOrbyx dashboard.
               </AlertDescription>
             </Alert>
           </CardContent>

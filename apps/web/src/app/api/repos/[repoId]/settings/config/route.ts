@@ -3,7 +3,8 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, repos } from "@/db";
 import { requireUser, createUnauthorizedResponse } from "@/lib/auth-utils";
-import { createForbiddenResponse } from "@/lib/api-middlewares";
+import { createForbiddenResponse, type RouteParams } from "@/lib/api-middlewares";
+import { enforceOrgIpAllowlist } from "@/lib/ip-allowlist";
 import { getUserOrgRole, hasRequiredRole, isValidUuid } from "@/lib/rbac";
 import { logAuditAction } from "@/lib/audit-logger";
 import { createConfigPullRequest, type PartialDevOrbitConfig } from "@/lib/github/config-pr";
@@ -110,10 +111,13 @@ function normalizeConfigPayload(
  *
  * Security:
  * - Requires authentication (401 if missing).
- * - Enforces Maintainer+ role in the repository's organization (403 if unauthorized).
+ * - Requires organization membership and a Maintainer+ role.
  * - Validates payload against Zod schema (400 if malformed).
  */
-export async function POST(req: NextRequest, routeProps?: any): Promise<Response> {
+export async function POST(
+  req: NextRequest,
+  routeProps?: { params?: RouteParams }
+): Promise<Response> {
   // 1. Session Authentication Check
   let user;
   try {
@@ -139,15 +143,22 @@ export async function POST(req: NextRequest, routeProps?: any): Promise<Response
     .where(eq(repos.id, repoId))
     .limit(1);
 
-  if (!repo) {
+  const expectedOrgId = resolvedParams.orgId;
+  if (!repo || (expectedOrgId !== undefined && expectedOrgId !== repo.orgId)) {
     return NextResponse.json({ error: "Repository not found" }, { status: 404 });
   }
 
-  // 4. Verify Maintainer+ role in owning organization
+  // Only organization members may learn whether the repository exists.
   const userRole = await getUserOrgRole(user.id, repo.orgId);
-  if (!userRole || !hasRequiredRole(userRole, "maintainer")) {
+  if (!userRole) {
+    return NextResponse.json({ error: "Repository not found" }, { status: 404 });
+  }
+  if (!hasRequiredRole(userRole, "maintainer")) {
     return createForbiddenResponse("Forbidden: Maintainer permission required");
   }
+
+  const denial = await enforceOrgIpAllowlist(req, repo.orgId);
+  if (denial) return denial;
 
   // 5. Parse and validate payload
   let body: unknown;
@@ -171,6 +182,7 @@ export async function POST(req: NextRequest, routeProps?: any): Promise<Response
   try {
     const result = await createConfigPullRequest({
       repoId: repo.id,
+      orgId: repo.orgId,
       incomingConfig: normalizedConfig,
       title: parsed.data.title,
       body: parsed.data.body,

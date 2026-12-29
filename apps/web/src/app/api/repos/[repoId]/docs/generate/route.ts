@@ -1,7 +1,7 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, repos } from "@/db";
-import { withRole } from "@/lib/api-middlewares";
+import { withResourceRole } from "@/lib/api-middlewares";
 import { isValidUuid } from "@/lib/rbac";
 import { startGenerateDocsWorkflow } from "@/lib/temporal";
 
@@ -60,9 +60,9 @@ export async function dispatchRepoDocsGeneration({
  * POST /api/repos/:repoId/docs/generate
  *
  * Auto-documentation generator trigger API (Task 189).
- * Protected by withRole('maintainer') which allows owners and maintainers.
+ * Requires Maintainer+ access on the owning organization's network.
  */
-export const POST = withRole("maintainer", async (req: NextRequest, { user, orgId, params }) => {
+export const POST = withResourceRole("maintainer", async (req, { user, orgId, params }) => {
   const resolvedParams = params ? await Promise.resolve(params) : {};
   const rawRepoId = resolvedParams?.repoId;
   const repoId = Array.isArray(rawRepoId) ? rawRepoId[0] : rawRepoId;

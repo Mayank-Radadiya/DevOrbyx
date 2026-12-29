@@ -4,11 +4,9 @@ import { Suspense, useState, useId } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { motion, useReducedMotion } from "motion/react";
 import {
   AlertCircle,
   ArrowRight,
-  CheckCircle2,
   ExternalLink,
   FileText,
   Loader2,
@@ -16,35 +14,48 @@ import {
 } from "lucide-react";
 import { ThemeToggle } from "@/components/motion/theme-toggle";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 import { LEGAL_PATHS, getCurrentLegalVersion } from "@/lib/legal";
+import { getLocalRedirectPath } from "@/lib/utils/url";
 
-const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const legalLinkClass =
+  "rounded-sm font-medium text-foreground underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+const agreementTextClass = "min-h-[3lh] text-sm leading-relaxed sm:min-h-[2lh]";
 
-export function LegalConsentContent() {
+function LegalConsentForm() {
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/dashboard";
-  const reducedMotion = useReducedMotion();
+  const callbackUrl = getLocalRedirectPath(searchParams.get("callbackUrl")) ?? "/dashboard";
 
   const [tosAccepted, setTosAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [error, setError] = useState<{ kind: "validation" | "request"; message: string } | null>(
+    null
+  );
 
   const tosId = useId();
   const privacyId = useId();
-  const currentVersion = getCurrentLegalVersion();
+  const errorId = useId();
+  const invalid = error?.kind === "validation" && (!tosAccepted || !privacyAccepted);
 
   const canSubmit = tosAccepted && privacyAccepted && !isSubmitting;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tosAccepted || !privacyAccepted) {
-      setErrorMessage("You must accept both the Terms of Service and Privacy Policy to continue.");
+      setError({
+        kind: "validation",
+        message: "You must accept both the Terms of Service and Privacy Policy to continue.",
+      });
       return;
     }
 
-    setErrorMessage(null);
+    setError(null);
     setIsSubmitting(true);
 
     try {
@@ -66,111 +77,50 @@ export function LegalConsentContent() {
       window.location.href = callbackUrl;
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "An unexpected error occurred.";
-      setErrorMessage(msg);
+      setError({ kind: "request", message: msg });
       setIsSubmitting(false);
     }
   };
 
   return (
-    <motion.div
-      initial={reducedMotion ? false : { opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
-      className="relative w-full max-w-lg select-none"
-    >
-      <div className="relative overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/95 p-8 sm:p-10 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.06),0_0_1px_1px_rgba(0,0,0,0.03)] backdrop-blur-2xl transition-all duration-300 dark:border-white/10 dark:bg-[#0a0b10]/95 dark:shadow-[0_24px_80px_-15px_rgba(0,0,0,0.95),0_0_1px_1px_rgba(255,255,255,0.06)]">
-        {/* Specular Hairline Top Highlight */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-blue-500/25 to-transparent dark:via-blue-400/30" />
+    <>
+      {error && (
+        <Alert id={errorId} variant="destructive" className="wrap-anywhere">
+          <AlertCircle aria-hidden="true" className="size-4" />
+          <p>{error.message}</p>
+        </Alert>
+      )}
 
-        {/* Header Badge */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 rounded-full border border-blue-500/20 bg-blue-500/10 px-3 py-1 text-xs font-medium text-blue-600 dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-400">
-            <ShieldCheck className="size-3.5" />
-            <span>Compliance &amp; Governance</span>
-          </div>
-          <span className="rounded-md border border-zinc-200 bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-600 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400">
-            {`Version ${currentVersion}`}
-          </span>
-        </div>
-
-        {/* Title and Requirements Summary */}
-        <div className="mt-6">
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Terms of Service &amp; Privacy Policy
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-            To continue accessing your DevOrbit dashboard and developer workspaces, enterprise
-            compliance and data privacy regulations require explicit consent to our platform legal
-            agreements.
-          </p>
-        </div>
-
-        {/* Legal Document Links Preview Box */}
-        <div className="mt-6 space-y-2.5 rounded-2xl border border-zinc-200/80 bg-zinc-50/80 p-4 dark:border-white/8 dark:bg-white/3">
-          <div className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-            Review Documents
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Link
-              href={LEGAL_PATHS.tos}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group flex items-center justify-between rounded-xl border border-zinc-200 bg-white p-3 text-xs font-medium text-zinc-800 transition-colors hover:border-blue-500/40 hover:text-blue-600 dark:border-white/10 dark:bg-[#12141c] dark:text-zinc-200 dark:hover:border-blue-500/40 dark:hover:text-blue-400"
-            >
-              <div className="flex items-center gap-2">
-                <FileText className="size-4 text-zinc-400 group-hover:text-blue-500" />
-                <span>Terms of Service</span>
-              </div>
-              <ExternalLink className="size-3 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-            </Link>
-
-            <Link
-              href={LEGAL_PATHS.privacy}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group flex items-center justify-between rounded-xl border border-zinc-200 bg-white p-3 text-xs font-medium text-zinc-800 transition-colors hover:border-blue-500/40 hover:text-blue-600 dark:border-white/10 dark:bg-[#12141c] dark:text-zinc-200 dark:hover:border-blue-500/40 dark:hover:text-blue-400"
-            >
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="size-4 text-zinc-400 group-hover:text-blue-500" />
-                <span>Privacy Policy</span>
-              </div>
-              <ExternalLink className="size-3 text-zinc-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-            </Link>
-          </div>
-        </div>
-
-        {/* Error Alert */}
-        {errorMessage && (
-          <div
-            role="alert"
-            className="mt-4 flex items-start gap-2.5 rounded-xl border border-red-500/25 bg-red-50 p-3.5 text-xs text-red-700 dark:border-red-500/20 dark:bg-red-950/40 dark:text-red-300"
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" />
-            <p>{errorMessage}</p>
-          </div>
-        )}
-
-        {/* Interactive Consent Form */}
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4" data-testid="legal-consent-form">
-          <div className="space-y-3 rounded-2xl border border-zinc-200/80 bg-zinc-50/50 p-4 dark:border-white/8 dark:bg-white/2">
+      <form
+        onSubmit={handleSubmit}
+        aria-describedby={error?.kind === "request" ? errorId : undefined}
+        className="space-y-4"
+        data-testid="legal-consent-form"
+      >
+        <fieldset
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? errorId : undefined}
+          className="min-w-0"
+        >
+          <legend className="mb-3 text-sm font-semibold">Accept both agreements</legend>
+          <div className="space-y-4">
             <div className="flex items-start gap-3">
               <Checkbox
                 id={tosId}
                 checked={tosAccepted}
                 onCheckedChange={setTosAccepted}
                 disabled={isSubmitting}
+                aria-describedby={invalid && !tosAccepted ? errorId : undefined}
+                className="mt-0.5"
                 data-testid="consent-tos-checkbox"
               />
-              <label
-                htmlFor={tosId}
-                className="cursor-pointer text-xs leading-relaxed text-zinc-700 dark:text-zinc-300"
-              >
+              <label htmlFor={tosId} className={cn(agreementTextClass, "cursor-pointer")}>
                 I accept the{" "}
                 <Link
                   href={LEGAL_PATHS.tos}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-medium text-blue-600 underline underline-offset-2 hover:text-blue-500 dark:text-blue-400"
+                  className={legalLinkClass}
                 >
                   Terms of Service
                 </Link>
@@ -184,18 +134,17 @@ export function LegalConsentContent() {
                 checked={privacyAccepted}
                 onCheckedChange={setPrivacyAccepted}
                 disabled={isSubmitting}
+                aria-describedby={invalid && !privacyAccepted ? errorId : undefined}
+                className="mt-0.5"
                 data-testid="consent-privacy-checkbox"
               />
-              <label
-                htmlFor={privacyId}
-                className="cursor-pointer text-xs leading-relaxed text-zinc-700 dark:text-zinc-300"
-              >
+              <label htmlFor={privacyId} className={cn(agreementTextClass, "cursor-pointer")}>
                 I accept the{" "}
                 <Link
                   href={LEGAL_PATHS.privacy}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-medium text-blue-600 underline underline-offset-2 hover:text-blue-500 dark:text-blue-400"
+                  className={legalLinkClass}
                 >
                   Privacy Policy
                 </Link>
@@ -203,72 +152,122 @@ export function LegalConsentContent() {
               </label>
             </div>
           </div>
+        </fieldset>
 
-          <Button
-            type="submit"
-            disabled={!canSubmit}
-            className="w-full h-11 text-sm font-semibold"
-            data-testid="consent-submit-button"
-          >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="mr-2 size-4 animate-spin" />
-                Recording consent…
-              </>
-            ) : (
-              <>
-                Accept &amp; Continue
-                <ArrowRight className="ml-2 size-4" />
-              </>
-            )}
-          </Button>
-        </form>
-
-        {/* Footer Note */}
-        <div className="mt-6 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
-          <div className="flex items-center gap-1.5">
-            <CheckCircle2 className="size-3.5 text-emerald-500" />
-            <span>Audited &amp; Cryptographically Timestamped</span>
-          </div>
-          <Link
-            href="/sign-in"
-            className="text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 underline"
-          >
-            Sign out
-          </Link>
-        </div>
-      </div>
-    </motion.div>
+        <Button
+          type="submit"
+          disabled={!canSubmit}
+          className="h-12 w-full sm:h-12"
+          data-testid="consent-submit-button"
+        >
+          {isSubmitting ? (
+            <>
+              <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
+              Recording consent…
+            </>
+          ) : (
+            <>
+              Accept &amp; Continue
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </>
+          )}
+        </Button>
+      </form>
+      <p role="status" className="sr-only">
+        {isSubmitting && "Recording consent…"}
+      </p>
+    </>
   );
 }
 
+const legalDocuments = [
+  { href: LEGAL_PATHS.tos, title: "Terms of Service", Icon: FileText },
+  { href: LEGAL_PATHS.privacy, title: "Privacy Policy", Icon: ShieldCheck },
+];
+
+/** Presents the legal agreements and records both choices before continuing. */
 export default function LegalConsentPage() {
+  const currentVersion = getCurrentLegalVersion();
+
   return (
-    <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden bg-zinc-50 text-foreground selection:bg-blue-500/20 selection:text-blue-900 transition-colors duration-300 dark:bg-[#050506] dark:selection:text-blue-200 p-4">
-      <header className="fixed inset-x-0 top-0 z-20 flex items-center justify-between p-6">
-        <div className="flex items-center gap-2.5">
-          <Image src="/icons/logo.svg" alt="DevOrbyx" width={24} height={24} />
-          <span className="font-semibold text-sm tracking-tight text-zinc-900 dark:text-zinc-100">
-            DevOrbit
-          </span>
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
+      <header className="flex items-center justify-between border-b border-border px-4 py-3 sm:px-8">
+        <div className="flex items-center gap-3 text-sm font-semibold">
+          <Image src="/icons/logo.svg" alt="" width={24} height={24} />
+          <span>DevOrbyx</span>
         </div>
         <ThemeToggle
-          className="flex size-9 items-center justify-center rounded-xl border border-zinc-200/80 bg-white/80 text-zinc-600 shadow-xs backdrop-blur-xl transition-all duration-200 hover:border-zinc-300 hover:bg-white hover:text-zinc-900 dark:border-white/8 dark:bg-[#0a0b10]/80 dark:text-zinc-400 dark:hover:border-white/20 dark:hover:bg-white/6 dark:hover:text-zinc-200"
+          className={cn(buttonVariants({ variant: "outline", size: "icon" }), "size-11 sm:size-11")}
           iconClassName="size-4"
         />
       </header>
 
-      <main className="relative z-10 flex w-full items-center justify-center py-12">
-        <Suspense
-          fallback={
-            <div className="flex items-center justify-center p-8">
-              <Loader2 className="size-6 animate-spin text-blue-500" />
+      <div className="flex flex-1 items-center justify-center px-4 py-8 sm:px-8 sm:py-12">
+        <Card className="w-full max-w-xl space-y-6 p-6 sm:p-8">
+          <div className="space-y-3">
+            <Badge variant="outline">{`Version ${currentVersion}`}</Badge>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-[2rem]">
+              Terms of Service &amp; Privacy Policy
+            </h1>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Review and accept both agreements to continue to your DevOrbyx workspace.
+            </p>
+          </div>
+
+          <section aria-labelledby="review-documents" className="space-y-3">
+            <h2 id="review-documents" className="text-sm font-semibold">
+              Review documents
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {legalDocuments.map(({ href, title, Icon }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={cn(
+                    buttonVariants({ variant: "outline" }),
+                    "h-11 min-w-0 justify-start sm:h-11"
+                  )}
+                >
+                  <Icon aria-hidden="true" className="size-4" />
+                  {title}
+                  <ExternalLink aria-hidden="true" className="ml-auto size-3.5" />
+                </Link>
+              ))}
             </div>
-          }
-        >
-          <LegalConsentContent />
-        </Suspense>
-      </main>
+          </section>
+
+          <div className="space-y-4 border-t border-border pt-6">
+            <Suspense
+              fallback={
+                <div>
+                  <p role="status" className="mb-3 text-sm font-semibold">
+                    Loading consent form…
+                  </p>
+                  <div aria-hidden="true" className="space-y-4">
+                    <Skeleton
+                      className={cn(agreementTextClass, "bg-background motion-reduce:animate-none")}
+                    />
+                    <Skeleton
+                      className={cn(agreementTextClass, "bg-background motion-reduce:animate-none")}
+                    />
+                    <Skeleton className="h-12 border border-border bg-background motion-reduce:animate-none" />
+                  </div>
+                </div>
+              }
+            >
+              <LegalConsentForm />
+            </Suspense>
+          </div>
+
+          <p className="border-t border-border pt-4 text-sm">
+            <Link href="/sign-in" className={legalLinkClass}>
+              Sign out
+            </Link>
+          </p>
+        </Card>
+      </div>
     </div>
   );
 }

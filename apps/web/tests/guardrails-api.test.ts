@@ -10,31 +10,47 @@ import {
   DELETE as deleteGuardrailDelete,
 } from "../src/app/api/orgs/[orgId]/guardrails/[guardrailId]/route";
 import { auth } from "../src/lib/auth";
-import { db, orgMemberships, orgs, repos, users } from "@/db";
-import { eq, sql } from "drizzle-orm";
+import { client, db, orgMemberships, orgs, readClient, readDb, repos, users } from "@/db";
+import { eq } from "drizzle-orm";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
 };
 const authApi = auth.api as unknown as MockAuthApi;
 
-let dbAvailableCache: boolean | null = null;
-
-async function isDbAvailable(): Promise<boolean> {
-  if (dbAvailableCache !== null) {
-    return dbAvailableCache;
-  }
-  try {
-    const timeoutPromise = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error("DB connection timeout")), 500)
-    );
-    await Promise.race([db.execute(sql`SELECT 1`), timeoutPromise]);
-    dbAvailableCache = true;
-    return true;
-  } catch {
-    dbAvailableCache = false;
+function canRunLiveDbTest(): boolean {
+  const { DATABASE_URL, DATABASE_READ_URL, TEST_DATABASE_URL, SKIP_LIVE_DB } = process.env;
+  if (
+    SKIP_LIVE_DB === "1" ||
+    SKIP_LIVE_DB === "true" ||
+    !TEST_DATABASE_URL ||
+    DATABASE_URL !== TEST_DATABASE_URL ||
+    (DATABASE_READ_URL && DATABASE_READ_URL !== TEST_DATABASE_URL)
+  ) {
     return false;
   }
+
+  const url = URL.parse(TEST_DATABASE_URL);
+  if (
+    !url ||
+    !["postgres:", "postgresql:"].includes(url.protocol) ||
+    url.hostname !== "127.0.0.1" ||
+    url.pathname !== "/devorbyx_test" ||
+    url.search ||
+    url.hash
+  ) {
+    return false;
+  }
+
+  // Routes use the application pools. Check their resolved targets as well as the opt-in URL.
+  const port = Number(url.port || 5432);
+  return [client, readClient].every(
+    ({ options }) =>
+      options.host.length === 1 &&
+      options.host[0] === url.hostname &&
+      options.port[0] === port &&
+      options.database === "devorbyx_test"
+  );
 }
 
 const testUserId = "a1111111-1111-1111-1111-111111111111";
@@ -64,8 +80,8 @@ const mockAuthSession = {
   userAgent: "Guardrails-Tester/1.0",
 };
 
-function createSelectMock(userRole: string | null, customQueryHandler?: () => any) {
-  return spyOn(db, "select").mockImplementation(((fields?: any) => {
+function createSelectMock(userRole: string | null, customQueryHandler?: () => unknown) {
+  return spyOn(db, "select").mockImplementation(((fields?: Record<string, unknown>) => {
     // If selecting role (RBAC query from getUserOrgRole)
     if (fields && fields.role) {
       return {
@@ -93,31 +109,34 @@ function createSelectMock(userRole: string | null, customQueryHandler?: () => an
         }),
       }),
     };
-  }) as any);
+  }) as unknown as typeof db.select);
 }
 
 describe("Guardrails CRUD API Routes (/api/orgs/[orgId]/guardrails)", () => {
   let getSessionSpy: ReturnType<typeof spyOn>;
   let insertSpy: ReturnType<typeof spyOn>;
+  let readSelectSpy: ReturnType<typeof spyOn>;
 
   beforeEach(() => {
     getSessionSpy = spyOn(authApi, "getSession").mockResolvedValue({
       user: mockAuthUser,
       session: mockAuthSession,
     });
-    insertSpy = spyOn(
-      db as unknown as { insert: (...args: any[]) => any },
-      "insert"
-    ).mockImplementation((() => ({
+    insertSpy = spyOn(db, "insert").mockImplementation((() => ({
       values: () => ({
         returning: async () => [{ id: "mock_audit_id" }],
       }),
-    })) as any);
+    })) as unknown as typeof db.insert);
+    // Audit logging queries the read pool for SIEM destinations after each write.
+    readSelectSpy = spyOn(readDb, "select").mockImplementation((() => ({
+      from: () => ({ where: async () => [] }),
+    })) as unknown as typeof readDb.select);
   });
 
   afterEach(() => {
     getSessionSpy.mockRestore();
     insertSpy.mockRestore();
+    readSelectSpy.mockRestore();
   });
 
   describe("GET /api/orgs/[orgId]/guardrails", () => {
@@ -280,7 +299,7 @@ describe("Guardrails CRUD API Routes (/api/orgs/[orgId]/guardrails)", () => {
     it("creates a new global guardrail successfully with 201 Created", async () => {
       const selectSpy = createSelectMock("owner");
 
-      const insertSpy = spyOn(db, "insert").mockImplementation((() => ({
+      insertSpy.mockImplementationOnce(() => ({
         values: () => ({
           returning: () =>
             Promise.resolve([
@@ -297,7 +316,7 @@ describe("Guardrails CRUD API Routes (/api/orgs/[orgId]/guardrails)", () => {
               },
             ]),
         }),
-      })) as any);
+      }));
 
       try {
         const req = new NextRequest(`http://localhost:3000/api/orgs/${testOrgId}/guardrails`, {
@@ -322,7 +341,6 @@ describe("Guardrails CRUD API Routes (/api/orgs/[orgId]/guardrails)", () => {
         expect(data.repo).toBeNull();
       } finally {
         selectSpy.mockRestore();
-        insertSpy.mockRestore();
       }
     });
   });
@@ -501,7 +519,7 @@ describe("Guardrails CRUD API Routes (/api/orgs/[orgId]/guardrails)", () => {
               ]),
           }),
         }),
-      })) as any);
+      })) as unknown as typeof db.update);
 
       try {
         const req = new NextRequest(
@@ -558,7 +576,7 @@ describe("Guardrails CRUD API Routes (/api/orgs/[orgId]/guardrails)", () => {
 
       const deleteSpy = spyOn(db, "delete").mockImplementation((() => ({
         where: () => Promise.resolve(),
-      })) as any);
+      })) as unknown as typeof db.delete);
 
       try {
         const req = new NextRequest(
@@ -587,13 +605,10 @@ describe("Guardrails CRUD API Routes (/api/orgs/[orgId]/guardrails)", () => {
   // ==============================================================================
 
   describe("PostgreSQL Integration: Isolation, Inheritance & Tenant Security", () => {
-    it("The Isolation & Inheritance Test: queries correctly across orgs and repo filters", async () => {
-      insertSpy.mockRestore();
+    const liveIt = it.skipIf(!canRunLiveDbTest());
 
-      if (!(await isDbAvailable())) {
-        console.warn("Postgres database is not reachable. Skipping live database test.");
-        return;
-      }
+    liveIt("queries correctly across orgs and repo filters", async () => {
+      insertSpy.mockRestore();
 
       const timestamp = Date.now();
 

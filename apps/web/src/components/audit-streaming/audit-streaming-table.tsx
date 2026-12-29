@@ -1,24 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import {
-  Shield,
-  Plus,
-  Trash2,
-  AlertTriangle,
-  Radio,
-  CheckCircle2,
-  PauseCircle,
-  Lock,
-} from "lucide-react";
-import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-} from "@/components/ui/table";
+import { Plus, Trash2, AlertTriangle, CheckCircle2, PauseCircle, Lock } from "lucide-react";
+import { TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { AUDIT_STREAMING_COLUMNS, AuditSettingsTable } from "@/components/audit/settings-table";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,6 +35,7 @@ const PROVIDER_LABELS: Record<AuditDestinationProvider, string> = {
   custom_webhook: "Custom Webhook",
 };
 
+/** Identifies the destination and explains the effect of removing it. */
 export function DeleteDestinationContent({
   destinationUrl,
   onConfirm,
@@ -62,7 +49,7 @@ export function DeleteDestinationContent({
 }) {
   return (
     <div className="space-y-4" data-testid="delete-destination-content">
-      <DialogHeader>
+      <DialogHeader className="pe-14">
         <DialogTitle className="flex items-center gap-2 text-destructive font-semibold">
           <AlertTriangle className="size-5 text-destructive" />
           <span>Remove SIEM Destination</span>
@@ -70,19 +57,19 @@ export function DeleteDestinationContent({
         <DialogDescription className="space-y-2 pt-1 text-sm text-muted-foreground">
           <span>Are you sure you want to remove this streaming endpoint?</span>
           <span
-            className="block truncate font-mono font-semibold text-foreground"
+            className="block wrap-anywhere font-mono font-semibold text-foreground"
             data-testid="delete-destination-url-label"
           >
             {destinationUrl}
           </span>
           <span className="block text-destructive font-medium pt-1">
-            DevOrbit will immediately cease forwarding audit logs to this endpoint. The stored
+            DevOrbyx will immediately cease forwarding audit logs to this endpoint. The stored
             encrypted credentials will be permanently destroyed.
           </span>
         </DialogDescription>
       </DialogHeader>
 
-      <DialogFooter className="gap-2 sm:gap-0 pt-2">
+      <DialogFooter className="gap-2 pt-2">
         <Button
           type="button"
           variant="outline"
@@ -109,6 +96,7 @@ export function DeleteDestinationContent({
   );
 }
 
+/** Presents the removal confirmation for the selected destination. */
 export function DeleteDestinationDialog({
   destination,
   open,
@@ -126,7 +114,10 @@ export function DeleteDestinationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md" data-testid="delete-destination-modal">
+      <DialogContent
+        className="overflow-y-auto motion-reduce:transition-none sm:max-w-md"
+        data-testid="delete-destination-modal"
+      >
         <DeleteDestinationContent
           destinationUrl={destination.endpointUrl}
           onConfirm={onConfirm}
@@ -138,6 +129,7 @@ export function DeleteDestinationDialog({
   );
 }
 
+/** Lists masked SIEM destinations and their existing management actions. */
 export function AuditStreamingTable({ orgId, initialDestinations = [] }: AuditStreamingTableProps) {
   const [destinations, setDestinations] = useState<SerializedSafeAuditDestination[]>(
     initialDestinations || []
@@ -226,16 +218,15 @@ export function AuditStreamingTable({ orgId, initialDestinations = [] }: AuditSt
 
   return (
     <div className="space-y-4" data-testid="audit-streaming-table-container">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Radio className="size-4 text-emerald-500 animate-pulse" />
-          <span>Real-time SIEM event streaming active for Enterprise tier</span>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm tabular-nums text-muted-foreground">
+          {destinations.length} {destinations.length === 1 ? "destination" : "destinations"}
+        </p>
 
         <Button
           onClick={() => setCreateOpen(true)}
           size="sm"
-          className="gap-1.5 shadow-xs"
+          className="gap-1.5"
           data-testid="add-destination-button"
         >
           <Plus className="size-4" />
@@ -244,130 +235,120 @@ export function AuditStreamingTable({ orgId, initialDestinations = [] }: AuditSt
       </div>
 
       {destinations.length === 0 ? (
-        <div
-          className="flex flex-col items-center justify-center rounded-lg border border-dashed border-border/80 p-8 text-center"
+        <EmptyState
+          heading="h3"
+          className="rounded-xl border border-border bg-background"
           data-testid="empty-destinations-state"
-        >
-          <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary mb-3">
-            <Shield className="size-6" />
-          </div>
-          <h3 className="text-sm font-semibold text-foreground">No SIEM Destinations Configured</h3>
-          <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-            Forward organization security audit logs in real-time directly to Datadog, Splunk, or
-            custom HTTP webhooks.
-          </p>
-          <Button
-            onClick={() => setCreateOpen(true)}
-            variant="outline"
-            size="sm"
-            className="mt-4 gap-1.5"
-            data-testid="empty-add-destination-button"
-          >
-            <Plus className="size-3.5" />
-            <span>Configure First Destination</span>
-          </Button>
-        </div>
+          title="No SIEM Destinations Configured"
+          description="Forward organization security audit logs in real-time directly to Datadog, Splunk, or custom HTTPS webhooks."
+          action={
+            <Button
+              onClick={() => setCreateOpen(true)}
+              variant="outline"
+              size="sm"
+              data-testid="empty-add-destination-button"
+            >
+              <Plus aria-hidden="true" className="size-4" />
+              Configure First Destination
+            </Button>
+          }
+        />
       ) : (
-        <div className="rounded-md border border-border/80 overflow-hidden shadow-xs">
-          <Table data-testid="audit-destinations-table">
-            <TableHeader>
-              <TableRow className="bg-muted/40 hover:bg-muted/40">
-                <TableHead className="w-[140px] font-semibold text-xs">Provider</TableHead>
-                <TableHead className="font-semibold text-xs">Endpoint Ingest URL</TableHead>
-                <TableHead className="w-[130px] font-semibold text-xs">Auth Token</TableHead>
-                <TableHead className="w-[110px] font-semibold text-xs">Status</TableHead>
-                <TableHead className="w-[150px] font-semibold text-xs">Configured</TableHead>
-                <TableHead className="w-[120px] text-right font-semibold text-xs">
-                  Actions
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {destinations.map((dest) => (
-                <TableRow
-                  key={dest.id}
-                  className="hover:bg-muted/30 transition-colors"
-                  data-testid={`destination-row-${dest.id}`}
+        <AuditSettingsTable
+          label="SIEM streaming destinations"
+          data-testid="audit-destinations-table"
+        >
+          <TableHeader className="bg-surface">
+            <TableRow>
+              {AUDIT_STREAMING_COLUMNS.map((column) => (
+                <TableHead
+                  key={column}
+                  scope="col"
+                  className={column === "Actions" ? "text-right" : undefined}
                 >
-                  <TableCell>
-                    <Badge
-                      variant={dest.provider === "datadog" ? "default" : "secondary"}
-                      className="font-medium text-xs gap-1"
-                    >
-                      <span>{PROVIDER_LABELS[dest.provider] || dest.provider}</span>
-                    </Badge>
-                  </TableCell>
-
-                  <TableCell className="max-w-xs font-mono text-xs text-foreground truncate">
-                    <span title={dest.endpointUrl}>{dest.endpointUrl}</span>
-                  </TableCell>
-
-                  <TableCell>
-                    <span
-                      className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded"
-                      title="Encrypted with AES-256-GCM"
-                    >
-                      <Lock className="size-3 text-emerald-500" />
-                      <span>{dest.authToken || "••••••••"}</span>
-                    </span>
-                  </TableCell>
-
-                  <TableCell>
-                    {dest.isActive ? (
-                      <Badge
-                        variant="outline"
-                        className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-xs font-normal gap-1"
-                      >
-                        <CheckCircle2 className="size-3 text-emerald-500" />
-                        <span>Active</span>
-                      </Badge>
-                    ) : (
-                      <Badge
-                        variant="outline"
-                        className="bg-amber-500/10 text-amber-600 border-amber-500/20 text-xs font-normal gap-1"
-                      >
-                        <PauseCircle className="size-3 text-amber-500" />
-                        <span>Paused</span>
-                      </Badge>
-                    )}
-                  </TableCell>
-
-                  <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                    {formatAuditTimestamp(dest.createdAt)}
-                  </TableCell>
-
-                  <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={togglingId === dest.id}
-                        onClick={() => handleToggleActive(dest)}
-                        className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
-                        title={dest.isActive ? "Pause streaming" : "Resume streaming"}
-                        data-testid={`toggle-destination-${dest.id}`}
-                      >
-                        {dest.isActive ? "Pause" : "Resume"}
-                      </Button>
-
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setDeleteTarget(dest)}
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive transition-colors"
-                        title="Delete destination"
-                        data-testid={`delete-destination-${dest.id}`}
-                      >
-                        <Trash2 className="size-4" />
-                        <span className="sr-only">Delete</span>
-                      </Button>
-                    </div>
-                  </TableCell>
-                </TableRow>
+                  {column}
+                </TableHead>
               ))}
-            </TableBody>
-          </Table>
-        </div>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {destinations.map((dest) => (
+              <TableRow key={dest.id} data-testid={`destination-row-${dest.id}`}>
+                <TableCell>
+                  <Badge variant="secondary" className="font-medium text-xs gap-1">
+                    <span>{PROVIDER_LABELS[dest.provider] || dest.provider}</span>
+                  </Badge>
+                </TableCell>
+
+                <TableCell className="max-w-xs font-mono text-xs text-foreground truncate">
+                  <span title={dest.endpointUrl}>{dest.endpointUrl}</span>
+                </TableCell>
+
+                <TableCell>
+                  <span
+                    className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground bg-surface px-2 py-0.5 rounded-md"
+                    title="Encrypted with AES-256-GCM"
+                  >
+                    <Lock aria-hidden="true" className="size-3" />
+                    <span>{dest.authToken || "••••••••"}</span>
+                  </span>
+                </TableCell>
+
+                <TableCell>
+                  {dest.isActive ? (
+                    <Badge variant="success">
+                      <CheckCircle2 aria-hidden="true" className="size-3" />
+                      <span>Active</span>
+                    </Badge>
+                  ) : (
+                    <Badge variant="warning">
+                      <PauseCircle aria-hidden="true" className="size-3" />
+                      <span>Paused</span>
+                    </Badge>
+                  )}
+                </TableCell>
+
+                <TableCell className="text-xs tabular-nums text-muted-foreground whitespace-nowrap">
+                  {formatAuditTimestamp(dest.createdAt)}
+                </TableCell>
+
+                <TableCell className="text-right">
+                  <div className="flex items-center justify-end gap-1">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={togglingId === dest.id}
+                      onClick={() => handleToggleActive(dest)}
+                      className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
+                      title={dest.isActive ? "Pause streaming" : "Resume streaming"}
+                      aria-label={
+                        dest.isActive
+                          ? `Pause streaming to ${dest.endpointUrl}`
+                          : `Resume streaming to ${dest.endpointUrl}`
+                      }
+                      data-testid={`toggle-destination-${dest.id}`}
+                    >
+                      {dest.isActive ? "Pause" : "Resume"}
+                    </Button>
+
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setDeleteTarget(dest)}
+                      className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                      title="Delete destination"
+                      aria-label={`Delete destination ${dest.endpointUrl}`}
+                      data-testid={`delete-destination-${dest.id}`}
+                    >
+                      <Trash2 className="size-4" />
+                      <span className="sr-only">Delete</span>
+                    </Button>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </AuditSettingsTable>
       )}
 
       <CreateDestinationDialog

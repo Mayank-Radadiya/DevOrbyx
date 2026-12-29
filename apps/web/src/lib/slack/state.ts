@@ -4,10 +4,8 @@ import { isValidUuid } from "../rbac";
 const STATE_TTL_SECONDS = 600; // 10-minute expiration per Task 164
 
 function stateSecret(): Uint8Array {
-  const secret =
-    process.env.SLACK_STATE_SECRET ||
-    process.env.ENCRYPTION_KEY ||
-    "devorbyx_dev_slack_state_32chars!!";
+  const secret = process.env.SLACK_STATE_SECRET?.trim() || process.env.ENCRYPTION_KEY?.trim();
+  if (!secret) throw new Error("Slack OAuth state signing is not configured");
   return new TextEncoder().encode(secret);
 }
 

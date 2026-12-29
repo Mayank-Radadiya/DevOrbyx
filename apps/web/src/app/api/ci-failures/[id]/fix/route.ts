@@ -3,8 +3,9 @@ import { eq } from "drizzle-orm";
 import { db, ciFailures, repos } from "@/db";
 import { requireUser, createUnauthorizedResponse } from "@/lib/auth-utils";
 import { createForbiddenResponse, type RouteParams } from "@/lib/api-middlewares";
+import { enforceOrgIpAllowlist } from "@/lib/ip-allowlist";
 import { getUserOrgRole, hasRequiredRole, isValidUuid } from "@/lib/rbac";
-import { checkMultiRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
+import { limitDispatch } from "@/lib/dispatch-rate-limit";
 import { dispatchCiFix } from "@/lib/ci/ci-fix-service";
 
 export const dynamic = "force-dynamic";
@@ -54,7 +55,8 @@ export async function POST(
     .where(eq(ciFailures.id, failureId))
     .limit(1);
 
-  if (!failureRow || !failureRow.repoActive) {
+  const userRole = failureRow ? await getUserOrgRole(user.id, failureRow.orgId) : null;
+  if (!failureRow || !failureRow.repoActive || !userRole) {
     return NextResponse.json(
       { error: "CI failure record or repository not found" },
       { status: 404 }
@@ -62,27 +64,17 @@ export async function POST(
   }
 
   // 4. RBAC check: Contributor+ role required in the repo's organization
-  const userRole = await getUserOrgRole(user.id, failureRow.orgId);
-  if (!userRole || !hasRequiredRole(userRole, "contributor")) {
+  if (!hasRequiredRole(userRole, "contributor")) {
     return createForbiddenResponse(
       "Forbidden: Contributor permissions required to dispatch AI fixes"
     );
   }
 
-  // 5. Rate limiting (Task 150)
-  if (req.headers.get("x-ratelimit-checked") !== "true") {
-    const rlResult = await checkMultiRateLimit([
-      { key: `user:${user.id}`, tier: "run_creation", type: "user" },
-      { key: `org:${failureRow.orgId}`, tier: "run_creation", type: "org" },
-    ]);
+  const denial = await enforceOrgIpAllowlist(req, failureRow.orgId);
+  if (denial) return denial;
 
-    if (!rlResult.allowed) {
-      return createRateLimitResponse(
-        rlResult,
-        "Rate limit exceeded for run creation. Please wait before dispatching new fixes."
-      );
-    }
-  }
+  const limited = await limitDispatch(user.id, failureRow.orgId, "run_creation");
+  if (limited) return limited;
 
   // 6. Dispatch the CI fix (log extraction, truncation, synthetic issue, workflow start)
   const result = await dispatchCiFix({

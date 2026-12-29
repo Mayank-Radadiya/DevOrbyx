@@ -1,18 +1,16 @@
 import type React from "react";
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
-import { Building2, ChevronLeft, ScrollText, Settings } from "lucide-react";
 import { db, orgs, orgMemberships, users, auditLogs, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
 import { AUDIT_LOG_PAGE_SIZE, type AuditLogEntry } from "@/lib/audit-logs";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { AuditLogsTable } from "@/components/audit-logs/audit-table";
-import { TableSkeleton } from "@/components/settings/table-skeleton";
+import { AuditSettingsTableSkeleton, AUDIT_LOG_COLUMNS } from "@/components/audit/settings-table";
+
+import { AuditSettingsPanel, AuditSettingsScreen } from "@/components/audit/settings-screen";
 
 export const dynamic = "force-dynamic";
 
@@ -22,11 +20,12 @@ interface AuditLogsPageProps {
   }>;
 }
 
+/** Builds the DevOrbyx title and description for this settings route. */
 export async function generateMetadata({ params }: AuditLogsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Audit Logs | ${slug} | DevOrbit`,
-    description: `Review the immutable audit trail of actions taken in ${slug} on DevOrbit.`,
+    title: `Audit Logs | ${slug} | DevOrbyx`,
+    description: `Review the immutable audit trail of actions taken in ${slug} on DevOrbyx.`,
   };
 }
 
@@ -93,11 +92,13 @@ export async function AuditTrailSection({
       orgId={orgId}
       orgSlug={orgSlug}
       initialLogs={initialLogs}
+      initialHasMore={rawRows.length > AUDIT_LOG_PAGE_SIZE}
       canExport={canExport}
     />
   );
 }
 
+/** Renders this settings route after checking organization membership and role. */
 export default async function AuditLogsSettingsPage({ params }: AuditLogsPageProps) {
   const { slug } = await params;
   const session = await getServerSession();
@@ -142,76 +143,28 @@ export default async function AuditLogsSettingsPage({ params }: AuditLogsPagePro
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-5xl space-y-6">
-        {/* Page Header */}
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2.5 text-muted-foreground text-sm">
-            <span className="flex items-center gap-1.5 hover:text-foreground transition-colors">
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </span>
-            <span>/</span>
-            <Link
-              href={`/dashboard/${org.slug}/settings`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Settings className="size-4" />
-              <span>Settings</span>
-            </Link>
-            <span>/</span>
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <ScrollText className="size-4" />
-              <span>Audit Logs</span>
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                <span>Organization Audit Logs</span>
-                <Badge variant="secondary" className="font-mono text-xs font-normal">
-                  {org.slug}
-                </Badge>
-              </h1>
-              <p className="text-muted-foreground text-sm">
-                Read-only trail of security-relevant actions across {org.name}.
-              </p>
-            </div>
-
-            <Link
-              href={`/dashboard/${org.slug}/settings`}
-              className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-            >
-              <ChevronLeft className="size-3.5" />
-              <span>Back to Organization Settings</span>
-            </Link>
-          </div>
-        </div>
-
-        {/* Activity Trail Card */}
-        <Card className="border-border/80 shadow-sm">
-          <CardHeader className="pb-4">
-            <div className="flex items-center gap-2">
-              <ScrollText className="text-primary size-5" />
-              <CardTitle className="text-lg font-semibold">Activity Trail</CardTitle>
-            </div>
-            <CardDescription>
-              Member, billing, guardrail, and repository actions recorded automatically. Entries are
-              append-only and cannot be modified.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Suspense fallback={<TableSkeleton columns={5} />}>
-              <AuditTrailSection
-                orgId={org.id}
-                orgSlug={org.slug}
-                canExport={currentUserRole === "owner"}
-              />
-            </Suspense>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+    <AuditSettingsScreen
+      title="Organization Audit Logs"
+      description="Review the security-relevant actions recorded for the organization."
+      settingsHref={`/dashboard/${org.slug}/settings`}
+    >
+      <AuditSettingsPanel title="Activity Trail">
+        <Suspense
+          fallback={
+            <AuditSettingsTableSkeleton
+              withToolbar
+              columns={AUDIT_LOG_COLUMNS}
+              label="Loading activity trail…"
+            />
+          }
+        >
+          <AuditTrailSection
+            orgId={org.id}
+            orgSlug={org.slug}
+            canExport={currentUserRole === "owner"}
+          />
+        </Suspense>
+      </AuditSettingsPanel>
+    </AuditSettingsScreen>
   );
 }

@@ -3,8 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
 import { db, orgs, orgMemberships, repos, runs, issues } from "@/db";
 import { getServerSession } from "@/lib/auth";
+import { OrgOverviewFrame } from "@/components/dashboard/org-overview-frame";
 import { OrgOverviewView } from "@/components/dashboard/org-overview-view";
-import { Building2 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -14,14 +14,16 @@ type DashboardSlugPageProps = {
   }>;
 };
 
+/** Preserves the workspace's branded document title and description. */
 export async function generateMetadata({ params }: DashboardSlugPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `${slug} | DevOrbit Dashboard`,
-    description: `Workspace overview for ${slug} on DevOrbit.`,
+    title: `${slug} | DevOrbyx Dashboard`,
+    description: `Workspace overview for ${slug} on DevOrbyx.`,
   };
 }
 
+/** Loads the organization overview for signed-in workspace members. */
 export default async function OrgDashboardPage({ params }: DashboardSlugPageProps) {
   const { slug } = await params;
   const session = await getServerSession();
@@ -75,25 +77,13 @@ export default async function OrgDashboardPage({ params }: DashboardSlugPageProp
     .limit(10);
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 p-6">
-      <div className="flex items-center gap-3">
-        <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-          <Building2 className="size-5" />
-        </span>
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight" data-testid="overview-org-name">
-            {org.name}
-          </h1>
-          <p className="text-sm text-muted-foreground">Workspace overview</p>
-        </div>
-      </div>
-
+    <OrgOverviewFrame orgName={org.name}>
       <OrgOverviewView
         orgId={org.id}
         slug={slug}
         activatedRepos={activatedRepos}
         recentRuns={recentRuns.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }))}
       />
-    </div>
+    </OrgOverviewFrame>
   );
 }

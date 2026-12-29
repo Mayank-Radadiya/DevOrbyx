@@ -7,7 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./schema": "./src/schema.ts",
-    "./migrate": "./src/migrate.ts"
+    "./migrate": "./src/migrate.ts",
+    "./nonprod-db-guard": "./src/nonprod-db-guard.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate",
@@ -28,7 +29,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
-    "@types/bun": "latest",
+    "@types/bun": "1.4.1",
     "@types/node": "^20",
     "drizzle-kit": "^0.31.10",
     "typescript": "^5"

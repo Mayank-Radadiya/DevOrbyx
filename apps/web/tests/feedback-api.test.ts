@@ -32,7 +32,7 @@ function buildThenableChain(rowsQueue: unknown[][]) {
   let rows: unknown[] | null = null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const hybrid: Record<string, any> = {};
-  for (const m of ["from", "where", "orderBy", "limit", "offset"]) {
+  for (const m of ["from", "innerJoin", "where", "orderBy", "limit", "offset"]) {
     hybrid[m] = () => hybrid;
   }
   hybrid.then = (onFulfilled?: (v: unknown[]) => unknown, onRejected?: (e: unknown) => unknown) => {
@@ -142,6 +142,20 @@ describe("Task 91: Developer Feedback API (/api/internal/feedback)", () => {
     expect(args.body).toContain("@acmedev");
     expect(args.body).toContain(userId);
     expect(args.body).toContain("The workspace sidebar loses its expanded state");
+  });
+
+  it("omits resolved organization context for a non-member", async () => {
+    activeSpies.push(spyOn(authApi, "getSession").mockResolvedValue(mockSession));
+    stubDb([]);
+    const { createIssue } = stubOctokit();
+
+    const res = await POST(
+      createRequest({ ...VALID_BODY, currentPath: "/dashboard/other/repos/api" })
+    );
+
+    expect(res.status).toBe(201);
+    expect(createIssue.mock.calls[0][0].body).not.toContain("**Organization:**");
+    expect(createIssue.mock.calls[0][0].body).not.toContain("**Repository:**");
   });
 
   it("attaches redacted debug info (whitelisted fields only) when includeDebugInfo is true", async () => {

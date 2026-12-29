@@ -1,6 +1,14 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from "bun:test";
+import { readFileSync } from "node:fs";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
+import { AnalyticsHeader } from "../src/app/dashboard/[slug]/analytics/analytics-header";
+import AnalyticsRouteError from "../src/app/dashboard/[slug]/analytics/error";
+import AnalyticsLayout from "../src/app/dashboard/[slug]/analytics/layout";
+import OverviewLoading from "../src/app/dashboard/[slug]/analytics/loading";
+import DoraLoading from "../src/app/dashboard/[slug]/analytics/dora/loading";
+import QualityLoading from "../src/app/dashboard/[slug]/analytics/quality/loading";
+import RoiLoading from "../src/app/dashboard/[slug]/analytics/roi/loading";
 import { AnalyticsView } from "../src/components/analytics/analytics-view";
 import { KpiSummary } from "../src/components/analytics/kpi-summary";
 import {
@@ -31,6 +39,9 @@ const sample: RepoMetricPoint[] = [
   },
 ];
 
+beforeEach(() => setSystemTime(new Date("2026-08-25T12:00:00Z")));
+afterEach(() => setSystemTime());
+
 describe("Task 103: metric point parsing", () => {
   it("accepts the documented { metrics: [...] } shape", () => {
     expect(parseMetricPoints({ metrics: sample })).toEqual(sample);
@@ -52,28 +63,20 @@ describe("Task 103: sparse-day gap filling", () => {
   it("zero-fills missing days so the axis stays continuous", () => {
     const filled = fillDailyGaps(sample, 4);
     expect(filled).toHaveLength(4);
-    const today = new Date();
-    const expectedDates: string[] = [];
-    for (let i = 3; i >= 0; i--) {
-      const d = new Date(today);
-      d.setUTCDate(d.getUTCDate() - i);
-      expectedDates.push(d.toISOString().split("T")[0]);
-    }
-    expect(filled.map((p) => p.date)).toEqual(expectedDates);
-    const day22Index = filled.findIndex((p) => p.date === "2026-08-22");
-    if (day22Index >= 0) {
-      expect(filled[day22Index].totalPrReviews).toBe(4);
-    }
-    const day23 = filled.find((p) => p.date === "2026-08-23");
-    if (day23) {
-      expect(day23).toEqual({
-        date: "2026-08-23",
-        aiApprovalRate: 0,
-        totalPrReviews: 0,
-        totalGuardrailViolations: 0,
-        criticalViolations: 0,
-      });
-    }
+    expect(filled.map((p) => p.date)).toEqual([
+      "2026-08-22",
+      "2026-08-23",
+      "2026-08-24",
+      "2026-08-25",
+    ]);
+    expect(filled[0]).toEqual(sample[0]);
+    expect(filled[1]).toEqual({
+      date: "2026-08-23",
+      aiApprovalRate: 0,
+      totalPrReviews: 0,
+      totalGuardrailViolations: 0,
+      criticalViolations: 0,
+    });
   });
 
   it("produces a full window even from an empty rollup", () => {
@@ -144,6 +147,9 @@ describe("Task 103: AnalyticsView rendering", () => {
     expect(html).toContain("90%");
     expect(html).toContain("Total AI PR Reviews");
     expect(html).toContain("Critical Guardrail Violations");
+    expect(html).toContain('data-testid="chart-approval-rate"');
+    expect(html).toContain('data-testid="chart-review-volume"');
+    expect(html).toContain('data-testid="chart-security-trend"');
     expect(html).toContain('data-testid="time-range-selector"');
     expect(html).toContain("Last 30 Days");
   });
@@ -167,5 +173,124 @@ describe("Task 103: KpiSummary rendering", () => {
     expect(html).toContain("87%");
     expect(html).toContain("42");
     expect(html).toContain("3");
+  });
+});
+
+describe("Workspace analytics shell", () => {
+  const sections = [
+    { key: "overview", title: "Organization analytics", path: "", loading: OverviewLoading },
+    { key: "dora", title: "DORA metrics", path: "/dora", loading: DoraLoading },
+    {
+      key: "quality",
+      title: "Code quality and tech debt",
+      path: "/quality",
+      loading: QualityLoading,
+    },
+    { key: "roi", title: "Execution ROI and budget health", path: "/roi", loading: RoiLoading },
+  ] as const;
+
+  it.each([...sections])(
+    "inherits the main landmark and marks the $key route active",
+    (section) => {
+      const html = renderToString(
+        React.createElement(AnalyticsLayout, {
+          children: React.createElement(AnalyticsHeader, {
+            section: section.key,
+            title: section.title,
+            description: "Explore metrics",
+            slug: "acme",
+            organization: "Acme",
+          }),
+        })
+      );
+      expect(html.match(/<h1\b/g)).toHaveLength(1);
+      expect(html).not.toMatch(/<main\b|role="main"/);
+      expect(html).toContain('aria-label="Analytics"');
+      expect(html).toContain(`href="/dashboard/acme/analytics${section.path}" aria-current="page"`);
+      expect(html).toContain("focus-visible:outline-ring");
+      expect(html).toContain("flex-wrap");
+    }
+  );
+
+  it.each([...sections])("reserves motion-safe chart space during $key loading", (section) => {
+    const html = renderToString(React.createElement(section.loading));
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<main\b|role="main"/);
+    expect(html).toContain('role="status"');
+    expect(html).toContain("motion-reduce:animate-none");
+    const chartSize = section.key === "overview" ? "h-60" : section.key === "roi" ? "h-48" : "h-64";
+    expect(html).toContain(chartSize);
+  });
+
+  it("announces the route error with a keyboard-accessible retry", () => {
+    const html = renderToString(React.createElement(AnalyticsRouteError, { retry: () => {} }));
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).not.toMatch(/<main\b|role="main"/);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('data-slot="button"');
+    expect(html).toContain("Retry");
+    expect(html).toContain("focus-visible:ring-ring");
+  });
+});
+
+describe("Deferred analytics charts", () => {
+  it.each([
+    ["dora-charts.tsx", ["dora-chart-plots"]],
+    ["quality-charts.tsx", ["quality-chart-plot"]],
+    ["roi-runs-chart.tsx", ["roi-runs-chart-plot"]],
+    ["roi-trend-chart.tsx", ["roi-trend-chart-plot"]],
+    ["approval-rate-chart.tsx", ["approval-rate-chart-plot"]],
+    ["review-volume-chart.tsx", ["review-volume-chart-plot"]],
+    ["security-trend-chart.tsx", ["security-trend-chart-plot"]],
+    ["../settings/cost-series-chart.tsx", ["cost-series-chart-plot"]],
+  ] as const)("keeps %s as a client-only dynamic wrapper", (file, plots) => {
+    const source = readFileSync(
+      new URL(`../src/components/analytics/${file}`, import.meta.url),
+      "utf8"
+    );
+    expect(source).not.toContain('from "recharts"');
+    for (const plot of plots) {
+      expect(source).not.toContain(`from "./${plot}"`);
+      expect(source).toContain(`import("./${plot}")`);
+    }
+    const count = file === "dora-charts.tsx" ? 3 : 1;
+    expect(source.match(/dynamic\(/g)).toHaveLength(count);
+    expect(source.match(/ssr: false/g)).toHaveLength(count);
+    expect(source.match(/loading: ChartLoading/g)).toHaveLength(count);
+  });
+});
+
+function luminance(hex: string) {
+  const channels = hex.match(/[a-f\d]{2}/gi) ?? [];
+  expect(channels).toHaveLength(3);
+  const weights = [0.2126, 0.7152, 0.0722];
+  return channels.reduce((total, channel, index) => {
+    const srgb = Number.parseInt(channel, 16) / 255;
+    const linear = srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+    return total + linear * weights[index];
+  }, 0);
+}
+
+describe("Analytics token contrast", () => {
+  const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+
+  it.each([":root", ".dark"])("meets text and interactive contrast in %s", (selector) => {
+    const palette = css.split(`${selector} {`)[1]?.split("}")[0] ?? "";
+    const token = (name: string) =>
+      palette.match(new RegExp(`--${name}: #(\\p{ASCII_Hex_Digit}{6});`, "u"))?.[1] ?? "";
+    const contrast = (first: string, second: string) => {
+      const a = luminance(token(first));
+      const b = luminance(token(second));
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    };
+
+    for (const background of ["bg", "surface"]) {
+      for (const text of ["text", "text-muted", "accent", "success", "warning", "danger"]) {
+        // Series and focus rings use the same tokens at full opacity.
+        expect(contrast(text, background)).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(contrast("border-control", background)).toBeGreaterThanOrEqual(3);
+    }
+    expect(contrast("on-accent", "accent")).toBeGreaterThanOrEqual(4.5);
   });
 });

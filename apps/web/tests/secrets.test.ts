@@ -6,7 +6,7 @@ import { POST as dispatchPost } from "../src/app/api/internal/webhooks/dispatch/
 import { SecretsTable } from "../src/app/dashboard/[slug]/repos/[repoId]/secrets/secrets-table";
 import * as dispatchModule from "../src/lib/webhooks/dispatch";
 
-const INTERNAL_SECRET = "devorbyx_dev_internal_api_secret_32chars_long!!";
+const INTERNAL_SECRET = "secrets-test-credential";
 
 function makeDispatchReq(body: unknown, withSecret = true): NextRequest {
   const headers: Record<string, string> = { "Content-Type": "application/json" };

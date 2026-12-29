@@ -59,7 +59,7 @@ export default async function RejectMagicLinkPage(props: RejectPageProps) {
 
       if (row) {
         const plan = (row.plan as { summary?: string } | null) || {};
-        const title = plan.summary || row.repoName || "DevOrbit AI Run";
+        const title = plan.summary || row.repoName || "DevOrbyx AI Run";
         initialRunDetails = {
           id: row.id,
           title,

@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Loader2, Plus, Trash2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Plus } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import {
   Select,
   SelectContent,
@@ -15,17 +16,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-interface BudgetCapRow {
-  id: string;
-  capType: "per_issue" | "per_repo_monthly" | "per_org_monthly";
-  capAmount: string;
-  currentSpend: string;
-  repoId: string | null;
-  repoName: string | null;
-  issueId: string | null;
-  issueNumber: number | null;
-  issueTitle: string | null;
-}
+import { BudgetCapsList, CAP_TYPE_LABELS, type BudgetCapRow } from "./budget-caps-list";
 
 interface RepoOption {
   id: string;
@@ -38,20 +29,27 @@ interface IssueOption {
   title: string;
 }
 
-const CAP_TYPE_LABELS: Record<BudgetCapRow["capType"], string> = {
-  per_issue: "Per issue",
-  per_repo_monthly: "Per repo / monthly",
-  per_org_monthly: "Org-wide / monthly",
-};
+type BudgetField = "capType" | "capAmount" | "repoId" | "issueId";
+interface SaveError {
+  message: string;
+  fields?: Partial<Record<BudgetField, string[]>>;
+}
 
+const selectTriggerClass = "min-h-9 rounded-md motion-reduce:[&_svg]:transition-none";
+const selectContentClass = "motion-reduce:transition-none";
+
+/** Manages cap actions and associates request feedback with the relevant fields. */
 export function BudgetCapsManager({ orgId }: { orgId: string }) {
   const router = useRouter();
+  const id = useId();
   const [caps, setCaps] = useState<BudgetCapRow[]>([]);
   const [reposList, setReposList] = useState<RepoOption[]>([]);
   const [issuesList, setIssuesList] = useState<IssueOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [saveError, setSaveError] = useState<SaveError | null>(null);
+  const [saved, setSaved] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // form state
@@ -61,6 +59,7 @@ export function BudgetCapsManager({ orgId }: { orgId: string }) {
   const [issueId, setIssueId] = useState("");
 
   const load = useCallback(async () => {
+    setLoadError(false);
     try {
       const [capsRes, reposRes, issuesRes] = await Promise.all([
         fetch(`/api/orgs/${orgId}/budget-caps`),
@@ -68,6 +67,7 @@ export function BudgetCapsManager({ orgId }: { orgId: string }) {
         fetch(`/api/orgs/${orgId}/issues?page=1&pageSize=100`),
       ]);
       if (capsRes.ok) setCaps((await capsRes.json()).data ?? []);
+      if (!capsRes.ok || !reposRes.ok || !issuesRes.ok) setLoadError(true);
       if (reposRes.ok) {
         const payload = await reposRes.json();
         setReposList(Array.isArray(payload) ? payload : (payload.repos ?? payload.data ?? []));
@@ -77,7 +77,7 @@ export function BudgetCapsManager({ orgId }: { orgId: string }) {
         setIssuesList((payload.issues ?? payload.data ?? []) as IssueOption[]);
       }
     } catch {
-      setError("Failed to load budget caps");
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -88,7 +88,8 @@ export function BudgetCapsManager({ orgId }: { orgId: string }) {
   }, [load]);
 
   const submit = async () => {
-    setError(null);
+    setSaveError(null);
+    setSaved(false);
     setSaving(true);
     try {
       const body: Record<string, unknown> = { capType, capAmount: Number(amount) };
@@ -100,13 +101,33 @@ export function BudgetCapsManager({ orgId }: { orgId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const payload = await res.json();
+      const payload: {
+        error?: string;
+        details?: { fieldErrors?: SaveError["fields"]; formErrors?: string[] };
+      } = await res.json();
       if (!res.ok) {
-        setError(payload.error ?? "Failed to save cap");
+        setSaveError({
+          message: payload.error ?? "Failed to save cap",
+          fields: {
+            ...payload.details?.fieldErrors,
+            ...(capType === "per_issue" && !issueId && payload.details?.formErrors?.length
+              ? { issueId: ["Select an issue for a per-issue cap."] }
+              : {}),
+            ...(res.status === 404 && payload.error === "Issue not found in this scope"
+              ? { issueId: [payload.error] }
+              : {}),
+            ...(res.status === 404 && payload.error === "Repository not found"
+              ? { repoId: [payload.error] }
+              : {}),
+          },
+        });
         return;
       }
       await load();
       router.refresh();
+      setSaved(true);
+    } catch {
+      setSaveError({ message: "Failed to save cap. Try saving again." });
     } finally {
       setSaving(false);
     }
@@ -125,28 +146,45 @@ export function BudgetCapsManager({ orgId }: { orgId: string }) {
     }
   };
 
+  function fieldA11y(field: BudgetField) {
+    const invalid = Boolean(saveError?.fields?.[field]?.length);
+    return {
+      "aria-invalid": invalid || undefined,
+      "aria-describedby": invalid ? `${id}-${field}-error` : undefined,
+    };
+  }
+
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>New budget cap</CardTitle>
+          <CardTitle role="heading" aria-level={2}>
+            New budget cap
+          </CardTitle>
           <CardDescription>
             Runs are paused before exceeding their matching cap. Monthly caps reset daily when their
             billing window elapses.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Cap type</label>
+              <span id={`${id}-type`} className="text-sm font-medium">
+                Cap type
+              </span>
               <Select
                 value={capType}
                 onValueChange={(v) => setCapType(v as BudgetCapRow["capType"])}
               >
-                <SelectTrigger data-testid="cap-type-select">
+                <SelectTrigger
+                  data-testid="cap-type-select"
+                  className={selectTriggerClass}
+                  aria-labelledby={`${id}-type`}
+                  {...fieldA11y("capType")}
+                >
                   <SelectValue />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className={selectContentClass}>
                   {(Object.keys(CAP_TYPE_LABELS) as BudgetCapRow["capType"][]).map((t) => (
                     <SelectItem key={t} value={t}>
                       {CAP_TYPE_LABELS[t]}
@@ -156,8 +194,14 @@ export function BudgetCapsManager({ orgId }: { orgId: string }) {
               </Select>
             </div>
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Amount (USD)</label>
+              <label htmlFor={`${id}-amount`} className="text-sm font-medium">
+                Amount (USD)
+              </label>
               <Input
+                id={`${id}-amount`}
+                className="rounded-md tabular-nums"
+                size="lg"
+                {...fieldA11y("capAmount")}
                 type="number"
                 min="0.01"
                 step="0.01"
@@ -170,14 +214,21 @@ export function BudgetCapsManager({ orgId }: { orgId: string }) {
 
           {capType === "per_repo_monthly" ? (
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Repository</label>
+              <span id={`${id}-repo`} className="text-sm font-medium">
+                Repository
+              </span>
               <Select value={repoId || undefined} onValueChange={setRepoId}>
-                <SelectTrigger data-testid="cap-repo-select">
+                <SelectTrigger
+                  data-testid="cap-repo-select"
+                  className={selectTriggerClass}
+                  aria-labelledby={`${id}-repo`}
+                  {...fieldA11y("repoId")}
+                >
                   <SelectValue placeholder="Organization-wide" />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className={selectContentClass}>
                   {reposList.map((r) => (
-                    <SelectItem key={r.id} value={r.id}>
+                    <SelectItem key={r.id} value={r.id} className="wrap-anywhere">
                       {r.fullName}
                     </SelectItem>
                   ))}
@@ -188,15 +239,22 @@ export function BudgetCapsManager({ orgId }: { orgId: string }) {
 
           {capType === "per_issue" ? (
             <div className="space-y-1.5">
-              <label className="text-sm font-medium">Issue</label>
+              <span id={`${id}-issue`} className="text-sm font-medium">
+                Issue
+              </span>
               <Select value={issueId || undefined} onValueChange={setIssueId}>
-                <SelectTrigger data-testid="cap-issue-select">
+                <SelectTrigger
+                  data-testid="cap-issue-select"
+                  className={selectTriggerClass}
+                  aria-labelledby={`${id}-issue`}
+                  {...fieldA11y("issueId")}
+                >
                   <SelectValue placeholder="Select an issue" />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent className={selectContentClass}>
                   {issuesList.map((i) => (
-                    <SelectItem key={i.id} value={i.id}>
-                      #{i.number} — {i.title}
+                    <SelectItem key={i.id} value={i.id} className="tabular-nums wrap-anywhere">
+                      {`#${i.number} — ${i.title}`}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -204,79 +262,44 @@ export function BudgetCapsManager({ orgId }: { orgId: string }) {
             </div>
           ) : null}
 
-          {error ? (
-            <p className="flex items-center gap-1.5 text-destructive text-sm">
-              <AlertTriangle className="size-4" /> {error}
-            </p>
-          ) : null}
+          {saveError && (
+            <Alert variant="destructive" id={`${id}-save-error`}>
+              <h3 className="font-semibold">{saveError.message}</h3>
+              {Object.entries(saveError.fields ?? {}).map(([field, messages]) =>
+                messages.length > 0 ? (
+                  <AlertDescription key={field} id={`${id}-${field}-error`}>
+                    {messages.join(" ")}
+                  </AlertDescription>
+                ) : null
+              )}
+            </Alert>
+          )}
 
-          <Button onClick={() => void submit()} disabled={saving || Number(amount) <= 0}>
-            {saving ? <Loader2 className="size-4 animate-spin" /> : <Plus className="size-4" />}
+          <Button
+            onClick={() => void submit()}
+            disabled={saving || Number(amount) <= 0}
+            aria-describedby={saveError ? `${id}-save-error` : undefined}
+          >
+            {saving ? (
+              <Spinner className="size-4 motion-reduce:animate-none" />
+            ) : (
+              <Plus aria-hidden="true" className="size-4" />
+            )}
             Save cap
           </Button>
+          <p role="status" className={saved ? "text-sm font-medium text-success" : "sr-only"}>
+            {saved ? "Saved budget cap." : ""}
+          </p>
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Existing caps</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {loading ? (
-            <p className="text-muted-foreground text-sm">Loading…</p>
-          ) : caps.length === 0 ? (
-            <p className="text-muted-foreground text-sm">No caps configured yet.</p>
-          ) : (
-            caps.map((c) => {
-              const cap = Number(c.capAmount);
-              const spent = Number(c.currentSpend);
-              const pct = Math.min((spent / cap) * 100, 100);
-              const warn = pct >= 80;
-              return (
-                <div key={c.id} className="space-y-1.5 rounded-lg border p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="truncate text-sm font-medium">
-                        {CAP_TYPE_LABELS[c.capType]}
-                        {c.repoName ? ` · ${c.repoName}` : ""}
-                        {c.issueNumber !== null ? ` · #${c.issueNumber}` : ""}
-                      </p>
-                      <p
-                        className={`font-mono text-xs ${warn ? "font-semibold text-destructive" : "text-muted-foreground"}`}
-                      >
-                        ${spent.toFixed(6)} of ${cap.toFixed(2)} spent
-                        {warn ? " — ⚠ ≥80%" : ""}
-                      </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {warn ? <Badge variant="destructive">≥80%</Badge> : null}
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label="Delete cap"
-                        onClick={() => void remove(c.id)}
-                        disabled={deletingId === c.id}
-                      >
-                        {deletingId === c.id ? (
-                          <Loader2 className="size-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="size-4" />
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
-                    <div
-                      className={`h-full rounded-full ${warn ? "bg-destructive" : "bg-emerald-500"}`}
-                      style={{ width: `${Math.max(pct, 1)}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </CardContent>
-      </Card>
+      <BudgetCapsList
+        caps={caps}
+        loading={loading}
+        error={loadError}
+        deletingId={deletingId}
+        onDelete={(capId) => void remove(capId)}
+      />
     </div>
   );
 }

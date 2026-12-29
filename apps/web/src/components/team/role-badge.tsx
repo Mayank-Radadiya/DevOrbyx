@@ -1,17 +1,14 @@
 import { Badge } from "@/components/ui/badge";
 import type { OrgRole } from "@/lib/validations/invite";
 
-const ROLE_BADGE_VARIANT: Record<OrgRole, "default" | "info" | "success" | "secondary"> = {
-  owner: "default",
-  maintainer: "info",
-  contributor: "success",
-  viewer: "secondary",
+const ROLE_LABELS: Record<OrgRole, string> = {
+  owner: "Owner",
+  maintainer: "Maintainer",
+  contributor: "Contributor",
+  viewer: "Viewer",
 };
 
+/** Displays a role label consistently in roster and invitation tables. */
 export function RoleBadge({ role }: { role: OrgRole }) {
-  return (
-    <Badge variant={ROLE_BADGE_VARIANT[role]} className="capitalize">
-      {role}
-    </Badge>
-  );
+  return <Badge variant="secondary">{ROLE_LABELS[role]}</Badge>;
 }

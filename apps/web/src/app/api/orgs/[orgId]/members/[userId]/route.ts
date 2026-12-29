@@ -1,81 +1,53 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { z } from "zod";
-import { and, eq } from "drizzle-orm";
-import { db, orgMemberships, orgRoleZodSchema, type OrgRole } from "@/db";
-import { withRole } from "@/lib/api-middlewares";
+import { NextResponse } from "next/server";
+import { and, eq, isNull } from "drizzle-orm";
+import { db, orgMemberships, orgs, type OrgRole } from "@/db";
+import { createForbiddenResponse, withRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
-import { isValidUuid, invalidateUserMembershipsCache } from "@/lib/rbac";
+import {
+  getUserOrgRole,
+  hasRequiredRole,
+  invalidateUserMembershipsCache,
+  isValidUuid,
+} from "@/lib/rbac";
+import { updateMemberRoleSchema } from "@/lib/validations/org";
 
 export const dynamic = "force-dynamic";
 
-/**
- * Zod validation schema for updating a member's role.
- */
-const updateMemberRoleSchema = z.object({
-  role: orgRoleZodSchema,
-});
-
-/**
- * Helper to safely extract target userId from route context params.
- */
-async function resolveTargetUserId(
-  params?:
-    | Promise<Record<string, string | string[] | undefined>>
-    | Record<string, string | string[] | undefined>
-): Promise<string | null> {
-  if (!params) return null;
-  const resolved = await Promise.resolve(params);
-  const rawId = resolved?.userId || resolved?.id;
+function getTargetUserId(params?: Record<string, string | string[] | undefined>): string | null {
+  const rawId = params?.userId || params?.id;
   const targetId = Array.isArray(rawId) ? rawId[0] : rawId;
-  return targetId && isValidUuid(targetId) ? targetId : null;
+  return isValidUuid(targetId) ? targetId : null;
 }
 
-/**
- * PATCH /api/orgs/[orgId]/members/[userId]
- * Protected with `withRole('maintainer')` (maintainers and owners).
- * Updates the assigned role of a member, preventing:
- * 1. Maintainers from assigning the owner role (escalation defense)
- * 2. Maintainers from modifying an existing owner
- * 3. Demoting the last owner of the organization
- */
-export const PATCH = withRole(
-  "maintainer",
-  async (req: NextRequest, { user, orgId, userRole, params }) => {
-    const targetUserId = await resolveTargetUserId(params);
-    if (!targetUserId) {
-      return NextResponse.json({ error: "Invalid target user ID format" }, { status: 400 });
-    }
+async function mutateMember(
+  orgId: string,
+  actorId: string,
+  targetUserId: string,
+  newRole?: OrgRole
+) {
+  return db.transaction(
+    async (tx) => {
+      // Both mutation methods must take this same lock before reading roles or counting owners.
+      const [org] = await tx
+        .select({ id: orgs.id })
+        .from(orgs)
+        .where(and(eq(orgs.id, orgId), isNull(orgs.deletedAt)))
+        .for("update");
 
-    let body: unknown;
-    try {
-      body = await req.json();
-    } catch {
-      return NextResponse.json({ error: "Invalid JSON request body" }, { status: 400 });
-    }
+      if (!org) {
+        return NextResponse.json({ error: "Organization not found" }, { status: 404 });
+      }
 
-    const parseResult = updateMemberRoleSchema.safeParse(body);
-    if (!parseResult.success) {
-      return NextResponse.json(
-        {
-          error: "Validation failed",
-          details: parseResult.error.flatten().fieldErrors,
-        },
-        { status: 400 }
-      );
-    }
+      const actorRole = await getUserOrgRole(actorId, orgId, tx);
+      if (!actorRole || !hasRequiredRole(actorRole, "maintainer")) {
+        return createForbiddenResponse();
+      }
 
-    const { role: newRole } = parseResult.data;
-
-    try {
-      // 1. Fetch current target membership with tenant isolation
-      const [targetMembership] = await db
-        .select({
-          id: orgMemberships.id,
-          role: orgMemberships.role,
-          userId: orgMemberships.userId,
-        })
+      const target = and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, targetUserId));
+      const [targetMembership] = await tx
+        .select({ id: orgMemberships.id, role: orgMemberships.role, userId: orgMemberships.userId })
         .from(orgMemberships)
-        .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, targetUserId)))
+        .where(target)
         .limit(1);
 
       if (!targetMembership) {
@@ -85,185 +57,134 @@ export const PATCH = withRole(
         );
       }
 
-      // 2. Hierarchy defense: Maintainers cannot assign the owner role
-      if (userRole === "maintainer" && newRole === "owner") {
-        return NextResponse.json(
-          { error: "Forbidden: Maintainers cannot assign the owner role" },
-          { status: 403 }
-        );
+      const previousRole = targetMembership.role;
+      if (actorRole !== "owner") {
+        if (newRole === "owner") {
+          return createForbiddenResponse("Forbidden: Maintainers cannot assign the owner role");
+        }
+        if (previousRole === "owner") {
+          const action = newRole ? "modify" : "remove";
+          return createForbiddenResponse(
+            `Forbidden: Maintainers cannot ${action} organization owners`
+          );
+        }
+        if (!newRole && previousRole === "maintainer" && targetUserId !== actorId) {
+          return createForbiddenResponse("Forbidden: Maintainers cannot remove other maintainers");
+        }
       }
 
-      // 3. Hierarchy defense: Maintainers cannot modify organization owners
-      if (userRole === "maintainer" && targetMembership.role === "owner") {
-        return NextResponse.json(
-          { error: "Forbidden: Maintainers cannot modify organization owners" },
-          { status: 403 }
-        );
-      }
-
-      // 4. Constraint Check: Prevent demoting the last owner
-      if (targetMembership.role === "owner" && newRole !== "owner") {
-        const owners = await db
+      if (previousRole === "owner" && newRole !== "owner") {
+        const owners = await tx
           .select({ id: orgMemberships.id })
           .from(orgMemberships)
-          .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.role, "owner")));
+          .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.role, "owner")))
+          .limit(2);
 
-        if (owners.length <= 1) {
+        if (owners.length < 2) {
+          const action = newRole ? "demote" : "remove";
           return NextResponse.json(
-            { error: "Cannot demote the last owner of the organization" },
+            { error: `Cannot ${action} the last owner of the organization` },
             { status: 400 }
           );
         }
       }
 
-      // 5. Update the member's role
-      const [updatedMembership] = await db
-        .update(orgMemberships)
-        .set({
-          role: newRole as OrgRole,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, targetUserId)))
-        .returning();
+      if (newRole) {
+        const [updatedMembership] = await tx
+          .update(orgMemberships)
+          .set({ role: newRole, updatedAt: new Date() })
+          .where(target)
+          .returning({
+            id: orgMemberships.id,
+            orgId: orgMemberships.orgId,
+            userId: orgMemberships.userId,
+            role: orgMemberships.role,
+            updatedAt: orgMemberships.updatedAt,
+          });
+        return { previousRole, updatedMembership };
+      }
 
-      // 6. Record audit log
-      await logAuditAction({
-        orgId,
-        actorId: user.id,
-        action: "member.role_updated",
-        targetType: "user",
-        targetId: targetUserId,
-        metadata: {
-          previousRole: targetMembership.role,
-          newRole,
-        },
-      });
+      await tx.delete(orgMemberships).where(target);
+      return { previousRole };
+    },
+    { isolationLevel: "read committed" }
+  );
+}
 
-      // 7. Invalidate the member's cached memberships so the role change
-      // applies globally without waiting for the TTL (blocking: security-
-      // critical — stale permission data must not be served)
-      await invalidateUserMembershipsCache(targetUserId);
-
-      return NextResponse.json(
-        {
-          id: updatedMembership.id,
-          orgId: updatedMembership.orgId,
-          userId: updatedMembership.userId,
-          role: updatedMembership.role,
-          updatedAt: updatedMembership.updatedAt,
-        },
-        { status: 200 }
-      );
-    } catch {
-      return NextResponse.json(
-        { error: "Failed to update member role due to an internal error" },
-        { status: 500 }
-      );
-    }
+/** Updates a member's role within the caller's role and the last-owner constraint. */
+export const PATCH = withRole("maintainer", async (req, { user, orgId, params }) => {
+  const targetUserId = getTargetUserId(params);
+  if (!targetUserId) {
+    return NextResponse.json({ error: "Invalid target user ID format" }, { status: 400 });
   }
-);
 
-/**
- * DELETE /api/orgs/[orgId]/members/[userId]
- * Protected with `withRole('maintainer')` (maintainers and owners).
- * Removes a user from the organization, preventing removal of the last owner.
- */
-export const DELETE = withRole(
-  "maintainer",
-  async (_req: NextRequest, { user, orgId, userRole, params }) => {
-    const targetUserId = await resolveTargetUserId(params);
-    if (!targetUserId) {
-      return NextResponse.json({ error: "Invalid target user ID format" }, { status: 400 });
-    }
-
-    try {
-      // 1. Fetch current target membership
-      const [targetMembership] = await db
-        .select({
-          id: orgMemberships.id,
-          role: orgMemberships.role,
-          userId: orgMemberships.userId,
-        })
-        .from(orgMemberships)
-        .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, targetUserId)))
-        .limit(1);
-
-      if (!targetMembership) {
-        return NextResponse.json(
-          { error: "Member not found in this organization" },
-          { status: 404 }
-        );
-      }
-
-      // 2. Hierarchy defense: Maintainers cannot remove owners
-      if (targetMembership.role === "owner") {
-        if (userRole !== "owner") {
-          return NextResponse.json(
-            { error: "Forbidden: Maintainers cannot remove organization owners" },
-            { status: 403 }
-          );
-        }
-
-        // Last owner defense: Cannot remove the last remaining owner
-        const owners = await db
-          .select({ id: orgMemberships.id })
-          .from(orgMemberships)
-          .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.role, "owner")));
-
-        if (owners.length <= 1) {
-          return NextResponse.json(
-            { error: "Cannot remove the last owner of the organization" },
-            { status: 400 }
-          );
-        }
-      }
-
-      // 3. Hierarchy defense: Maintainers cannot remove other maintainers (unless self-removing)
-      if (
-        targetMembership.role === "maintainer" &&
-        userRole === "maintainer" &&
-        targetUserId !== user.id
-      ) {
-        return NextResponse.json(
-          { error: "Forbidden: Maintainers cannot remove other maintainers" },
-          { status: 403 }
-        );
-      }
-
-      // 4. Delete the membership
-      await db
-        .delete(orgMemberships)
-        .where(and(eq(orgMemberships.orgId, orgId), eq(orgMemberships.userId, targetUserId)));
-
-      // 5. Record audit log
-      await logAuditAction({
-        orgId,
-        actorId: user.id,
-        action: "member.removed",
-        targetType: "user",
-        targetId: targetUserId,
-        metadata: {
-          previousRole: targetMembership.role,
-        },
-      });
-
-      // 6. Invalidate the removed user's cached memberships so access is
-      // revoked globally without waiting for the TTL (blocking: security-
-      // critical — a kicked-out member must lose access immediately)
-      await invalidateUserMembershipsCache(targetUserId);
-
-      return NextResponse.json(
-        {
-          success: true,
-          message: "Member removed successfully",
-        },
-        { status: 200 }
-      );
-    } catch {
-      return NextResponse.json(
-        { error: "Failed to remove member due to an internal error" },
-        { status: 500 }
-      );
-    }
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON request body" }, { status: 400 });
   }
-);
+
+  const parseResult = updateMemberRoleSchema.safeParse(body);
+  if (!parseResult.success) {
+    return NextResponse.json(
+      { error: "Validation failed", details: parseResult.error.flatten().fieldErrors },
+      { status: 400 }
+    );
+  }
+
+  const { role: newRole } = parseResult.data;
+  try {
+    const result = await mutateMember(orgId, user.id, targetUserId, newRole);
+    if (result instanceof Response) return result;
+
+    await logAuditAction({
+      orgId,
+      actorId: user.id,
+      action: "member.role_updated",
+      targetType: "user",
+      targetId: targetUserId,
+      metadata: { previousRole: result.previousRole, newRole },
+    });
+    await invalidateUserMembershipsCache(targetUserId);
+
+    return NextResponse.json(result.updatedMembership, { status: 200 });
+  } catch (error) {
+    console.error("[orgs/members] role update failed", error);
+    return NextResponse.json(
+      { error: "Failed to update member role due to an internal error" },
+      { status: 500 }
+    );
+  }
+});
+
+/** Removes a member subject to the caller's role and the last-owner constraint. */
+export const DELETE = withRole("maintainer", async (_req, { user, orgId, params }) => {
+  const targetUserId = getTargetUserId(params);
+  if (!targetUserId) {
+    return NextResponse.json({ error: "Invalid target user ID format" }, { status: 400 });
+  }
+
+  try {
+    const result = await mutateMember(orgId, user.id, targetUserId);
+    if (result instanceof Response) return result;
+
+    await logAuditAction({
+      orgId,
+      actorId: user.id,
+      action: "member.removed",
+      targetType: "user",
+      targetId: targetUserId,
+      metadata: { previousRole: result.previousRole },
+    });
+    await invalidateUserMembershipsCache(targetUserId);
+
+    return NextResponse.json({ success: true, message: "Member removed successfully" });
+  } catch (error) {
+    console.error("[orgs/members] removal failed", error);
+    return NextResponse.json(
+      { error: "Failed to remove member due to an internal error" },
+      { status: 500 }
+    );
+  }
+});

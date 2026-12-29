@@ -28,12 +28,10 @@ export const POST = withAuth(async (_req, { user }) => {
       { status: 202 }
     );
   } catch (error: unknown) {
-    const err = error as { message?: string };
-    console.error("[Data Export API] Failed to start data export workflow:", err);
+    console.error("[Data Export API] Failed to start data export workflow:", error);
     return NextResponse.json(
       {
         error: "Failed to initiate data export workflow. Please retry later.",
-        details: err?.message || "Internal server error",
       },
       { status: 500 }
     );

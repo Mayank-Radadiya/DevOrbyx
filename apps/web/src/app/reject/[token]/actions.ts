@@ -85,7 +85,7 @@ export async function rejectRunAction(
     }
 
     const planObj = run.plan as { summary?: string } | null;
-    const title = planObj?.summary || run.repoName || "DevOrbit AI Run";
+    const title = planObj?.summary || run.repoName || "DevOrbyx AI Run";
 
     if (run.status !== "awaiting_approval") {
       return {
@@ -157,11 +157,10 @@ export async function rejectRunAction(
       reason: finalReason,
     };
   } catch (error: unknown) {
-    const err = error as { message?: string };
     console.error("[MagicLink Rejection] Unexpected error during rejection:", error);
     return {
       status: "error",
-      message: err?.message || "An unexpected error occurred while processing rejection.",
+      message: "An unexpected error occurred while processing rejection.",
     };
   }
 }

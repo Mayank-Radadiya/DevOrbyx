@@ -21,7 +21,7 @@ interface ChatSessionPageProps {
 export async function generateMetadata({ params }: ChatSessionPageProps): Promise<Metadata> {
   const { slug, repoId } = await params;
   return {
-    title: `Project Brain | ${slug} | DevOrbit`,
+    title: `Project Brain | ${slug} | DevOrbyx`,
     description: `Conversation in repository ${repoId}.`,
   };
 }
@@ -102,30 +102,24 @@ export default async function ChatSessionViewPage({ params }: ChatSessionPagePro
   }));
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="border-border/60 flex items-center gap-2 border-b px-4 py-2.5">
-        <Link
-          href={`/dashboard/${org.slug}/repos/${repoId}/chat`}
-          aria-label="Back to chats"
-          className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-xs transition-colors"
-        >
-          <ArrowLeft className="size-3.5" />
-          All chats
-        </Link>
-        <span className="bg-border h-3.5 w-px" />
-        <span className="text-muted-foreground truncate text-xs font-medium">{repo.fullName}</span>
-      </div>
+    <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-3 p-4 sm:p-6">
+      <Link
+        href={`/dashboard/${org.slug}/repos/${repoId}/chat`}
+        aria-label="Back to chats"
+        className="inline-flex w-fit items-center gap-2 rounded-md py-1 text-sm text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        All chats
+      </Link>
 
-      <div className="min-h-0 flex-1 p-3 sm:p-5">
-        <RepoChatView
-          orgId={org.id}
-          repoId={repo.id}
-          repoFullName={repo.fullName}
-          userRole={userMembership.role}
-          sessionId={sessionId}
-          initialMessages={initialMessages}
-        />
-      </div>
+      <RepoChatView
+        orgId={org.id}
+        repoId={repo.id}
+        repoFullName={repo.fullName}
+        userRole={userMembership.role}
+        sessionId={sessionId}
+        initialMessages={initialMessages}
+      />
     </div>
   );
 }

@@ -17,6 +17,7 @@ async function publishRedisEvent(channel: string, message: string): Promise<void
 }
 
 const billingState = "tests/e2e/.auth/billing.json";
+const ORG_ID = "11111111-1111-1111-1111-111111111111";
 const REPO_ID = "aaaaaaaa-bbbb-cccc-dddd-111111111111";
 const RUN_AWAITING_ID = "11111111-aaaa-bbbb-cccc-111111111111";
 const RUN_ACTIVE_ID = "22222222-aaaa-bbbb-cccc-222222222222";
@@ -32,8 +33,13 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
     await page.goto("/dashboard/billing-org");
 
     // Repository is listed in org overview
-    await expect(page.getByText("billing-org/sample-repo")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText("Ready")).toBeVisible();
+    const activatedRepos = page.getByTestId("overview-activated-repos");
+    await expect(
+      activatedRepos.getByRole("link", { name: /billing-org\/sample-repo/ })
+    ).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(activatedRepos.getByText("Ready", { exact: true })).toBeVisible();
 
     // Visit the repo's issues page directly
     await page.goto(`/dashboard/billing-org/repos/${REPO_ID}/issues`);
@@ -77,7 +83,7 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
 
   test("renders work plan, pre-run cost estimation, and approval controls for awaiting_approval run", async ({
     page,
-  }) => {
+  }, testInfo) => {
     await page.goto(`/dashboard/billing-org/repos/${REPO_ID}/runs/${RUN_AWAITING_ID}`);
 
     // Status badge is Awaiting approval
@@ -105,10 +111,40 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
 
     // Steering textarea
     await expect(page.getByPlaceholder(/Skip the database migration/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Regenerate with steering" })).toBeVisible();
+    const workspace = page.locator("#workspace-content");
+    await expect(workspace.getByRole("heading", { level: 1, name: "Run Review" })).toBeVisible();
+    await expect(workspace.getByRole("main")).toHaveCount(0);
+    await testInfo.attach("run-review-approval", {
+      body: await page.screenshot({ animations: "disabled" }),
+      contentType: "image/png",
+    });
+
+    for (const width of [375, 768, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect
+        .poll(() => workspace.evaluate((element) => element.scrollWidth <= element.clientWidth))
+        .toBe(true);
+      if (width === 375) {
+        await testInfo.attach("run-review-approval-mobile", {
+          body: await page.screenshot({ animations: "disabled" }),
+          contentType: "image/png",
+        });
+      }
+    }
   });
 
   test("renders live activity feed and context snapshots for active run", async ({ page }) => {
-    await page.goto(`/dashboard/billing-org/repos/${REPO_ID}/runs/${RUN_ACTIVE_ID}`);
+    const tokenPath = `/api/orgs/${ORG_ID}/repos/${REPO_ID}/runs/${RUN_ACTIVE_ID}/events/token`;
+    // The first token POST can wait for Next dev to compile the API route.
+    const [tokenResponse] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" && new URL(response.url()).pathname === tokenPath
+      ),
+      page.goto(`/dashboard/billing-org/repos/${REPO_ID}/runs/${RUN_ACTIVE_ID}`),
+    ]);
+    expect(tokenResponse.status()).toBe(200);
 
     await expect(page.getByText("Executing")).toBeVisible({ timeout: 15000 });
 
@@ -125,7 +161,7 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
     const liveEvent = {
       id: "e2e-dynamic-event-001",
       run_id: RUN_ACTIVE_ID,
-      org_id: "11111111-1111-1111-1111-111111111111",
+      org_id: ORG_ID,
       repo_id: REPO_ID,
       timestamp: new Date().toISOString(),
       event_type: "agent_step",
@@ -164,5 +200,35 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
       "https://github.com/billing-org/sample-repo/pull/42"
     );
     await expect(prLink).toContainText("PR#42 ↗");
+  });
+});
+
+test.describe("Claim tracking outside the owning organization", () => {
+  test.use({ storageState: "tests/e2e/.auth/onboarding.json" });
+
+  test("renders status and PR without loading run review or events", async ({ page }, testInfo) => {
+    const eventsPath = `/api/orgs/${ORG_ID}/repos/${REPO_ID}/runs/${RUN_COMPLETED_ID}/events`;
+    const eventRequests: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path === eventsPath || path === `${eventsPath}/token`) eventRequests.push(path);
+    });
+
+    await page.goto(`/track/${RUN_COMPLETED_ID}`);
+    // The global cookie consent banner is outside the application's main content.
+    const claim = page.getByRole("main").first();
+    await expect(claim.getByRole("heading", { name: "My claim" })).toBeVisible();
+    await expect(claim.getByText("Completed", { exact: true })).toBeVisible();
+    await expect(claim.getByRole("link", { name: "Pull request #42" })).toHaveAttribute(
+      "href",
+      "https://github.com/billing-org/sample-repo/pull/42"
+    );
+    await expect(page.getByText("Context Snapshots")).toHaveCount(0);
+    await expect(claim.getByRole("button")).toHaveCount(0);
+    await testInfo.attach("claim-tracking", {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+    expect(eventRequests).toEqual([]);
   });
 });

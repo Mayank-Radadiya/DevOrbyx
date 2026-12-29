@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { desc, eq } from "drizzle-orm";
-import { db, notifications, orgs, repos } from "@/db";
+import { db, notifications, repos } from "@/db";
+import { findFeedbackOrganization } from "@/lib/feedback-context";
 import { withAuth } from "@/lib/auth";
 import { getInstallationOctokit } from "@/lib/github";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -102,31 +103,24 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
   // Best-effort: a lookup failure must not block the report (context lines are optional)
   const { orgSlug, repoName } = parseDashboardPath(currentPath);
 
-  let orgId: string | null = null;
+  const organization = orgSlug
+    ? await findFeedbackOrganization(user.id, { slug: orgSlug })
+    : undefined;
   let resolvedRepoFullName: string | null = null;
 
-  if (orgSlug) {
+  if (organization && repoName) {
     try {
-      const [org] = await db.select().from(orgs).where(eq(orgs.slug, orgSlug)).limit(1);
-      if (org) {
-        orgId = org.id;
-
-        if (repoName) {
-          // Repo pages use the repo name segment; repos store "owner/repo" full names
-          const orgRepos = await db.select().from(repos).where(eq(repos.orgId, org.id));
-          const matched =
-            orgRepos.find((r) => r.fullName === repoName) ||
-            orgRepos.find((r) => r.fullName.endsWith(`/${repoName}`));
-          if (matched) {
-            resolvedRepoFullName = matched.fullName;
-          }
-        }
-      }
-    } catch (ctxErr) {
-      console.warn(
-        "[Feedback API] Failed to resolve org/repo context; submitting without it:",
-        ctxErr
-      );
+      // Repo pages use the repo name segment; repos store "owner/repo" full names.
+      const orgRepos = await db
+        .select({ fullName: repos.fullName })
+        .from(repos)
+        .where(eq(repos.orgId, organization.id));
+      const matched =
+        orgRepos.find((r) => r.fullName === repoName) ||
+        orgRepos.find((r) => r.fullName.endsWith(`/${repoName}`));
+      resolvedRepoFullName = matched?.fullName ?? null;
+    } catch (error) {
+      console.warn("[Feedback API] Could not resolve repository context:", error);
     }
   }
 
@@ -182,7 +176,7 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
     `- **Submitted by:** ${user.email} (@${user.name})`,
     `- **User ID:** \`${user.id}\``,
     `- **Page:** ${currentPath || referer || "unknown"}`,
-    ...(orgSlug ? [`- **Organization:** \`${orgSlug}\`${orgId ? ` (${orgId})` : ""}`] : []),
+    ...(organization ? [`- **Organization:** \`${organization.slug}\` (${organization.id})`] : []),
     ...(resolvedRepoFullName ? [`- **Repository:** \`${resolvedRepoFullName}\``] : []),
     `- **Submitted at:** ${new Date().toISOString()}`,
   ];
@@ -211,12 +205,10 @@ export const POST = withAuth(async (req: NextRequest, { user }) => {
       { status: 201 }
     );
   } catch (error: unknown) {
-    const err = error as { status?: number; message?: string };
     console.error(`[Feedback API Error] Failed to create issue in ${repoFullName}:`, error);
     return NextResponse.json(
       {
         error: "We couldn't submit your report right now. Please try again later.",
-        message: err.message || String(error),
       },
       { status: 502 }
     );

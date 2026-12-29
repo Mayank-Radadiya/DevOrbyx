@@ -262,6 +262,25 @@ describe("Task 154: Webhook Deduplication Suite", () => {
       processSpy.mockRestore();
     });
 
+    it("authenticates before consulting delivery records", async () => {
+      const redis = makeFakeRedis();
+      setWebhookDedupRedisClientForTesting(redis);
+      const get = spyOn(redis, "get");
+      try {
+        const res = await webhookPostHandler(
+          new NextRequest("http://localhost/api/github/webhooks", {
+            method: "POST",
+            headers: { "x-github-delivery": "delivery-test", "x-hub-signature-256": "invalid" },
+            body: dummyPayload,
+          })
+        );
+        expect(res.status).toBe(401);
+        expect(get).not.toHaveBeenCalled();
+      } finally {
+        get.mockRestore();
+      }
+    });
+
     it("deduplicates webhooks missing x-github-delivery header using body hash fallback", async () => {
       const redis = makeFakeRedis();
       setWebhookDedupRedisClientForTesting(redis);

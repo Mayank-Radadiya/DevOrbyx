@@ -13,11 +13,12 @@ interface SeedUser {
   token: string;
   /** storageState filename (without extension) written under tests/e2e/.auth/ */
   state: string;
-  orgs: { slug: string; name: string; plan: string }[];
+  orgs: { slug: string; name: string; plan: string; id?: string }[];
+  isSuperAdmin?: boolean;
 }
 
 const SEED_USERS: SeedUser[] = [
-  // No orgs → /dashboard must redirect to the create-organization flow.
+  // No orgs → /dashboard must redirect to the self-serve onboarding wizard.
   {
     email: "e2e-onboard@devorbit.test",
     username: "e2e-onboard",
@@ -48,6 +49,21 @@ const SEED_USERS: SeedUser[] = [
     state: "sso",
     orgs: [{ slug: "sso-enterprise", name: "SSO Enterprise", plan: "enterprise" }],
   },
+  {
+    email: "e2e-admin@devorbit.test",
+    username: "e2e-admin",
+    token: "e2e-session-token-admin",
+    state: "admin",
+    isSuperAdmin: true,
+    orgs: [
+      {
+        id: "44444444-4444-4444-8444-444444444444",
+        slug: "admin-preview-org",
+        name: "Admin Preview Org",
+        plan: "free",
+      },
+    ],
+  },
 ];
 async function recreateDatabase(adminUrl: string, dbName: string) {
   const admin = postgres(adminUrl, { max: 1, prepare: false, onnotice: () => {} });
@@ -60,16 +76,19 @@ async function recreateDatabase(adminUrl: string, dbName: string) {
   }
 }
 
-async function seed(databaseUrl: string, secret: string) {
+async function seed(databaseUrl: string, secret: string, legalVersion: string) {
   const sql = postgres(databaseUrl, { max: 1, prepare: false });
   try {
-    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    const acceptedAt = new Date();
+    const expiresAt = new Date(acceptedAt.getTime() + 30 * 24 * 60 * 60 * 1000);
     let githubId = 990_001;
 
     for (const user of SEED_USERS) {
       const [row] = await sql<{ id: string }[]>`
-        INSERT INTO users (github_id, github_username, email)
-        VALUES (${String(githubId++)}, ${user.username}, ${user.email})
+        INSERT INTO users (
+          github_id, github_username, email, tos_accepted_at, privacy_accepted_at, legal_document_version, is_super_admin
+        )
+        VALUES (${String(githubId++)}, ${user.username}, ${user.email}, ${acceptedAt}, ${acceptedAt}, ${legalVersion}, ${user.isSuperAdmin ?? false})
         RETURNING id`;
 
       await sql`
@@ -78,9 +97,10 @@ async function seed(databaseUrl: string, secret: string) {
 
       for (const org of user.orgs) {
         const orgId =
-          org.slug === "billing-org"
+          org.id ??
+          (org.slug === "billing-org"
             ? "11111111-1111-1111-1111-111111111111"
-            : "22222222-2222-2222-2222-222222222222";
+            : "22222222-2222-2222-2222-222222222222");
 
         await sql`
           INSERT INTO orgs (id, name, slug, plan, onboarding_completed)
@@ -88,6 +108,15 @@ async function seed(databaseUrl: string, secret: string) {
         await sql`
           INSERT INTO org_memberships (org_id, user_id, role)
           VALUES (${orgId}, ${row.id}, 'owner')`;
+
+        if (org.slug === "admin-preview-org") {
+          await sql`
+            INSERT INTO feature_flags (key, description, is_enabled)
+            VALUES ('admin-smoke-preview', 'Preview flag for the admin UI smoke test.', true)`;
+          await sql`
+            INSERT INTO org_feature_overrides (org_id, feature_key, is_enabled)
+            VALUES (${orgId}, 'admin-smoke-preview', false)`;
+        }
 
         if (org.slug === "billing-org") {
           const repoId = "aaaaaaaa-bbbb-cccc-dddd-111111111111";
@@ -225,14 +254,14 @@ async function seed(databaseUrl: string, secret: string) {
               'I will update session.ts to handle expiry gracefully.'
             )`;
 
-          // 3. Completed run with PR link
+          // 3. Completed run requested by a user outside the owning organization
           await sql`
             INSERT INTO runs (id, repo_id, issue_id, triggered_by_user_id, status, model_name, pr_url, pr_number, total_cost)
             VALUES (
               '33333333-aaaa-bbbb-cccc-333333333333',
               ${repoId},
               ${issueId},
-              ${row.id},
+              (SELECT id FROM users WHERE email = 'e2e-onboard@devorbit.test'),
               'completed',
               'gpt-4o',
               'https://github.com/billing-org/sample-repo/pull/42',
@@ -292,5 +321,9 @@ setup("seed ephemeral database and auth storage states", async () => {
   if (migrateResult.status !== 0)
     throw new Error(`Migrations failed (exit ${migrateResult.status})`);
 
-  await seed(databaseUrl, env.BETTER_AUTH_SECRET || env.AUTH_SECRET || "");
+  await seed(
+    databaseUrl,
+    env.BETTER_AUTH_SECRET || env.AUTH_SECRET || "",
+    env.NEXT_PUBLIC_CURRENT_LEGAL_VERSION
+  );
 });

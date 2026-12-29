@@ -6,21 +6,18 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
-export const cardVariants = cva(
-  "rounded-xl border border-border bg-card text-card-foreground shadow-sm",
-  {
-    defaultVariants: {
-      variant: "default",
+export const cardVariants = cva("rounded-xl border border-border bg-card text-card-foreground", {
+  defaultVariants: {
+    variant: "default",
+  },
+  variants: {
+    variant: {
+      default: "",
+      outline: "bg-transparent",
+      ghost: "border-transparent bg-transparent",
     },
-    variants: {
-      variant: {
-        default: "",
-        outline: "bg-transparent shadow-none",
-        ghost: "border-transparent bg-transparent shadow-none",
-      },
-    },
-  }
-);
+  },
+});
 
 export type CardProps = React.ComponentProps<"div"> &
   VariantProps<typeof cardVariants> & {

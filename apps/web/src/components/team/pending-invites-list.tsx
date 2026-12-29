@@ -12,6 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { toastManager } from "@/components/ui/toast";
@@ -36,6 +37,12 @@ function toPendingInvite(data: Record<string, unknown>): PendingInvite {
   };
 }
 
+function upsertInvite(current: PendingInvite[], invite: PendingInvite): PendingInvite[] {
+  const email = invite.email.trim().toLowerCase();
+  return [...current.filter((item) => item.email.trim().toLowerCase() !== email), invite];
+}
+
+/** Shows pending invitations and updates the list after invite, resend, or revoke. */
 export function PendingInvitesList({
   orgId,
   currentUserRole,
@@ -46,9 +53,9 @@ export function PendingInvitesList({
 
   const canManage = currentUserRole === "owner" || currentUserRole === "maintainer";
 
-  const handleRevoke = async (inviteId: string) => {
+  const handleRevoke = async (invite: PendingInvite) => {
+    const inviteId = invite.id;
     setBusyId(inviteId);
-    const previous = invites;
     // Optimistic removal; restored on failure.
     setInvites((current) => current.filter((i) => i.id !== inviteId));
 
@@ -66,7 +73,12 @@ export function PendingInvitesList({
         type: "success",
       });
     } catch (error) {
-      setInvites(previous);
+      const email = invite.email.trim().toLowerCase();
+      setInvites((current) =>
+        current.some((item) => item.email.trim().toLowerCase() === email)
+          ? current
+          : [...current, invite]
+      );
       toastManager.add({
         title: "Failed to revoke",
         description: error instanceof Error ? error.message : "Network error. Please try again.",
@@ -87,12 +99,12 @@ export function PendingInvitesList({
         body: JSON.stringify({ email: invite.email, role: invite.role }),
       });
       const data = await response.json();
-      if (!response.ok) {
+      if (response.status !== 201) {
         throw new Error(data?.error || "Failed to resend invitation.");
       }
 
       const refreshed = toPendingInvite(data);
-      setInvites((current) => current.map((i) => (i.email === refreshed.email ? refreshed : i)));
+      setInvites((current) => upsertInvite(current, refreshed));
       toastManager.add({
         title: "Invitation resent",
         description: `A fresh invitation email was sent to ${invite.email}.`,
@@ -110,41 +122,49 @@ export function PendingInvitesList({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       {canManage && (
         <div className="flex items-center justify-end">
           <InviteMemberDialog
             orgId={orgId}
             currentUserRole={currentUserRole}
-            mode="email"
-            onCreated={(invite) => setInvites((current) => [...current, invite])}
+            onCreated={(invite) => setInvites((current) => upsertInvite(current, invite))}
           />
         </div>
       )}
 
-      <div className="overflow-hidden rounded-lg border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Email</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead>Expires</TableHead>
-              {canManage && <TableHead className="text-right">Actions</TableHead>}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {invites.length === 0 ? (
+      {invites.length === 0 ? (
+        <EmptyState
+          heading="h3"
+          title="No pending invitations."
+          description="Email invitations appear here until they are accepted or revoked."
+          data-testid="no-pending-invites"
+          className="rounded-[var(--radius-panel)] border border-border bg-surface"
+        />
+      ) : (
+        <div className="rounded-[var(--radius-panel)] border border-border bg-background">
+          <Table
+            aria-label="Pending invitations"
+            className="min-w-[34rem]"
+            render={
+              <div
+                role="region"
+                aria-label="Invitation list"
+                tabIndex={0}
+                className="rounded-[var(--radius-panel)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              />
+            }
+          >
+            <TableHeader className="bg-surface">
               <TableRow>
-                <TableCell
-                  colSpan={canManage ? 4 : 3}
-                  className="text-muted-foreground h-20 text-center text-sm"
-                  data-testid="no-pending-invites"
-                >
-                  No pending invitations.
-                </TableCell>
+                <TableHead>Email</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Expires</TableHead>
+                {canManage && <TableHead className="text-right">Actions</TableHead>}
               </TableRow>
-            ) : (
-              invites.map((invite) => {
+            </TableHeader>
+            <TableBody>
+              {invites.map((invite) => {
                 const expiryLabel = invite.isExpired ? null : formatExpiry(invite.expiresAt);
                 const expired = expiryLabel === null;
 
@@ -153,20 +173,21 @@ export function PendingInvitesList({
                     key={invite.id}
                     data-testid="pending-invite-row"
                     data-invite-email={invite.email}
-                    className={expired ? "opacity-60" : undefined}
                   >
-                    <TableCell className="font-medium">{invite.email}</TableCell>
+                    <TableCell className="max-w-64 whitespace-normal wrap-anywhere font-medium">
+                      {invite.email}
+                    </TableCell>
                     <TableCell>
                       <RoleBadge role={invite.role} />
                     </TableCell>
                     <TableCell>
                       {expired ? (
-                        <Badge variant="destructive" size="sm" data-testid="expired-badge">
+                        <Badge variant="warning" size="sm" data-testid="expired-badge">
                           Expired
                         </Badge>
                       ) : (
-                        <span className="text-muted-foreground inline-flex items-center gap-1.5 text-sm">
-                          <Clock className="size-3.5" />
+                        <span className="text-muted-foreground inline-flex items-center gap-1.5 text-sm tabular-nums">
+                          <Clock aria-hidden="true" className="size-3.5" />
                           {expiryLabel}
                         </span>
                       )}
@@ -192,7 +213,7 @@ export function PendingInvitesList({
                             size="sm"
                             loading={busyId === invite.id}
                             disabled={busyId !== null}
-                            onClick={() => void handleRevoke(invite.id)}
+                            onClick={() => void handleRevoke(invite)}
                             data-testid={`revoke-button-${invite.email}`}
                           >
                             Revoke
@@ -202,11 +223,11 @@ export function PendingInvitesList({
                     )}
                   </TableRow>
                 );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </div>
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      )}
     </div>
   );
 }

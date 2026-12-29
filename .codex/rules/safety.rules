@@ -1,0 +1,37 @@
+# Hard stops for agents in this repo. Codex rules are experimental, so AGENTS.md
+# and the git pre-push hook back these up.
+
+prefix_rule(
+    pattern = ["git", "push", ["--force", "-f", "--force-with-lease", "--no-verify", "--mirror"]],
+    decision = "forbidden",
+    justification = "Never rewrite remote history or skip hooks.",
+    match = ["git push --force origin feat/x"],
+    not_match = ["git push origin feat/x"],
+)
+
+prefix_rule(
+    pattern = ["git", "push", "origin", ["main", "HEAD:main"]],
+    decision = "forbidden",
+    justification = "main changes only with the owner's permission. Push your feature branch.",
+    match = ["git push origin main"],
+)
+
+prefix_rule(
+    pattern = [["npm", "pnpm", "yarn", "bun"], "run", "build"],
+    decision = "forbidden",
+    justification = "Full builds run in GitHub Actions, not on this Mac.",
+    match = ["pnpm run build", "npm run build"],
+)
+
+prefix_rule(
+    pattern = [["pnpm", "yarn", "bun"], "build"],
+    decision = "forbidden",
+    justification = "Full builds run in GitHub Actions, not on this Mac.",
+    match = ["pnpm build"],
+)
+
+prefix_rule(
+    pattern = ["next", "build"],
+    decision = "forbidden",
+    justification = "Full builds run in GitHub Actions, not on this Mac.",
+)

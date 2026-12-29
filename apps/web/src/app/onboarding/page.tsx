@@ -49,13 +49,7 @@ export default async function OnboardingPage({ searchParams }: OnboardingPagePro
     .where(eq(orgMemberships.userId, session.user.id));
 
   if (!memberships || memberships.length === 0) {
-    return (
-      <OnboardingWizard
-        initialStep={1}
-        org={null}
-        githubAppSlug={process.env.NEXT_PUBLIC_GITHUB_APP_SLUG}
-      />
-    );
+    return <OnboardingWizard initialStep={1} org={null} />;
   }
 
   const target =
@@ -80,11 +74,5 @@ export default async function OnboardingPage({ searchParams }: OnboardingPagePro
       ? requestedStep
       : validSteps[0];
 
-  return (
-    <OnboardingWizard
-      initialStep={initialStep}
-      org={org}
-      githubAppSlug={process.env.NEXT_PUBLIC_GITHUB_APP_SLUG}
-    />
-  );
+  return <OnboardingWizard initialStep={initialStep} org={org} />;
 }

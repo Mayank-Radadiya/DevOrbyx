@@ -1,6 +1,10 @@
 import type { NextConfig } from "next";
 import path from "path";
 import { withSentryConfig } from "@sentry/nextjs";
+import { assertNonProductionDatabaseIsolation } from "@devorbyx/db/nonprod-db-guard";
+
+// Reject unsafe Vercel database targets before Next.js can prerender pages.
+assertNonProductionDatabaseIsolation(process.env);
 
 /**
  * Task 110 & Task 121 — HTTP security headers, Content Security Policy, and Sentry monitoring.
@@ -17,7 +21,7 @@ const securityHeaders = [
     key: "Strict-Transport-Security",
     value: "max-age=63072000; includeSubDomains; preload",
   },
-  { key: "X-Frame-Options", value: "SAMEORIGIN" },
+  { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "origin-when-cross-origin" },
   {
@@ -47,6 +51,8 @@ const nextConfig: NextConfig = {
     const csp = [
       "default-src 'self'",
       `script-src 'self' https://js.stripe.com 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+      // React attaches listeners programmatically. Bootstrap scripts need no HTML event attributes.
+      "script-src-attr 'none'",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: https://avatars.githubusercontent.com",
       "font-src 'self'",
@@ -55,7 +61,7 @@ const nextConfig: NextConfig = {
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
-      "frame-ancestors 'self'",
+      "frame-ancestors 'none'",
       // WebKit honors this directive even on plain http://localhost, upgrading
       // every _next/* subresource to https and killing dev/E2E hydration.
       ...(isDev ? [] : ["upgrade-insecure-requests"]),

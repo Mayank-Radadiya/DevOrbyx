@@ -1,8 +1,9 @@
-import { NextResponse, type NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
+import { NextResponse } from "next/server";
+import { and, eq } from "drizzle-orm";
 import { agentEventLogs, db, repos, runs } from "@/db";
-import { withRole } from "@/lib/api-middlewares";
+import { withResourceRole } from "@/lib/api-middlewares";
 import { logAuditAction } from "@/lib/audit-logger";
+import { getInternalApiSecret } from "@/lib/internal-auth";
 import { notifyTakeover } from "@/lib/notifications";
 import { isValidUuid } from "@/lib/rbac";
 import { signalRunWorkflow } from "@/lib/temporal";
@@ -25,12 +26,22 @@ function resolveRunId(raw: string | string[] | undefined): string | null {
  * transitions DB status to `human_takeover`, logs audit/agent events, and dispatches
  * handoff notification to organization maintainers and owners with progress summary.
  */
-export const POST = withRole("maintainer", async (req: NextRequest, { user, params }) => {
+export const POST = withResourceRole("maintainer", async (_req, { user, orgId, params }) => {
   const resolved = (await params) ?? {};
   const runId = resolveRunId(resolved.runId || resolved.run_id || resolved.id);
+  const repoId = Array.isArray(resolved.repoId) ? resolved.repoId[0] : resolved.repoId;
 
   if (!runId) {
     return NextResponse.json({ error: "Invalid run identifier" }, { status: 400 });
+  }
+  if (
+    (resolved.repoId !== undefined && !isValidUuid(repoId)) ||
+    (resolved.orgId !== undefined && resolved.orgId !== orgId)
+  ) {
+    return NextResponse.json(
+      { error: "Invalid organization or repository identifier" },
+      { status: 400 }
+    );
   }
 
   const [row] = await db
@@ -46,7 +57,9 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, para
     })
     .from(runs)
     .innerJoin(repos, eq(runs.repoId, repos.id))
-    .where(eq(runs.id, runId))
+    .where(
+      and(eq(runs.id, runId), eq(repos.orgId, orgId), repoId ? eq(repos.id, repoId) : undefined)
+    )
     .limit(1);
 
   if (!row) {
@@ -83,19 +96,23 @@ export const POST = withRole("maintainer", async (req: NextRequest, { user, para
   }
 
   // Host-side guaranteed sandbox removal (best effort)
-  try {
-    const agentBase = process.env.PORT_AGENT
-      ? `http://localhost:${process.env.PORT_AGENT}`
-      : "http://localhost:8000";
-    await fetch(`${agentBase}/api/internal/runs/${runId}/teardown`, {
-      method: "POST",
-      headers: {
-        "X-Internal-Secret":
-          process.env.INTERNAL_API_SECRET || "devorbyx_dev_internal_api_secret_32chars_long!!",
-      },
-    });
-  } catch {
-    // best-effort host-side teardown
+  const internalSecret = getInternalApiSecret();
+  if (internalSecret) {
+    try {
+      const agentBase = process.env.PORT_AGENT
+        ? `http://localhost:${process.env.PORT_AGENT}`
+        : "http://localhost:8000";
+      await fetch(`${agentBase}/api/internal/runs/${runId}/teardown`, {
+        method: "POST",
+        headers: {
+          "X-Internal-Secret": internalSecret,
+        },
+      });
+    } catch {
+      // best-effort host-side teardown
+    }
+  } else {
+    console.warn("Sandbox teardown skipped: INTERNAL_API_SECRET is not configured");
   }
 
   // Transition DB status to human_takeover

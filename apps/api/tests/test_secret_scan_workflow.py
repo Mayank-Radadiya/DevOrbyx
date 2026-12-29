@@ -18,6 +18,8 @@ from app.workflows.secret_scanning_workflow import (
     SecretScanWorkflowInput,
 )
 
+pytestmark = pytest.mark.usefixtures("internal_service_credential")
+
 AWS_KEY_DIFF = (
     "diff --git a/src/config.py b/src/config.py\n"
     "+++ b/src/config.py\n"

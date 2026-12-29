@@ -1,7 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, exists, isNull, sql } from "drizzle-orm";
+import { QueryBuilder } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import { db } from "@/db";
-import { ssoConnections } from "@/db";
+import { db, orgs, ssoConnections } from "@/db";
 import { encrypt, decrypt } from "@/lib/encryption";
 import { getAppBaseUrl, getJacksonService, getSsoCallbackUrl, getSsoProduct } from "./jackson";
 
@@ -172,18 +172,49 @@ export function decryptConnectionSecret(row: typeof ssoConnections.$inferSelect)
   }
 }
 
+const verifiedDomainsSchema = z.record(z.string(), z.string().uuid());
+
+function getApprovedSsoOrgId(domain: string): string | undefined {
+  try {
+    const approvals = verifiedDomainsSchema.safeParse(
+      JSON.parse(process.env.SSO_VERIFIED_DOMAINS ?? "{}")
+    );
+    const tenant = domain.toLowerCase();
+    if (approvals.success && Object.hasOwn(approvals.data, tenant)) {
+      return approvals.data[tenant];
+    }
+  } catch {
+    // A missing or malformed deployment approval cannot establish domain ownership.
+  }
+}
+
+/** Checks whether a deployment operator verified this domain for the organization. */
+export function isSsoDomainApprovedForOrg(domain: string, orgId: string): boolean {
+  return getApprovedSsoOrgId(domain) === orgId;
+}
+
 /** Resolves the active SSO connection for a user's email domain. */
 export async function findActiveConnectionByDomain(
   domain: string
 ): Promise<typeof ssoConnections.$inferSelect | null> {
+  const orgId = getApprovedSsoOrgId(domain);
+  if (!orgId) return null;
+
   const [row] = await db
     .select()
     .from(ssoConnections)
     .where(
       and(
+        eq(ssoConnections.orgId, orgId),
         eq(ssoConnections.tenant, domain.toLowerCase()),
         eq(ssoConnections.product, getSsoProduct()),
-        eq(ssoConnections.status, "active")
+        eq(ssoConnections.status, "active"),
+        exists(
+          new QueryBuilder()
+            .select({ one: sql`1` })
+            .from(orgs)
+            .where(and(eq(orgs.id, ssoConnections.orgId), isNull(orgs.deletedAt)))
+        )
       )
     )
     .limit(1);

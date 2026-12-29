@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Stops agents from changing main, or from rewriting or deleting v2.0.0.
+# The owner can push to main with: ALLOW_MAIN_PUSH=yes git push origin main
+set -euo pipefail
+
+zero='^0+$'
+
+while read -r _local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main)
+      if [ "${ALLOW_MAIN_PUSH:-}" != "yes" ]; then
+        echo "blocked: changing main needs the owner's permission" >&2
+        exit 1
+      fi
+      ;;
+    refs/heads/v2.0.0)
+      if [[ "$local_sha" =~ $zero ]]; then
+        echo "blocked: deleting v2.0.0" >&2
+        exit 1
+      fi
+      if ! [[ "$remote_sha" =~ $zero ]] && ! git merge-base --is-ancestor "$remote_sha" "$local_sha"; then
+        echo "blocked: non-fast-forward push to v2.0.0" >&2
+        exit 1
+      fi
+      ;;
+  esac
+done

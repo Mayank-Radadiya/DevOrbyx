@@ -12,9 +12,9 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: "Personal Access Tokens | DevOrbit",
+    title: "Personal Access Tokens | DevOrbyx",
     description:
-      "Generate, view, and revoke personal access tokens to authenticate with the DevOrbit API and CLI tools.",
+      "Generate, view, and revoke personal access tokens to authenticate with the DevOrbyx API and CLI tools.",
   };
 }
 
@@ -78,7 +78,7 @@ export default async function PersonalAccessTokensPage() {
               </h1>
               <p className="text-muted-foreground text-sm mt-1">
                 Tokens you have generated to authenticate your CLI tools, scripts, or external
-                integrations with DevOrbit.
+                integrations with DevOrbyx.
               </p>
             </div>
 
@@ -88,7 +88,7 @@ export default async function PersonalAccessTokensPage() {
                 className="gap-1 text-xs border-primary/30 bg-primary/5 text-primary py-1 px-2.5 font-normal"
               >
                 <Sparkles className="size-3 text-primary" />
-                <span>DevOrbit Core</span>
+                <span>DevOrbyx Core</span>
               </Badge>
             </div>
           </div>

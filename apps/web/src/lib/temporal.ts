@@ -358,6 +358,14 @@ export interface StartRunWorkflowOptions {
   workflowIdReusePolicy?: WorkflowIdReusePolicy;
 }
 
+/** RunWorkflow could not be dispatched because acquiring the Temporal client failed. */
+export class RunWorkflowNotDispatchedError extends Error {
+  constructor(cause: unknown) {
+    super("Failed to acquire Temporal client before starting RunWorkflow", { cause });
+    this.name = "RunWorkflowNotDispatchedError";
+  }
+}
+
 /**
  * Starts the Epic-7 RunWorkflow for a created run row.
  *
@@ -396,7 +404,9 @@ export async function startRunWorkflow({
   };
 
   try {
-    const client = await getTemporalClient();
+    const client = await getTemporalClient().catch((cause: unknown) => {
+      throw new RunWorkflowNotDispatchedError(cause);
+    });
     return await client.workflow.start("RunWorkflow", {
       taskQueue,
       workflowId: wid,
@@ -1054,6 +1064,7 @@ export async function startOrganizationDeletionWorkflow({
 
 export interface UserPurgeWorkflowInput {
   user_id: string;
+  preserve_organizations: true;
 }
 
 export interface StartUserPurgeOptions {
@@ -1102,8 +1113,7 @@ export async function startOrgPurgeWorkflow({
 }
 
 /**
- * Starts the UserPurgeWorkflow (Task 147): purges sole-owned orgs, drops
- * other memberships, deletes the user. 24h execution SLA.
+ * Starts the self-service account purge, which preserves organizations. 24h execution SLA.
  */
 export async function startUserPurgeWorkflow({
   userId,
@@ -1111,7 +1121,7 @@ export async function startUserPurgeWorkflow({
   workflowId,
 }: StartUserPurgeOptions): Promise<WorkflowHandle> {
   const wid = workflowId || `user-purge-${userId}-${Date.now()}`;
-  const inputPayload: UserPurgeWorkflowInput = { user_id: userId };
+  const inputPayload: UserPurgeWorkflowInput = { user_id: userId, preserve_organizations: true };
 
   try {
     const client = await getTemporalClient();

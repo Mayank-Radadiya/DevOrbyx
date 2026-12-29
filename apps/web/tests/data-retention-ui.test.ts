@@ -2,6 +2,10 @@ import { describe, expect, it, spyOn, afterEach } from "bun:test";
 import * as navigation from "next/navigation";
 import * as React from "react";
 import { renderToString } from "react-dom/server";
+import DataSettingsPage from "../src/app/dashboard/[slug]/settings/data/page";
+import * as auth from "../src/lib/auth";
+import * as footprintQueries from "../src/lib/footprint";
+import { db } from "../src/db";
 import {
   DataRetentionPanel,
   DATA_RETENTION_POLICY_TEXT,
@@ -53,6 +57,41 @@ describe("DataRetentionPanel RBAC (Task 149)", () => {
       } as unknown as ReturnType<typeof navigation.useRouter>)
     );
   }
+
+  it("renders data and retention inside the workspace content after authorization", async () => {
+    mockRouter();
+    activeSpies.push(
+      spyOn(auth.auth.api, "getSession").mockResolvedValue({
+        user: { id: "user-1" },
+      } as Awaited<ReturnType<typeof auth.auth.api.getSession>>),
+      spyOn(footprintQueries, "getOrgFootprint").mockResolvedValue(footprint)
+    );
+    const org = { id: "org-1", name: "Acme", slug: "acme-corp" };
+    const select = {
+      from: () => select,
+      where: () => select,
+      limit: async () => [org],
+    };
+    activeSpies.push(
+      spyOn(db, "select")
+        .mockReturnValueOnce(select as unknown as ReturnType<typeof db.select>)
+        .mockReturnValueOnce({
+          ...select,
+          from: () => ({ where: () => ({ limit: async () => [{ role: "maintainer" }] }) }),
+        } as unknown as ReturnType<typeof db.select>)
+    );
+
+    const html = renderToString(
+      await DataSettingsPage({ params: Promise.resolve({ slug: org.slug }) })
+    );
+    expect(html).not.toMatch(/<main[ >]/);
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+    expect(html).toContain(">Data &amp; Retention</h1>");
+    expect(html).toContain('<nav aria-label="Breadcrumb">');
+    expect(html).toContain('aria-labelledby="data-footprint"');
+    expect(text(html)).toContain("3 repos indexed");
+    expect(html).not.toContain("Delete all data");
+  });
 
   it("renders policy text and footprint for all settings viewers", () => {
     mockRouter();
@@ -110,6 +149,8 @@ describe("DataRetentionPanel RBAC (Task 149)", () => {
     );
     expect(html).toContain("Delete all data");
     expect(html).toContain("Danger zone");
+    expect(html).toContain('data-slot="alert-dialog-trigger"');
+    expect(html).toContain("focus-visible:ring-ring");
     // Danger-zone copy states irreversibility; the slug-gated dialog itself
     // mounts client-side via Radix Portal (not SSR-visible) — verified manually.
     expect(text(html)).toContain("This cannot be undone.");
@@ -127,5 +168,6 @@ describe("DataRetentionPanel RBAC (Task 149)", () => {
     );
     expect(text(html)).toContain("0 repos indexed");
     expect(text(html)).toContain("0 MB used");
+    expect(html).toContain("Usage will appear here after repositories are indexed.");
   });
 });

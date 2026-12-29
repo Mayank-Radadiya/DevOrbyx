@@ -15,7 +15,7 @@ import os
 import sys
 from typing import Any, Literal
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger("devorbyx.workers.temporal.config")
@@ -35,6 +35,7 @@ class TemporalWorkerSettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=(".env", ".env.local"),
         env_file_encoding="utf-8",
+        hide_input_in_errors=True,
         extra="ignore",
     )
 
@@ -57,14 +58,14 @@ class TemporalWorkerSettings(BaseSettings):
     TEMPORAL_CLOUD_API_KEY: str | None = None
 
     # Cryptographic Secrets
-    AUTH_SECRET: str = "devorbyx_dev_auth_secret_32chars_long_key!!"
-    JWT_SECRET: str = "devorbyx_dev_jwt_secret_32chars_long_key!!"
-    ENCRYPTION_KEY: str = "devorbyx_dev_aes_key_32chars_secure!!"
-    INTERNAL_API_SECRET: str = "devorbyx_dev_internal_api_secret_32chars_long!!"
+    AUTH_SECRET: str = ""
+    JWT_SECRET: str = ""
+    ENCRYPTION_KEY: str = ""
+    INTERNAL_API_SECRET: str = ""
 
     # Secrets Management
     VAULT_ADDR: str = "http://127.0.0.1:8200"
-    VAULT_TOKEN: str = "devorbyx-vault-root-token"
+    VAULT_TOKEN: str = ""
     VAULT_PATH: str = "devorbyx/dev"
     DOPPLER_TOKEN: str | None = None
 
@@ -80,8 +81,9 @@ class TemporalWorkerSettings(BaseSettings):
     LITELLM_MASTER_KEY: str | None = None
 
     # Sandbox & Runner Settings
-    SANDBOX_PROVIDER: str = "docker"
-    SANDBOX_IMAGE: str = "python:3.12"
+    SANDBOX_PROVIDER: str | None = None
+    E2B_API_KEY: str | None = Field(default=None, repr=False)
+    SANDBOX_IMAGE: str = "base"  # E2B template name or ID
     SANDBOX_TIMEOUT_SECONDS: int = 1800
 
     # Development Bypasses & Test Hooks (Must NEVER be active in production)
@@ -160,6 +162,15 @@ class TemporalWorkerSettings(BaseSettings):
             raise ValueError(
                 "TEMPORAL_ADDRESS cannot point to localhost/127.0.0.1 in production"
             )
+
+        for name in (
+            "AUTH_SECRET",
+            "JWT_SECRET",
+            "ENCRYPTION_KEY",
+            "INTERNAL_API_SECRET",
+        ):
+            if not getattr(self, name).strip():
+                raise ValueError(f"{name} is not configured")
 
         # 4. Cryptographic Secret Placeholders
         dev_placeholders = [

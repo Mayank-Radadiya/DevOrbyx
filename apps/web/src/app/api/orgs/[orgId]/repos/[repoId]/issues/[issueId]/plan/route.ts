@@ -6,7 +6,7 @@ import { startRunWorkflow, TERMINAL_RUN_STATUS_LIST, WorkflowIdReusePolicy } fro
 import { isValidUuid } from "@/lib/rbac";
 import { createRunSchema } from "@/lib/validations/run";
 import { logAuditAction } from "@/lib/audit-logger";
-import { checkMultiRateLimit, createRateLimitResponse } from "@/lib/rate-limit";
+import { limitDispatch } from "@/lib/dispatch-rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -18,20 +18,9 @@ export const dynamic = "force-dynamic";
  * Includes pre-flight database check and Temporal workflow idempotency guards (Task 155).
  */
 export const POST = withRole("contributor", async (req: NextRequest, { user, orgId, params }) => {
-  // Rate limiting (Task 150): Restrict plan generation calls to protect LLM budget
-  if (req.headers.get("x-ratelimit-checked") !== "true") {
-    const rlResult = await checkMultiRateLimit([
-      { key: `user:${user.id}`, tier: "plan_generation", type: "user" },
-      { key: `org:${orgId}`, tier: "plan_generation", type: "org" },
-    ]);
+  const limited = await limitDispatch(user.id, orgId, "plan_generation");
+  if (limited) return limited;
 
-    if (!rlResult.allowed) {
-      return createRateLimitResponse(
-        rlResult,
-        "Rate limit exceeded for plan generation. Please slow down to preserve LLM capacity."
-      );
-    }
-  }
   const resolved = (await params) ?? {};
   const rawRepo = Array.isArray(resolved.repoId) ? resolved.repoId[0] : resolved.repoId;
   const rawIssue = Array.isArray(resolved.issueId) ? resolved.issueId[0] : resolved.issueId;
@@ -57,8 +46,15 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
         issueBody: issues.body,
       })
       .from(repos)
-      .innerJoin(issues, eq(issues.id, rawIssue))
-      .where(and(eq(repos.id, rawRepo), eq(repos.orgId, orgId), eq(repos.isActive, true)))
+      .innerJoin(issues, eq(issues.repoId, repos.id))
+      .where(
+        and(
+          eq(issues.id, rawIssue),
+          eq(repos.id, rawRepo),
+          eq(repos.orgId, orgId),
+          eq(repos.isActive, true)
+        )
+      )
       .limit(1);
 
     if (!row) {
@@ -74,7 +70,11 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
       .select({ id: runs.id, status: runs.status })
       .from(runs)
       .where(
-        and(eq(runs.issueId, rawIssue), notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST]))
+        and(
+          eq(runs.issueId, rawIssue),
+          eq(runs.repoId, row.repoId),
+          notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST])
+        )
       )
       .orderBy(desc(runs.createdAt))
       .limit(1);
@@ -136,7 +136,11 @@ export const POST = withRole("contributor", async (req: NextRequest, { user, org
           .select({ id: runs.id, status: runs.status })
           .from(runs)
           .where(
-            and(eq(runs.issueId, rawIssue), notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST]))
+            and(
+              eq(runs.issueId, rawIssue),
+              eq(runs.repoId, row.repoId),
+              notInArray(runs.status, [...TERMINAL_RUN_STATUS_LIST])
+            )
           )
           .orderBy(desc(runs.createdAt))
           .limit(1);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { ProvenancePopoverContent } from "./provenance-popover";
 
@@ -61,13 +61,13 @@ function CodeLine({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <div className="flex hover:bg-accent/50">
+      <div className="flex hover:bg-surface">
         <PopoverTrigger
           aria-label={`Show provenance for line ${lineNumber}`}
           data-testid={`code-line-${lineNumber}`}
           className={cn(
             "w-14 shrink-0 cursor-pointer px-3 text-right text-muted-foreground tabular-nums outline-none select-none",
-            "hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-primary",
+            "hover:text-foreground hover:underline focus-visible:inset-ring-2 focus-visible:inset-ring-ring",
             open && "text-primary"
           )}
         >
@@ -75,7 +75,12 @@ function CodeLine({
         </PopoverTrigger>
         <code className="flex-1 pr-4 whitespace-pre">{text || " "}</code>
       </div>
-      <PopoverContent side="right" align="start" className="w-96 max-w-[90vw]">
+      <PopoverContent
+        side="right"
+        align="start"
+        className="max-h-[var(--available-height)] w-96 max-w-[min(90vw,var(--available-width))] overflow-y-auto rounded-[var(--radius-dialog)] motion-reduce:transition-none"
+      >
+        <PopoverTitle className="sr-only">Provenance for line {lineNumber}</PopoverTitle>
         {open ? <ProvenancePopoverContent repoId={repoId} file={file} line={lineNumber} /> : null}
       </PopoverContent>
     </Popover>

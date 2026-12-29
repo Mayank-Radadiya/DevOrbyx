@@ -236,6 +236,18 @@ describe("Audit Log Streaming API Routes (/api/orgs/[orgId]/audit-destinations)"
   });
 
   describe("The Encryption Guarantee Test (POST & Database Interception)", () => {
+    let originalEncryptionKey: string | undefined;
+
+    beforeEach(() => {
+      originalEncryptionKey = process.env.ENCRYPTION_KEY;
+      process.env.ENCRYPTION_KEY = "audit-destination-test-encryption-key";
+    });
+
+    afterEach(() => {
+      if (originalEncryptionKey === undefined) delete process.env.ENCRYPTION_KEY;
+      else process.env.ENCRYPTION_KEY = originalEncryptionKey;
+    });
+
     it("intercepts and encrypts auth_token at rest with AES-256-GCM before DB persistence", async () => {
       let capturedInsertValues: Record<string, unknown> | null = null;
       const rawSecretToken = "super_secret_splunk_token";

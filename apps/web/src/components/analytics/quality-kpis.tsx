@@ -21,14 +21,12 @@ interface KpiCardProps {
 
 function KpiCard({ title, value, footnote, icon, iconClasses, testId }: KpiCardProps) {
   return (
-    <Card className="border-border/80 bg-card shadow-xs" data-testid={testId}>
+    <Card className="min-h-32 min-w-0 bg-surface" data-testid={testId}>
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-1.5">
-            <p className="text-[11px] font-medium tracking-wider text-muted-foreground uppercase">
-              {title}
-            </p>
-            <p className="text-2xl font-bold text-foreground">{value}</p>
+            <p className="text-xs font-medium tracking-wider text-muted-foreground">{title}</p>
+            <p className="text-2xl font-semibold text-foreground">{value}</p>
           </div>
           <div
             className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${iconClasses}`}
@@ -42,17 +40,18 @@ function KpiCard({ title, value, footnote, icon, iconClasses, testId }: KpiCardP
   );
 }
 
+/** Renders the KPI values and reserves space during refresh. */
 export function QualityKpis({ summary, isLoading = false }: QualityKpisProps) {
   if (isLoading || !summary) {
     return (
       <div
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5"
         data-testid="quality-kpis-loading"
       >
         {[0, 1, 2, 3].map((i) => (
-          <Card key={i} className="border-border/80 bg-card shadow-xs">
+          <Card key={i} className="min-h-32 min-w-0 bg-surface">
             <CardContent className="p-5">
-              <div className="h-16 w-full animate-pulse rounded-lg bg-muted/40" />
+              <div className="h-16 w-full motion-safe:animate-pulse rounded-lg bg-border" />
             </CardContent>
           </Card>
         ))}
@@ -64,7 +63,7 @@ export function QualityKpis({ summary, isLoading = false }: QualityKpisProps) {
 
   return (
     <div
-      className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5"
       data-testid="quality-kpis"
     >
       <KpiCard
@@ -73,7 +72,7 @@ export function QualityKpis({ summary, isLoading = false }: QualityKpisProps) {
         value={String(summary.totalPRs)}
         footnote={hasData ? "In the selected date range" : "No merged PRs in this date range"}
         icon={<GitPullRequest className="size-4" />}
-        iconClasses="bg-blue-500/10 text-blue-500"
+        iconClasses="bg-background text-primary"
       />
       <KpiCard
         testId="kpi-avg-pr-size"
@@ -81,7 +80,7 @@ export function QualityKpis({ summary, isLoading = false }: QualityKpisProps) {
         value={`${summary.avgPrSizeLines.toLocaleString()} lines`}
         footnote="Excludes outliers over 2,000 lines"
         icon={<FileDiff className="size-4" />}
-        iconClasses="bg-emerald-500/10 text-emerald-500"
+        iconClasses="bg-background text-success"
       />
       <KpiCard
         testId="kpi-median-pr-size"
@@ -89,7 +88,7 @@ export function QualityKpis({ summary, isLoading = false }: QualityKpisProps) {
         value={`${summary.medianPrSizeLines.toLocaleString()} lines`}
         footnote="Midpoint across all merged PRs"
         icon={<FileDiff className="size-4" />}
-        iconClasses="bg-violet-500/10 text-violet-500"
+        iconClasses="bg-background text-primary"
       />
       <KpiCard
         testId="kpi-avg-review-time"
@@ -101,7 +100,7 @@ export function QualityKpis({ summary, isLoading = false }: QualityKpisProps) {
         }
         footnote="Self-merged PRs without reviews are excluded"
         icon={<Timer className="size-4" />}
-        iconClasses="bg-amber-500/10 text-amber-500"
+        iconClasses="bg-background text-warning"
       />
       <KpiCard
         testId="kpi-churn-rate"
@@ -109,7 +108,7 @@ export function QualityKpis({ summary, isLoading = false }: QualityKpisProps) {
         value={`${summary.churnRatePercent.toFixed(1)}%`}
         footnote="Share of merged PRs that were reverts"
         icon={<Undo2 className="size-4" />}
-        iconClasses="bg-red-500/10 text-red-500"
+        iconClasses="bg-background text-danger"
       />
     </div>
   );

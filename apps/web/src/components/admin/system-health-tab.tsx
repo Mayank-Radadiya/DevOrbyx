@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { AlertTriangle, Cpu, Power } from "lucide-react";
+import { Power } from "lucide-react";
 import type { TemporalTelemetryData } from "@/lib/admin/telemetry";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { toggleMaintenanceModeAction } from "@/app/admin/overview/actions";
@@ -13,6 +14,7 @@ interface SystemHealthTabProps {
   initialTemporalTelemetry: TemporalTelemetryData;
 }
 
+/** Shows maintenance controls and Temporal worker health. */
 export function SystemHealthTab({
   initialMaintenanceMode,
   initialTemporalTelemetry,
@@ -55,34 +57,17 @@ export function SystemHealthTab({
   return (
     <div className="space-y-6">
       {/* Maintenance Mode Control Card */}
-      <Card
-        className={`border-2 transition-all shadow-sm ${
-          maintenanceMode
-            ? "border-amber-500/80 bg-amber-500/5 dark:bg-amber-950/10"
-            : "border-border/80 bg-card"
-        }`}
-      >
+      <Card>
         <CardHeader className="pb-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
-              <div
-                className={`flex size-10 items-center justify-center rounded-xl ${
-                  maintenanceMode
-                    ? "bg-amber-500/20 text-amber-500 ring-2 ring-amber-500/30"
-                    : "bg-emerald-500/10 text-emerald-500 ring-1 ring-emerald-500/20"
-                }`}
-              >
-                <Power className="size-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <CardTitle className="text-base font-bold text-foreground">
+              <Power aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <CardTitle role="heading" aria-level={2} className="text-base">
                     Global Maintenance Mode
                   </CardTitle>
-                  <Badge
-                    variant={maintenanceMode ? "default" : "secondary"}
-                    className={maintenanceMode ? "bg-amber-500 text-black font-semibold" : ""}
-                  >
+                  <Badge variant={maintenanceMode ? "warning" : "success"}>
                     {maintenanceMode ? "ACTIVE (SYSTEM RESTRICTED)" : "INACTIVE (OPERATIONAL)"}
                   </Badge>
                 </div>
@@ -95,9 +80,11 @@ export function SystemHealthTab({
             </div>
 
             {/* Quick Toggle Button */}
-            <div className="flex items-center gap-3 self-start sm:self-auto bg-muted/40 p-2 rounded-lg border border-border/60">
+            <div className="flex shrink-0 items-center gap-3 self-start rounded-lg border border-border bg-background p-2 sm:self-auto">
               <span className="text-xs font-semibold text-foreground">Quick Toggle:</span>
               <Switch
+                aria-label="Global Maintenance Mode"
+                className="motion-reduce:[&_[data-slot=switch-thumb]]:transition-none"
                 checked={maintenanceMode}
                 disabled={isPending}
                 onCheckedChange={handleToggleMaintenance}
@@ -109,19 +96,18 @@ export function SystemHealthTab({
 
         {toggleError && (
           <CardContent className="pt-0">
-            <p className="text-xs text-red-500 font-medium">{toggleError}</p>
+            <Alert variant="destructive">{toggleError}</Alert>
           </CardContent>
         )}
       </Card>
 
       {/* Temporal Orchestration & Worker Queues */}
-      <Card className="border-border/80 bg-card shadow-xs">
+      <Card>
         <CardHeader className="pb-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <CardTitle className="text-base font-semibold text-foreground flex items-center gap-2">
-                <Cpu className="size-4 text-primary" />
-                <span>Temporal Workflow Queues & Background Workers</span>
+              <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+                Temporal Workflow Queues & Background Workers
               </CardTitle>
               <CardDescription className="text-xs">
                 Real-time queue depth and running workflow metrics across ingestion and AI
@@ -130,32 +116,15 @@ export function SystemHealthTab({
             </div>
 
             <div className="flex items-center gap-2">
-              <Badge
-                variant={temporal.isConnected ? "outline" : "destructive"}
-                className={`gap-1 text-xs font-mono ${
-                  temporal.isConnected
-                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-500"
-                    : ""
-                }`}
-              >
-                <span
-                  className={`size-2 rounded-full ${temporal.isConnected ? "bg-emerald-500 animate-pulse" : "bg-red-500"}`}
-                />
-                <span>
-                  {temporal.isConnected ? "Temporal Cluster Connected" : "Temporal Offline"}
-                </span>
+              <Badge variant={temporal.isConnected ? "success" : "error"}>
+                {temporal.isConnected ? "Temporal Cluster Connected" : "Temporal Offline"}
               </Badge>
             </div>
           </div>
         </CardHeader>
 
         <CardContent className="space-y-4">
-          {temporal.errorMessage && (
-            <div className="flex items-center gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-amber-400 text-xs">
-              <AlertTriangle className="size-4 shrink-0" />
-              <span>{temporal.errorMessage}</span>
-            </div>
-          )}
+          {temporal.errorMessage && <Alert variant="warning">{temporal.errorMessage}</Alert>}
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             {queues.map((q) => {
@@ -164,28 +133,21 @@ export function SystemHealthTab({
               return (
                 <div
                   key={q.label}
-                  className={`rounded-xl border p-4 transition-all ${
-                    isBacklogged
-                      ? "border-red-500/60 bg-red-500/5 ring-1 ring-red-500/20"
-                      : "border-border/70 bg-card hover:border-primary/40"
-                  }`}
+                  className="min-w-0 rounded-xl border border-border bg-background p-4"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-muted-foreground">{q.label}</span>
-                    <Badge
-                      variant={isBacklogged ? "destructive" : count > 0 ? "default" : "secondary"}
-                      className="text-[10px] uppercase font-mono px-1.5 py-0"
-                    >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-muted-foreground">{q.label}</span>
+                    <Badge variant={isBacklogged ? "error" : count > 0 ? "success" : "secondary"}>
                       {q.data.status}
                     </Badge>
                   </div>
 
-                  <div className="mt-3 flex items-baseline justify-between">
-                    <span className="text-2xl font-bold font-mono text-foreground">{count}</span>
-                    <span className="text-[11px] text-muted-foreground">In-Flight Tasks</span>
+                  <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-2xl font-semibold tabular-nums">{count}</span>
+                    <span className="text-xs text-muted-foreground">In-Flight Tasks</span>
                   </div>
 
-                  <div className="mt-2 text-[10px] text-muted-foreground font-mono truncate border-t border-border/40 pt-2">
+                  <div className="mt-2 border-t border-border pt-2 font-mono text-xs text-muted-foreground wrap-anywhere">
                     Type: {q.type}
                   </div>
                 </div>
@@ -194,10 +156,13 @@ export function SystemHealthTab({
           </div>
 
           {/* Infrastructure Health Footer */}
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pt-2 border-t border-border/50 text-xs text-muted-foreground font-mono">
-            <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs text-muted-foreground tabular-nums">
+            <div className="flex flex-wrap items-center gap-2">
               <span>
-                Host: <strong className="text-foreground">{temporal.clusterAddress}</strong>
+                Host:{" "}
+                <strong className="font-mono text-foreground wrap-anywhere">
+                  {temporal.clusterAddress}
+                </strong>
               </span>
               <span>
                 Latency: <strong className="text-foreground">{temporal.latencyMs}ms</strong>

@@ -1,13 +1,36 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { and, eq, isNull, sql } from "drizzle-orm";
-import { db, readDb, users, orgMemberships, repos, slackInstallations, intakeRecords } from "@/db";
+import { z } from "zod";
+import { and, eq } from "drizzle-orm";
+import { db, readDb, repos, slackInstallations, intakeRecords } from "@/db";
 import { verifySlackRequest } from "@/lib/slack/verify";
-import { fetchSlackUserEmail } from "@/lib/slack/user-mapping";
-import { decrypt } from "@/lib/encryption";
-import { hasRequiredRole, isValidUuid } from "@/lib/rbac";
+import { resolveSlackUserToMember } from "@/lib/slack/user-mapping";
+import { hasRequiredRole } from "@/lib/rbac";
 import { extractIntakeContext } from "@/lib/intake/extractor";
 
 export const dynamic = "force-dynamic";
+
+const slackEventEnvelope = z
+  .object({
+    type: z.string(),
+    challenge: z.string().optional(),
+    team_id: z.string().optional(),
+    event_id: z.string().optional(),
+    event: z
+      .object({
+        type: z.string(),
+        subtype: z.string().optional(),
+        bot_id: z.string().optional(),
+        user: z.string().optional(),
+        channel: z.string().optional(),
+        channel_type: z.string().optional(),
+        text: z.string().optional(),
+        ts: z.string().optional(),
+        event_ts: z.string().optional(),
+      })
+      .passthrough()
+      .optional(),
+  })
+  .passthrough();
 
 /**
  * Strips leading/trailing bot mention tags like `<@U123456789>` from message text.
@@ -55,15 +78,24 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Unauthorized: Invalid Slack signature" }, { status: 401 });
   }
 
-  let body: Record<string, any>;
+  let json: unknown;
   try {
-    body = JSON.parse(rawBody);
+    json = JSON.parse(rawBody);
   } catch {
     return NextResponse.json({ error: "Malformed JSON payload" }, { status: 400 });
   }
 
+  const parsed = slackEventEnvelope.safeParse(json);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid Slack event payload" }, { status: 400 });
+  }
+  const body = parsed.data;
+
   // 1. Handle URL Verification Challenge Handshake
   if (body.type === "url_verification") {
+    if (!body.challenge) {
+      return NextResponse.json({ error: "Missing Slack challenge" }, { status: 400 });
+    }
     return NextResponse.json({ challenge: body.challenge });
   }
 
@@ -88,7 +120,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   // 2. Tenant Resolution: Map Slack team_id to DevOrbit organization
-  const [installation] = await readDb
+  const installations = await readDb
     .select({
       orgId: slackInstallations.orgId,
       botUserId: slackInstallations.botUserId,
@@ -97,7 +129,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     })
     .from(slackInstallations)
     .where(eq(slackInstallations.teamId, teamId))
-    .limit(1);
+    .limit(2);
+  const installation = installations.length === 1 ? installations[0] : undefined;
 
   if (!installation) {
     return NextResponse.json(
@@ -131,58 +164,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ ok: true, ignored: true, reason: "missing_user" }, { status: 200 });
   }
 
-  let userEmail: string | null =
-    event.user_email || event.user_profile?.email || body.user_email || null;
-
-  if (!userEmail && installation.botTokenEncrypted) {
-    try {
-      const decryptedToken = decrypt(installation.botTokenEncrypted);
-      if (decryptedToken) {
-        userEmail = await fetchSlackUserEmail(decryptedToken, slackUserId);
-      }
-    } catch {
-      // Decryption or Slack API lookup failed
-    }
-  }
-
-  // Look up user by email or by UUID if passed directly
-  let targetUser: { id: string; email: string | null } | undefined;
-
-  if (userEmail) {
-    const [found] = await readDb
-      .select({ id: users.id, email: users.email })
-      .from(users)
-      .where(and(eq(sql`lower(${users.email})`, userEmail.toLowerCase()), isNull(users.deletedAt)))
-      .limit(1);
-    targetUser = found;
-  } else if (isValidUuid(slackUserId)) {
-    const [found] = await readDb
-      .select({ id: users.id, email: users.email })
-      .from(users)
-      .where(and(eq(users.id, slackUserId), isNull(users.deletedAt)))
-      .limit(1);
-    targetUser = found;
-  }
-
-  if (!targetUser) {
-    return NextResponse.json(
-      { ok: true, ignored: true, reason: "unmapped_sender" },
-      { status: 200 }
-    );
-  }
-
-  // 5. Verify Contributor Permissions in the organization
-  const [membership] = await readDb
-    .select({
-      role: orgMemberships.role,
-    })
-    .from(orgMemberships)
-    .where(
-      and(eq(orgMemberships.orgId, installation.orgId), eq(orgMemberships.userId, targetUser.id))
-    )
-    .limit(1);
-
-  if (!membership || !hasRequiredRole(membership.role, "contributor")) {
+  const member = await resolveSlackUserToMember({
+    orgId: installation.orgId,
+    botTokenEncrypted: installation.botTokenEncrypted,
+    slackUserId,
+  });
+  if (!member || !hasRequiredRole(member.role, "contributor")) {
     return NextResponse.json(
       { ok: true, ignored: true, reason: "insufficient_permissions" },
       { status: 200 }
@@ -205,7 +192,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   const { context, suggestedRepoId } = await extractIntakeContext({
     rawText: rawText || "(Empty Slack message)",
     orgId: installation.orgId,
-    userId: targetUser.id,
+    userId: member.userId,
     availableRepos,
   });
 
@@ -216,7 +203,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     .insert(intakeRecords)
     .values({
       orgId: installation.orgId,
-      userId: targetUser.id,
+      userId: member.userId,
       source: "slack",
       sourceMessageId: sourceMessageId ? String(sourceMessageId) : null,
       rawPayload: body,

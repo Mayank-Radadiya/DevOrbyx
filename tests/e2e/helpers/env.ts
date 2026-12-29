@@ -1,6 +1,7 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { DEFAULT_LEGAL_VERSION } from "../../../apps/web/src/lib/legal";
 
 // Playwright always runs from the config directory (repo root); import.meta is
 // unavailable because test files are transpiled to CJS.
@@ -13,6 +14,7 @@ const TEST_ENV_KEYS = [
   "BETTER_AUTH_SECRET",
   "BETTER_AUTH_URL",
   "NEXT_PUBLIC_APP_URL",
+  "NEXT_PUBLIC_CURRENT_LEGAL_VERSION",
   "SSE_TOKEN_SECRET",
 ] as const;
 
@@ -38,6 +40,7 @@ export function getTestEnv(): Record<string, string> {
   for (const key of TEST_ENV_KEYS) {
     if (process.env[key]) file[key] = process.env[key];
   }
+  file.NEXT_PUBLIC_CURRENT_LEGAL_VERSION ||= DEFAULT_LEGAL_VERSION;
   return file;
 }
 

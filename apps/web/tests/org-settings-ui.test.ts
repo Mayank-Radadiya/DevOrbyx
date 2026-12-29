@@ -1,18 +1,16 @@
 import { describe, expect, it, spyOn, afterEach } from "bun:test";
 import * as navigation from "next/navigation";
 import * as React from "react";
-import { renderToString } from "react-dom/server";
-import {
-  inviteMemberSchema,
-  updateMemberRoleSchema,
-  type MemberWithUser,
-} from "../src/lib/validations/org";
+import { renderToReadableStream, renderToString } from "react-dom/server";
+import { updateMemberRoleSchema, type MemberWithUser } from "../src/lib/validations/org";
 import { auth } from "../src/lib/auth";
 import { db } from "../src/db";
 import OrgSettingsPage, { generateMetadata } from "../src/app/dashboard/[slug]/settings/page";
 import { MembersTable } from "../src/components/orgs/members-table";
 import { InviteMemberDialog } from "../src/components/orgs/invite-member-dialog";
 import { GitHubIntegrationCard } from "../src/components/orgs/github-integration-card";
+
+import { mountInviteUi, spyOnInviteFetch, submitInvite } from "./helpers/invite-ui";
 
 type MockAuthApi = {
   getSession: (ctx?: unknown) => Promise<unknown>;
@@ -86,38 +84,60 @@ describe("Task 40: Org Settings & Members Management UI", () => {
     activeSpies = [];
   });
 
-  describe("Validation Schemas (inviteMemberSchema & updateMemberRoleSchema)", () => {
-    it("accepts valid invite member inputs", () => {
-      const result = inviteMemberSchema.safeParse({
-        github_username: "octocat",
-        role: "maintainer",
-      });
-      expect(result.success).toBe(true);
-      if (result.success) {
-        expect(result.data.github_username).toBe("octocat");
-        expect(result.data.role).toBe("maintainer");
+  it("invites from the members table by email without adding an active member", async () => {
+    activeSpies.push(
+      spyOn(navigation, "useRouter").mockReturnValue({
+        push: () => {},
+        refresh: () => {},
+      } as unknown as ReturnType<typeof navigation.useRouter>)
+    );
+    const request = spyOnInviteFetch(async (url) => {
+      if (url !== `/api/orgs/${testOrgId}/invites`) {
+        return Response.json({ error: "Direct member creation is retired" }, { status: 410 });
       }
+      return Response.json(
+        {
+          id: "invite-1",
+          email: "guest@example.com",
+          role: "viewer",
+          expiresAt: "2099-01-01T00:00:00Z",
+        },
+        { status: 201 }
+      );
     });
+    activeSpies.push(request);
 
-    it("rejects empty github_username in inviteMemberSchema", () => {
-      const result = inviteMemberSchema.safeParse({
-        github_username: "   ",
-        role: "contributor",
-      });
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.error.flatten().fieldErrors.github_username).toBeDefined();
-      }
-    });
+    const { host, cleanup } = await mountInviteUi(
+      React.createElement(MembersTable, {
+        orgId: testOrgId,
+        orgSlug: "acme-corp",
+        currentUserId: testUserId,
+        currentUserRole: "owner",
+        initialMembers: mockMembersList,
+      })
+    );
+    try {
+      await submitInvite("Guest@Example.com");
 
-    it("rejects invalid role in inviteMemberSchema", () => {
-      const result = inviteMemberSchema.safeParse({
-        github_username: "octocat",
-        role: "admin",
-      });
-      expect(result.success).toBe(false);
-    });
+      expect(request.mock.calls).toEqual([
+        [
+          `/api/orgs/${testOrgId}/invites`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email: "guest@example.com", role: "viewer" }),
+          },
+        ],
+      ]);
+      const roster = host.querySelector("tbody");
+      expect(roster?.querySelectorAll("tr")).toHaveLength(mockMembersList.length);
+      expect(roster?.textContent).not.toContain("guest@example.com");
+    } finally {
+      await cleanup();
+    }
+  });
 
+  describe("updateMemberRoleSchema", () => {
     it("accepts all 4 valid roles in updateMemberRoleSchema", () => {
       expect(updateMemberRoleSchema.safeParse({ role: "owner" }).success).toBe(true);
       expect(updateMemberRoleSchema.safeParse({ role: "maintainer" }).success).toBe(true);
@@ -135,7 +155,72 @@ describe("Task 40: Org Settings & Members Management UI", () => {
       const metadata = await generateMetadata({
         params: Promise.resolve({ slug: "acme-corp" }),
       });
-      expect(metadata.title).toBe("Settings & Members | acme-corp | DevOrbit");
+      expect(metadata.title).toBe("Settings & Members | acme-corp | DevOrbyx");
+    });
+
+    it("streams settings details under one heading and keeps all settings destinations", async () => {
+      activeSpies.push(
+        spyOn(authApi, "getSession").mockResolvedValue({
+          user: { id: testUserId, email: "user@example.com" },
+          session: { id: "sess_1", userId: testUserId },
+        }),
+        spyOn(navigation, "useRouter").mockReturnValue({
+          push: () => {},
+          refresh: () => {},
+        } as unknown as ReturnType<typeof navigation.useRouter>)
+      );
+      let calls = 0;
+      activeSpies.push(
+        spyOn(dbMock, "select").mockImplementation(() => {
+          calls++;
+          const rows =
+            calls === 1
+              ? [
+                  {
+                    id: testOrgId,
+                    slug: "acme-corp",
+                    name: "Acme Corp",
+                    githubInstallationId: null,
+                  },
+                ]
+              : calls === 2
+                ? [{ role: "maintainer" }]
+                : [];
+          const chain = {
+            from: () => chain,
+            innerJoin: () => chain,
+            where: () => chain,
+            limit: async () => rows,
+            then: (resolve: (value: unknown[]) => void) => Promise.resolve(rows).then(resolve),
+          };
+          return chain;
+        })
+      );
+      const page = await OrgSettingsPage({ params: Promise.resolve({ slug: "acme-corp" }) });
+      expect(renderToString(page)).toContain("Loading members and integrations");
+      const stream = await renderToReadableStream(page);
+      await stream.allReady;
+      const html = await new Response(stream).text();
+      expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+      expect(html).not.toMatch(/<main[ >]/);
+      expect(html).toContain("No active members");
+      expect(html).toContain("Invite Member");
+      expect(html).toContain("GitHub Integration");
+      expect(html).toContain("Slack Integration");
+      for (const path of [
+        "github",
+        "guardrails",
+        "audit-logs",
+        "audit",
+        "security",
+        "security/rules",
+        "webhooks",
+        "scim",
+        "audit-streaming",
+        "data",
+      ]) {
+        expect(html).toContain(`href="/dashboard/acme-corp/settings/${path}"`);
+      }
     });
 
     it("redirects unauthenticated callers to /sign-in with callbackUrl", async () => {
@@ -241,6 +326,31 @@ describe("Task 40: Org Settings & Members Management UI", () => {
       expect(html).toContain("owner@example.com");
       expect(html).toContain("maintainer@example.com");
       expect(html).toContain("dev@example.com");
+      expect(html).toContain('aria-label="Search members by username or email"');
+      expect(html).toContain('aria-label="Member roster"');
+      expect(html).toMatch(/tabindex="0"/i);
+      expect(html).toContain("overflow-x-auto");
+      expect(html).toContain("tabular-nums");
+    });
+
+    it("offers an empty roster message while keeping the invite action available", () => {
+      activeSpies.push(
+        spyOn(navigation, "useRouter").mockReturnValue({
+          push: () => {},
+          refresh: () => {},
+        } as unknown as ReturnType<typeof navigation.useRouter>)
+      );
+      const html = renderToString(
+        React.createElement(MembersTable, {
+          orgId: testOrgId,
+          orgSlug: "acme-corp",
+          currentUserId: testUserId,
+          currentUserRole: "owner",
+          initialMembers: [],
+        })
+      );
+      expect(html).toContain("No active members");
+      expect(html).toContain('data-testid="invite-member-button"');
     });
 
     it("The Last Owner UI Test: disables role select and remove button for sole owner", () => {
@@ -359,7 +469,7 @@ describe("Task 40: Org Settings & Members Management UI", () => {
   describe("Task 45: GitHubIntegrationCard & Org-Scoped Install Linking", () => {
     const mockOrgUuid = "b1111111-1111-1111-1111-111111111111";
 
-    it("The State Render Test: renders Connect GitHub button with exact state=<orgId> for owners", () => {
+    it("links owners to the organization-scoped state endpoint", () => {
       const html = renderToString(
         React.createElement(GitHubIntegrationCard, {
           orgId: mockOrgUuid,
@@ -373,11 +483,11 @@ describe("Task 40: Org Settings & Members Management UI", () => {
       expect(html).toContain("Connect GitHub");
       expect(html).toContain("Not Connected");
       expect(html).toContain(
-        "https://github.com/apps/devorbit-local/installations/new?state=b1111111-1111-1111-1111-111111111111"
+        "/api/github/install-state?orgId=b1111111-1111-1111-1111-111111111111"
       );
     });
 
-    it("renders Connect GitHub button with state=<orgId> for maintainers", () => {
+    it("asks maintainers to contact an owner for GitHub installation", () => {
       const html = renderToString(
         React.createElement(GitHubIntegrationCard, {
           orgId: mockOrgUuid,
@@ -388,10 +498,8 @@ describe("Task 40: Org Settings & Members Management UI", () => {
         })
       );
 
-      expect(html).toContain("Connect GitHub");
-      expect(html).toContain(
-        "https://github.com/apps/devorbit-staging/installations/new?state=b1111111-1111-1111-1111-111111111111"
-      );
+      expect(html).toContain("Contact an org owner");
+      expect(html).not.toContain("/api/github/install-state");
     });
 
     it("restricts viewers and contributors: renders read-only message and hides install link", () => {
@@ -407,7 +515,7 @@ describe("Task 40: Org Settings & Members Management UI", () => {
 
       expect(viewerHtml).toContain("GitHub is not connected. Contact an org owner.");
       expect(viewerHtml).not.toContain("Connect GitHub");
-      expect(viewerHtml).not.toContain("installations/new");
+      expect(viewerHtml).not.toContain("/api/github/install-state");
 
       const contributorHtml = renderToString(
         React.createElement(GitHubIntegrationCard, {
@@ -455,7 +563,7 @@ describe("Task 40: Org Settings & Members Management UI", () => {
       expect(html).toContain("GitHub App Slug is missing in environment configuration");
       expect(html).toContain("Connect GitHub");
       expect(html).toContain("disabled");
-      expect(html).not.toContain("installations/new");
+      expect(html).not.toContain("/api/github/install-state");
     });
   });
 });

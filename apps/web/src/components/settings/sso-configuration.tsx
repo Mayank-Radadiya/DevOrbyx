@@ -6,6 +6,7 @@ import type { PublicSsoConnection } from "@/lib/sso/connections";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -60,10 +61,10 @@ function CopyField({ label, value }: { label: string; value: string }) {
 
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs text-muted-foreground">{label}</Label>
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
       <div className="flex items-center gap-2">
         <code
-          className="min-w-0 flex-1 truncate rounded-md border border-border bg-muted/50 px-3 py-2 font-mono text-xs"
+          className="min-w-0 flex-1 wrap-anywhere rounded-(--radius-control) border border-border bg-background px-3 py-2 font-mono text-xs"
           data-testid={`sso-${label.toLowerCase().replace(/[^a-z]+/g, "-")}`}
         >
           {value}
@@ -193,16 +194,18 @@ export function SSOConfiguration({ orgId, initialConnections, spConfig }: SSOCon
       {/* Service Provider values to register on the IdP */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Fingerprint className="size-4 text-primary" />
-            <span>Your DevOrbit Service Provider details</span>
+          <CardTitle>
+            <h2 className="flex items-center gap-2 text-base">
+              <Fingerprint className="size-4 text-primary" />
+              <span>Your DevOrbyx Service Provider details</span>
+            </h2>
           </CardTitle>
           <CardDescription>
-            Register these values in your Identity Provider when creating the DevOrbit SAML
+            Register these values in your Identity Provider when creating the DevOrbyx SAML
             application.
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <CardContent className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <CopyField label="ACS URL" value={spConfig.acsUrl} />
           <CopyField label="SP Entity ID" value={spConfig.entityId} />
         </CardContent>
@@ -211,7 +214,9 @@ export function SSOConfiguration({ orgId, initialConnections, spConfig }: SSOCon
       {/* Existing connections */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">SSO Connections</CardTitle>
+          <CardTitle className="text-base">
+            <h2>SSO Connections</h2>
+          </CardTitle>
           <CardDescription>
             One connection per email domain. Toggle &quot;Enforce&quot; to require SSO for every
             user on that domain.
@@ -219,19 +224,24 @@ export function SSOConfiguration({ orgId, initialConnections, spConfig }: SSOCon
         </CardHeader>
         <CardContent className="space-y-3">
           {connections.length === 0 && (
-            <p className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-              No SSO connections yet. Add your first one below.
-            </p>
+            <EmptyState
+              heading="h3"
+              className="rounded-(--radius-panel) border border-dashed border-border bg-background"
+              title="No SSO connections yet"
+              description="Use the form below to add a connection for your email domain."
+            />
           )}
           {connections.map((connection) => (
             <div
               key={connection.id}
-              className="flex flex-col gap-3 rounded-lg border border-border p-4 sm:flex-row sm:items-center sm:justify-between"
+              className="flex flex-col gap-3 rounded-(--radius-panel) border border-border bg-background p-4 lg:flex-row lg:items-center lg:justify-between"
               data-testid="sso-connection-row"
             >
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-sm font-medium">{connection.tenant}</span>
+                  <span className="min-w-0 wrap-anywhere font-mono text-sm font-medium">
+                    {connection.tenant}
+                  </span>
                   <Badge variant="secondary" className="font-normal text-xs uppercase">
                     {connection.provider}
                   </Badge>
@@ -242,7 +252,7 @@ export function SSOConfiguration({ orgId, initialConnections, spConfig }: SSOCon
                     {connection.status}
                   </Badge>
                 </div>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs tabular-nums text-muted-foreground">
                   Added {new Date(connection.createdAt).toLocaleDateString()}
                 </p>
               </div>
@@ -276,9 +286,11 @@ export function SSOConfiguration({ orgId, initialConnections, spConfig }: SSOCon
       {/* Add connection form */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Plus className="size-4 text-primary" />
-            <span>Add SSO Connection</span>
+          <CardTitle>
+            <h2 className="flex items-center gap-2 text-base">
+              <Plus className="size-4 text-primary" />
+              <span>Add SSO Connection</span>
+            </h2>
           </CardTitle>
           <CardDescription>
             Paste your Identity Provider&apos;s metadata URL or XML (SAML), or its discovery URL and
@@ -289,9 +301,15 @@ export function SSOConfiguration({ orgId, initialConnections, spConfig }: SSOCon
           <form onSubmit={handleCreate} className="space-y-4" data-testid="sso-add-form">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label>Protocol</Label>
+                <p id="sso-provider-label" className="text-sm font-medium">
+                  Protocol
+                </p>
                 <Select value={provider} onValueChange={(v) => setProvider(v as "saml" | "oidc")}>
-                  <SelectTrigger data-testid="sso-provider-trigger">
+                  <SelectTrigger
+                    aria-labelledby="sso-provider-label"
+                    className="w-full"
+                    data-testid="sso-provider-trigger"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -319,11 +337,12 @@ export function SSOConfiguration({ orgId, initialConnections, spConfig }: SSOCon
                   <Input
                     id="sso-metadata-url"
                     type="url"
+                    aria-describedby="sso-metadata-help"
                     placeholder="https://idp.acme.com/metadata.xml"
                     value={metadataUrl}
                     onChange={(e) => setMetadataUrl(e.target.value)}
                   />
-                  <p className="text-xs text-muted-foreground">
+                  <p id="sso-metadata-help" className="text-xs text-muted-foreground">
                     Certificates are refreshed automatically when your IdP rotates them.
                   </p>
                 </div>
@@ -377,7 +396,9 @@ export function SSOConfiguration({ orgId, initialConnections, spConfig }: SSOCon
             )}
 
             <Button type="submit" disabled={isSubmitting || !tenant.trim()}>
-              {isSubmitting && <Loader2 className="size-4 animate-spin" />}
+              {isSubmitting && (
+                <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+              )}
               Save Connection
             </Button>
           </form>

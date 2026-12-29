@@ -110,12 +110,16 @@ describe("Kubernetes Infrastructure Manifests (Task 188)", () => {
       expect(vaultInit).toBeDefined();
     });
 
-    it("defines liveness and readiness probes", () => {
+    it("defines HTTP liveness and readiness probes on the worker health port", () => {
       const container = workerDeploy.spec.template.spec.containers.find(
-        (c: any) => c.name === "devorbit-worker"
+        (c: { name: string }) => c.name === "devorbit-worker"
       );
-      expect(container.livenessProbe.exec).toBeDefined();
-      expect(container.readinessProbe.exec).toBeDefined();
+      const healthPort = container.ports.find((port: { name: string }) => port.name === "health");
+      expect(healthPort?.containerPort).toBe(8080);
+      expect(container.livenessProbe.httpGet).toEqual({ path: "/health/live", port: "health" });
+      expect(container.livenessProbe).not.toHaveProperty("exec");
+      expect(container.readinessProbe.httpGet).toEqual({ path: "/health/ready", port: "health" });
+      expect(container.readinessProbe).not.toHaveProperty("exec");
     });
   });
 
@@ -178,6 +182,7 @@ describe("Kubernetes Infrastructure Manifests (Task 188)", () => {
 
     it("configures web service with GKE Container-Native Load Balancing (NEG)", () => {
       expect(webService.kind).toBe("Service");
+      expect(webService.metadata.name).toBe("devorbit-web");
       expect(webService.metadata.annotations["cloud.google.com/neg"]).toBe('{"ingress": true}');
       expect(webService.spec.ports[0].port).toBe(80);
       expect(webService.spec.ports[0].targetPort).toBe(3000);
@@ -185,25 +190,18 @@ describe("Kubernetes Infrastructure Manifests (Task 188)", () => {
 
     it("configures worker headless service for metrics scraping", () => {
       expect(workerService.kind).toBe("Service");
+      expect(workerService.metadata.name).toBe("devorbit-worker");
       expect(workerService.spec.clusterIP).toBe("None");
       expect(workerService.spec.ports[0].port).toBe(9090);
     });
   });
 
-  describe("Directory Parity (/k8s/deployments and /k8s/services)", () => {
-    it("mirrors deployment manifests in /k8s/deployments/", () => {
-      const webDep = loadYaml("deployments/web-deployment.yaml");
-      const workerDep = loadYaml("deployments/worker-deployment.yaml");
-      expect(webDep.metadata.name).toBe("devorbit-web");
-      expect(workerDep.metadata.name).toBe("devorbit-worker");
-      expect(workerDep.spec.template.spec.terminationGracePeriodSeconds).toBe(900);
-    });
+  it("lists every Kubernetes manifest exactly once in Kustomization", () => {
+    const { resources }: { resources: string[] } = loadYaml("kustomization.yaml");
+    const manifests = fs
+      .readdirSync(k8sDir, { recursive: true, encoding: "utf8" })
+      .filter((file) => /\.ya?ml$/.test(file) && file !== "kustomization.yaml");
 
-    it("mirrors service manifests in /k8s/services/", () => {
-      const webSvc = loadYaml("services/web-service.yaml");
-      const workerSvc = loadYaml("services/worker-service.yaml");
-      expect(webSvc.metadata.name).toBe("devorbit-web");
-      expect(workerSvc.metadata.name).toBe("devorbit-worker");
-    });
+    expect([...resources].sort()).toEqual(manifests.sort());
   });
 });

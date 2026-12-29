@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
-import { db, orgs, repos } from "@/db";
+import { and, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { db, orgs, repos, runs } from "@/db";
 import { getInstallationOctokit } from "@/lib/github";
 import { verifyInternalApiSecret } from "@/lib/internal-auth";
 
 export const dynamic = "force-dynamic";
 
-interface CleanupRunBody {
-  branchName?: string;
-  prNumber?: number;
-}
+const cleanupRunSchema = z.object({
+  branchName: z.string().min(1),
+  prNumber: z.number().int().positive().nullish(),
+});
 
 /**
  * Tasks 89/94 — internal run-cleanup endpoint (X-Internal-Secret gated).
@@ -21,31 +22,39 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let body: CleanupRunBody;
-  try {
-    body = (await req.json()) as CleanupRunBody;
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+  const repoId = z.string().uuid().safeParse(new URL(req.url).pathname.split("/")[4]);
+  const parsed = cleanupRunSchema.safeParse(await req.json().catch(() => null));
+  if (!repoId.success || !parsed.success) {
+    return NextResponse.json({ error: "Invalid repository or cleanup payload" }, { status: 400 });
   }
-
-  const url = new URL(req.url);
-  const repoIdParam = url.pathname.split("/")[4];
-  if (!repoIdParam || !body.branchName) {
-    return NextResponse.json({ error: "repo id and branchName are required" }, { status: 400 });
-  }
+  const { branchName, prNumber } = parsed.data;
 
   const [row] = await db
     .select({
       fullName: repos.fullName,
+      defaultBranch: repos.defaultBranch,
       installationId: orgs.githubInstallationId,
     })
     .from(repos)
     .innerJoin(orgs, eq(repos.orgId, orgs.id))
-    .where(eq(repos.id, repoIdParam))
+    .innerJoin(runs, eq(runs.repoId, repos.id))
+    .where(
+      and(
+        eq(runs.repoId, repoId.data),
+        eq(runs.branchName, branchName),
+        prNumber == null ? isNull(runs.prNumber) : eq(runs.prNumber, prNumber)
+      )
+    )
     .limit(1);
 
   if (!row) {
-    return NextResponse.json({ error: "Repo not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "Matching run not found for this repository" },
+      { status: 404 }
+    );
+  }
+  if (branchName === row.defaultBranch) {
+    return NextResponse.json({ error: "Cannot clean up the default branch" }, { status: 409 });
   }
   if (!row.installationId) {
     return NextResponse.json({ cleaned: false, reason: "no GitHub App installation" });
@@ -61,21 +70,21 @@ export async function POST(req: Request) {
     const octokit = getInstallationOctokit(row.installationId);
 
     // Close the PR first so deleting the ref cannot race a merge.
-    if (body.prNumber) {
+    if (prNumber) {
       try {
         const pr = await octokit.pulls.get({
           owner,
           repo: name,
-          pull_number: body.prNumber,
+          pull_number: prNumber,
         });
         if (pr.data.state === "open") {
           await octokit.pulls.update({
             owner,
             repo: name,
-            pull_number: body.prNumber,
+            pull_number: prNumber,
             state: "closed",
           });
-          results.pr = `closed #${body.prNumber}`;
+          results.pr = `closed #${prNumber}`;
         } else {
           results.pr = `already ${pr.data.state}`;
         }
@@ -88,7 +97,7 @@ export async function POST(req: Request) {
       await octokit.git.deleteRef({
         owner,
         repo: name,
-        ref: `heads/${body.branchName}`,
+        ref: `heads/${branchName}`,
       });
       results.branch = "deleted";
     } catch (err) {

@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { Building2, ChevronRight, Wallet } from "lucide-react";
 import { db, orgs, orgMemberships } from "@/db";
 import { getServerSession } from "@/lib/auth";
+import { BillingSettingsFrame } from "@/components/settings/billing-settings-frame";
 import { BudgetCapsManager } from "@/components/settings/budget-caps-manager";
 
 export const dynamic = "force-dynamic";
@@ -15,9 +14,10 @@ interface BudgetsSettingsPageProps {
 
 export async function generateMetadata({ params }: BudgetsSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
-  return { title: `Budgets | ${slug} | DevOrbit` };
+  return { title: `Budgets | ${slug} | DevOrbyx` };
 }
 
+/** Shows the budget cap controls to workspace owners. */
 export default async function BudgetsSettingsPage({ params }: BudgetsSettingsPageProps) {
   const { slug } = await params;
   const session = await getServerSession();
@@ -45,37 +45,12 @@ export default async function BudgetsSettingsPage({ params }: BudgetsSettingsPag
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-5xl space-y-6">
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
-            <Link
-              href={`/dashboard/${org.slug}`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <Link
-              href={`/dashboard/${org.slug}/settings`}
-              className="hover:text-foreground transition-colors"
-            >
-              Settings
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <span className="text-foreground">Budgets</span>
-          </div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold">
-            <Wallet className="size-6" /> Budget caps
-          </h1>
-          <p className="text-muted-foreground text-sm">
-            Owner-only. Limit LLM spend per issue, repository, or organization.
-          </p>
-        </div>
-
-        <BudgetCapsManager orgId={org.id} />
-      </div>
-    </div>
+    <BillingSettingsFrame
+      title="Budget caps"
+      description="Owner-only. Limit LLM spend per issue, repository, or organization."
+      breadcrumb={{ org, current: "Budgets" }}
+    >
+      <BudgetCapsManager orgId={org.id} />
+    </BillingSettingsFrame>
   );
 }

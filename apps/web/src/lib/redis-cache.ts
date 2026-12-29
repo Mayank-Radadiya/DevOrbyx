@@ -17,7 +17,13 @@ import { Redis } from "ioredis";
 /** Narrow command surface the wrapper relies on (satisfied by ioredis). */
 export interface CacheRedisClient {
   get(key: string): Promise<string | null>;
-  set(key: string, value: string, mode: "EX", ttlSeconds: number): Promise<unknown>;
+  set(
+    key: string,
+    value: string,
+    mode: "EX",
+    ttlSeconds: number,
+    condition?: "NX"
+  ): Promise<unknown>;
   del(...keys: string[]): Promise<unknown>;
   scan(cursor: string | number, ...args: (string | number)[]): Promise<[string | number, string[]]>;
 }
@@ -79,7 +85,8 @@ export function getCacheRedisClient(): CacheRedisClient | null {
   return redisClient;
 }
 
-async function ensureConnected(client: CacheRedisClient): Promise<void> {
+/** Connects a lazy Redis client before issuing commands with offline queuing disabled. */
+export async function ensureCacheRedisConnected(client: CacheRedisClient): Promise<void> {
   const status = (client as unknown as { status?: string }).status;
   if (
     status !== undefined &&
@@ -107,7 +114,7 @@ export async function getCache<T>(key: string): Promise<T | null> {
   if (!client) return null;
 
   try {
-    await ensureConnected(client);
+    await ensureCacheRedisConnected(client);
     const raw = await client.get(key);
     if (raw === null || raw === undefined) return null;
     return JSON.parse(raw, reviveDates) as T;
@@ -129,7 +136,7 @@ export async function setCache<T>(key: string, data: T, ttlSeconds: number): Pro
   if (!client) return;
 
   try {
-    await ensureConnected(client);
+    await ensureCacheRedisConnected(client);
     await client.set(key, JSON.stringify(data), "EX", ttlSeconds);
   } catch (error) {
     console.warn(
@@ -149,7 +156,7 @@ export async function invalidateCache(key: string): Promise<void> {
   if (!client) return;
 
   try {
-    await ensureConnected(client);
+    await ensureCacheRedisConnected(client);
     await client.del(key);
   } catch (error) {
     console.error(
@@ -170,7 +177,7 @@ export async function invalidateCachePrefix(prefix: string): Promise<void> {
   if (!client) return;
 
   try {
-    await ensureConnected(client);
+    await ensureCacheRedisConnected(client);
     let cursor = "0";
     const keys: string[] = [];
     do {

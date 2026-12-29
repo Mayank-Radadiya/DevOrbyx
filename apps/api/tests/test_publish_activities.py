@@ -10,6 +10,8 @@ from app.activities.issue_triage import publish_issue_triage_activity
 from app.activities.pr_review import publish_pr_review_activity
 from app.core.config import settings
 
+pytestmark = pytest.mark.usefixtures("internal_service_credential")
+
 
 class MockResponse:
     def __init__(self, status_code: int = 200, json_data: dict | None = None, text: str = ""):

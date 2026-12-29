@@ -32,6 +32,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { toastManager } from "@/components/ui/toast";
 import {
@@ -228,10 +229,10 @@ export function RuleBuilderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto">
         <form onSubmit={handleSubmit} className="space-y-5">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-xl font-bold">
+            <DialogTitle className="flex items-center gap-2 text-xl font-semibold">
               <Shield className="size-5 text-primary" />
               {isEditing ? "Edit Custom Policy Rule" : "Create Custom Policy Rule"}
             </DialogTitle>
@@ -261,14 +262,18 @@ export function RuleBuilderDialog({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="rule-severity" className="text-xs font-semibold">
+                <p id="rule-severity-label" className="text-xs font-semibold">
                   Severity
-                </Label>
+                </p>
                 <Select
                   value={severity}
                   onValueChange={(val) => val && setSeverity(val as CustomRuleSeverity)}
                 >
-                  <SelectTrigger className="h-9 text-sm" data-testid="rule-severity-select">
+                  <SelectTrigger
+                    aria-labelledby="rule-severity-label"
+                    className="h-9 w-full text-sm"
+                    data-testid="rule-severity-select"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -339,7 +344,7 @@ export function RuleBuilderDialog({
             </div>
 
             {/* Active Toggle Switch */}
-            <div className="flex items-center justify-between rounded-lg border border-border/80 p-3 bg-muted/20">
+            <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 bg-muted/20">
               <div className="space-y-0.5">
                 <Label
                   htmlFor="rule-active-switch"
@@ -361,11 +366,11 @@ export function RuleBuilderDialog({
             </div>
 
             {/* LIVE REGEX SANDBOX */}
-            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-3">
-              <div className="flex items-center justify-between">
+            <div className="rounded-(--radius-panel) border border-border bg-surface p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2" role="status">
                 <div className="flex items-center gap-1.5">
                   <Sparkles className="size-4 text-primary" />
-                  <span className="text-xs font-bold uppercase tracking-wider text-primary">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-primary">
                     Live Regex Sandbox
                   </span>
                 </div>
@@ -373,7 +378,7 @@ export function RuleBuilderDialog({
                 {/* Match indicator / status badge */}
                 {isTesting ? (
                   <Badge variant="outline" className="text-[11px] gap-1">
-                    <Loader2 className="size-3 animate-spin" />
+                    <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
                     Testing...
                   </Badge>
                 ) : sandboxResult ? (
@@ -383,7 +388,7 @@ export function RuleBuilderDialog({
                       ReDoS Timeout (Evaluation took too long)
                     </Badge>
                   ) : !sandboxResult.valid ? (
-                    <Badge variant="destructive" className="text-[11px] gap-1">
+                    <Badge variant="error" className="text-[11px] gap-1">
                       <AlertCircle className="size-3" />
                       Invalid Regex Syntax
                     </Badge>
@@ -426,13 +431,13 @@ export function RuleBuilderDialog({
                   <span className="text-[11px] font-semibold text-foreground">
                     Matched Instances:
                   </span>
-                  <div className="max-h-24 overflow-y-auto space-y-1 rounded-md bg-background/80 p-2 border border-border/60 text-xs font-mono">
+                  <div className="max-h-24 overflow-y-auto space-y-1 rounded-md bg-background/80 p-2 border border-border text-xs font-mono">
                     {sandboxResult.matches?.slice(0, 10).map((m, idx) => (
                       <div key={idx} className="flex items-center gap-2 text-[11px]">
                         <span className="text-muted-foreground">
                           Line {m.line}:{m.column}
                         </span>
-                        <code className="bg-amber-500/20 text-amber-800 dark:text-amber-300 px-1 py-0.5 rounded font-semibold">
+                        <code className="bg-surface text-warning wrap-anywhere min-w-0 px-1 py-0.5 rounded font-semibold">
                           {m.match}
                         </code>
                       </div>
@@ -443,9 +448,11 @@ export function RuleBuilderDialog({
 
               {/* Sandbox Error Message */}
               {sandboxResult && !sandboxResult.valid && sandboxResult.error && (
-                <p className="text-xs text-destructive font-mono bg-destructive/10 p-2 rounded border border-destructive/20">
-                  {sandboxResult.error}
-                </p>
+                <Alert variant="destructive">
+                  <AlertDescription className="wrap-anywhere font-mono text-xs">
+                    {sandboxResult.error}
+                  </AlertDescription>
+                </Alert>
               )}
             </div>
           </div>
@@ -462,7 +469,7 @@ export function RuleBuilderDialog({
             <Button type="submit" disabled={isPending} data-testid="save-rule-btn">
               {isPending ? (
                 <>
-                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin motion-reduce:animate-none" />
                   Saving Rule...
                 </>
               ) : isEditing ? (

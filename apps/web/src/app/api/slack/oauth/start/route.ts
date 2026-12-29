@@ -48,6 +48,11 @@ export async function GET(req: NextRequest): Promise<Response> {
     return NextResponse.json({ error: "Slack integration is not configured" }, { status: 500 });
   }
 
-  const state = await signSlackState({ orgId, userId });
-  return NextResponse.redirect(buildSlackAuthorizeUrl(state));
+  try {
+    const state = await signSlackState({ orgId, userId });
+    return NextResponse.redirect(buildSlackAuthorizeUrl(state));
+  } catch (error) {
+    console.error("[slack oauth start] authorization setup failed", error);
+    return NextResponse.json({ error: "Slack integration is not configured" }, { status: 500 });
+  }
 }

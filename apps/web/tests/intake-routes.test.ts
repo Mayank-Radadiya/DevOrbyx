@@ -6,6 +6,7 @@ import { POST as handleInternalDraftRoute } from "../src/app/api/internal/intake
 import { POST as handleInternalConfirmRoute } from "../src/app/api/internal/intake/confirm/route";
 import * as draftIssueModule from "../src/lib/intake/draft-issue";
 import { readDb } from "../src/db";
+import * as authUtils from "../src/lib/auth-utils";
 import { getTableName } from "drizzle-orm";
 
 const spies: any[] = [];
@@ -20,7 +21,7 @@ describe("Task 180: Intake Draft and Confirm API Routes", () => {
   const mockOrgId = "22222222-2222-2222-2222-222222222222";
   const mockUserId = "33333333-3333-3333-3333-333333333333";
   const mockRepoId = "44444444-4444-4444-4444-444444444444";
-  const validSecret = "devorbyx_dev_internal_api_secret_32chars_long!!";
+  const validSecret = "intake-routes-test-credential";
 
   const sampleRecord = {
     id: mockRecordId,
@@ -29,10 +30,12 @@ describe("Task 180: Intake Draft and Confirm API Routes", () => {
     status: "pending",
   };
 
+  let membershipRole: "viewer" | "contributor" | undefined;
   let createDraftCalls: any[] = [];
   let confirmDraftCalls: any[] = [];
 
   beforeEach(() => {
+    membershipRole = undefined;
     createDraftCalls = [];
     confirmDraftCalls = [];
     process.env.INTERNAL_API_SECRET = validSecret;
@@ -78,15 +81,22 @@ describe("Task 180: Intake Draft and Confirm API Routes", () => {
           tableName = "";
         }
 
-        return {
+        const chain = {
+          innerJoin: () => chain,
           where: () => {
-            const rows = tableName === "intake_records" ? [sampleRecord] : [];
+            const rows =
+              tableName === "intake_records"
+                ? [sampleRecord]
+                : tableName === "org_memberships" && membershipRole
+                  ? [{ role: membershipRole }]
+                  : [];
             const p = Promise.resolve(rows);
             return Object.assign(p, {
               limit: () => Promise.resolve(rows.slice(0, 1)),
             });
           },
         };
+        return chain;
       },
     })) as any);
   });
@@ -95,6 +105,76 @@ describe("Task 180: Intake Draft and Confirm API Routes", () => {
     for (const mock of spies) mock.mockRestore();
     spies.length = 0;
   });
+
+  it.each([
+    ["draft", handleDraftRoute],
+    ["confirm", handleConfirmRoute],
+  ] as const)(
+    "%s refuses a signed-in user outside the intake organization",
+    async (action, handler) => {
+      trackedSpyOn(authUtils, "getServerSession").mockResolvedValue({
+        user: { id: mockRepoId },
+        session: {},
+      } as authUtils.AuthSessionData);
+      const request = new NextRequest(
+        `http://localhost:3000/api/intake/${mockRecordId}/${action}`,
+        {
+          method: "POST",
+        }
+      );
+
+      expect((await handler(request, { params: { id: mockRecordId } })).status).toBe(404);
+      expect(createDraftCalls).toHaveLength(0);
+      expect(confirmDraftCalls).toHaveLength(0);
+    }
+  );
+
+  it.each([
+    ["draft", handleDraftRoute],
+    ["confirm", handleConfirmRoute],
+  ] as const)(
+    "%s requires current write access even for the originating user",
+    async (action, handler) => {
+      trackedSpyOn(authUtils, "getServerSession").mockResolvedValue({
+        user: { id: mockUserId },
+        session: {},
+      } as authUtils.AuthSessionData);
+      const request = new NextRequest(
+        `http://localhost:3000/api/intake/${mockRecordId}/${action}`,
+        {
+          method: "POST",
+        }
+      );
+
+      expect((await handler(request, { params: { id: mockRecordId } })).status).toBe(404);
+      expect(createDraftCalls).toHaveLength(0);
+      expect(confirmDraftCalls).toHaveLength(0);
+    }
+  );
+
+  it.each([
+    ["draft", handleDraftRoute, 201],
+    ["confirm", handleConfirmRoute, 200],
+  ] as const)(
+    "%s lets contributors write and refuses viewers",
+    async (action, handler, success) => {
+      trackedSpyOn(authUtils, "getServerSession").mockResolvedValue({
+        user: { id: mockUserId },
+        session: {},
+      } as authUtils.AuthSessionData);
+      const request = () =>
+        new NextRequest(`http://localhost:3000/api/intake/${mockRecordId}/${action}`, {
+          method: "POST",
+        });
+
+      membershipRole = "viewer";
+      expect((await handler(request(), { params: { id: mockRecordId } })).status).toBe(403);
+      expect(createDraftCalls).toHaveLength(0);
+      expect(confirmDraftCalls).toHaveLength(0);
+      membershipRole = "contributor";
+      expect((await handler(request(), { params: { id: mockRecordId } })).status).toBe(success);
+    }
+  );
 
   describe("POST /api/intake/[id]/draft", () => {
     it("creates draft issue when authenticated via internal secret", async () => {

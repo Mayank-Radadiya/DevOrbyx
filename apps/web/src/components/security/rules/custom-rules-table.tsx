@@ -13,7 +13,6 @@ import {
   Search,
   Shield,
   ShieldAlert,
-  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import {
@@ -26,6 +25,7 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -63,27 +63,21 @@ export function RuleSeverityBadge({ severity }: { severity: CustomRuleSeverity |
   switch (severity) {
     case "critical":
       return (
-        <Badge
-          variant="destructive"
-          className="bg-red-600/15 text-red-700 dark:bg-red-950/40 dark:text-red-300 border-red-500/30 uppercase tracking-wider font-semibold text-[11px]"
-        >
+        <Badge variant="error">
           <ShieldAlert className="mr-1 size-3" />
           Critical
         </Badge>
       );
     case "high":
       return (
-        <Badge
-          variant="destructive"
-          className="bg-orange-600/15 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300 border-orange-500/30 uppercase tracking-wider font-semibold text-[11px]"
-        >
+        <Badge variant="error">
           <AlertCircle className="mr-1 size-3" />
           High
         </Badge>
       );
     case "medium":
       return (
-        <Badge variant="warning" className="uppercase tracking-wider font-semibold text-[11px]">
+        <Badge variant="warning">
           <AlertTriangle className="mr-1 size-3" />
           Medium
         </Badge>
@@ -91,7 +85,7 @@ export function RuleSeverityBadge({ severity }: { severity: CustomRuleSeverity |
     case "low":
     default:
       return (
-        <Badge variant="info" className="uppercase tracking-wider font-semibold text-[11px]">
+        <Badge variant="outline">
           <Shield className="mr-1 size-3" />
           Low
         </Badge>
@@ -241,13 +235,18 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           {/* Status Filter Tabs */}
-          <div className="inline-flex rounded-lg border border-border/80 p-0.5 bg-muted/40 text-xs">
+          <div
+            role="group"
+            aria-label="Rule status"
+            className="inline-flex flex-wrap rounded-(--radius-control) border border-border bg-surface p-1 text-xs tabular-nums"
+          >
             <button
               type="button"
               onClick={() => setStatusFilter("all")}
-              className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
+              aria-pressed={statusFilter === "all"}
+              className={`rounded-md px-3 py-1.5 font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-colors duration-(--duration-press) motion-reduce:transition-none ${
                 statusFilter === "all"
-                  ? "bg-background text-foreground shadow-xs font-semibold"
+                  ? "bg-primary text-primary-foreground font-semibold"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -256,9 +255,10 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
             <button
               type="button"
               onClick={() => setStatusFilter("active")}
-              className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
+              aria-pressed={statusFilter === "active"}
+              className={`rounded-md px-3 py-1.5 font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-colors duration-(--duration-press) motion-reduce:transition-none ${
                 statusFilter === "active"
-                  ? "bg-background text-foreground shadow-xs font-semibold"
+                  ? "bg-primary text-primary-foreground font-semibold"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -267,9 +267,10 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
             <button
               type="button"
               onClick={() => setStatusFilter("inactive")}
-              className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
+              aria-pressed={statusFilter === "inactive"}
+              className={`rounded-md px-3 py-1.5 font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-colors duration-(--duration-press) motion-reduce:transition-none ${
                 statusFilter === "inactive"
-                  ? "bg-background text-foreground shadow-xs font-semibold"
+                  ? "bg-primary text-primary-foreground font-semibold"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -279,7 +280,7 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
 
           {/* Severity Select */}
           <Select value={severityFilter} onValueChange={(val) => val && setSeverityFilter(val)}>
-            <SelectTrigger className="h-8 w-36 text-xs">
+            <SelectTrigger aria-label="Filter by severity" className="h-8 w-36 text-xs">
               <SelectValue placeholder="Severity" />
             </SelectTrigger>
             <SelectContent>
@@ -297,6 +298,7 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
           <div className="relative w-full sm:w-60">
             <Search className="absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
+              aria-label="Search rules"
               placeholder="Search rules, regex..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -322,54 +324,67 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
 
       {/* Rules Table */}
       {filteredRules.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-12 text-center">
-          <ShieldCheck className="size-12 text-primary/80 mb-3" />
-          <h3 className="text-base font-semibold">No custom policy rules found</h3>
-          <p className="text-sm text-muted-foreground max-w-md mt-1">
-            {searchQuery || severityFilter !== "all" || statusFilter !== "all"
+        <EmptyState
+          className="rounded-(--radius-panel) border border-dashed border-border bg-surface"
+          title="No custom policy rules found"
+          description={
+            searchQuery || severityFilter !== "all" || statusFilter !== "all"
               ? "No rules match the current filters. Try resetting your search."
-              : "Define organization-wide regex policies to deterministically enforce coding standards and ban deprecated APIs."}
-          </p>
-          {canManage && !searchQuery && severityFilter === "all" && statusFilter === "all" ? (
-            <Button size="sm" onClick={handleOpenCreate} className="mt-4 text-xs gap-1.5">
-              <Plus className="size-3.5" />
-              Create First Rule
-            </Button>
-          ) : (
-            (searchQuery || severityFilter !== "all" || statusFilter !== "all") && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setSearchQuery("");
-                  setSeverityFilter("all");
-                  setStatusFilter("all");
-                }}
-                className="mt-4 text-xs gap-1.5"
-              >
-                <FilterX className="size-3.5" />
-                Reset Filters
+              : "Define organization-wide regex policies to deterministically enforce coding standards and ban deprecated APIs."
+          }
+          action={
+            canManage && !searchQuery && severityFilter === "all" && statusFilter === "all" ? (
+              <Button size="sm" onClick={handleOpenCreate} className="mt-4 text-xs gap-1.5">
+                <Plus className="size-3.5" />
+                Create First Rule
               </Button>
+            ) : (
+              (searchQuery || severityFilter !== "all" || statusFilter !== "all") && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSeverityFilter("all");
+                    setStatusFilter("all");
+                  }}
+                  className="mt-4 text-xs gap-1.5"
+                >
+                  <FilterX className="size-3.5" />
+                  Reset Filters
+                </Button>
+              )
             )
-          )}
-        </div>
+          }
+        />
       ) : (
-        <div className="rounded-xl border border-border/80 bg-card overflow-hidden">
-          <Table>
+        <div className="min-w-0 rounded-(--radius-panel) border border-border bg-surface">
+          <Table
+            aria-label="Custom security rules"
+            className="min-w-[40rem] table-fixed"
+            render={
+              <div
+                role="region"
+                aria-label="Scrollable custom security rules table"
+                tabIndex={0}
+                className="rounded-(--radius-panel) focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            }
+          >
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="w-[220px]">Rule Name</TableHead>
+                <TableHead className="w-[24%]">Rule Name</TableHead>
                 <TableHead>Regex Pattern & File Glob</TableHead>
-                <TableHead className="w-[120px]">Severity</TableHead>
-                <TableHead className="w-[100px] text-center">Status</TableHead>
-                {canManage && <TableHead className="text-right w-[120px]">Actions</TableHead>}
+                <TableHead className="w-24">Severity</TableHead>
+                <TableHead className="w-20 text-center">Status</TableHead>
+                {canManage && <TableHead className="text-right w-24">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredRules.map((rule) => (
                 <TableRow key={rule.id}>
                   {/* Name & Description */}
-                  <TableCell className="align-top">
+                  <TableCell className="align-top whitespace-normal leading-normal wrap-anywhere">
                     <div className="font-semibold text-sm text-foreground">{rule.name}</div>
                     <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">
                       {rule.description}
@@ -377,10 +392,10 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
                   </TableCell>
 
                   {/* Regex Pattern & Glob */}
-                  <TableCell className="align-top font-mono text-xs">
+                  <TableCell className="align-top whitespace-normal font-mono text-xs leading-normal wrap-anywhere">
                     <div className="flex items-center gap-1.5">
                       <Code2 className="size-3.5 text-muted-foreground shrink-0" />
-                      <code className="bg-muted px-1.5 py-0.5 rounded text-foreground font-semibold">
+                      <code className="min-w-0 rounded bg-background px-1.5 py-0.5 text-foreground">
                         {rule.regexPattern}
                       </code>
                     </div>
@@ -401,6 +416,7 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
                   <TableCell className="align-top text-center">
                     <div className="flex flex-col items-center gap-1">
                       <Switch
+                        aria-label={`Enable ${rule.name}`}
                         checked={rule.isActive}
                         onCheckedChange={() => handleToggleActive(rule.id, rule.isActive)}
                         disabled={!canManage || togglingId === rule.id}
@@ -422,6 +438,7 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
                           className="size-7"
                           onClick={() => handleOpenEdit(rule)}
                           title="Edit Rule"
+                          aria-label={`Edit ${rule.name}`}
                           data-testid={`edit-rule-${rule.id}`}
                         >
                           <Edit2 className="size-3.5" />
@@ -432,6 +449,7 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
                           className="size-7 text-destructive hover:text-destructive hover:bg-destructive/10"
                           onClick={() => setDeleteTarget(rule)}
                           title="Delete Rule"
+                          aria-label={`Delete ${rule.name}`}
                           data-testid={`delete-rule-${rule.id}`}
                         >
                           <Trash2 className="size-3.5" />
@@ -475,7 +493,7 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
             >
               {isPending ? (
                 <>
-                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin motion-reduce:animate-none" />
                   Deleting...
                 </>
               ) : (

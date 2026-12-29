@@ -6,13 +6,17 @@ import {
   verifyInternalApiSecret,
   prReviewIdempotencyMarker,
 } from "@/lib/internal-auth";
-import { logAiAction, mapApprovalStatusToActionStatus } from "@/lib/ai-actions";
+import {
+  findRepoForInstallation,
+  logAiAction,
+  mapApprovalStatusToActionStatus,
+} from "@/lib/ai-actions";
 import {
   logGuardrailViolations,
   type LogGuardrailViolationInput,
 } from "@/lib/security/guardrail-logger";
 import { dispatchWebhookEvent } from "@/lib/webhooks/dispatch";
-import { db, guardrails, repos } from "@/db";
+import { db, guardrails } from "@/db";
 import { and, eq, isNull, or } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
@@ -203,11 +207,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // 6b. Guardrail Violation Logging: Record violations immediately before posting review/comment to GitHub
     if (guardrail_violations && guardrail_violations.length > 0) {
       try {
-        const [repoRecord] = await db
-          .select({ orgId: repos.orgId, id: repos.id })
-          .from(repos)
-          .where(eq(repos.fullName, repo_full_name))
-          .limit(1);
+        const repoRecord = await findRepoForInstallation(repo_full_name, installation_id);
 
         if (repoRecord) {
           const activeGuardrails = await db
@@ -274,6 +274,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     // 8. Append to the AI action history ledger (telemetry only, never blocks the response)
     await logAiAction({
+      installationId: installation_id,
       repoFullName: repo_full_name,
       actionType: "pr_review",
       githubNumber: pr_number,
@@ -284,11 +285,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     // 9. Fan out to subscribed outbound webhooks (silently in the background, never blocks)
     try {
-      const [repoRecord] = await db
-        .select({ orgId: repos.orgId })
-        .from(repos)
-        .where(eq(repos.fullName, repo_full_name))
-        .limit(1);
+      const repoRecord = await findRepoForInstallation(repo_full_name, installation_id);
 
       if (repoRecord) {
         void dispatchWebhookEvent({

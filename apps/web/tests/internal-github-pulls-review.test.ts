@@ -3,14 +3,18 @@ import { POST } from "@/app/api/internal/github/pulls/review/route";
 import * as githubLib from "@/lib/github";
 import { AI_FOOTER, mapToGitHubReviewEvent, prReviewIdempotencyMarker } from "@/lib/internal-auth";
 import { mapApprovalStatusToActionStatus } from "@/lib/ai-actions";
-import { db } from "@/db";
+import { db, readDb } from "@/db";
+
+mock.module("@/lib/webhooks/dispatch", () => ({
+  dispatchWebhookEvent: async () => ({ matched: 0, delivered: 0, failed: 0 }),
+}));
 
 type MockDbChain = Record<string, any>;
 const dbMock = db as unknown as Record<string, any>;
 
 describe("Task 63: Internal GitHub PR Summary Publisher API (/api/internal/github/pulls/review)", () => {
   const originalEnv = { ...process.env };
-  const VALID_SECRET = "devorbyx_dev_internal_api_secret_32chars_long!!";
+  const VALID_SECRET = "internal-github-pulls-review-test-credential";
   let octokitSpy: ReturnType<typeof spyOn> | null = null;
   const dbSpies: Array<ReturnType<typeof spyOn>> = [];
   let insertCalls: any[] = [];
@@ -40,9 +44,11 @@ describe("Task 63: Internal GitHub PR Summary Publisher API (/api/internal/githu
     dbSpies.push(
       spyOn(dbMock, "select").mockReturnValue({
         from: () => ({
-          where: () => ({
-            limit: async () =>
-              opts.repoFound === false ? [] : [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
+          innerJoin: () => ({
+            where: () => ({
+              limit: async () =>
+                opts.repoFound === false ? [] : [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
+            }),
           }),
         }),
       } as MockDbChain)
@@ -60,6 +66,12 @@ describe("Task 63: Internal GitHub PR Summary Publisher API (/api/internal/githu
   }
 
   function stubGuardrailLookups() {
+    const auditReadDb = readDb as unknown as { select: () => unknown };
+    dbSpies.push(
+      spyOn(auditReadDb, "select").mockReturnValue({
+        from: () => ({ where: async () => [] }),
+      })
+    );
     dbSpies.push(
       spyOn(dbMock, "select").mockImplementation(() => {
         const whereObj = {
@@ -76,6 +88,7 @@ describe("Task 63: Internal GitHub PR Summary Publisher API (/api/internal/githu
         return {
           from: () => ({
             where: () => whereObj,
+            innerJoin: () => ({ where: () => whereObj }),
           }),
         } as unknown as MockDbChain;
       })
@@ -270,8 +283,10 @@ describe("Task 63: Internal GitHub PR Summary Publisher API (/api/internal/githu
       dbSpies.push(
         spyOn(dbMock, "select").mockReturnValue({
           from: () => ({
-            where: () => ({
-              limit: async () => [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
+            innerJoin: () => ({
+              where: () => ({
+                limit: async () => [{ orgId: "org-uuid-1", id: "repo-uuid-1" }],
+              }),
             }),
           }),
         } as MockDbChain)

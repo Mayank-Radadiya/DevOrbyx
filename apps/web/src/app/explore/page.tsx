@@ -1,140 +1,142 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { and, desc, eq, ilike } from "drizzle-orm";
-import { Compass } from "lucide-react";
-import { db, issues, repos } from "@/db";
+import { Suspense } from "react";
+import { ArrowRight, BookOpen } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { parseSolvability } from "@/lib/solvability";
-import { matchesRepoSearch } from "@/lib/claim";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { listExploreRepos } from "@/lib/explore-repos";
+import { ExploreResultsSkeleton, repositoryGrid } from "./explore-skeleton";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Explore AI-Solvable Issues | DevOrbit",
+  title: "Explore AI-Solvable Issues | DevOrbyx",
   description:
     "Discover public repositories with AI-solvable issues. No sign-in required to browse.",
 };
 
-const PAGE_SIZE = 50;
+type ExplorePageProps = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
 
-/**
- * Task 166 — Public repo discovery. No auth required to view.
- * Only active, non-private repos are listed (opt-in boundary: isPrivate=false).
- * Search is by repo name only — there is no language column on repos.
- */
-export default async function ExplorePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string; difficulty?: string }>;
-}) {
-  const { q = "", difficulty = "all" } = await searchParams;
-  const query = q.slice(0, 100);
-
-  const repoRows = await db
-    .select({
-      id: repos.id,
-      fullName: repos.fullName,
-      isSponsored: repos.isSponsored,
-    })
-    .from(repos)
-    .where(
-      and(
-        eq(repos.isActive, true),
-        eq(repos.isPrivate, false),
-        query ? ilike(repos.fullName, `%${query.replace(/[%_\\]/g, "")}%`) : undefined
-      )
-    )
-    .orderBy(desc(repos.updatedAt))
-    .limit(PAGE_SIZE);
-
-  // Per-repo open-issue counts + difficulty breakdown from ai_solvability JSONB.
-  const cards = await Promise.all(
-    repoRows.map(async (repo) => {
-      const openIssues = await db
-        .select({ aiSolvability: issues.aiSolvability })
-        .from(issues)
-        .where(and(eq(issues.repoId, repo.id), eq(issues.state, "open")))
-        .limit(500);
-      const breakdown = { high: 0, medium: 0, low: 0, unscored: 0 };
-      for (const row of openIssues) {
-        const parsed = parseSolvability(row.aiSolvability);
-        if (!parsed) breakdown.unscored += 1;
-        else breakdown[parsed.score] += 1;
-      }
-      const solvable = breakdown.high + breakdown.medium + breakdown.low;
-      return { ...repo, openCount: openIssues.length, solvable, breakdown };
-    })
-  );
-
-  const visible = cards.filter(
-    (c) =>
-      (difficulty === "high" ? c.breakdown.high > 0 : true) && matchesRepoSearch(c.fullName, query)
-  );
-
+/** Lists public repositories and lets visitors search before choosing a repository. */
+export default function ExplorePage({ searchParams }: ExplorePageProps) {
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-foreground">
-            <Compass className="size-6" />
-            <span>Explore AI-Solvable Issues</span>
+    <div className="min-h-screen bg-background text-foreground">
+      <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-8 sm:py-12">
+        <header className="space-y-3 border-b border-border pb-6">
+          <h1 className="text-display leading-tight font-semibold tracking-tight">
+            Explore AI-Solvable Issues
           </h1>
-          <p className="max-w-2xl text-muted-foreground text-sm">
+          <p className="max-w-prose text-sm leading-relaxed text-muted-foreground">
             Public repositories with AI-scored issues. Sign-in is only required when you claim an
             issue — browsing is open to everyone.
           </p>
-        </div>
+        </header>
 
-        <form method="get" className="flex flex-wrap gap-2" data-testid="explore-search">
-          <input
+        <Suspense fallback={<ExploreResultsSkeleton />}>
+          <ExploreResults searchParams={searchParams} />
+        </Suspense>
+      </div>
+    </div>
+  );
+}
+
+async function ExploreResults({ searchParams }: ExplorePageProps) {
+  const { query, difficulty, cards, nextCursor } = await listExploreRepos(await searchParams);
+
+  return (
+    <>
+      <form
+        method="get"
+        className="grid gap-4 rounded-xl border border-border bg-surface p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,15rem)_auto] sm:items-end"
+        data-testid="explore-search"
+      >
+        <div className="min-w-0 space-y-2">
+          <label htmlFor="explore-query" className="block text-sm font-medium">
+            Repository name
+          </label>
+          <Input
+            nativeInput
+            size="lg"
+            id="explore-query"
             name="q"
             defaultValue={query}
             placeholder="Search by repo name…"
-            className="w-64 rounded-lg border border-border bg-background px-3 py-1.5 text-sm"
           />
+        </div>
+        <div className="min-w-0 space-y-2">
+          <label htmlFor="explore-difficulty" className="block text-sm font-medium">
+            Difficulty
+          </label>
+          {/* Keep native form submission and keyboard selection for the GET filter. */}
           <select
+            id="explore-difficulty"
             name="difficulty"
             defaultValue={difficulty}
-            className="rounded-lg border border-border bg-background px-3 py-1.5 text-sm"
+            className="h-10 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:outline-hidden sm:h-9"
           >
             <option value="all">All difficulties</option>
             <option value="high">Has high-solvability issues</option>
           </select>
-          <button
-            type="submit"
-            className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-accent"
-          >
-            Search
-          </button>
-        </form>
+        </div>
+        <Button type="submit" size="lg">
+          Search
+        </Button>
+      </form>
 
-        <div className="grid gap-4 sm:grid-cols-2" data-testid="explore-grid">
-          {visible.map((repo) => (
-            <Link
-              key={repo.id}
-              href={`/explore/${repo.id}`}
-              className="rounded-xl border border-border/60 p-4 hover:bg-accent/50 transition-colors"
-            >
+      <div className={repositoryGrid} data-testid="explore-grid">
+        {cards.map((repo) => (
+          <Link
+            key={repo.id}
+            href={`/explore/${repo.id}`}
+            className="group grid min-h-28 min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 rounded-xl border border-border p-4 hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-hidden"
+          >
+            <BookOpen aria-hidden className="mt-0.5 size-4 text-muted-foreground" />
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono font-medium text-sm">{repo.fullName}</span>
+                <span className="text-sm font-semibold wrap-anywhere group-hover:underline">
+                  {repo.fullName}
+                </span>
                 {repo.isSponsored ? <Badge variant="secondary">Sponsored compute</Badge> : null}
               </div>
-              <p className="mt-2 text-muted-foreground text-sm">
+              <p className="mt-2 text-sm text-muted-foreground tabular-nums">
                 {repo.openCount} open issues · {repo.solvable} AI-solvable
               </p>
-              <p className="mt-1 font-mono text-muted-foreground text-xs">
+              <p className="mt-1 text-xs text-muted-foreground tabular-nums">
                 high {repo.breakdown.high} · med {repo.breakdown.medium} · low {repo.breakdown.low}
               </p>
-            </Link>
-          ))}
-        </div>
-
-        {visible.length === 0 ? (
-          <p className="text-muted-foreground text-sm" data-testid="explore-empty">
-            No public repos match. Try a different search.
-          </p>
+            </div>
+            <ArrowRight aria-hidden className="mt-0.5 size-4 text-muted-foreground" />
+          </Link>
+        ))}
+        {cards.length === 0 ? (
+          <EmptyState
+            className="rounded-xl md:col-span-2 border border-border bg-surface"
+            data-testid="explore-empty"
+            title="No public repos match."
+            description="Try a different search."
+          />
         ) : null}
       </div>
-    </div>
+
+      {nextCursor ? (
+        <nav aria-label="Repository pages" className="flex justify-end border-t border-border pt-4">
+          <Button
+            variant="outline"
+            aria-label="Next page"
+            render={
+              <Link
+                href={{ pathname: "/explore", query: { q: query, difficulty, cursor: nextCursor } }}
+              />
+            }
+          >
+            Next page
+          </Button>
+        </nav>
+      ) : null}
+    </>
   );
 }

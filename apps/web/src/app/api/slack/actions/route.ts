@@ -139,6 +139,19 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Forbidden: workspace mismatch" }, { status: 403 });
   }
 
+  // Task 176: the clicker must map to a DevOrbit user with Maintainer+ role.
+  // Previously any workspace member could approve runs — fail closed instead.
+  const member = slackUser?.id
+    ? await resolveSlackUserToMember({
+        orgId: valueOrgId,
+        botTokenEncrypted: installation.botTokenEncrypted,
+        slackUserId: slackUser.id,
+      })
+    : null;
+  if (!member || !hasRequiredRole(member.role, "maintainer")) {
+    return NextResponse.json({ error: "Forbidden: Maintainer role required" }, { status: 403 });
+  }
+
   const [row] = await db
     .select({
       id: runs.id,
@@ -156,31 +169,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
   if (row.orgId !== valueOrgId) {
     return NextResponse.json({ error: "Forbidden: organization mismatch" }, { status: 403 });
-  }
-
-  // Task 176: the clicker must map to a DevOrbit user with Maintainer+ role.
-  // Previously any workspace member could approve runs — fail closed instead.
-  const member = slackUser?.id
-    ? await resolveSlackUserToMember({
-        orgId: valueOrgId,
-        botTokenEncrypted: installation.botTokenEncrypted,
-        slackUserId: slackUser.id,
-      })
-    : null;
-  if (!member || !hasRequiredRole(member.role, "maintainer")) {
-    await overwriteMessage(responseUrl, installation.botTokenEncrypted, channel?.id, messageTs, [
-      ...withoutActionBlocks(originalBlocks),
-      {
-        type: "context",
-        elements: [
-          {
-            type: "mrkdwn",
-            text: `Not authorized: @${username} is not a Maintainer on this organization.`,
-          },
-        ],
-      },
-    ]);
-    return NextResponse.json({ error: "Forbidden: Maintainer role required" }, { status: 403 });
   }
 
   // Stale-state gates — still overwrite the message so buttons disappear.

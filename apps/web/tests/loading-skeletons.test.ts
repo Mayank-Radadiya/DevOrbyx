@@ -8,6 +8,7 @@ import { TableSkeleton } from "../src/components/settings/table-skeleton";
 import DashboardLoading from "../src/app/dashboard/[slug]/loading";
 import ActivityLoading from "../src/app/dashboard/[slug]/activity/loading";
 import { RepoChatView } from "../src/components/repos/repo-chat-view";
+import { OrgOverviewMetrics } from "../src/components/dashboard/org-overview-metrics";
 
 function render(element: React.ReactElement): string {
   return renderToString(element);
@@ -31,13 +32,19 @@ describe("Task 86: Suspense boundaries & loading skeletons", () => {
   });
 
   describe("Dashboard overview skeleton", () => {
-    it("mirrors the centered page shell to prevent layout shift", () => {
+    it("uses the same responsive grid and card heights as the six metrics", () => {
       const html = render(React.createElement(DashboardLoading));
-      // Same outer shells as the loaded dashboard page
-      expect(html).toContain("min-h-screen");
-      expect(html).toContain("max-w-md");
-      // Heading bar sized to text-3xl line height
-      expect(html).toContain("h-9");
+      const metrics = render(React.createElement(OrgOverviewMetrics, { summary: {} }));
+
+      for (const markup of [html, metrics]) {
+        expect(markup).toContain("grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4");
+        expect(markup.match(/min-h-28/g)).toHaveLength(6);
+      }
+      expect(html.match(/motion-reduce:animate-none/g)).toHaveLength(19);
+      expect(html).toContain('role="status"');
+      expect(html).toContain("Loading workspace overview");
+      expect(html.match(/<h1\b/g)).toHaveLength(1);
+      expect(html).not.toMatch(/<main\b/);
     });
   });
 
