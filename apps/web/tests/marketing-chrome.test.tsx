@@ -13,7 +13,7 @@ const previous = environment.IS_REACT_ACT_ENVIRONMENT;
 environment.IS_REACT_ACT_ENVIRONMENT = true;
 const { createRoot } = await import("react-dom/client");
 const { MarketingHeader } = await import("@/components/marketing/marketing-header");
-const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || "https://docs.devorbit.com";
+const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || "/developers/api";
 
 let host: HTMLDivElement;
 let root: Root;

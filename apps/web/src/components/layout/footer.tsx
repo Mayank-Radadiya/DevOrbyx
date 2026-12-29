@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BookOpen, ExternalLink, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { docsUrl } from "@/lib/docs-url";
 
 export interface FooterProps {
   className?: string;
@@ -8,8 +9,6 @@ export interface FooterProps {
 
 /** Links to documentation and product information from the workspace. */
 export function Footer({ className }: FooterProps) {
-  const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || "https://docs.devorbit.com";
-
   return (
     <footer
       data-testid="dashboard-footer"

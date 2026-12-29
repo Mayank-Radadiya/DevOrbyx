@@ -7,8 +7,7 @@ import { ArrowUpRight, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-
-const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || "https://docs.devorbit.com";
+import { docsUrl } from "@/lib/docs-url";
 
 const LINKS = [
   { label: "Docs", href: docsUrl },

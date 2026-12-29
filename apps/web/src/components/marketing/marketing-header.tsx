@@ -8,12 +8,11 @@ import { ThemeToggle } from "@/components/motion/theme-toggle";
 import { buttonVariants } from "@/components/ui/button";
 import { ArrowRight, LayoutDashboard, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { docsUrl } from "@/lib/docs-url";
 
 interface MarketingHeaderProps {
   className?: string;
 }
-
-const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || "https://docs.devorbit.com";
 
 const NAV_LINKS = [
   { href: "/#features", label: "Features" },
@@ -72,7 +71,7 @@ export function MarketingHeader({ className }: MarketingHeaderProps) {
           >
             {NAV_LINKS.map((link) => (
               <Link
-                key={link.href}
+                key={link.label}
                 href={link.href}
                 className={cn("rounded-sm transition-colors hover:text-foreground", focusRing)}
               >
@@ -155,7 +154,7 @@ export function MarketingHeader({ className }: MarketingHeaderProps) {
             <nav aria-label="Mobile navigation" className="flex flex-col space-y-2.5">
               {NAV_LINKS.map((link) => (
                 <Link
-                  key={link.href}
+                  key={link.label}
                   href={link.href}
                   onClick={closeMobileMenu}
                   className={cn(

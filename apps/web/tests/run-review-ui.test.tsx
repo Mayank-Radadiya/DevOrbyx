@@ -103,6 +103,40 @@ test("activity tabs use roving focus and label the visible panel", async () => {
   }
 });
 
+test.each([
+  [true, "auto"],
+  [false, "smooth"],
+] as const)(
+  "pinned activity follows new events with reduced motion %s",
+  async (reduced, behavior) => {
+    const matchMedia = window.matchMedia.bind(window);
+    const preference = spyOn(window, "matchMedia").mockImplementation((query) => {
+      const result = matchMedia(query);
+      if (query === "(prefers-reduced-motion: reduce)") {
+        Object.defineProperty(result, "matches", { value: reduced });
+      }
+      return result;
+    });
+    const scroll = spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    const props = {
+      connected: true,
+      loading: false,
+      snapshots: [],
+      repoFullName: "devorbyx/example",
+    };
+    try {
+      await mount(<RunReviewActivity {...props} events={[event]} />);
+      scroll.mockClear();
+      await mount(<RunReviewActivity {...props} events={[event, { ...event, id: "next" }]} />);
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll).toHaveBeenCalledWith({ behavior, block: "end" });
+    } finally {
+      scroll.mockRestore();
+      preference.mockRestore();
+    }
+  }
+);
+
 test("renders live activity loading and empty states as the backfill completes", async () => {
   const props = { events: [], connected: false, snapshots: [], repoFullName: "devorbyx/example" };
   await mount(<RunReviewActivity {...props} loading />);

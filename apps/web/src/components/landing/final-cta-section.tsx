@@ -2,8 +2,7 @@ import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { WaitlistForm } from "@/components/landing/waitlist-form";
 import { SectionHeader } from "@/components/landing/section-header";
-
-const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || "https://docs.devorbit.com";
+import { docsUrl } from "@/lib/docs-url";
 
 /** Closes the landing page with the second waitlist form and documentation link. */
 export function FinalCtaSection() {
