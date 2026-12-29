@@ -27,13 +27,13 @@ Leave Watch and artwork assertions in place until the hero changes. Update `hero
 
 ### Reconciled assertions
 
-| Test | Contract covered |
-| --- | --- |
-| `landing-redesign.test.ts` | Watch links to the existing `#how-it-works` section. Public navigation keeps its home label, mobile menu label and stable destinations, including Explore. Footer coverage requires the legal and status links and excludes the retired social and architecture links. |
-| `landing-page-seo.test.ts` | The hero assertion follows the new Watch destination. Root and home metadata, crawl rules, sitemap, pricing and the branded share image still have their original assertions. |
-| `hero-backdrop.test.ts` | Watch follows the on-page anchor. The sticky header stays visible and has a keyboard focus ring without scroll-hide transforms. The AVIF and JPEG, their reserved space and the hero motion checks still apply. |
-| `marketing-chrome.test.tsx` | Main and mobile navigation share the same destinations and account copy. Pending and authenticated states, focus, panel dismissal, link semantics and documentation targets remain covered. Footer checks include the current labels, legal links and retirement of the old links and status pulse. |
-| `docs-cross-linking.test.ts` | Public navigation links Developers to the first-party API reference. Dashboard and both public footers and the landing CTA still link to the configured documentation URL. |
+| Test                         | Contract covered                                                                                                                                                                                                                                                                                    |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `landing-redesign.test.ts`   | Watch links to the existing `#how-it-works` section. Public navigation keeps its home label, mobile menu label and stable destinations, including Explore. Footer coverage requires the legal and status links and excludes the retired social and architecture links.                              |
+| `landing-page-seo.test.ts`   | The hero assertion follows the new Watch destination. Root and home metadata, crawl rules, sitemap, pricing and the branded share image still have their original assertions.                                                                                                                       |
+| `hero-backdrop.test.ts`      | Watch follows the on-page anchor. The sticky header stays visible and has a keyboard focus ring without scroll-hide transforms. The AVIF and JPEG, their reserved space and the hero motion checks still apply.                                                                                     |
+| `marketing-chrome.test.tsx`  | Main and mobile navigation share the same destinations and account copy. Pending and authenticated states, focus, panel dismissal, link semantics and documentation targets remain covered. Footer checks include the current labels, legal links and retirement of the old links and status pulse. |
+| `docs-cross-linking.test.ts` | Public navigation links Developers to the first-party API reference. Dashboard and both public footers and the landing CTA still link to the configured documentation URL.                                                                                                                          |
 
 `/#how-it-works` is the cross-page destination for public visitors and `#how-it-works` is the home hero destination. The authenticated root redirect in `proxy.ts` still sends signed-in users to `/dashboard`. Wave 1A owns replacing the on-page beam and updating its assertions. The OG and Twitter share image tests are independent of that artwork. Update exact SEO copy alongside the metadata source when the owning wave changes it.
 
@@ -46,14 +46,14 @@ Leave Watch and artwork assertions in place until the hero changes. Update `hero
 
 ### R2 review corrections
 
-| Test | Updated assertion |
-| --- | --- |
-| `hero-backdrop.test.ts` | The sticky header itself has no transform transition. The CTA may use a press scale only under `motion-safe:`. Coverage still rejects navigation translation, shimmer and initial hidden opacity. |
-| `ui-primitives.test.tsx` | Select, Input and Textarea require the explicit `border-border-control` utility. Keyboard, field labels, error descriptions, focus rings and slots keep their existing assertions. |
-| `status-page.test.ts` | Subscribe uses the monochrome `bg-text text-bg` pairing, and service statuses use their v2 semantic tints. Link destination, focus, reduced motion and contrast thresholds keep their existing assertions. |
-| `ui-contrast.test.ts` | Buttons and badges require the v2 foreground, fill and border utilities. The checks measure semantic tints and translucent action states over their actual surfaces at 4.5:1 or higher for text. Focus rings, field edges and solid-action boundaries retain the 3:1 threshold. The exact hairline utility is asserted as a decorative separator. |
+| Test                     | Updated assertion                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hero-backdrop.test.ts`  | The sticky header itself has no transform transition. The CTA may use a press scale only under `motion-safe:`. Coverage still rejects navigation translation, shimmer and initial hidden opacity.                                                                                                                                                 |
+| `ui-primitives.test.tsx` | Select, Input and Textarea require the explicit `border-border-control` utility. Keyboard, field labels, error descriptions, focus rings and slots keep their existing assertions.                                                                                                                                                                |
+| `status-page.test.ts`    | Subscribe uses the monochrome `bg-text text-bg` pairing, and service statuses use their v2 semantic tints. Link destination, focus, reduced motion and contrast thresholds keep their existing assertions.                                                                                                                                        |
+| `ui-contrast.test.ts`    | Buttons and badges require the v2 foreground, fill and border utilities. The checks measure semantic tints and translucent action states over their actual surfaces at 4.5:1 or higher for text. Focus rings, field edges and solid-action boundaries retain the 3:1 threshold. The exact hairline utility is asserted as a decorative separator. |
 
-The desktop and mobile Approvals links temporarily open the workspace overview, whose Overview link remains the only current item at that destination. When Wave 1B adds `id="approvals"`, restore the hash in `workspaceApprovalsHref` and wire the available approval count.
+Resolved in #138. The desktop and mobile Approvals links use `workspaceApprovalsHref` to open the workspace overview at `#approvals`, and Overview remains the only current item. The live sidebar approval count still needs wiring.
 
 ### Default Button follow-up
 
@@ -65,19 +65,20 @@ The desktop and mobile Approvals links temporarily open the workspace overview, 
 
 Unit test paths are relative to `apps/web/tests/`. E2E paths are relative to the repository root.
 
-| PR | Test | Updated coverage |
-| --- | --- | --- |
-| #133 | `hero-backdrop.test.ts` | The four scenarios and seven stages of the synthetic Run Track replace the on-page beam assertions. |
-| #133 | `landing-page-seo.test.ts` | Removes the unused Instrument Serif mock and asserts the absolute pricing title. Social preview coverage still checks the share image. |
-| #133 | `pricing-page.test.tsx` | Checks native billing radios, the checked state, focus indicator and live price announcement. |
-| #134 | `org-overview-ui.test.tsx` | Checks that confirmed policy stops display their status and link to the corresponding runs. |
-| #134 | `tests/e2e/dashboard-overview.spec.ts` | Checks keyboard selection in the approvals queue and focus on review, run, cost and recent activity links. |
-| #134 | `repo-connect-ui.test.ts` | Checks the semantic success tint and text tokens on the Ready badge. |
-| #135 | `status-page.test.ts` | Expects the unbranded child title for composition with the root metadata template. |
-| #136 | `tests/e2e/runs.spec.ts` | Scopes issue badges to their row, status checks to the review status, and live events and snapshots to their panels. |
-| #136 | `run-review-ui.test.tsx` | Checks verdict tokens, immediate removal of approval controls on a live transition, and recovery after a failed or stale regenerated plan refresh. |
-| #137 | `dependencies.test.ts` | Expects the dependency page title before the root brand template is applied. |
-| Existing | `analytics-ui.test.ts` | The merged Wave 1 diff leaves this test unchanged. Rerun its metric parsing, aggregation and rendering contracts alongside the new repository analytics fixture. |
+| PR       | Test                                   | Updated coverage                                                                                                                                                 |
+| -------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #133     | `hero-backdrop.test.ts`                | The four scenarios and seven stages of the synthetic Run Track replace the on-page beam assertions.                                                              |
+| #133     | `landing-page-seo.test.ts`             | Removes the unused Instrument Serif mock and asserts the absolute pricing title. Social preview coverage still checks the share image.                           |
+| #133     | `pricing-page.test.tsx`                | Checks native billing radios, the checked state, focus indicator and live price announcement.                                                                    |
+| #134     | `org-overview-ui.test.tsx`             | Checks that confirmed policy stops display their status and link to the corresponding runs.                                                                      |
+| #134     | `tests/e2e/dashboard-overview.spec.ts` | Checks keyboard selection in the approvals queue and focus on review, run, cost and recent activity links.                                                       |
+| #134     | `repo-connect-ui.test.ts`              | Checks the semantic success tint and text tokens on the Ready badge.                                                                                             |
+| #135     | `status-page.test.ts`                  | Expects the unbranded child title for composition with the root metadata template.                                                                               |
+| #136     | `tests/e2e/runs.spec.ts`               | Scopes status checks to the review status and live events and snapshots to their panels.                                                                         |
+| #136     | `run-review-ui.test.tsx`               | Checks verdict tokens, immediate removal of approval controls on a live transition, and recovery after a failed or stale regenerated plan refresh.               |
+| #137     | `tests/e2e/runs.spec.ts`               | Scopes issue badges to their row.                                                                                                                                |
+| #137     | `dependencies.test.ts`                 | Expects the dependency page title before the root brand template is applied.                                                                                     |
+| Existing | `analytics-ui.test.ts`                 | The merged Wave 1 diff leaves this test unchanged. Rerun its metric parsing, aggregation and rendering contracts alongside the new repository analytics fixture. |
 
 ### Runtime checks for Phase 5
 
