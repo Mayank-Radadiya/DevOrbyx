@@ -131,7 +131,7 @@ export function StepPlan({ org, onNext, onBack }: StepPlanProps) {
     <div className="space-y-6" data-testid="step-plan">
       <div>
         <h2 className="text-lg font-semibold">Select a plan</h2>
-        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+        <p className="mt-1 text-sm text-text-muted">
           Start free, upgrade when your team grows. You can change plans anytime.
         </p>
       </div>
@@ -142,27 +142,22 @@ export function StepPlan({ org, onNext, onBack }: StepPlanProps) {
             key={id}
             className={cn(
               "flex flex-col rounded-2xl border p-5",
-              id === "pro"
-                ? "border-blue-500/50 bg-blue-500/[0.04]"
-                : "border-zinc-200 dark:border-white/10"
+              id === "pro" ? "border-hairline bg-tint-accent" : "border-hairline"
             )}
             data-testid={`plan-card-${id}`}
           >
             <div className="text-base font-semibold">{plan.name}</div>
-            <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{plan.description}</div>
+            <div className="mt-1 text-xs text-text-muted">{plan.description}</div>
             <div className="mt-3 flex items-baseline gap-1">
               <span className="text-2xl font-bold">
                 {plan.monthlyPrice === null ? "$0" : `$${plan.monthlyPrice}`}
               </span>
-              <span className="text-xs text-zinc-500">/ month</span>
+              <span className="text-xs text-text-muted">/ month</span>
             </div>
             <ul className="mt-4 flex-1 space-y-2">
               {plan.features.map((f) => (
-                <li
-                  key={f}
-                  className="flex items-start gap-2 text-xs text-zinc-600 dark:text-zinc-400"
-                >
-                  <Check className="size-3.5 shrink-0 translate-y-0.5 text-emerald-500" />
+                <li key={f} className="flex items-start gap-2 text-xs text-text-muted">
+                  <Check className="size-3.5 shrink-0 translate-y-0.5 text-success" />
                   <span>{f}</span>
                 </li>
               ))}

@@ -17,7 +17,7 @@ interface OnboardingStepPageProps {
 export async function generateMetadata({ params }: OnboardingStepPageProps): Promise<Metadata> {
   const { slug, step } = await params;
   return {
-    title: `Getting Started (${step}) | ${slug} | DevOrbyx`,
+    title: `Getting Started (${step}) | ${slug}`,
     description: `Guided onboarding step for ${slug} on DevOrbyx.`,
   };
 }

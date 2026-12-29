@@ -69,16 +69,16 @@ export function WelcomeNameOrgForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-6 select-none" noValidate>
-      <div className="flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/10 px-3.5 py-1 text-xs font-semibold text-blue-600 shadow-xs w-fit dark:text-blue-400">
+      <div className="flex items-center gap-2 rounded-full border border-hairline bg-tint-accent px-3.5 py-1 text-xs font-semibold text-primary w-fit">
         <Sparkles className="size-3.5" />
         <span>GitHub App Installed</span>
       </div>
 
-      <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+      <h1 className="text-display font-medium tracking-display text-text">
         Name your organization
       </h1>
 
-      <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-md leading-relaxed">
+      <p className="text-sm text-text-muted max-w-md leading-relaxed">
         We provisioned a workspace for your GitHub installation. Give it a recognizable name — you
         can change it later in organization settings.
       </p>
@@ -86,9 +86,9 @@ export function WelcomeNameOrgForm({
       <div className="space-y-2">
         <label
           htmlFor="org-name"
-          className="flex items-center gap-1.5 font-sans text-xs font-medium text-zinc-700 dark:text-zinc-300"
+          className="flex items-center gap-1.5 font-sans text-xs font-medium text-text"
         >
-          <Building2 className="size-3.5 text-zinc-400 dark:text-zinc-500" />
+          <Building2 className="size-3.5 text-text-muted" />
           Organization Name
         </label>
         <Input
@@ -104,7 +104,7 @@ export function WelcomeNameOrgForm({
           onChange={(ev: React.ChangeEvent<HTMLInputElement>) => setName(ev.target.value)}
         />
         {validationError && (
-          <p id="org-name-error" className="text-xs font-medium text-red-500 dark:text-red-400">
+          <p id="org-name-error" className="text-xs font-medium text-danger">
             {validationError}
           </p>
         )}
@@ -115,11 +115,11 @@ export function WelcomeNameOrgForm({
           type="submit"
           size="lg"
           disabled={!canManage || isSaving}
-          className="w-full sm:w-auto gap-2 bg-zinc-900 font-semibold text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white h-11 px-6"
+          className="min-h-(--target) w-full gap-2 px-6 sm:w-auto"
         >
           {isSaving ? (
             <>
-              <Loader2 className="size-4 animate-spin" />
+              <Loader2 className="size-4 motion-safe:animate-spin" />
               <span>Saving…</span>
             </>
           ) : (
@@ -132,7 +132,7 @@ export function WelcomeNameOrgForm({
 
         <a
           href={continueUrl}
-          className="text-xs font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+          className="text-xs font-medium text-text-muted transition-colors hover:text-text"
           data-testid="skip-naming-link"
         >
           Skip for now

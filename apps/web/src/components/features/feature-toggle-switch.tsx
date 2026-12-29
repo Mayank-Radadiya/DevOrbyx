@@ -7,7 +7,7 @@ import { Switch } from "@/components/ui/switch";
 interface FeatureToggleSwitchProps {
   ariaLabel: string;
   checked: boolean;
-  toggleAction: (nextValue: boolean) => Promise<{ ok: boolean }>;
+  toggleAction?: (nextValue: boolean) => Promise<{ ok: boolean }>;
 }
 
 /** Toggles one flag and announces whether the update was saved. */
@@ -24,10 +24,11 @@ export function FeatureToggleSwitch({
     <div className="flex flex-col items-end">
       <Switch
         checked={optimistic}
-        disabled={isPending}
+        disabled={isPending || !toggleAction}
         aria-label={ariaLabel}
         className="motion-reduce:[&_[data-slot=switch-thumb]]:transition-none"
         onCheckedChange={(next) => {
+          if (!toggleAction) return;
           setResult(null);
           setOptimistic(next);
           startTransition(async () => {

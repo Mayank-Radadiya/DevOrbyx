@@ -14,18 +14,21 @@ interface InviteAcceptanceViewProps {
   orgSlug: string;
   role: string;
   userEmail: string;
+  initialAccepted?: boolean;
 }
 
+/** Accepts the invitation and reports progress until the workspace opens. */
 export function InviteAcceptanceView({
   token,
   orgName,
   role,
   userEmail,
+  initialAccepted = false,
 }: InviteAcceptanceViewProps) {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [isSuccess, setIsSuccess] = useState(false);
+  const [isSuccess, setIsSuccess] = useState(initialAccepted);
 
   const handleAccept = async () => {
     if (isLoading || isSuccess) return;
@@ -64,15 +67,13 @@ export function InviteAcceptanceView({
   return (
     <div className="space-y-6">
       {/* Role and Invitation Context */}
-      <div className="rounded-2xl border border-zinc-200/80 bg-zinc-50/80 p-5 dark:border-white/8 dark:bg-white/3">
+      <div className="rounded-xl border border-hairline bg-surface p-5">
         <div className="flex items-center justify-between gap-3">
           <div className="space-y-1">
-            <div className="font-mono text-xs text-zinc-500 dark:text-zinc-400">Assigned Role</div>
+            <div className="font-mono text-xs text-text-muted">Assigned Role</div>
             <div className="flex items-center gap-2">
-              <ShieldCheck className="size-4 text-blue-500 dark:text-blue-400" />
-              <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                {formattedRole}
-              </span>
+              <ShieldCheck className="size-4 text-primary" />
+              <span className="font-semibold text-text">{formattedRole}</span>
             </div>
           </div>
           <Badge
@@ -83,9 +84,9 @@ export function InviteAcceptanceView({
           </Badge>
         </div>
 
-        <div className="mt-4 pt-4 border-t border-zinc-200/60 dark:border-white/6 flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-4 text-caption text-text-muted">
           <span>Signed in as</span>
-          <span className="font-mono text-zinc-800 dark:text-zinc-200 font-medium">
+          <span className="min-w-0 truncate font-mono font-medium text-text" title={userEmail}>
             {userEmail}
           </span>
         </div>
@@ -104,17 +105,17 @@ export function InviteAcceptanceView({
       <Button
         onClick={handleAccept}
         disabled={isLoading || isSuccess}
-        className="relative w-full h-12 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-medium text-sm shadow-md transition-all active:scale-[0.99] disabled:opacity-75 disabled:cursor-not-allowed"
+        className="min-h-(--target) w-full"
       >
-        {isLoading ? (
-          <div className="flex items-center gap-2">
-            <Loader2 className="size-4 animate-spin" />
-            <span>Joining {orgName}…</span>
-          </div>
-        ) : isSuccess ? (
-          <div className="flex items-center gap-2 text-white">
-            <CheckCircle2 className="size-4 text-emerald-300" />
-            <span>Joined! Redirecting…</span>
+        {isSuccess ? (
+          <span role="status" className="flex items-center gap-2">
+            <CheckCircle2 aria-hidden="true" className="size-4" />
+            Joined! Redirecting…
+          </span>
+        ) : isLoading ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <Loader2 className="size-4 motion-safe:animate-spin" />
+            <span className="min-w-0 truncate">Joining {orgName}…</span>
           </div>
         ) : (
           <div className="flex items-center justify-center gap-2">

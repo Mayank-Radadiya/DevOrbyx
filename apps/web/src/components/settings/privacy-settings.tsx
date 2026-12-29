@@ -115,14 +115,16 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
   return (
     <div className="space-y-6" data-testid="privacy-settings-container">
       {/* 1. Data Portability & Export Section */}
-      <Card className="border-border/60 shadow-sm" data-testid="card-data-export">
+      <Card variant="outline" className="bg-panel" data-testid="card-data-export">
         <CardHeader>
           <div className="flex items-center gap-2">
-            <div className="rounded-lg bg-primary/10 p-2 text-primary">
+            <div className="rounded-lg bg-tint-accent p-2 text-primary">
               <Download className="size-5" />
             </div>
             <div>
-              <CardTitle className="text-lg font-semibold">Export Your Platform Data</CardTitle>
+              <CardTitle role="heading" aria-level={2} className="text-lg font-semibold">
+                Export Your Platform Data
+              </CardTitle>
               <CardDescription className="text-sm text-muted-foreground">
                 In compliance with GDPR (Article 20) and CCPA, export a complete archive of your
                 personal DevOrbyx metadata.
@@ -139,7 +141,7 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
             <code className="rounded bg-muted px-1.5 py-0.5 text-xs">export.json</code>.
           </p>
 
-          <div className="flex items-center gap-3 rounded-lg border border-border/60 bg-muted/40 p-3 text-xs text-muted-foreground">
+          <div className="flex items-center gap-3 rounded-lg border border-hairline bg-surface p-3 text-xs text-muted-foreground">
             <Shield className="size-4 shrink-0 text-primary" />
             <span>
               Export files are uploaded to private, encrypted cloud storage. You will receive a
@@ -148,12 +150,10 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
           </div>
 
           {exportSuccess && (
-            <Alert className="border-emerald-500/30 bg-emerald-500/10 text-emerald-900 dark:text-emerald-300">
-              <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
-              <AlertTitle className="font-semibold text-emerald-800 dark:text-emerald-300">
-                Data Export Initiated
-              </AlertTitle>
-              <AlertDescription className="text-xs text-emerald-700 dark:text-emerald-400">
+            <Alert variant="success">
+              <CheckCircle2 className="size-4 text-success" />
+              <AlertTitle className="font-medium text-success">Data Export Initiated</AlertTitle>
+              <AlertDescription className="text-xs text-text-muted">
                 Your data export is processing in the background. A download link will be delivered
                 to <strong>{user.email}</strong> and to your in-app notifications once ready.
               </AlertDescription>
@@ -169,7 +169,7 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
           )}
         </CardContent>
 
-        <CardFooter className="border-t border-border/60 bg-muted/20 px-6 py-4">
+        <CardFooter className="border-t border-hairline bg-surface px-6 py-4">
           <Button
             onClick={handleRequestExport}
             disabled={isExporting}
@@ -178,7 +178,7 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
           >
             {isExporting ? (
               <>
-                <Loader2 className="size-4 animate-spin" />
+                <Loader2 className="size-4 motion-safe:animate-spin" />
                 <span>Processing Export...</span>
               </>
             ) : (
@@ -192,17 +192,18 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
       </Card>
 
       {/* 2. Danger Zone — Permanent Account Deletion */}
-      <Card
-        className="border-destructive/30 bg-destructive/5 shadow-sm"
-        data-testid="card-danger-zone"
-      >
+      <Card variant="outline" className="bg-panel" data-testid="card-danger-zone">
         <CardHeader>
           <div className="flex items-center gap-2">
-            <div className="rounded-lg bg-destructive/10 p-2 text-destructive">
+            <div className="rounded-lg bg-tint-danger p-2 text-destructive">
               <AlertTriangle className="size-5" />
             </div>
             <div>
-              <CardTitle className="text-lg font-semibold text-destructive">
+              <CardTitle
+                role="heading"
+                aria-level={2}
+                className="text-lg font-semibold text-destructive"
+              >
                 Danger Zone: Delete Account
               </CardTitle>
               <CardDescription className="text-sm text-destructive/80">
@@ -219,7 +220,7 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
             history, and notification records.
           </p>
 
-          <div className="rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive">
+          <div className="rounded-lg border border-hairline bg-tint-danger p-3 text-xs text-destructive">
             <p className="font-medium">Before deleting your account:</p>
             <ul className="mt-1 list-disc list-inside space-y-1">
               <li>
@@ -235,7 +236,7 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
           </div>
         </CardContent>
 
-        <CardFooter className="border-t border-destructive/20 bg-destructive/10 px-6 py-4">
+        <CardFooter className="border-t border-hairline bg-tint-danger px-6 py-4">
           <Button
             variant="destructive"
             onClick={() => {
@@ -266,7 +267,7 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
           </DialogHeader>
 
           <div className="space-y-4 py-2">
-            <div className="rounded-md border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive">
+            <div className="rounded-md border border-hairline bg-tint-danger p-3 text-xs text-destructive">
               <strong>Warning:</strong> All personal access tokens, chat sessions, preferences, and
               account credentials will be wiped immediately from our servers.
             </div>
@@ -314,7 +315,7 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
             >
               {isDeleting ? (
                 <>
-                  <Loader2 className="size-4 animate-spin" />
+                  <Loader2 className="size-4 motion-safe:animate-spin" />
                   <span>Deleting Account...</span>
                 </>
               ) : (

@@ -2,7 +2,7 @@
 
 import React from "react";
 import { motion, AnimatePresence, useReducedMotion } from "motion/react";
-import { Building2, Sparkles, X } from "lucide-react";
+import { Building2, X } from "lucide-react";
 import type { OrgRole } from "@/db";
 import { OnboardingProvider, useOnboarding, type OnboardingOrg } from "./onboarding-context";
 import { OnboardingStepper } from "./onboarding-stepper";
@@ -19,38 +19,28 @@ function OnboardingContent() {
   const reducedMotion = useReducedMotion();
 
   return (
-    <div
-      className="relative min-h-screen bg-zinc-50 text-foreground selection:bg-blue-500/20 selection:text-blue-900 transition-colors duration-300 dark:bg-[#050506] dark:selection:text-blue-200"
-      data-testid="onboarding-flow-container"
-    >
-      {/* Background Radiance & Depth Gradients */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_0%,rgba(248,249,250,0.6)_0%,rgba(228,231,236,0.92)_100%)] dark:bg-[radial-gradient(ellipse_80%_60%_at_50%_0%,rgba(14,16,25,0.4)_0%,rgba(5,5,6,0.95)_100%)]"
-      />
-
-      <div className="relative z-10 mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8 space-y-6">
+    <div className="min-h-svh bg-bg text-text" data-testid="onboarding-flow-container">
+      <div className="mx-auto max-w-4xl space-y-4 px-4 py-6 sm:px-6 sm:py-8">
         {/* Top Control Bar */}
         <motion.div
           initial={reducedMotion ? false : { opacity: 0, y: -6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
-          className="flex items-center justify-between gap-3"
+          className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-hairline pb-2"
         >
           {/* Breadcrumbs */}
           <nav
             aria-label="Breadcrumb"
-            className="inline-flex items-center gap-2 rounded-full border border-zinc-200/80 bg-white/80 px-3.5 py-1.5 text-xs font-medium text-zinc-600 shadow-xs backdrop-blur-xl dark:border-white/8 dark:bg-[#0a0b10]/80 dark:text-zinc-400"
+            className="flex min-w-0 items-center gap-2 text-caption text-text-muted"
           >
-            <div className="flex items-center gap-1.5 text-zinc-700 dark:text-zinc-300">
-              <Building2 className="size-3.5 text-blue-500" />
-              <span>{org.name}</span>
+            <div className="flex min-w-0 items-center gap-1.5 text-text">
+              <Building2 aria-hidden="true" className="size-4 shrink-0" />
+              <span className="min-w-0 truncate" title={org.name}>
+                {org.name}
+              </span>
             </div>
-            <span className="text-zinc-300 dark:text-zinc-700">/</span>
-            <span className="flex items-center gap-1 text-zinc-900 dark:text-zinc-100 font-semibold">
-              <Sparkles className="size-3 text-blue-500" />
-              <span>Getting Started</span>
-            </span>
+            <span aria-hidden="true">/</span>
+            <span className="shrink-0">Getting Started</span>
           </nav>
 
           {/* Right actions: Skip + Theme Toggle */}
@@ -59,18 +49,14 @@ function OnboardingContent() {
               type="button"
               onClick={skipOnboarding}
               disabled={isCompleting}
-              className="inline-flex items-center gap-1 rounded-full border border-zinc-200/80 bg-white/80 px-3 py-1 text-xs font-medium text-zinc-600 shadow-xs backdrop-blur-xl hover:border-zinc-300 hover:text-zinc-900 dark:border-white/8 dark:bg-[#0a0b10]/80 dark:text-zinc-400 dark:hover:border-white/15 dark:hover:text-zinc-200 transition-all cursor-pointer"
+              className="inline-flex min-h-(--target) items-center gap-2 rounded-md px-2 text-caption font-medium text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-60"
               data-testid="header-skip-onboarding-btn"
             >
               <span>Skip Onboarding</span>
-              <X className="size-3 opacity-60" />
+              <X aria-hidden="true" className="size-4" />
             </button>
 
-            <ThemeToggle
-              className="flex size-8 items-center justify-center rounded-xl border border-zinc-200/80 bg-white/80 text-zinc-600 shadow-xs backdrop-blur-xl hover:border-zinc-300 hover:text-zinc-900 dark:border-white/8 dark:bg-[#0a0b10]/80 dark:text-zinc-400 dark:hover:border-white/20 dark:hover:text-zinc-200 transition-all"
-              iconClassName="size-3.5"
-              variant="circle-blur"
-            />
+            <ThemeToggle />
           </div>
         </motion.div>
 

@@ -38,8 +38,8 @@ export function RevokeTokenContent({
   return (
     <div className="space-y-4" data-testid="revoke-token-content">
       <DialogHeader>
-        <DialogTitle className="flex items-center gap-2 text-destructive font-semibold">
-          <AlertTriangle className="size-5 text-destructive" />
+        <DialogTitle className="flex items-center gap-2 text-danger font-semibold">
+          <AlertTriangle className="size-5 text-danger" />
           <span>Revoke Personal Access Token</span>
         </DialogTitle>
         <DialogDescription className="space-y-2 pt-1 text-sm text-muted-foreground">
@@ -50,7 +50,7 @@ export function RevokeTokenContent({
             </strong>
             ?
           </span>
-          <span className="block text-destructive font-medium pt-1">
+          <span className="block text-danger font-medium pt-1">
             Any scripts, CLI tools, or external integrations using this token will instantly break.
           </span>
         </DialogDescription>

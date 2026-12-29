@@ -58,15 +58,21 @@ export function StepGithub({ org, onNext, onBack }: StepGithubProps) {
     <div className="space-y-6" data-testid="step-github">
       <div>
         <h2 className="text-lg font-semibold">Connect your codebase</h2>
-        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-          Install the DevOrbyx GitHub App on <span className="font-medium">{org.name}</span> to
-          enable AST indexing and automated PR reviews.
+        <p className="mt-1 text-sm text-text-muted">
+          Install the DevOrbyx GitHub App on{" "}
+          <span
+            className="inline-block max-w-full min-w-0 truncate align-bottom font-medium"
+            title={org.name}
+          >
+            {org.name}
+          </span>{" "}
+          to enable AST indexing and automated PR reviews.
         </p>
       </div>
 
-      <div className="rounded-2xl border border-dashed border-zinc-300 p-6 text-center dark:border-white/15">
+      <div className="rounded-xl border border-dashed border-hairline p-6 text-center">
         <InstallGitHubAppButton orgId={org.id} onboarding size="lg" />
-        <p className="mt-3 text-[11px] text-zinc-500 dark:text-zinc-500">
+        <p className="mt-3 text-[11px] text-text-muted">
           You&apos;ll return here automatically after installing.
         </p>
       </div>
@@ -85,7 +91,7 @@ export function StepGithub({ org, onNext, onBack }: StepGithubProps) {
           >
             {checking ? (
               <>
-                <Loader2 className="size-4 animate-spin" />
+                <Loader2 className="size-4 motion-safe:animate-spin" />
                 Checking…
               </>
             ) : (

@@ -1,19 +1,14 @@
 import Link from "next/link";
 import { and, eq } from "drizzle-orm";
-import { ArrowLeft, XCircle } from "lucide-react";
+import { XCircle } from "lucide-react";
 import { db, repos, runs } from "@/db";
 import { verifyMagicLinkToken } from "@/lib/auth/magic-links";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  CardFooter,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ThemeToggle } from "@/components/motion/theme-toggle";
 import { RejectionClient } from "./rejection-client";
+
+import { rejectRunAction } from "./actions";
+import { SetupFrame } from "@/components/onboarding/setup-frame";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +16,7 @@ interface RejectPageProps {
   params: Promise<{ token: string }> | { token: string };
 }
 
+/** Verifies the signed decision link and loads its scoped run summary. */
 export default async function RejectMagicLinkPage(props: RejectPageProps) {
   const resolvedParams = await Promise.resolve(props.params);
   const token = resolvedParams?.token || "";
@@ -73,65 +69,40 @@ export default async function RejectMagicLinkPage(props: RejectPageProps) {
   }
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden bg-zinc-50 text-foreground selection:bg-red-500/20 selection:text-red-900 transition-colors duration-300 dark:bg-[#050506] dark:selection:text-red-200">
-      {/* Background vignette */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 z-0 bg-[radial-gradient(ellipse_80%_70%_at_50%_50%,rgba(248,249,250,0.4)_0%,rgba(228,231,236,0.92)_100%)] dark:bg-[radial-gradient(ellipse_80%_70%_at_50%_50%,rgba(5,5,6,0.25)_0%,rgba(5,5,6,0.92)_100%)]"
-      />
-
-      {/* Header Bar */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-between p-6">
-        <Link
-          href="/"
-          className="pointer-events-auto group inline-flex items-center gap-2 rounded-full border border-zinc-200/80 bg-white/80 px-3.5 py-1.5 text-xs font-medium text-zinc-600 shadow-xs backdrop-blur-xl transition-all duration-200 hover:border-zinc-300 hover:bg-white hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:border-white/5 dark:bg-[#0a0b10]/80 dark:text-zinc-400 dark:hover:border-white/20 dark:hover:bg-white/6 dark:hover:text-zinc-200"
-        >
-          <ArrowLeft className="size-3.5 transition-transform duration-200 group-hover:-translate-x-0.5" />
-          <span>Home</span>
-        </Link>
-
-        <div className="pointer-events-auto">
-          <ThemeToggle
-            className="flex size-9 items-center justify-center rounded-xl border border-zinc-200/80 bg-white/80 text-zinc-600 shadow-xs backdrop-blur-xl transition-all duration-200 hover:border-zinc-300 hover:bg-white hover:text-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 dark:border-white/8 dark:bg-[#0a0b10]/80 dark:text-zinc-400 dark:hover:border-white/20 dark:hover:bg-white/6 dark:hover:text-zinc-200"
-            iconClassName="size-4"
-            start="top-right"
-            variant="circle-blur"
-          />
-        </div>
-      </header>
-
-      {/* Main Container */}
-      <main className="relative z-10 flex w-full items-center justify-center p-4 sm:p-8">
-        {validationError ? (
-          /* Server-Rendered Expired / Invalid Token Card */
-          <Card className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/95 p-2 sm:p-6 shadow-2xl backdrop-blur-2xl dark:border-white/10 dark:bg-[#0a0b10]/95">
-            <CardHeader className="text-center pt-8 pb-4">
-              <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-2xl border border-red-200 bg-red-50/80 shadow-sm dark:border-red-900/50 dark:bg-red-950/40">
-                <XCircle className="size-8 text-red-600 dark:text-red-400" />
-              </div>
-              <CardTitle className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-                Invalid or Expired Rejection Link
-              </CardTitle>
-              <CardDescription className="text-sm text-zinc-500 dark:text-zinc-400 mt-2">
-                {validationError}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="pt-2 text-center text-xs text-zinc-500 dark:text-zinc-400">
-              This magic link cannot be used. It may have expired, or the run was already approved
-              or rejected.
-            </CardContent>
-            <CardFooter className="pt-4">
-              <Button render={<Link href="/dashboard" />} className="w-full h-11 rounded-xl">
-                <span>Go to Dashboard</span>
-              </Button>
-            </CardFooter>
-          </Card>
-        ) : (
-          /* Client Component with Confirmation Screen and Reason Input */
-          <RejectionClient token={token} initialRunDetails={initialRunDetails} />
-        )}
-      </main>
-    </div>
+    <SetupFrame>
+      {validationError ? (
+        /* Server-Rendered Expired / Invalid Token Card */
+        <Card variant="outline" className="w-full min-w-0 bg-panel">
+          <CardHeader className="gap-2 pb-4">
+            <div className="mb-2 flex size-10 items-center justify-center rounded-lg border border-hairline bg-tint-danger">
+              <XCircle aria-hidden="true" className="size-5 text-danger" />
+            </div>
+            <h1 className="text-title font-medium tracking-tight text-text wrap-anywhere">
+              Invalid or Expired Rejection Link
+            </h1>
+            <CardDescription className="text-ui text-text-muted wrap-anywhere">
+              {validationError}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="text-caption text-text-muted">
+            This magic link cannot be used. It may have expired, or the run was already approved or
+            rejected.
+          </CardContent>
+          <CardFooter className="border-t border-hairline pt-4">
+            <Button render={<Link href="/dashboard" />} className="min-h-(--target) w-full">
+              <span>Go to Dashboard</span>
+            </Button>
+          </CardFooter>
+        </Card>
+      ) : (
+        /* Client Component with Confirmation Screen and Reason Input */
+        <RejectionClient
+          token={token}
+          initialRunDetails={initialRunDetails}
+          actionHandler={rejectRunAction}
+        />
+      )}
+    </SetupFrame>
   );
 }
 

@@ -21,79 +21,73 @@ export function StepFinish() {
 
   return (
     <div className="space-y-6" data-testid="onboarding-step-4">
-      <div className="relative overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/90 p-6 sm:p-10 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.06)] backdrop-blur-2xl text-center space-y-6 dark:border-white/10 dark:bg-[#0a0b10]/95 dark:shadow-[0_24px_80px_-15px_rgba(0,0,0,0.9)]">
-        {/* Ambient Glow */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 left-1/2 size-72 -translate-x-1/2 rounded-full bg-emerald-500/15 blur-3xl dark:bg-emerald-500/25"
-        />
-
+      <div className="relative overflow-hidden rounded-xl border border-hairline bg-panel p-4 sm:p-8 text-center space-y-6">
         {/* Celebration Badge & Icon */}
-        <div className="relative z-10 mx-auto flex size-16 items-center justify-center rounded-3xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400 shadow-[0_0_30px_rgba(16,185,129,0.3)]">
+        <div className="mx-auto flex size-16 items-center justify-center rounded-xl border border-hairline bg-tint-success text-success">
           <Sparkles className="size-8" />
         </div>
 
-        <div className="relative z-10 max-w-xl mx-auto space-y-2">
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+        <div className="max-w-xl mx-auto space-y-2">
+          <h1 className="text-display font-medium tracking-display text-text">
             You&apos;re All Set!
-          </h2>
-          <p className="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+          </h1>
+          <p className="text-xs sm:text-sm text-text-muted leading-relaxed">
             Your workspace is fully configured. DevOrbyx is standing by to assist with pull request
             reviews, issue triages, and deep codebase inquiries.
           </p>
         </div>
 
         {/* Setup Summary Card */}
-        <div className="relative z-10 max-w-lg mx-auto rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-5 text-left space-y-3 dark:border-white/8 dark:bg-white/3">
-          <div className="flex items-center justify-between border-b border-zinc-200/60 pb-3 dark:border-white/6">
-            <span className="text-xs font-mono text-zinc-500">Workspace Summary</span>
+        <div className="max-w-lg mx-auto rounded-xl border border-hairline bg-surface p-5 text-left space-y-3">
+          <div className="flex items-center justify-between border-b border-hairline pb-3">
+            <span className="text-xs font-mono text-text-muted">Workspace Summary</span>
             <Badge
               variant="outline"
-              className="font-mono text-[10px] bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
+              className="font-mono text-[10px] bg-tint-success text-success border-hairline"
             >
               Ready
             </Badge>
           </div>
 
           <div className="space-y-2.5 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400">
-                <Building2 className="size-3.5 text-blue-500" />
+            <div className="flex min-w-0 items-center justify-between gap-3">
+              <span className="flex items-center gap-1.5 text-text-muted">
+                <Building2 className="size-3.5 text-primary" />
                 <span>Organization</span>
               </span>
-              <span className="font-semibold text-zinc-900 dark:text-zinc-100">{org.name}</span>
+              <span className="min-w-0 truncate font-medium text-text" title={org.name}>
+                {org.name}
+              </span>
             </div>
 
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400">
-                <FolderGit2 className="size-3.5 text-blue-500" />
+            <div className="flex min-w-0 items-center justify-between gap-3">
+              <span className="flex items-center gap-1.5 text-text-muted">
+                <FolderGit2 className="size-3.5 text-primary" />
                 <span>Active Repositories</span>
               </span>
-              <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                {activeRepos.length} connected
-              </span>
+              <span className="font-semibold text-text">{activeRepos.length} connected</span>
             </div>
 
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400">
-                <GitPullRequest className="size-3.5 text-purple-500" />
+            <div className="flex min-w-0 items-center justify-between gap-3">
+              <span className="flex items-center gap-1.5 text-text-muted">
+                <GitPullRequest className="size-3.5 text-primary" />
                 <span>Automated PR Reviews</span>
               </span>
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400">Enabled</span>
+              <span className="font-semibold text-success">Enabled</span>
             </div>
 
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-400">
-                <ShieldCheck className="size-3.5 text-emerald-500" />
+            <div className="flex min-w-0 items-center justify-between gap-3">
+              <span className="flex items-center gap-1.5 text-text-muted">
+                <ShieldCheck className="size-3.5 text-success" />
                 <span>Multi-Agent Guardrails</span>
               </span>
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400">Active</span>
+              <span className="font-semibold text-success">Active</span>
             </div>
           </div>
         </div>
 
         {/* Action Buttons */}
-        <div className="relative z-10 pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
+        <div className="pt-4 flex flex-col sm:flex-row items-center justify-center gap-3">
           <Button
             variant="outline"
             size="sm"
@@ -110,12 +104,12 @@ export function StepFinish() {
             size="lg"
             onClick={completeOnboarding}
             disabled={isCompleting}
-            className="w-full sm:w-auto gap-2 bg-emerald-600 text-white hover:bg-emerald-500 font-semibold text-xs h-11 px-8 shadow-lg shadow-emerald-500/20 transition-all active:scale-[0.98]"
+            className="w-full sm:w-auto gap-2 font-semibold text-xs h-11 px-8"
             data-testid="launch-dashboard-btn"
           >
             {isCompleting ? (
               <>
-                <Loader2 className="size-4 animate-spin" />
+                <Loader2 className="size-4 motion-safe:animate-spin" />
                 <span>Initializing Dashboard...</span>
               </>
             ) : (

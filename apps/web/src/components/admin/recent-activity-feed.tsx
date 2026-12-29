@@ -38,7 +38,7 @@ export function RecentActivityFeed({ initialActivities }: RecentActivityFeedProp
   }, [initialActivities, filterType, searchQuery]);
 
   return (
-    <Card>
+    <Card variant="outline" className="min-w-0 bg-panel">
       <CardHeader className="pb-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -63,7 +63,7 @@ export function RecentActivityFeed({ initialActivities }: RecentActivityFeedProp
                 size="sm"
                 variant={filterType === value ? "default" : "outline"}
                 aria-pressed={filterType === value}
-                className="tabular-nums"
+                className="min-h-(--target) tabular-nums forced-colors:aria-pressed:border-[Highlight]"
                 onClick={() => setFilterType(value)}
               >
                 {label}
@@ -101,7 +101,8 @@ export function RecentActivityFeed({ initialActivities }: RecentActivityFeedProp
           <div className="max-h-[480px] divide-y divide-border overflow-y-auto">
             {filteredActivities.map((item) => {
               const isOrg = item.type === "organization_created";
-              const formattedDate = new Date(item.timestamp).toLocaleString([], {
+              const formattedDate = new Date(item.timestamp).toLocaleString("en-US", {
+                timeZone: "UTC",
                 month: "short",
                 day: "numeric",
                 hour: "2-digit",
@@ -113,7 +114,7 @@ export function RecentActivityFeed({ initialActivities }: RecentActivityFeedProp
                   key={item.id}
                   className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 px-1 py-3"
                 >
-                  <div className="flex items-center gap-3 min-w-0">
+                  <div className="flex min-w-0 flex-1 basis-52 items-center gap-3">
                     {isOrg ? (
                       <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-background text-muted-foreground ring-1 ring-border">
                         <Building2 aria-hidden="true" className="size-4" />
@@ -128,8 +129,11 @@ export function RecentActivityFeed({ initialActivities }: RecentActivityFeedProp
                     )}
 
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-sm text-foreground wrap-anywhere">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span
+                          className="max-w-full min-w-0 truncate text-ui font-medium text-text"
+                          title={item.title}
+                        >
                           {item.title}
                         </span>
                         <Badge
@@ -148,7 +152,7 @@ export function RecentActivityFeed({ initialActivities }: RecentActivityFeedProp
                       dateTime={new Date(item.timestamp).toISOString()}
                       className="text-xs text-muted-foreground tabular-nums"
                     >
-                      {formattedDate}
+                      {formattedDate} UTC
                     </time>
                   </div>
                 </div>

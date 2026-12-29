@@ -248,7 +248,7 @@ export function TokenSecretDisplay({ rawToken, onDone }: { rawToken: string; onD
     <div className="space-y-5" data-testid="token-secret-display-container">
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2 text-foreground font-semibold">
-          <ShieldCheck className="size-5 text-emerald-500" />
+          <ShieldCheck className="size-5 text-success" />
           <span>Token Generated</span>
         </DialogTitle>
         <DialogDescription>Your new personal access token has been generated.</DialogDescription>
@@ -257,10 +257,10 @@ export function TokenSecretDisplay({ rawToken, onDone }: { rawToken: string; onD
       {/* Crucial Security Warning */}
       <Alert
         variant="destructive"
-        className="border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-300"
+        className="border-hairline bg-tint-danger text-danger"
         data-testid="token-secret-warning"
       >
-        <AlertTriangle className="size-4 shrink-0 text-red-600 dark:text-red-400" />
+        <AlertTriangle className="size-4 shrink-0 text-danger" />
         <AlertDescription className="font-bold text-xs sm:text-sm leading-snug">
           Make sure to copy your personal access token now. You won&apos;t be able to see it again!
         </AlertDescription>
@@ -272,7 +272,7 @@ export function TokenSecretDisplay({ rawToken, onDone }: { rawToken: string; onD
           Raw Token Secret
         </Label>
         <div
-          className="flex items-center justify-between gap-3 rounded-xl border border-border/80 bg-muted/60 p-3 shadow-inner"
+          className="flex items-center justify-between gap-3 rounded-xl border border-hairline bg-surface p-3"
           data-testid="token-secret-box"
         >
           <pre
@@ -286,12 +286,12 @@ export function TokenSecretDisplay({ rawToken, onDone }: { rawToken: string; onD
             size="sm"
             variant="outline"
             onClick={handleCopy}
-            className="shrink-0 gap-1.5 font-medium shadow-xs"
+            className="shrink-0 gap-1.5 font-medium"
             data-testid="copy-token-button"
           >
             {copied ? (
               <>
-                <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                <Check className="size-3.5 text-success" />
                 <span>Copied!</span>
               </>
             ) : (

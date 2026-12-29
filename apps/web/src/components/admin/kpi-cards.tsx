@@ -7,31 +7,33 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { refreshKpisAction } from "@/app/admin/overview/actions";
 
 interface KpiCardsProps {
   kpis: PlatformKpiMetrics;
+  refreshAction?: () => Promise<{ success: boolean; kpis?: PlatformKpiMetrics }>;
 }
 
 /** Shows cached platform metrics and the existing force-refresh action. */
-export function KpiCards({ kpis }: KpiCardsProps) {
+export function KpiCards({ kpis, refreshAction }: KpiCardsProps) {
   const [isPending, startTransition] = useTransition();
   const [refreshResult, setRefreshResult] = useState<"success" | "failure" | null>(null);
 
   const handleRefresh = () => {
+    if (!refreshAction) return;
     setRefreshResult(null);
     startTransition(async () => {
-      const result = await refreshKpisAction();
+      const result = await refreshAction();
       setRefreshResult(result.success && result.kpis?.status === "healthy" ? "success" : "failure");
     });
   };
 
   const formattedCachedAt = kpis.cachedAt
-    ? new Date(kpis.cachedAt).toLocaleTimeString([], {
+    ? `${new Date(kpis.cachedAt).toLocaleTimeString("en-US", {
+        timeZone: "UTC",
         hour: "2-digit",
         minute: "2-digit",
         second: "2-digit",
-      })
+      })} UTC`
     : "Just now";
 
   const metrics = [
@@ -44,26 +46,26 @@ export function KpiCards({ kpis }: KpiCardsProps) {
     {
       label: "Active organizations",
       value: kpis.activeOrgs,
-      detail: `${kpis.totalOrgs.toLocaleString()} total workspaces`,
+      detail: `${kpis.totalOrgs.toLocaleString("en-US")} total workspaces`,
       icon: Building2,
     },
     {
       label: "Synced repositories",
       value: kpis.syncedActiveRepos,
-      detail: `${kpis.totalRepos.toLocaleString()} connected repos`,
+      detail: `${kpis.totalRepos.toLocaleString("en-US")} connected repos`,
       icon: GitFork,
     },
     {
       label: "Total AI actions executed",
       value: kpis.totalAiActions,
-      detail: `${kpis.aiActionsBreakdown.prReviews.toLocaleString()} PR reviews · ${kpis.aiActionsBreakdown.issueTriages.toLocaleString()} issue triages`,
+      detail: `${kpis.aiActionsBreakdown.prReviews.toLocaleString("en-US")} PR reviews · ${kpis.aiActionsBreakdown.issueTriages.toLocaleString("en-US")} issue triages`,
       icon: Bot,
     },
   ];
 
   return (
     <section aria-label="Platform KPIs" className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface p-3">
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <Clock aria-hidden="true" className="size-4 shrink-0" />
           <span className="tabular-nums">Cache TTL: 5 min · Last synced: {formattedCachedAt}</span>
@@ -74,7 +76,12 @@ export function KpiCards({ kpis }: KpiCardsProps) {
           </span>
         </div>
 
-        <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isPending}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleRefresh}
+          disabled={isPending || !refreshAction}
+        >
           <RefreshCw
             aria-hidden="true"
             className={`size-4 ${isPending ? "motion-safe:animate-spin" : ""}`}
@@ -93,14 +100,14 @@ export function KpiCards({ kpis }: KpiCardsProps) {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {metrics.map(({ label, value, detail, icon: Icon }) => (
-          <Card key={label} className="min-w-0">
+          <Card key={label} variant="outline" className="min-w-0 bg-panel">
             <CardHeader className="flex flex-row items-center justify-between gap-2 p-4 pb-2">
               <CardTitle className="text-sm leading-snug text-muted-foreground">{label}</CardTitle>
               <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
             </CardHeader>
             <CardContent className="space-y-1 p-4 pt-0">
               <p className="text-2xl font-semibold tracking-tight tabular-nums">
-                {value.toLocaleString()}
+                {value.toLocaleString("en-US")}
               </p>
               <p className="text-xs text-muted-foreground tabular-nums">{detail}</p>
             </CardContent>

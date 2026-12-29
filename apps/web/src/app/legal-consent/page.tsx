@@ -193,7 +193,7 @@ export default function LegalConsentPage() {
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <header className="flex items-center justify-between border-b border-border px-4 py-3 sm:px-8">
         <div className="flex items-center gap-3 text-sm font-semibold">
-          <Image src="/icons/logo.svg" alt="" width={24} height={24} />
+          <Image src="/icons/logo.svg" alt="" width={41} height={40} className="h-auto w-6" />
           <span>DevOrbyx</span>
         </div>
         <ThemeToggle
@@ -203,10 +203,10 @@ export default function LegalConsentPage() {
       </header>
 
       <div className="flex flex-1 items-center justify-center px-4 py-8 sm:px-8 sm:py-12">
-        <Card className="w-full max-w-xl space-y-6 p-6 sm:p-8">
+        <Card variant="outline" className="w-full max-w-xl space-y-6 bg-panel p-4 sm:p-8">
           <div className="space-y-3">
             <Badge variant="outline">{`Version ${currentVersion}`}</Badge>
-            <h1 className="text-2xl font-semibold tracking-tight sm:text-[2rem]">
+            <h1 className="text-display font-medium tracking-display">
               Terms of Service &amp; Privacy Policy
             </h1>
             <p className="text-sm leading-relaxed text-muted-foreground">
@@ -238,7 +238,7 @@ export default function LegalConsentPage() {
             </div>
           </section>
 
-          <div className="space-y-4 border-t border-border pt-6">
+          <div className="space-y-4 border-t border-hairline pt-6">
             <Suspense
               fallback={
                 <div>
@@ -261,7 +261,7 @@ export default function LegalConsentPage() {
             </Suspense>
           </div>
 
-          <p className="border-t border-border pt-4 text-sm">
+          <p className="border-t border-hairline pt-4 text-sm">
             <Link href="/sign-in" className={legalLinkClass}>
               Sign out
             </Link>
