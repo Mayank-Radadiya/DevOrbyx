@@ -69,28 +69,40 @@ test("renders all plans and preserves the exact plan links across both billing i
   expect(plans.textContent).toContain("500 PR reviews / month");
   expect(plans.textContent).toContain("Custom");
 
-  const group = get('[role="group"][aria-label="Billing interval"]');
-  const [monthly, annual] = group.querySelectorAll("button");
+  const group = get("fieldset");
+  expect(group.querySelector("legend")?.textContent).toBe("Billing interval");
+  const radios = group.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+  expect(radios).toHaveLength(2);
+  const [monthly, annual] = radios;
+  expect(monthly.value).toBe("monthly");
+  expect(annual.value).toBe("yearly");
+  expect(monthly.name).toBeTruthy();
+  expect(annual.name).toBe(monthly.name);
   const proPrice = get('[aria-live="polite"][aria-atomic="true"]');
-  expect(annual.textContent).toContain("Save 20%");
-  expect(monthly.getAttribute("aria-pressed")).toBe("true");
-  expect(annual.getAttribute("aria-pressed")).toBe("false");
+  expect(monthly.closest("label")?.textContent).toBe("Monthly Billing");
+  expect(annual.closest("label")?.textContent).toContain("Save 20%");
+  expect(monthly.checked).toBe(true);
+  expect(annual.checked).toBe(false);
   expect(proPrice.firstElementChild?.textContent).toBe("$20");
+  expect(proPrice.lastElementChild?.textContent).toBe("/ month");
   expectPlanLinks();
 
   for (const [selected, other, price, intervalLabel] of [
     [annual, monthly, "$16", "/ month (billed annually)"],
     [monthly, annual, "$20", "/ month"],
   ] as const) {
-    expect(selected.type).toBe("button");
+    expect(selected.type).toBe("radio");
     expect(selected.tabIndex).toBe(0);
-    expect(selected.classList.contains("focus-visible:ring-ring")).toBe(true);
-    expect(selected.classList.contains("motion-reduce:transition-none")).toBe(true);
+    const indicator = selected.nextElementSibling;
+    expect(indicator?.classList.contains("peer-focus-visible:outline-2")).toBe(true);
+    expect(indicator?.classList.contains("peer-focus-visible:outline-ring")).toBe(true);
+    expect(indicator?.className).not.toMatch(/(?:^|[\s:])(?:transition|animate)-/);
     selected.focus();
     await act(async () => selected.click());
     expect(document.activeElement).toBe(selected);
-    expect(selected.getAttribute("aria-pressed")).toBe("true");
-    expect(other.getAttribute("aria-pressed")).toBe("false");
+    expect(selected.checked).toBe(true);
+    expect(other.checked).toBe(false);
+    expect(get('[aria-live="polite"][aria-atomic="true"]')).toBe(proPrice);
     expect(proPrice.firstElementChild?.textContent).toBe(price);
     expect(proPrice.lastElementChild?.textContent).toBe(intervalLabel);
     expectPlanLinks();

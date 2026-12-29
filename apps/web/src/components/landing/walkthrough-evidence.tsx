@@ -11,14 +11,13 @@ export function WalkthroughEvidence({ children }: { children: ReactNode }) {
     target: evidence,
     offset: ["start end", "start center"],
   });
-  const opacity = useTransform(scrollYProgress, [0, 1], [0.85, 1]);
   const y = useTransform(scrollYProgress, [0, 1], [8, 0]);
 
   return (
     <div ref={evidence} className="min-w-0">
       <motion.div
-        className="min-w-0 motion-reduce:transform-none! motion-reduce:opacity-100!"
-        style={reduced ? undefined : { opacity, y }}
+        className="min-w-0 motion-reduce:transform-none!"
+        style={reduced ? undefined : { y }}
       >
         {children}
       </motion.div>

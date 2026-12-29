@@ -4,9 +4,8 @@ import Image from "next/image";
 import { AlertCircle, ArrowLeft, Check, Loader2 } from "lucide-react";
 import { ThemeToggle } from "@/components/motion/theme-toggle";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
 
 const legalLinkClass =
   "rounded-sm font-medium text-text underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
@@ -115,16 +114,13 @@ export function SignInView({ children }: { children: ReactNode }) {
         <div className="mx-auto flex max-w-[79rem] items-center justify-between px-4 py-2 sm:px-6 xl:px-8">
           <Link
             href="/"
-            className={cn(
-              buttonVariants({ variant: "ghost" }),
-              "min-h-11 px-2 text-text-muted hover:text-text"
-            )}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-ui font-medium text-text-muted hover:bg-surface-hover hover:text-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
             <ArrowLeft aria-hidden="true" className="size-4" />
             Back to site
           </Link>
           <ThemeToggle
-            className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-11 sm:size-11")}
+            className="size-11 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           />
         </div>
       </header>

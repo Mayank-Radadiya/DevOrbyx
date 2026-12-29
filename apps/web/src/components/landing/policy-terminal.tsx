@@ -135,9 +135,9 @@ export function PolicyTerminal({
             <Button
               key={tab.value}
               aria-pressed={activeFilter === tab.value}
-              variant={activeFilter === tab.value ? "secondary" : "ghost"}
+              variant={activeFilter === tab.value ? "default" : "ghost"}
               onClick={() => setInternalFilter(tab.value)}
-              className="min-h-(--target) px-2 text-caption"
+              className="min-h-(--target) px-2 text-caption forced-colors:aria-pressed:border-[Highlight] forced-colors:aria-pressed:underline"
             >
               {tab.label}
             </Button>
