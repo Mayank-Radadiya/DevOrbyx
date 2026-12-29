@@ -13,7 +13,7 @@ export function TabsList({ className, ...props }: BaseTabs.List.Props) {
       data-slot="tabs-list"
       activateOnFocus
       className={cn(
-        "flex max-w-full gap-1 overflow-auto border-b p-1 data-[orientation=vertical]:flex-col",
+        "flex max-w-full gap-1 overflow-auto rounded-lg bg-segmented-track p-1 data-[orientation=vertical]:flex-col",
         className
       )}
       {...props}
@@ -27,7 +27,7 @@ export function TabsTrigger({ className, ...props }: BaseTabs.Tab.Props) {
     <BaseTabs.Tab
       data-slot="tabs-trigger"
       className={cn(
-        "shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground data-active:bg-primary data-active:text-primary-foreground data-active:hover:text-primary-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground hover:text-foreground data-active:bg-surface-raised data-active:text-primary data-active:shadow-[var(--shadow-card)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         className
       )}
       {...props}

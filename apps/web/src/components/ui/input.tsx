@@ -38,7 +38,7 @@ export function Input({
       className={
         cn(
           !unstyled &&
-            "relative inline-flex w-full rounded-lg border border-input bg-background text-base has-aria-invalid:border-destructive has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background sm:text-sm",
+            "relative inline-flex w-full rounded-lg border border-border-control bg-bg text-base has-aria-invalid:border-destructive has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-background sm:text-sm",
           className
         ) || undefined
       }

@@ -7,8 +7,9 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/spinner";
 
+/** Shared action styles for native buttons and links. */
 export const buttonVariants = cva(
-  "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border font-medium text-base outline-hidden transition-transform duration-(--duration-press) motion-safe:active:scale-[0.98] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:cursor-not-allowed disabled:border-input disabled:bg-muted disabled:not-data-loading:text-muted-foreground data-loading:select-none data-loading:text-transparent *:data-[slot=button-loading-indicator]:text-muted-foreground sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0",
+  "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-lg border font-medium text-base outline-hidden transition-transform duration-(--duration-press) motion-safe:active:scale-[0.98] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:cursor-not-allowed disabled:border-hairline disabled:bg-muted disabled:not-data-loading:text-muted-foreground data-loading:select-none data-loading:text-transparent *:data-[slot=button-loading-indicator]:text-muted-foreground sm:text-sm [&_svg:not([class*='size-'])]:size-4.5 sm:[&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:-mx-0.5 [&_svg]:shrink-0",
   {
     defaultVariants: {
       size: "default",
@@ -31,18 +32,18 @@ export const buttonVariants = cva(
       },
       variant: {
         default:
-          "border-primary bg-primary text-primary-foreground hover:underline data-pressed:underline",
+          "border-transparent bg-text text-bg hover:bg-text/90 data-pressed:bg-text/90",
         destructive:
-          "border-destructive bg-destructive text-destructive-foreground hover:underline data-pressed:underline",
+          "border-transparent bg-danger text-bg hover:underline data-pressed:underline",
         "destructive-outline":
-          "border-destructive bg-background text-destructive hover:bg-surface data-pressed:bg-surface",
+          "border-hairline bg-bg text-danger hover:bg-tint-danger data-pressed:bg-tint-danger",
         ghost:
-          "border-transparent bg-transparent text-foreground hover:bg-surface data-pressed:bg-surface",
+          "border-transparent bg-transparent text-text hover:bg-surface-hover data-pressed:bg-surface-hover",
         link: "border-transparent bg-transparent text-primary underline-offset-4 hover:underline data-pressed:underline",
         outline:
-          "border-input bg-background text-foreground hover:bg-surface data-pressed:bg-surface",
+          "border-hairline bg-bg text-text hover:bg-surface-hover data-pressed:bg-surface-hover",
         secondary:
-          "border-input bg-secondary text-secondary-foreground hover:border-foreground data-pressed:border-foreground",
+          "border-hairline bg-surface text-text hover:bg-surface-hover data-pressed:bg-surface-hover",
       },
     },
   }

@@ -24,6 +24,7 @@ const sheetSideClasses = {
     "inset-y-0 end-0 h-full w-[85vw] max-w-xs border-s data-starting-style:translate-x-full data-ending-style:translate-x-full",
 } as const;
 
+/** Renders the drawer surface and optional close control. */
 export function SheetContent({
   className,
   children,
@@ -41,12 +42,12 @@ export function SheetContent({
   return (
     <DialogPrimitive.Portal {...portalProps}>
       <DialogPrimitive.Backdrop
-        className="fixed inset-0 z-50 bg-black/32 backdrop-blur-sm transition-opacity duration-(--duration-dialog) ease-(--ease-enter) data-ending-style:ease-(--ease-exit) data-ending-style:opacity-0 data-starting-style:opacity-0"
+        className="fixed inset-0 z-50 bg-scrim transition-opacity duration-(--duration-dialog) ease-(--ease-enter) data-ending-style:ease-(--ease-exit) data-ending-style:opacity-0 data-starting-style:opacity-0"
         data-slot="sheet-backdrop"
       />
       <DialogPrimitive.Popup
         className={cn(
-          "fixed z-50 flex flex-col gap-2 overflow-y-auto bg-background p-4 shadow-floating outline-none transition-transform duration-(--duration-dialog) ease-(--ease-enter) data-ending-style:ease-(--ease-exit) will-change-transform",
+          "fixed z-50 flex flex-col gap-2 overflow-y-auto border-hairline bg-panel p-4 shadow-[var(--shadow-float)] outline-none transition-transform duration-(--duration-dialog) ease-(--ease-enter) data-ending-style:ease-(--ease-exit) will-change-transform",
           sheetSideClasses[side],
           className
         )}
@@ -104,13 +105,14 @@ export function SheetFooter({
   });
 }
 
+/** Names the drawer. */
 export function SheetTitle({
   className,
   ...props
 }: DialogPrimitive.Title.Props): React.ReactElement {
   return (
     <DialogPrimitive.Title
-      className={cn("font-heading font-semibold text-base leading-none", className)}
+      className={cn("font-heading font-medium text-body leading-none", className)}
       data-slot="sheet-title"
       {...props}
     />

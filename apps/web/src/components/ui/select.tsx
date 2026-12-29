@@ -176,6 +176,7 @@ export interface SelectTriggerProps extends AriaAttributes {
 }
 
 /** Keeps DOM focus on the trigger while exposing the highlighted option to assistive technology. */
+/** Opens the available field options. */
 export function SelectTrigger({ className, children, ...props }: SelectTriggerProps) {
   const ctx = useSelectContext("SelectTrigger");
   return (
@@ -198,7 +199,7 @@ export function SelectTrigger({ className, children, ...props }: SelectTriggerPr
         else ctx.show();
       }}
       className={cn(
-        "relative z-10 flex w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground outline-hidden",
+        "relative z-10 flex w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-border-control bg-bg px-3 py-2 text-sm text-foreground outline-hidden",
         "hover:border-foreground aria-invalid:border-destructive focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:text-muted-foreground",
         className
       )}
@@ -238,6 +239,7 @@ export interface SelectContentProps {
 }
 
 /** Keeps option labels mounted while the closed popup is inert and hidden. */
+/** Positions the options below the select trigger. */
 export function SelectContent({ className, children }: SelectContentProps) {
   const { open, activeId, listId, triggerId } = useSelectContext("SelectContent");
   const list = useRef<HTMLDivElement>(null);
@@ -271,7 +273,7 @@ export function SelectContent({ className, children }: SelectContentProps) {
       inert={!open}
       hidden={!open}
       className={cn(
-        "absolute inset-x-0 z-20 max-h-64 overflow-y-auto rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-floating transition-opacity duration-(--duration-menu)",
+        "absolute inset-x-0 z-20 max-h-64 overflow-y-auto rounded-xl border border-hairline bg-surface-raised p-1 text-popover-foreground shadow-[var(--shadow-float)] transition-opacity duration-(--duration-menu)",
         above ? "bottom-full mb-2" : "top-full mt-2",
         "starting:opacity-0 ease-(--ease-enter)",
         className

@@ -11,6 +11,8 @@ describe("landing nav and footer", () => {
     const html = renderToString(createElement(Nav));
     for (const [href, label] of [
       ["/sign-in", "Start building"],
+      ["/#how-it-works", "How it works"],
+      ["/explore", "Explore"],
       ["/pricing", "Pricing"],
       ["/developers/api", "Developers"],
       ["/status", "Status"],
@@ -22,11 +24,12 @@ describe("landing nav and footer", () => {
     expect(html).toContain('aria-label="DevOrbyx home"');
   });
 
-  it("keeps both legal destinations and status in the footer", () => {
+  it("keeps the legal and status destinations and omits retired public links", () => {
     const html = renderToString(createElement(Footer));
     expect(html).toContain('href="/legal/privacy"');
     expect(html).toContain('href="/legal/terms"');
     expect(html).toContain('href="/status"');
+    expect(html).not.toMatch(/href="(?:https:\/\/(?:github|twitter)\.com|\/#architecture)/);
   });
 });
 
@@ -36,7 +39,8 @@ describe("landing hero", () => {
     const heading = html.match(/<h1\b[^>]*>(.*?)<\/h1>/)?.[1].replace(/<[^>]*>/g, "");
     expect(heading).toBe("AI agents write code. Your team writes the rules.");
     expect(html).toMatch(/<a\b[^>]*href="\/sign-in"[^>]*>Start building/);
-    expect(html).toMatch(/<a\b[^>]*href="\/developers\/api"[^>]*>Watch the governance loop/);
+    expect(html).toMatch(/<a\b[^>]*href="#how-it-works"[^>]*>Watch the governance loop/);
+    expect(renderToString(createElement(HomePage))).toContain('id="how-it-works"');
   });
 });
 

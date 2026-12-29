@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, ExternalLink, ShieldCheck } from "lucide-react";
+import { BookOpen, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { docsUrl } from "@/lib/docs-url";
 
@@ -12,16 +12,13 @@ export function Footer({ className }: FooterProps) {
   return (
     <footer
       data-testid="dashboard-footer"
-      className={cn("border-t border-border bg-background p-4 md:px-6", className)}
+      className={cn("border-t border-hairline bg-bg p-4 md:px-6 xl:px-8", className)}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-xs text-muted-foreground">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="font-semibold text-foreground">DevOrbyx</span>
+          <span className="font-medium text-text">DevOrbyx</span>
           <span>© {new Date().getFullYear()} All rights reserved.</span>
-          <span className="hidden items-center gap-1 text-success sm:inline-flex">
-            <ShieldCheck className="size-3.5" />
-            Zero-retention sandboxes active
-          </span>
+
         </div>
 
         <nav aria-label="Footer Navigation" className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -32,9 +29,9 @@ export function Footer({ className }: FooterProps) {
             data-testid="footer-docs-link"
             className="inline-flex items-center gap-1 rounded-md font-medium text-foreground hover:text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           >
-            <BookOpen className="size-3.5" />
+            <BookOpen aria-hidden="true" className="size-3.5" />
             <span>Documentation</span>
-            <ExternalLink className="size-3" />
+            <ExternalLink aria-hidden="true" className="size-3" />
           </a>
           <Link
             href="/developers/api"

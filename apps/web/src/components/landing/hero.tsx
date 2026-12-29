@@ -38,7 +38,7 @@ export function Hero() {
               </Button>
               <Button
                 variant="outline"
-                render={<Link href="/developers/api" />}
+                render={<Link href="#how-it-works" />}
                 className="min-h-11 px-4 text-ui"
               >
                 Watch the governance loop
