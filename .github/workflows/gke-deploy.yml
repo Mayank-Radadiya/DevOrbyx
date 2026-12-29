@@ -34,7 +34,8 @@ env:
   GCP_REGION: ${{ vars.GCP_REGION || secrets.GCP_REGION || 'us-central1' }}
   GKE_CLUSTER_NAME: ${{ vars.GKE_CLUSTER_NAME || secrets.GKE_CLUSTER_NAME || 'devorbit-prod-gke' }}
   GAR_REPOSITORY: ${{ vars.GAR_REPOSITORY || secrets.GAR_REPOSITORY || 'devorbit-registry' }}
-  GAR_HOST: "${{ vars.GCP_REGION || secrets.GCP_REGION || 'us-central1' }}-docker.pkg.dev"
+  # The registry is in the us multi-region, independently of the cluster location.
+  GAR_HOST: ${{ vars.GAR_HOST || 'us-docker.pkg.dev' }}
   GCP_AUTH_METHOD: >-
     ${{ (secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && secrets.GCP_SERVICE_ACCOUNT != '' && 'wif')
     || (secrets.GCP_SA_KEY != '' && 'key') || '' }}
