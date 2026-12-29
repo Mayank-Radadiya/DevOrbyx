@@ -242,27 +242,32 @@ test.each([
   }
 });
 
-test("a live status transition removes approval controls before details refresh", async () => {
-  const initialRun: RunDetail = {
-    id: "run",
-    status: "awaiting_approval",
-    issueId: "issue",
-    plan: null,
-    planEditHistory: [],
-    rejectionReason: null,
-    modelName: null,
-    totalCost: null,
-    branchName: null,
-    updatedAt: "2026-12-29T11:59:00Z",
-  };
-  const executing: RunEvent = {
+const initialRun: RunDetail = {
+  id: "run",
+  status: "awaiting_approval",
+  issueId: "issue",
+  plan: { summary: "Original work plan" },
+  planEditHistory: [],
+  rejectionReason: null,
+  modelName: null,
+  totalCost: null,
+  branchName: null,
+  updatedAt: "2026-12-29T11:59:00Z",
+};
+
+function statusEvent(status: string, second: string): RunEvent {
+  return {
     ...event,
-    id: "executing",
+    id: `${status}-${second}`,
+    timestamp: `2026-12-29T12:00:${second}Z`,
     event_type: "status_changed",
-    summary_text: "executing",
+    summary_text: status,
   };
+}
+
+function mockLiveReview() {
   let events: RunEvent[] = [];
-  const useRunEvents = spyOn(liveEvents, "useRunEvents").mockImplementation(() => ({
+  const live = spyOn(liveEvents, "useRunEvents").mockImplementation(() => ({
     events,
     connected: true,
     loading: false,
@@ -272,37 +277,65 @@ test("a live status transition removes approval controls before details refresh"
   const router = spyOn(navigation, "useRouter").mockReturnValue({
     refresh: () => refresh(),
   } as ReturnType<typeof navigation.useRouter>);
-  const response = Promise.withResolvers<Response>();
-  const respond = mock(() => response.promise);
+  const requests: ReturnType<typeof Promise.withResolvers<Response>>[] = [];
   const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
-    Object.assign(respond, { preconnect: () => undefined })
+    Object.assign(
+      () => {
+        const request = Promise.withResolvers<Response>();
+        requests.push(request);
+        return request.promise;
+      },
+      { preconnect: () => undefined }
+    )
   );
-  const view = () => (
-    <RunReviewView
-      orgId="org"
-      repoId="repo"
-      runId="run"
-      userRole="maintainer"
-      initialRun={initialRun}
-    />
-  );
+  return {
+    requests,
+    fetchSpy,
+    refresh,
+    async render(nextEvents: RunEvent[] = []) {
+      events = nextEvents;
+      await mount(
+        <RunReviewView
+          orgId="org"
+          repoId="repo"
+          runId="run"
+          userRole="maintainer"
+          initialRun={initialRun}
+        />
+      );
+    },
+    restore() {
+      fetchSpy.mockRestore();
+      router.mockRestore();
+      live.mockRestore();
+    },
+  };
+}
+
+const decisionForm = () => host.querySelector("[data-testid=run-decision-form]");
+
+test("a live status transition removes approval controls before details refresh", async () => {
+  const review = mockLiveReview();
+  const executing = statusEvent("executing", "00");
 
   try {
-    await mount(view());
-    expect(get("[data-testid=run-decision-form]")).toBeTruthy();
-    expect(respond).not.toHaveBeenCalled();
+    await review.render();
+    expect(decisionForm()).toBeTruthy();
+    expect(review.fetchSpy).not.toHaveBeenCalled();
 
-    events = [executing];
-    await mount(view());
+    await review.render([executing]);
     expect(get("[data-testid=run-review-status]").textContent).toBe("Executing");
-    expect(host.querySelector("[data-testid=run-decision-form]")).toBeNull();
-    expect(respond).toHaveBeenCalledTimes(1);
-    expect(fetchSpy).toHaveBeenCalledWith("/api/orgs/org/repos/repo/runs/run", {
-      cache: "no-store",
-    });
+    expect(decisionForm()).toBeNull();
+    expect(review.fetchSpy).toHaveBeenCalledTimes(1);
+    expect(review.fetchSpy).toHaveBeenCalledWith(
+      "/api/orgs/org/repos/repo/runs/run",
+      expect.objectContaining({
+        cache: "no-store",
+      })
+    );
 
     await act(async () => {
-      response.resolve(
+      review.requests[0].resolve(
         Response.json({
           run: {
             ...initialRun,
@@ -316,12 +349,70 @@ test("a live status transition removes approval controls before details refresh"
     expect(get("[data-testid=run-pr-link]").getAttribute("href")).toBe(
       "https://github.com/devorbyx/example/pull/42"
     );
-    expect(host.querySelector("[data-testid=run-decision-form]")).toBeNull();
-    expect(refresh).toHaveBeenCalledTimes(1);
-    expect(respond).toHaveBeenCalledTimes(1);
+    expect(decisionForm()).toBeNull();
+    expect(review.refresh).toHaveBeenCalledTimes(1);
+    expect(review.fetchSpy).toHaveBeenCalledTimes(1);
   } finally {
-    fetchSpy.mockRestore();
-    router.mockRestore();
-    useRunEvents.mockRestore();
+    review.restore();
+  }
+});
+
+test("batched regeneration requires the latest plan before approval can resume", async () => {
+  const review = mockLiveReview();
+  const previousAwaiting = statusEvent("awaiting_approval", "00");
+  const regenerated = [
+    statusEvent("plan_generating", "01"),
+    statusEvent("gate_a_checking", "02"),
+    statusEvent("awaiting_approval", "03"),
+  ];
+
+  try {
+    await review.render();
+    expect(decisionForm()).toBeTruthy();
+
+    await review.render([previousAwaiting]);
+    await review.render([previousAwaiting, ...regenerated]);
+    expect(get("[data-testid=run-review-status]").textContent).toBe("Awaiting approval");
+    expect(host.textContent).toContain("Original work plan");
+    expect(decisionForm()).toBeNull();
+    expect(review.fetchSpy).toHaveBeenCalledTimes(2);
+
+    // This older request resolves despite being superseded by the batched events.
+    await act(async () => {
+      review.requests[0].resolve(
+        Response.json({ run: { ...initialRun, plan: { summary: "Superseded work plan" } } })
+      );
+    });
+    expect(host.textContent).not.toContain("Superseded work plan");
+    expect(decisionForm()).toBeNull();
+
+    await act(async () => review.requests[1].resolve(new Response(null, { status: 503 })));
+    expect(get("[data-testid=run-plan-refresh-error]").textContent).toContain(
+      "The latest plan could not be loaded"
+    );
+    expect(decisionForm()).toBeNull();
+
+    await act(async () => get("[data-testid=run-plan-refresh-error] button").click());
+    expect(decisionForm()).toBeNull();
+    expect(review.fetchSpy).toHaveBeenCalledTimes(3);
+    await act(async () => {
+      review.requests[2].resolve(
+        Response.json({
+          run: {
+            ...initialRun,
+            updatedAt: "2026-12-29T12:00:02.999Z",
+            plan: { summary: "Regenerated work plan" },
+          },
+        })
+      );
+    });
+    expect(host.textContent).toContain("Regenerated work plan");
+    expect(host.textContent).not.toContain("Original work plan");
+    expect(host.querySelector("[data-testid=run-plan-refresh-error]")).toBeNull();
+    expect(decisionForm()?.textContent).toContain("Approve plan");
+    expect(decisionForm()?.textContent).toContain("Reject");
+    expect(review.refresh).toHaveBeenCalledTimes(1);
+  } finally {
+    review.restore();
   }
 });

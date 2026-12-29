@@ -1,5 +1,7 @@
 "use client";
 
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { AiReviewSummary } from "@/components/repos/ai-review-summary";
 import type { RunReviewViewProps } from "./run-review-types";
@@ -43,7 +45,17 @@ export function RunReviewView({
   monthlySpend,
   diffs = [],
 }: RunReviewViewProps) {
-  const { run, reportedRun, refresh, events, connected, loading } = useRunReviewState({
+  const {
+    run,
+    reportedRun,
+    latestStatusEventId,
+    reconciledStatusEventId,
+    refreshState,
+    refresh,
+    events,
+    connected,
+    loading,
+  } = useRunReviewState({
     orgId,
     repoId,
     runId,
@@ -51,6 +63,10 @@ export function RunReviewView({
     initialEvents,
   });
   const actions = useRunReviewActions({ orgId, repoId, runId, runStatus: run.status, refresh });
+  const effectiveStatus = reportedRun.status;
+  const awaitingLatestPlan =
+    effectiveStatus === "awaiting_approval" &&
+    (refreshState !== "idle" || reconciledStatusEventId !== latestStatusEventId);
   const evidence = { run: reportedRun, events, snapshots, metadata, diffs };
 
   return (
@@ -67,7 +83,29 @@ export function RunReviewView({
         >
           <RunReviewScope {...evidence} />
           <RunReviewSpend run={run} {...{ costEstimate, remainingBudget, monthlySpend }} />
-          {reportedRun.status === run.status && (
+          {awaitingLatestPlan &&
+            (refreshState === "error" ? (
+              <Alert variant="warning" data-testid="run-plan-refresh-error">
+                <AlertDescription>
+                  <p>
+                    The latest plan could not be loaded. Reload it before reviewing or approving.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="mt-3"
+                    onClick={() => void refresh()}
+                  >
+                    Retry loading plan
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            ) : (
+              <p role="status" className="text-caption text-text-muted">
+                Loading latest plan…
+              </p>
+            ))}
+          {effectiveStatus === run.status && !awaitingLatestPlan && (
             <RunReviewDecision run={run} userRole={userRole} actions={actions} />
           )}
         </aside>
