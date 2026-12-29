@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { join, sep } from "node:path";
+import { join } from "node:path";
 
 type Route = { pattern: RegExp; service: boolean };
 const routeFile = /^(page|route)\.[jt]sx?$/;
@@ -16,27 +16,33 @@ function routePattern(segments: string[]) {
   return new RegExp(`^${path}/?$`);
 }
 
+function* files(directory: string, segments: string[] = []): Generator<{ name: string; segments: string[] }> {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isDirectory()) yield* files(join(directory, entry.name), [...segments, entry.name]);
+    if (entry.isFile()) yield { name: entry.name, segments };
+  }
+}
+
 /** Builds a filesystem route manifest without loading application modules. */
 export function readRouteManifest(appDirectory: string, publicDirectory: string) {
-  const routes: Route[] = readdirSync(appDirectory, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && (routeFile.test(entry.name) || metadataFile.test(entry.name)))
-    .flatMap(({ name, parentPath }) => {
-      const relative = parentPath === appDirectory ? "" : parentPath.slice(appDirectory.length + 1);
-      const segments = relative.split(sep).filter(Boolean);
-      // Private and intercepted routes don't define standalone destinations.
-      if (segments.some((segment) => segment.startsWith("_") || /^\(\.+\)/.test(segment))) return [];
-      const publicSegments = segments.filter((segment) => !segment.startsWith("(") && !segment.startsWith("@"));
-      if (metadataFile.test(name)) {
-        const [key] = name.split(".");
-        publicSegments.push({ robots: "robots.txt", sitemap: "sitemap.xml", manifest: "manifest.webmanifest" }[key] ?? key);
-      }
-      return [{ pattern: routePattern(publicSegments), service: name.startsWith("route.") ||
-        publicSegments.some((segment) => segment.startsWith("[")) }];
-    });
+  const routes: Route[] = [];
+  // Carry directory segments through the walk so nested App Router paths do not
+  // depend on the runtime's recursive Dirent parent paths.
+  for (const { name, segments } of files(appDirectory)) {
+    if (!routeFile.test(name) && !metadataFile.test(name)) continue;
+    // Private and intercepted routes don't define standalone destinations.
+    if (segments.some((segment) => segment.startsWith("_") || /^\(\.+\)/.test(segment))) continue;
+    const publicSegments = segments.filter((segment) => !segment.startsWith("(") && !segment.startsWith("@"));
+    if (metadataFile.test(name)) {
+      const [key] = name.split(".");
+      publicSegments.push({ robots: "robots.txt", sitemap: "sitemap.xml", manifest: "manifest.webmanifest" }[key] ?? key);
+    }
+    routes.push({ pattern: routePattern(publicSegments), service: name.startsWith("route.") ||
+      publicSegments.some((segment) => segment.startsWith("[")) });
+  }
 
-  const assets = new Set(readdirSync(publicDirectory, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map(({ name, parentPath }) => `/${join(parentPath.slice(publicDirectory.length), name).split(sep).filter(Boolean).map(encodeURIComponent).join("/")}`));
+  const assets = new Set(Array.from(files(publicDirectory),
+    ({ name, segments }) => `/${[...segments, name].map(encodeURIComponent).join("/")}`));
 
   return {
     assets,
