@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
@@ -95,11 +96,13 @@ export function ActivityFeed({ orgId, orgSlug, repos }: ActivityFeedProps) {
 
   return (
     <div className="space-y-6">
-      {/* Filtering controls */}
-      <div className="grid gap-3 sm:grid-cols-[minmax(0,16rem)_minmax(0,12rem)]">
+      <div role="group" aria-label="Activity filters" className="grid gap-3 sm:grid-cols-[minmax(0,16rem)_minmax(0,12rem)]">
         <Select value={repoId} onValueChange={(value) => updateParams({ repoId: value })}>
           <SelectTrigger
-            className="motion-reduce:[&>svg]:transition-none"
+            className={cn(
+              "min-w-0 motion-reduce:[&>svg]:transition-none",
+              repoId !== "all" && "border-primary font-medium text-primary forced-colors:border-[Highlight]"
+            )}
             aria-label="Filter by repository"
           >
             <SelectValue placeholder="All Repositories" />
@@ -116,7 +119,10 @@ export function ActivityFeed({ orgId, orgSlug, repos }: ActivityFeedProps) {
 
         <Select value={actionType} onValueChange={(value) => updateParams({ actionType: value })}>
           <SelectTrigger
-            className="motion-reduce:[&>svg]:transition-none"
+            className={cn(
+              "min-w-0 motion-reduce:[&>svg]:transition-none",
+              actionType !== "all" && "border-primary font-medium text-primary forced-colors:border-[Highlight]"
+            )}
             aria-label="Filter by action type"
           >
             <SelectValue placeholder="All Actions" />
@@ -133,20 +139,18 @@ export function ActivityFeed({ orgId, orgSlug, repos }: ActivityFeedProps) {
 
       {/* Feed */}
       {error ? (
-        <div>
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-          <Button className="mt-3" variant="outline" onClick={() => setRetryToken((t) => t + 1)}>
+        <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-3">
+          <AlertDescription>{error}</AlertDescription>
+          <Button variant="outline" onClick={() => setRetryToken((t) => t + 1)}>
             Retry
           </Button>
-        </div>
+        </Alert>
       ) : isLoading ? (
         <ActivitySkeleton />
       ) : (actions ?? []).length === 0 ? (
         hasActiveFilters ? (
           <EmptyState
-            className="rounded-xl border border-border bg-surface"
+            className="rounded-xl border border-hairline bg-panel"
             title="No actions match these filters."
             action={
               <Button
@@ -159,7 +163,7 @@ export function ActivityFeed({ orgId, orgSlug, repos }: ActivityFeedProps) {
           />
         ) : (
           <EmptyState
-            className="rounded-xl border border-border bg-surface"
+            className="rounded-xl border border-hairline bg-panel"
             title="No AI activity yet"
             description="Pull request reviews and issue triage will appear here when the Project Brain acts on your repositories."
           />
@@ -168,7 +172,7 @@ export function ActivityFeed({ orgId, orgSlug, repos }: ActivityFeedProps) {
         <ul
           role="list"
           aria-label="Recent AI actions"
-          className="divide-y divide-border rounded-xl border border-border bg-background"
+          className="divide-y divide-hairline rounded-xl border border-hairline bg-panel"
         >
           {(actions ?? []).map((action) => (
             <ActivityCard key={action.id} action={action} />

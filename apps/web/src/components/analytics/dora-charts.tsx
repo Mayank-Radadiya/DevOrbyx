@@ -45,18 +45,18 @@ export function DoraCharts({ timeSeries = [], isLoading = false }: DoraChartsPro
     <div className="space-y-6" data-testid="dora-charts">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* 1. MTTR Trends Over Time Chart */}
-        <Card className="min-w-0 bg-surface" data-testid="chart-mttr">
+        <Card variant="outline" className="min-w-0" data-testid="chart-mttr">
           <CardHeader className="gap-2 px-4 pb-2 pt-4 sm:px-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-2">
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-danger">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-danger">
                   <LifeBuoy className="size-4" />
                 </div>
                 <div>
-                  <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+                  <CardTitle role="heading" aria-level={2} className="text-section leading-snug">
                     Mean Time to Recovery (MTTR)
                   </CardTitle>
-                  <CardDescription className="text-xs">
+                  <CardDescription className="text-caption">
                     Average time to restore service per day for resolved outages
                   </CardDescription>
                 </div>
@@ -69,7 +69,7 @@ export function DoraCharts({ timeSeries = [], isLoading = false }: DoraChartsPro
               </div>
             </div>
           </CardHeader>
-          <CardContent className="px-4 pt-4 sm:px-6 [&_[data-slot=skeleton]]:bg-border">
+          <CardContent className="px-4 pt-4 sm:px-6">
             {isLoading ? (
               <div className="h-70 pb-6">
                 <ChartLoading />
@@ -85,9 +85,9 @@ export function DoraCharts({ timeSeries = [], isLoading = false }: DoraChartsPro
                 <div className="h-64 w-full min-w-0">
                   <RecoveryTimePlot timeSeries={timeSeries} />
                 </div>
-                <figcaption className="mt-2 text-xs tabular-nums text-muted-foreground">
+                <figcaption className="mt-2 text-caption tabular-nums text-text-muted">
                   <>
-                    {latestRecovery.date} ·{" "}
+                    {latestRecovery.date} UTC ·{" "}
                     {formatMinutesHuman(latestRecovery.meanTimeToRecoveryMinutes)} to recover ·{" "}
                     {latestRecovery.resolvedIncidents} resolved incidents
                   </>
@@ -98,18 +98,18 @@ export function DoraCharts({ timeSeries = [], isLoading = false }: DoraChartsPro
         </Card>
 
         {/* 2. Change Failure Rate (CFR) & Deployments Chart */}
-        <Card className="min-w-0 bg-surface" data-testid="chart-cfr">
+        <Card variant="outline" className="min-w-0" data-testid="chart-cfr">
           <CardHeader className="gap-2 px-4 pb-2 pt-4 sm:px-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-2">
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-warning">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-warning">
                   <AlertTriangle className="size-4" />
                 </div>
                 <div>
-                  <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+                  <CardTitle role="heading" aria-level={2} className="text-section leading-snug">
                     Change Failure Rate &amp; Deployments
                   </CardTitle>
-                  <CardDescription className="text-xs">
+                  <CardDescription className="text-caption">
                     Production releases vs incidents causing degraded performance
                   </CardDescription>
                 </div>
@@ -126,7 +126,7 @@ export function DoraCharts({ timeSeries = [], isLoading = false }: DoraChartsPro
               </div>
             </div>
           </CardHeader>
-          <CardContent className="px-4 pt-4 sm:px-6 [&_[data-slot=skeleton]]:bg-border">
+          <CardContent className="px-4 pt-4 sm:px-6">
             {isLoading ? (
               <div className="h-70 pb-6">
                 <ChartLoading />
@@ -142,9 +142,9 @@ export function DoraCharts({ timeSeries = [], isLoading = false }: DoraChartsPro
                 <div className="h-64 w-full min-w-0">
                   <ChangeFailurePlot timeSeries={timeSeries} />
                 </div>
-                <figcaption className="mt-2 text-xs tabular-nums text-muted-foreground">
+                <figcaption className="mt-2 text-caption tabular-nums text-text-muted">
                   <>
-                    {latestDeployment.date} · {latestDeployment.deployments} deployments ·{" "}
+                    {latestDeployment.date} UTC · {latestDeployment.deployments} deployments ·{" "}
                     {latestDeployment.failedDeployments} failed
                   </>
                 </figcaption>
@@ -154,18 +154,18 @@ export function DoraCharts({ timeSeries = [], isLoading = false }: DoraChartsPro
         </Card>
 
         {/* 3. Lead Time for Changes Chart */}
-        <Card className="min-w-0 bg-surface lg:col-span-2" data-testid="chart-lead-time">
+        <Card variant="outline" className="min-w-0 lg:col-span-2" data-testid="chart-lead-time">
           <CardHeader className="gap-2 px-4 pb-2 pt-4 sm:px-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-2">
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-success">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-success">
                   <Clock className="size-4" />
                 </div>
                 <div>
-                  <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+                  <CardTitle role="heading" aria-level={2} className="text-section leading-snug">
                     Lead Time for Changes
                   </CardTitle>
-                  <CardDescription className="text-xs">
+                  <CardDescription className="text-caption">
                     Median duration from pull request opened to production merge
                   </CardDescription>
                 </div>
@@ -176,7 +176,7 @@ export function DoraCharts({ timeSeries = [], isLoading = false }: DoraChartsPro
               </div>
             </div>
           </CardHeader>
-          <CardContent className="px-4 pt-4 sm:px-6 [&_[data-slot=skeleton]]:bg-border">
+          <CardContent className="px-4 pt-4 sm:px-6">
             {isLoading ? (
               <div className="h-70 pb-6">
                 <ChartLoading />
@@ -192,9 +192,9 @@ export function DoraCharts({ timeSeries = [], isLoading = false }: DoraChartsPro
                 <div className="h-64 w-full min-w-0">
                   <LeadTimePlot timeSeries={timeSeries} />
                 </div>
-                <figcaption className="mt-2 text-xs tabular-nums text-muted-foreground">
+                <figcaption className="mt-2 text-caption tabular-nums text-text-muted">
                   <>
-                    {latestLeadTime.date} · Median lead time{" "}
+                    {latestLeadTime.date} UTC · Median lead time{" "}
                     {latestLeadTime.medianLeadTimeMinutes === null
                       ? "unavailable"
                       : formatMinutesHuman(latestLeadTime.medianLeadTimeMinutes)}

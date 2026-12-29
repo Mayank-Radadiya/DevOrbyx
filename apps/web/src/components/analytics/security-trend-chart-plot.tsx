@@ -1,6 +1,6 @@
 import {
-  Area,
-  AreaChart,
+  Line,
+  LineChart,
   CartesianGrid,
   Legend,
   ResponsiveContainer,
@@ -8,72 +8,56 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { analyticsAxisTick, analyticsTooltipStyle } from "./analytics-chart-style";
 import { formatDayLabel, formatDayTooltip, type RepoMetricPoint } from "./types";
 
 /** Plots guardrail and critical findings by day. */
 export function SecurityTrendChartPlot({ data }: { data: RepoMetricPoint[] }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
-        <defs>
-          <linearGradient id="violationsFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#f59e0b" stopOpacity={0.35} />
-            <stop offset="100%" stopColor="#f59e0b" stopOpacity={0} />
-          </linearGradient>
-          <linearGradient id="criticalFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#ef4444" stopOpacity={0.35} />
-            <stop offset="100%" stopColor="#ef4444" stopOpacity={0} />
-          </linearGradient>
-        </defs>
-        <CartesianGrid strokeDasharray="4 4" className="stroke-border/40" vertical={false} />
+      <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
+        <CartesianGrid strokeDasharray="4 4" className="stroke-hairline" vertical={false} />
         <XAxis
           dataKey="date"
           tickFormatter={formatDayLabel}
-          tick={{ fontSize: 11 }}
-          className="fill-muted-foreground"
+          tick={analyticsAxisTick}
           tickLine={false}
           axisLine={false}
           minTickGap={24}
         />
         <YAxis
           allowDecimals={false}
-          tick={{ fontSize: 11 }}
-          className="fill-muted-foreground"
+          tick={analyticsAxisTick}
           tickLine={false}
           axisLine={false}
         />
         <Tooltip
-          labelFormatter={(label) => formatDayTooltip(String(label))}
-          contentStyle={{
-            background: "hsl(var(--card))",
-            border: "1px solid hsl(var(--border))",
-            borderRadius: 8,
-            fontSize: 12,
-          }}
+          labelFormatter={(label) => formatDayTooltip(String(label)) + " UTC"}
+          contentStyle={analyticsTooltipStyle}
         />
-        <Legend
-          wrapperStyle={{ fontSize: 11 }}
-          formatter={(value) =>
-            value === "totalGuardrailViolations" ? "Total Violations" : "Critical Violations"
-          }
-        />
-        <Area
+        <Legend wrapperStyle={{ fontSize: 12 }} />
+        <Line
           type="monotone"
           dataKey="totalGuardrailViolations"
-          stroke="#f59e0b"
-          fill="url(#violationsFill)"
+          name="Total Violations"
+          stroke="var(--text-muted)"
+          dot={data.length === 1}
+          isAnimationActive={false}
           strokeWidth={2}
           connectNulls
         />
-        <Area
+        <Line
           type="monotone"
           dataKey="criticalViolations"
-          stroke="#ef4444"
-          fill="url(#criticalFill)"
+          name="Critical Violations"
+          stroke="var(--danger)"
+          strokeDasharray="4 3"
+          dot={data.length === 1}
+          isAnimationActive={false}
           strokeWidth={2}
           connectNulls
         />
-      </AreaChart>
+      </LineChart>
     </ResponsiveContainer>
   );
 }

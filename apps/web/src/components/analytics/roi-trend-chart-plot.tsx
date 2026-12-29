@@ -37,7 +37,7 @@ export function RoiTrendChartPlot({ trend }: { trend: RoiWeeklyPoint[] }) {
           labelStyle={{ color: "var(--text-muted)" }}
         />
         <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Bar dataKey="hoursSaved" name="Hours saved" fill="var(--success)" radius={[3, 3, 0, 0]} />
+        <Bar isAnimationActive={false} dataKey="hoursSaved" name="Hours saved" fill="var(--success)" radius={[3, 3, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
   );

@@ -58,14 +58,14 @@ function formatUtcDateTime(isoStr: string): string {
 /** Task 173 — most recent failed / budget-paused runs for owner investigation. */
 export function RoiFailuresTable({ failures, orgSlug }: RoiFailuresTableProps) {
   return (
-    <Card className="min-w-0 bg-surface" data-testid="roi-failures-card">
+    <Card variant="outline" className="min-w-0" data-testid="roi-failures-card">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+            <CardTitle role="heading" aria-level={2} className="text-section leading-snug">
               Recent Failures
             </CardTitle>
-            <CardDescription className="text-xs">
+            <CardDescription className="text-caption">
               Failed or budget-paused runs needing owner attention
             </CardDescription>
           </div>
@@ -120,11 +120,11 @@ export function RoiFailuresTable({ failures, orgSlug }: RoiFailuresTableProps) {
                       </Link>
                     </TableCell>
                     <TableCell>{getFailureBadge(run.status)}</TableCell>
-                    <TableCell className="text-muted-foreground tabular-nums text-xs max-w-[240px] truncate">
+                    <TableCell className="max-w-60 truncate text-caption text-text-muted" title={run.repoName}>
                       {run.repoName}
                     </TableCell>
                     <TableCell className="text-right tabular-nums text-muted-foreground">
-                      {formatUtcDateTime(run.createdAt)}
+                      <time dateTime={run.createdAt}>{formatUtcDateTime(run.createdAt)}</time>
                     </TableCell>
                   </TableRow>
                 ))}

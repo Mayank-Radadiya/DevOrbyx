@@ -53,18 +53,18 @@ export function OrgLeaderboards({
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2" data-testid="org-leaderboards">
       {/* 1. Most Active Repositories */}
-      <Card className="min-w-0 bg-surface">
+      <Card variant="outline" className="min-w-0">
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-center gap-2">
-              <div className="flex size-8 items-center justify-center rounded-lg bg-background text-primary">
+              <div className="flex size-8 items-center justify-center rounded-lg bg-surface text-primary">
                 <Trophy className="size-4" />
               </div>
               <div>
-                <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+                <CardTitle role="heading" aria-level={2} className="text-section leading-snug">
                   Most Active Repositories
                 </CardTitle>
-                <CardDescription className="text-xs">
+                <CardDescription className="text-caption">
                   Top codebases by AI pull request review volume
                 </CardDescription>
               </div>
@@ -148,15 +148,15 @@ export function OrgLeaderboards({
                           data-testid={`repo-link-${repo.repoId}`}
                           className="flex max-w-[180px] items-center gap-1.5 rounded-sm font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring sm:max-w-[220px]"
                         >
-                          <span className="truncate">{repo.fullName}</span>
+                          <span className="min-w-0 truncate" title={repo.fullName}>{repo.fullName}</span>
                           <ExternalLink className="size-3 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 motion-safe:transition-opacity duration-(--duration-press)" />
                         </Link>
                       </TableCell>
                       <TableCell className="text-right tabular-nums text-sm font-semibold text-foreground">
-                        {repo.totalPrReviews.toLocaleString()}
+                        {repo.totalPrReviews.toLocaleString("en-US")}
                       </TableCell>
                       <TableCell className="text-right tabular-nums text-xs text-muted-foreground">
-                        {repo.approvedPrs.toLocaleString()}
+                        {repo.approvedPrs.toLocaleString("en-US")}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
                         <Badge
@@ -182,18 +182,18 @@ export function OrgLeaderboards({
       </Card>
 
       {/* 2. Highest Security Risk Repositories */}
-      <Card className="min-w-0 bg-surface">
+      <Card variant="outline" className="min-w-0">
         <CardHeader className="pb-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="flex items-center gap-2">
-              <div className="flex size-8 items-center justify-center rounded-lg bg-background text-danger">
+              <div className="flex size-8 items-center justify-center rounded-lg bg-surface text-danger">
                 <ShieldAlert className="size-4" />
               </div>
               <div>
-                <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+                <CardTitle role="heading" aria-level={2} className="text-section leading-snug">
                   Security Risk Leaderboard
                 </CardTitle>
-                <CardDescription className="text-xs">
+                <CardDescription className="text-caption">
                   Codebases with the highest critical guardrail violations
                 </CardDescription>
               </div>
@@ -281,7 +281,7 @@ export function OrgLeaderboards({
                           data-testid={`repo-violations-link-${repo.repoId}`}
                           className="flex max-w-[180px] items-center gap-1.5 rounded-sm font-medium text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring sm:max-w-[220px]"
                         >
-                          <span className="truncate">{repo.fullName}</span>
+                          <span className="min-w-0 truncate" title={repo.fullName}>{repo.fullName}</span>
                           <ExternalLink className="size-3 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 motion-safe:transition-opacity duration-(--duration-press)" />
                         </Link>
                       </TableCell>
@@ -294,14 +294,14 @@ export function OrgLeaderboards({
                               : "border-border text-muted-foreground"
                           }`}
                         >
-                          {repo.criticalViolations.toLocaleString()}
+                          {repo.criticalViolations.toLocaleString("en-US")}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right tabular-nums text-xs text-muted-foreground">
-                        {repo.totalGuardrailViolations.toLocaleString()}
+                        {repo.totalGuardrailViolations.toLocaleString("en-US")}
                       </TableCell>
                       <TableCell className="text-right tabular-nums text-xs text-muted-foreground">
-                        {repo.totalPrReviews.toLocaleString()}
+                        {repo.totalPrReviews.toLocaleString("en-US")}
                       </TableCell>
                     </TableRow>
                   ))

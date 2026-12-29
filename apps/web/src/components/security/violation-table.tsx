@@ -1,18 +1,11 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ShieldAlert,
-  AlertTriangle,
-  Info,
   ExternalLink,
   ChevronLeft,
   ChevronRight,
-  Loader2,
-  Sparkles,
-  ShieldCheck,
-  RotateCcw,
   GitPullRequest,
   FilterX,
 } from "lucide-react";
@@ -24,7 +17,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -33,18 +25,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { formatAuditTimestamp } from "@/lib/date-utils";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import {
   buildSecurityLogsRequestUrl,
   buildSecurityPath,
-  normalizeSeverity,
   parseSecurityFilters,
   SEVERITY_OPTIONS,
   type GuardrailViolationLog,
   type SecurityGuardrailOption,
   type SecurityRepoOption,
 } from "@/lib/security";
-import { ViolationDetailSheet } from "./violation-detail-sheet";
+import { ViolationDetailSheet, ViolationSeverityBadge, ViolationTimestamp } from "./violation-detail-sheet";
 
 interface ViolationTableProps {
   orgId: string;
@@ -55,6 +49,14 @@ interface ViolationTableProps {
   initialTotal?: number;
 }
 
+function filterClass(value: string) {
+  return cn(
+    "min-w-0 motion-reduce:[&>svg]:transition-none",
+    value !== "all" && "border-primary font-medium text-primary forced-colors:border-[Highlight]"
+  );
+}
+
+/** Filters and pages the workspace violation log and opens the evidence for a finding. */
 export function ViolationTable({
   orgId,
   orgSlug,
@@ -66,6 +68,7 @@ export function ViolationTable({
   const router = useRouter();
   const searchParams = useSearchParams();
   const filters = parseSecurityFilters(searchParams);
+  const requestUrl = buildSecurityLogsRequestUrl(orgId, filters);
 
   const [logs, setLogs] = useState<GuardrailViolationLog[] | null>(initialLogs);
   const [total, setTotal] = useState(initialTotal);
@@ -77,6 +80,7 @@ export function ViolationTable({
   // Selected violation for side sheet details view
   const [selectedViolation, setSelectedViolation] = useState<GuardrailViolationLog | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const detailTrigger = useRef<HTMLButtonElement | null>(null);
 
   // Fetch violation logs whenever filters or orgId change
   useEffect(() => {
@@ -84,7 +88,7 @@ export function ViolationTable({
     setIsLoading(true);
     setError(null);
 
-    fetch(buildSecurityLogsRequestUrl(orgId, filters))
+    fetch(requestUrl)
       .then(async (res) => {
         if (!res.ok) throw new Error(`Request failed with status ${res.status}`);
         return res.json();
@@ -110,7 +114,7 @@ export function ViolationTable({
     return () => {
       cancelled = true;
     };
-  }, [orgId, filters.severity, filters.repoId, filters.guardrailId, filters.page, retryToken]);
+  }, [requestUrl, retryToken]);
 
   /**
    * Pushes updated filter state to the URL search params and resets to page 1.
@@ -139,50 +143,10 @@ export function ViolationTable({
     );
   }, [orgSlug, router]);
 
-  const handleViewDetails = (violation: GuardrailViolationLog) => {
+  const handleViewDetails = (violation: GuardrailViolationLog, trigger: HTMLButtonElement) => {
+    detailTrigger.current = trigger;
     setSelectedViolation(violation);
     setSheetOpen(true);
-  };
-
-  const renderSeverityBadge = (severity: string) => {
-    const norm = normalizeSeverity(severity);
-    switch (norm) {
-      case "critical":
-      case "strict":
-        return (
-          <Badge
-            variant="destructive"
-            className="font-semibold text-xs inline-flex items-center gap-1"
-            data-testid="badge-critical"
-          >
-            <ShieldAlert className="size-3" />
-            <span>Critical</span>
-          </Badge>
-        );
-      case "warning":
-        return (
-          <Badge
-            variant="outline"
-            className="border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold text-xs inline-flex items-center gap-1"
-            data-testid="badge-warning"
-          >
-            <AlertTriangle className="size-3" />
-            <span>Warning</span>
-          </Badge>
-        );
-      case "info":
-      default:
-        return (
-          <Badge
-            variant="secondary"
-            className="bg-blue-500/10 text-blue-600 dark:text-blue-400 font-semibold text-xs inline-flex items-center gap-1"
-            data-testid="badge-info"
-          >
-            <Info className="size-3" />
-            <span>Info</span>
-          </Badge>
-        );
-    }
   };
 
   const hasActiveFilters =
@@ -193,271 +157,191 @@ export function ViolationTable({
   const totalPages = Math.max(1, Math.ceil(total / 20));
 
   return (
-    <div className="space-y-4" data-testid="violations-table-container">
-      {/* Interactive Filtering Controls */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Severity Filter */}
-          <Select
-            value={filters.severity}
-            onValueChange={(val) => updateFilters({ severity: val })}
-          >
+    <div className="min-w-0 space-y-4" data-testid="violations-table-container">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div role="group" aria-label="Violation filters" className="grid w-full min-w-0 gap-2 sm:w-auto sm:grid-cols-[repeat(3,minmax(0,11rem))_auto]">
+          <Select value={filters.severity} onValueChange={(val) => updateFilters({ severity: val })}>
             <SelectTrigger
-              className="w-full sm:w-40 text-xs"
+              className={filterClass(filters.severity)}
               aria-label="Filter by severity"
               data-testid="severity-filter"
             >
               <SelectValue placeholder="All Severities" />
             </SelectTrigger>
             <SelectContent>
-              {SEVERITY_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value} className="text-xs">
-                  {opt.label}
-                </SelectItem>
+              {SEVERITY_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
               ))}
             </SelectContent>
           </Select>
 
-          {/* Repository Filter */}
           <Select value={filters.repoId} onValueChange={(val) => updateFilters({ repoId: val })}>
             <SelectTrigger
-              className="w-full sm:w-48 text-xs"
+              className={filterClass(filters.repoId)}
               aria-label="Filter by repository"
               data-testid="repo-filter"
             >
               <SelectValue placeholder="All Repositories" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all" className="text-xs">
-                All Repositories
-              </SelectItem>
-              {repos.map((r) => (
-                <SelectItem key={r.id} value={r.id} className="text-xs">
-                  {r.fullName}
-                </SelectItem>
+              <SelectItem value="all">All Repositories</SelectItem>
+              {repos.map((repo) => (
+                <SelectItem key={repo.id} value={repo.id} className="wrap-anywhere">{repo.fullName}</SelectItem>
               ))}
             </SelectContent>
           </Select>
 
-          {/* Guardrail Policy Filter */}
-          <Select
-            value={filters.guardrailId}
-            onValueChange={(val) => updateFilters({ guardrailId: val })}
-          >
+          <Select value={filters.guardrailId} onValueChange={(val) => updateFilters({ guardrailId: val })}>
             <SelectTrigger
-              className="w-full sm:w-48 text-xs"
+              className={filterClass(filters.guardrailId)}
               aria-label="Filter by guardrail"
               data-testid="guardrail-filter"
             >
               <SelectValue placeholder="All Guardrails" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all" className="text-xs">
-                All Guardrails
-              </SelectItem>
-              {guardrails.map((g) => (
-                <SelectItem key={g.id} value={g.id} className="text-xs">
-                  {g.name}
-                </SelectItem>
+              <SelectItem value="all">All Guardrails</SelectItem>
+              {guardrails.map((guardrail) => (
+                <SelectItem key={guardrail.id} value={guardrail.id} className="wrap-anywhere">{guardrail.name}</SelectItem>
               ))}
             </SelectContent>
           </Select>
 
-          {/* Reset Filters CTA */}
           {hasActiveFilters && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={resetFilters}
-              className="h-9 text-xs text-muted-foreground hover:text-foreground"
-              data-testid="clear-filters-btn"
-            >
-              <FilterX className="size-3.5 mr-1" />
+            <Button variant="ghost" size="sm" onClick={resetFilters} data-testid="clear-filters-btn">
+              <FilterX aria-hidden="true" className="size-4" />
               Clear Filters
             </Button>
           )}
         </div>
 
-        {/* Results Counter */}
-        <div className="text-xs text-muted-foreground">
-          {isLoading ? (
-            <span className="flex items-center gap-1.5">
-              <Loader2 className="size-3 animate-spin" />
-              Updating...
-            </span>
-          ) : (
-            <span>
-              Showing {logs ? logs.length : 0} of {total} {total === 1 ? "violation" : "violations"}
-            </span>
-          )}
-        </div>
+        <p role="status" className="text-caption text-text-muted tabular-nums">
+          {isLoading
+            ? "Updating violations…"
+            : error
+              ? ""
+              : `Showing ${logs?.length ?? 0} of ${total} ${total === 1 ? "violation" : "violations"}`}
+        </p>
       </div>
 
-      {/* Error state with retry */}
-      {error && (
-        <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-6 text-center text-sm text-destructive">
-          <p>{error}</p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setRetryToken((t) => t + 1)}
-            className="text-xs"
-          >
-            <RotateCcw className="size-3.5 mr-1.5" />
+      {error ? (
+        <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-3">
+          <AlertDescription>{error}</AlertDescription>
+          <Button variant="outline" onClick={() => setRetryToken((token) => token + 1)}>
             Retry
           </Button>
-        </div>
-      )}
-
-      {/* Violations Table or Empty States */}
-      {!error && (
-        <div className="rounded-lg border border-border/80 overflow-hidden bg-card">
-          <Table data-testid="violations-table">
-            <TableHeader className="bg-muted/40">
-              <TableRow>
-                <TableHead className="w-[170px] text-xs font-semibold">Time</TableHead>
-                <TableHead className="w-[180px] text-xs font-semibold">Repo</TableHead>
-                <TableHead className="text-xs font-semibold">Guardrail</TableHead>
-                <TableHead className="w-[120px] text-xs font-semibold">Severity</TableHead>
-                <TableHead className="w-[120px] text-xs font-semibold">Context</TableHead>
-                <TableHead className="w-[110px] text-right text-xs font-semibold">Action</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {isLoading && !logs ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="h-32 text-center text-sm text-muted-foreground">
-                    <div className="flex items-center justify-center gap-2">
-                      <Loader2 className="size-4 animate-spin text-primary" />
-                      <span>Loading guardrail violation logs...</span>
-                    </div>
-                  </TableCell>
+        </Alert>
+      ) : (
+        <div className="min-w-0 rounded-xl border border-hairline bg-panel">
+          {isLoading && !logs ? (
+            <div aria-hidden="true" className="divide-y divide-hairline">
+              {Array.from({ length: 5 }, (_, row) => (
+                <div key={row} className="flex min-h-12 items-center gap-4 px-4">
+                  <Skeleton className="h-4 w-28 motion-reduce:animate-none" />
+                  <Skeleton className="h-4 w-40 max-w-1/2 motion-reduce:animate-none" />
+                </div>
+              ))}
+            </div>
+          ) : !logs?.length ? (
+            hasActiveFilters ? (
+              <EmptyState
+                title="No violations match your current filters"
+                description="Try another repository, guardrail, or severity."
+                action={<Button variant="outline" size="sm" onClick={resetFilters}>Clear All Filters</Button>}
+                data-testid="empty-filtered-state"
+              />
+            ) : (
+              <EmptyState
+                title="No guardrail violations recorded"
+                description="No guardrail violations have been detected across your repositories."
+                data-testid="celebratory-empty-state"
+              />
+            )
+          ) : (
+            <Table
+              data-testid="violations-table"
+              aria-label="Guardrail violations"
+              className="tabular-nums"
+              render={
+                <div
+                  role="region"
+                  aria-label="Guardrail violation rows"
+                  tabIndex={0}
+                  className="rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                />
+              }
+            >
+              <TableHeader className="bg-surface">
+                <TableRow className="border-hairline">
+                  <TableHead scope="col" className="ps-4">Time</TableHead>
+                  <TableHead scope="col">Repo</TableHead>
+                  <TableHead scope="col">Guardrail</TableHead>
+                  <TableHead scope="col">Severity</TableHead>
+                  <TableHead scope="col">Context</TableHead>
+                  <TableHead scope="col" className="pe-4 text-right">Action</TableHead>
                 </TableRow>
-              ) : !logs || logs.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={6} className="py-12 text-center">
-                    {hasActiveFilters ? (
-                      <div
-                        className="flex flex-col items-center justify-center gap-2 text-muted-foreground"
-                        data-testid="empty-filtered-state"
-                      >
-                        <FilterX className="size-8 text-muted-foreground/60" />
-                        <p className="font-semibold text-foreground">
-                          No violations match your current filters
-                        </p>
-                        <p className="text-xs">
-                          Try adjusting or clearing your filters to see more results.
-                        </p>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={resetFilters}
-                          className="mt-2 text-xs"
-                        >
-                          Clear All Filters
-                        </Button>
-                      </div>
-                    ) : (
-                      <div
-                        className="flex flex-col items-center justify-center gap-3 py-6 text-center"
-                        data-testid="celebratory-empty-state"
-                      >
-                        <div className="flex size-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-500 ring-8 ring-emerald-500/5">
-                          <ShieldCheck className="size-8" />
-                        </div>
-                        <div className="space-y-1">
-                          <h3 className="text-lg font-bold tracking-tight text-foreground flex items-center justify-center gap-1.5">
-                            <span>Congratulations, your code is secure!</span>
-                            <Sparkles className="size-4 text-emerald-500" />
-                          </h3>
-                          <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                            No guardrail violations have been detected across your repositories.
-                            Project Brain is actively monitoring all PRs.
-                          </p>
-                        </div>
-                      </div>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ) : (
-                logs.map((violation) => (
-                  <TableRow
-                    key={violation.id}
-                    className="hover:bg-muted/30 transition-colors"
-                    data-testid={`violation-row-${violation.id}`}
-                  >
-                    <TableCell className="font-mono text-xs text-muted-foreground whitespace-nowrap">
-                      {formatAuditTimestamp(violation.createdAt)}
+              </TableHeader>
+              <TableBody>
+                {logs.map((violation) => (
+                  <TableRow key={violation.id} className="border-hairline" data-testid={`violation-row-${violation.id}`}>
+                    <TableCell className="ps-4 text-caption text-text-muted">
+                      <ViolationTimestamp value={violation.createdAt} />
                     </TableCell>
-
-                    <TableCell className="font-medium text-xs text-foreground truncate max-w-[180px]">
-                      <span title={violation.repoName}>{violation.repoName}</span>
+                    <TableCell className="max-w-44 truncate font-medium" title={violation.repoName}>
+                      {violation.repoName}
                     </TableCell>
-
-                    <TableCell className="text-xs font-medium text-foreground">
-                      <span title={violation.guardrailName}>{violation.guardrailName}</span>
+                    <TableCell className="max-w-56 truncate" title={violation.guardrailName}>
+                      {violation.guardrailName}
                     </TableCell>
-
-                    <TableCell>{renderSeverityBadge(violation.severity)}</TableCell>
-
-                    <TableCell className="text-xs">
+                    <TableCell><ViolationSeverityBadge severity={violation.severity} /></TableCell>
+                    <TableCell>
                       {violation.prNumber ? (
                         <a
-                          href={
-                            violation.prUrl ||
-                            `https://github.com/${violation.repoName}/pull/${violation.prNumber}`
-                          }
+                          href={violation.prUrl || `https://github.com/${violation.repoName}/pull/${violation.prNumber}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-primary hover:underline font-mono"
+                          className="inline-flex min-h-(--target) items-center gap-1 rounded-sm font-mono text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                           data-testid={`pr-link-${violation.id}`}
                         >
-                          <GitPullRequest className="size-3.5" />
+                          <GitPullRequest aria-hidden="true" className="size-4" />
                           <span>{`#${violation.prNumber}`}</span>
-                          <ExternalLink className="size-3 text-muted-foreground" />
+                          <ExternalLink aria-hidden="true" className="size-3" />
                         </a>
                       ) : (
-                        <span className="text-muted-foreground font-mono text-[11px]">
-                          Push Scan
-                        </span>
+                        <span className="text-caption text-text-muted">Push Scan</span>
                       )}
                     </TableCell>
-
-                    <TableCell className="text-right">
+                    <TableCell className="pe-4 text-right">
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => handleViewDetails(violation)}
-                        className="h-8 text-xs text-primary hover:text-primary hover:bg-primary/10 font-medium"
+                        onClick={(event) => handleViewDetails(violation, event.currentTarget)}
+                        className="min-h-(--target) text-primary hover:text-primary"
                         data-testid={`view-details-btn-${violation.id}`}
                       >
                         View Details
                       </Button>
                     </TableCell>
                   </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
+                ))}
+              </TableBody>
+            </Table>
+          )}
         </div>
       )}
 
-      {/* Pagination Controls */}
       {total > 20 && (
-        <div className="flex items-center justify-between pt-2">
-          <p className="text-xs text-muted-foreground">
-            Page {filters.page} of {totalPages}
-          </p>
+        <nav aria-label="Violation pagination" className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-caption text-text-muted tabular-nums">Page {filters.page} of {totalPages}</p>
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
               size="sm"
               disabled={filters.page <= 1 || isLoading}
               onClick={() => updateFilters({ page: Math.max(1, filters.page - 1) })}
-              className="h-8 text-xs"
               data-testid="pagination-prev"
             >
-              <ChevronLeft className="size-3.5 mr-1" />
+              <ChevronLeft aria-hidden="true" className="size-4" />
               Previous
             </Button>
             <Button
@@ -465,22 +349,21 @@ export function ViolationTable({
               size="sm"
               disabled={!hasMore && filters.page >= totalPages}
               onClick={() => updateFilters({ page: filters.page + 1 })}
-              className="h-8 text-xs"
               data-testid="pagination-next"
             >
               Next
-              <ChevronRight className="size-3.5 ml-1" />
+              <ChevronRight aria-hidden="true" className="size-4" />
             </Button>
           </div>
-        </div>
+        </nav>
       )}
 
-      {/* Side Sheet Detail View */}
       <ViolationDetailSheet
         violation={selectedViolation}
         orgSlug={orgSlug}
         open={sheetOpen}
         onOpenChange={setSheetOpen}
+        returnFocus={detailTrigger}
       />
     </div>
   );
