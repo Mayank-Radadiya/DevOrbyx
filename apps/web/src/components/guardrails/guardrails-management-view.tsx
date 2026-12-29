@@ -19,11 +19,16 @@ export interface GuardrailsManagementViewProps {
   repos: RepoOption[];
 }
 
-const EXAMPLE_GUARDRAIL_TEMPLATES: Array<{
+type GuardrailTemplate = {
   name: string;
   severity: GuardrailSeverity;
   description: string;
-}> = [
+};
+
+type GuardrailDialogState =
+  { mode: "create"; template?: GuardrailTemplate } | { mode: "edit"; guardrail: GuardrailWithRepo };
+
+const EXAMPLE_GUARDRAIL_TEMPLATES: GuardrailTemplate[] = [
   {
     name: "Enforce Conventional Commits",
     severity: "warning",
@@ -62,8 +67,7 @@ export function GuardrailsManagementView({
   const [severityFilter, setSeverityFilter] = useState<"all" | GuardrailSeverity>("all");
   const [scopeFilter, setScopeFilter] = useState<"all" | "global" | "repo">("all");
 
-  const [createDialogOpen, setCreateDialogOpen] = useState(false);
-  const [editingGuardrail, setEditingGuardrail] = useState<GuardrailWithRepo | null>(null);
+  const [dialog, setDialog] = useState<GuardrailDialogState | null>(null);
 
   const canManage = currentUserRole === "owner" || currentUserRole === "maintainer";
 
@@ -120,24 +124,8 @@ export function GuardrailsManagementView({
     setGuardrails((prev) => prev.filter((g) => g.id !== id));
   };
 
-  const handleUseTemplate = (template: (typeof EXAMPLE_GUARDRAIL_TEMPLATES)[number]) => {
-    setEditingGuardrail({
-      id: "",
-      orgId,
-      repoId: null,
-      name: template.name,
-      description: template.description,
-      severity: template.severity,
-      isActive: true,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-    setCreateDialogOpen(true);
-  };
-
   function openCreateDialog() {
-    setEditingGuardrail(null);
-    setCreateDialogOpen(true);
+    setDialog({ mode: "create" });
   }
 
   return (
@@ -261,7 +249,7 @@ export function GuardrailsManagementView({
                   <button
                     key={tmpl.name}
                     type="button"
-                    onClick={() => handleUseTemplate(tmpl)}
+                    onClick={() => setDialog({ mode: "create", template: tmpl })}
                     className="group flex min-w-0 cursor-pointer flex-col items-start gap-2 rounded-(--radius-control) border border-input bg-background p-3 text-left hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                   >
                     <div className="flex flex-wrap items-center gap-2">
@@ -309,10 +297,7 @@ export function GuardrailsManagementView({
               orgId={orgId}
               currentUserRole={currentUserRole}
               onToggleActive={handleToggleActive}
-              onEdit={(g) => {
-                setEditingGuardrail(g);
-                setCreateDialogOpen(true);
-              }}
+              onEdit={(guardrail) => setDialog({ mode: "edit", guardrail })}
               onDelete={handleDelete}
             />
           ))}
@@ -325,11 +310,11 @@ export function GuardrailsManagementView({
           orgId={orgId}
           currentUserRole={currentUserRole}
           repos={repos}
-          guardrail={editingGuardrail}
-          open={createDialogOpen}
+          guardrail={dialog?.mode === "edit" ? dialog.guardrail : null}
+          createDefaults={dialog?.mode === "create" ? dialog.template : undefined}
+          open={dialog !== null}
           onOpenChange={(isOpen) => {
-            setCreateDialogOpen(isOpen);
-            if (!isOpen) setEditingGuardrail(null);
+            if (!isOpen) setDialog(null);
           }}
           onSuccess={handleCreateOrUpdateSuccess}
         />

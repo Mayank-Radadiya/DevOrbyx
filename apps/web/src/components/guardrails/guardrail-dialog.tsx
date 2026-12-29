@@ -47,6 +47,7 @@ export interface GuardrailDialogProps {
   currentUserRole: OrgRole;
   repos: RepoOption[];
   guardrail?: GuardrailWithRepo | null;
+  createDefaults?: Pick<CreateGuardrailInput, "name" | "description" | "severity">;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   onSuccess?: (savedGuardrail: GuardrailWithRepo, isEdit: boolean) => void;
@@ -54,6 +55,13 @@ export interface GuardrailDialogProps {
 }
 
 const MAX_DESCRIPTION_LENGTH = 2000;
+const DEFAULT_VALUES: CreateGuardrailInput = {
+  name: "",
+  description: "",
+  severity: "warning",
+  repo_id: null,
+  is_active: true,
+};
 
 /** Edits guardrail instructions, scope, and enforcement severity. */
 export function GuardrailDialog({
@@ -61,6 +69,7 @@ export function GuardrailDialog({
   currentUserRole,
   repos,
   guardrail,
+  createDefaults,
   open: controlledOpen,
   onOpenChange: setControlledOpen,
   onSuccess,
@@ -85,16 +94,9 @@ export function GuardrailDialog({
     formState: { errors, isSubmitting },
   } = useForm<CreateGuardrailInput>({
     resolver: zodResolver(createGuardrailSchema),
-    defaultValues: {
-      name: "",
-      description: "",
-      severity: "warning",
-      repo_id: null,
-      is_active: true,
-    },
+    defaultValues: DEFAULT_VALUES,
   });
 
-  // Keep form synced with editing guardrail
   useEffect(() => {
     if (open) {
       setErrorMessage(null);
@@ -107,16 +109,10 @@ export function GuardrailDialog({
           is_active: guardrail.isActive,
         });
       } else {
-        reset({
-          name: "",
-          description: "",
-          severity: "warning",
-          repo_id: null,
-          is_active: true,
-        });
+        reset({ ...DEFAULT_VALUES, ...createDefaults });
       }
     }
-  }, [open, guardrail, reset]);
+  }, [open, guardrail, createDefaults, reset]);
 
   const selectedSeverity = watch("severity") as GuardrailSeverity;
   const selectedRepoId = watch("repo_id");

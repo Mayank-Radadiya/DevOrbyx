@@ -1,6 +1,6 @@
 import Link from "next/link";
+import { docsUrl } from "@/lib/docs-url";
 
-const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || "https://docs.devorbit.com";
 const LINK_CLASS = "w-fit rounded-md underline-offset-4 hover:text-text hover:underline";
 
 const COLUMNS = [

@@ -2,12 +2,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { CheckCircle2, ExternalLink } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { docsUrl } from "@/lib/docs-url";
 
 interface MarketingFooterProps {
   className?: string;
 }
-
-const docsUrl = process.env.NEXT_PUBLIC_DOCS_URL || "https://docs.devorbit.com";
 
 const FOOTER_SECTIONS = [
   {
