@@ -4,7 +4,6 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { EmptyState } from "@/components/ui/empty-state";
 import { AdminTable } from "@/components/admin/admin-table";
 import { FeatureToggleSwitch } from "@/components/features/feature-toggle-switch";
-import { toggleFeatureFlag, toggleOrgFeatureOverride } from "@/app/admin/features/actions";
 
 interface GlobalFlag {
   key: string;
@@ -20,7 +19,13 @@ interface OrganizationOverride {
 }
 
 /** Displays platform defaults and their authorized toggle actions. */
-export function GlobalFlagTable({ flags }: { flags: GlobalFlag[] }) {
+export function GlobalFlagTable({
+  flags,
+  toggleFlagAction,
+}: {
+  flags: GlobalFlag[];
+  toggleFlagAction?: (key: string, enabled: boolean) => Promise<{ ok: boolean }>;
+}) {
   return (
     <Card variant="outline" className="min-w-0 bg-panel">
       <CardHeader className="pb-4">
@@ -64,7 +69,7 @@ export function GlobalFlagTable({ flags }: { flags: GlobalFlag[] }) {
                     <FeatureToggleSwitch
                       checked={flag.isEnabled}
                       ariaLabel={`Toggle feature flag ${flag.key}`}
-                      toggleAction={toggleFeatureFlag.bind(null, flag.key)}
+                      toggleAction={toggleFlagAction?.bind(null, flag.key)}
                     />
                   </TableCell>
                 </TableRow>
@@ -78,7 +83,13 @@ export function GlobalFlagTable({ flags }: { flags: GlobalFlag[] }) {
 }
 
 /** Displays workspace-specific exceptions to the global defaults. */
-export function OrganizationOverrideTable({ overrides }: { overrides: OrganizationOverride[] }) {
+export function OrganizationOverrideTable({
+  overrides,
+  toggleOverrideAction,
+}: {
+  overrides: OrganizationOverride[];
+  toggleOverrideAction?: (key: string, orgId: string, enabled: boolean) => Promise<{ ok: boolean }>;
+}) {
   return (
     <Card variant="outline" className="min-w-0 bg-panel">
       <CardHeader className="pb-4">
@@ -124,7 +135,7 @@ export function OrganizationOverrideTable({ overrides }: { overrides: Organizati
                     <FeatureToggleSwitch
                       checked={o.isEnabled}
                       ariaLabel={`Toggle ${o.featureKey} for ${o.orgName} (${o.orgId})`}
-                      toggleAction={toggleOrgFeatureOverride.bind(null, o.featureKey, o.orgId)}
+                      toggleAction={toggleOverrideAction?.bind(null, o.featureKey, o.orgId)}
                     />
                   </TableCell>
                 </TableRow>

@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { searchOrganizationsAction } from "@/app/admin/overview/actions";
 
 import { Alert } from "@/components/ui/alert";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -16,10 +15,11 @@ import { AdminTable } from "./admin-table";
 
 interface OrgSearchProps {
   initialResults?: AdminOrgSearchResult[];
+  searchAction?: (query: string) => Promise<{ success: boolean; results: AdminOrgSearchResult[] }>;
 }
 
 /** Searches organizations and displays read-only tenant details. */
-export function OrgSearch({ initialResults = [] }: OrgSearchProps) {
+export function OrgSearch({ initialResults = [], searchAction }: OrgSearchProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<AdminOrgSearchResult[]>(initialResults);
   const [selectedOrg, setSelectedOrg] = useState<AdminOrgSearchResult | null>(null);
@@ -29,6 +29,7 @@ export function OrgSearch({ initialResults = [] }: OrgSearchProps) {
 
   const handleSearch = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (!searchAction) return;
     setSearchFailed(false);
     if (!query.trim()) {
       setResults([]);
@@ -37,7 +38,7 @@ export function OrgSearch({ initialResults = [] }: OrgSearchProps) {
     }
 
     startTransition(async () => {
-      const res = await searchOrganizationsAction(query);
+      const res = await searchAction(query);
       if (res.success) {
         setResults(res.results);
         setHasSearched(true);
@@ -75,6 +76,7 @@ export function OrgSearch({ initialResults = [] }: OrgSearchProps) {
             />
             <Input
               aria-label="Search organizations by name or slug"
+              disabled={!searchAction}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search by organization slug (e.g. acme-corp) or name..."
@@ -85,7 +87,7 @@ export function OrgSearch({ initialResults = [] }: OrgSearchProps) {
           <Button
             type="submit"
             size="sm"
-            disabled={isPending}
+            disabled={isPending || !searchAction}
             className="gap-1.5 text-xs px-4"
             data-testid="org-search-button"
           >

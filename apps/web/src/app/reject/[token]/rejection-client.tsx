@@ -6,7 +6,7 @@ import { AlertTriangle, CheckCircle2, Loader2, XCircle, ArrowRight, Home } from 
 import { Card, CardContent, CardDescription, CardHeader, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { rejectRunAction, type RejectionActionState } from "./actions";
+import type { RejectionActionState } from "./actions";
 
 export interface RejectionClientProps {
   token: string;
@@ -17,7 +17,7 @@ export interface RejectionClientProps {
     planSummary?: string;
   };
   initialState?: RejectionActionState;
-  /** Custom action handler used for testing */
+  /** The live route supplies the decision action. */
   actionHandler?: (
     token: string,
     reason?: string,
@@ -30,11 +30,12 @@ export function RejectionClient({
   token,
   initialRunDetails,
   initialState = { status: "idle" },
-  actionHandler = rejectRunAction,
+  actionHandler,
 }: RejectionClientProps) {
   const [reason, setReason] = useState("");
 
   const boundAction = async (prevState: RejectionActionState, formData?: FormData) => {
+    if (!actionHandler) return prevState;
     const inputReason = (formData?.get("reason") as string | undefined) ?? reason;
     return await actionHandler(token, inputReason, prevState, formData);
   };
@@ -95,7 +96,12 @@ export function RejectionClient({
           </CardContent>
 
           <CardFooter className="flex flex-wrap gap-2 border-t border-hairline pt-4 sm:flex-nowrap">
-            <Button type="submit" variant="destructive" className="min-h-(--target) w-full">
+            <Button
+              type="submit"
+              disabled={!actionHandler}
+              variant="destructive"
+              className="min-h-(--target) w-full"
+            >
               Confirm Rejection
             </Button>
             <Button

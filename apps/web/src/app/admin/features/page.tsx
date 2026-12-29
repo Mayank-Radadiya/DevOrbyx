@@ -13,6 +13,8 @@ import {
   OrganizationOverrideTable,
 } from "@/components/features/feature-flag-tables";
 
+import { toggleFeatureFlag, toggleOrgFeatureOverride } from "./actions";
+
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
@@ -83,7 +85,7 @@ function FeatureTableSkeleton({ label, announcement }: { label: string; announce
 async function GlobalFlags() {
   const flags = await db.select().from(featureFlags).orderBy(asc(featureFlags.key));
 
-  return <GlobalFlagTable flags={flags} />;
+  return <GlobalFlagTable flags={flags} toggleFlagAction={toggleFeatureFlag} />;
 }
 
 async function OrganizationOverrides() {
@@ -98,5 +100,10 @@ async function OrganizationOverrides() {
     .innerJoin(orgs, eq(orgFeatureOverrides.orgId, orgs.id))
     .orderBy(desc(orgFeatureOverrides.featureKey), asc(orgs.name));
 
-  return <OrganizationOverrideTable overrides={overrides} />;
+  return (
+    <OrganizationOverrideTable
+      overrides={overrides}
+      toggleOverrideAction={toggleOrgFeatureOverride}
+    />
+  );
 }

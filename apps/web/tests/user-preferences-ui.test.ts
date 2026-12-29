@@ -188,7 +188,7 @@ describe("Task 84: User Profile & Notification Preferences UI Suite", () => {
   describe("Server Route Isolation & Layout (/settings/profile)", () => {
     it("generates correct metadata without orgSlug dependency", async () => {
       const meta = await generateMetadata();
-      expect(meta.title).toBe("User Settings | Profile & Preferences | DevOrbyx");
+      expect(meta.title).toBe("User Settings | Profile & Preferences");
       expect(meta.description).toContain("personal developer profile");
     });
 

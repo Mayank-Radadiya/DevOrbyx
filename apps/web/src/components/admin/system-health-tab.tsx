@@ -7,26 +7,30 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/com
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { toggleMaintenanceModeAction } from "@/app/admin/overview/actions";
 
 interface SystemHealthTabProps {
   initialMaintenanceMode: boolean;
   initialTemporalTelemetry: TemporalTelemetryData;
+  toggleMaintenanceAction?: (
+    enabled: boolean
+  ) => Promise<{ success: boolean; maintenanceMode: boolean; error?: string }>;
 }
 
 /** Shows maintenance controls and Temporal worker health. */
 export function SystemHealthTab({
   initialMaintenanceMode,
   initialTemporalTelemetry,
+  toggleMaintenanceAction,
 }: SystemHealthTabProps) {
   const [maintenanceMode, setMaintenanceMode] = useState(initialMaintenanceMode);
   const [isPending, startTransition] = useTransition();
   const [toggleError, setToggleError] = useState<string | null>(null);
 
   const handleToggleMaintenance = (nextChecked: boolean) => {
+    if (!toggleMaintenanceAction) return;
     setToggleError(null);
     startTransition(async () => {
-      const res = await toggleMaintenanceModeAction(nextChecked);
+      const res = await toggleMaintenanceAction(nextChecked);
       if (res.success) {
         setMaintenanceMode(res.maintenanceMode);
       } else {
@@ -86,7 +90,7 @@ export function SystemHealthTab({
                 aria-label="Global Maintenance Mode"
                 className="motion-reduce:[&_[data-slot=switch-thumb]]:transition-none"
                 checked={maintenanceMode}
-                disabled={isPending}
+                disabled={isPending || !toggleMaintenanceAction}
                 onCheckedChange={handleToggleMaintenance}
                 data-testid="maintenance-mode-switch"
               />

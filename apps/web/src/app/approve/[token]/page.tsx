@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardFooter } from "@/co
 import { Button } from "@/components/ui/button";
 import { ApprovalClient } from "./approval-client";
 
+import { approveRunAction } from "./actions";
 import { SetupFrame } from "@/components/onboarding/setup-frame";
 
 export const dynamic = "force-dynamic";
@@ -93,7 +94,11 @@ export default async function ApproveMagicLinkPage(props: ApprovePageProps) {
         </Card>
       ) : (
         /* Client Component with Instant useActionState Auto-Execution */
-        <ApprovalClient token={token} initialRunDetails={initialRunDetails} />
+        <ApprovalClient
+          token={token}
+          initialRunDetails={initialRunDetails}
+          actionHandler={approveRunAction}
+        />
       )}
     </SetupFrame>
   );

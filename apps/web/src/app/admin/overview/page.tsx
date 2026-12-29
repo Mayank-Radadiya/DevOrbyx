@@ -17,6 +17,12 @@ import { OrgSearch } from "@/components/admin/org-search";
 import { OpsMetrics } from "@/components/admin/ops-metrics";
 import { Skeleton } from "@/components/ui/skeleton";
 
+import {
+  refreshKpisAction,
+  searchOrganizationsAction,
+  toggleMaintenanceModeAction,
+} from "./actions";
+
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
@@ -50,7 +56,7 @@ export default function AdminOverviewPage() {
             <SystemHealthPanel temporal={temporal} />
           </Suspense>
         }
-        tenants={<OrgSearch />}
+        tenants={<OrgSearch searchAction={searchOrganizationsAction} />}
         live={
           <Suspense fallback={<PanelLoading label="live operations" />}>
             <LiveOpsPanel temporal={temporal} />
@@ -64,14 +70,14 @@ export default function AdminOverviewPage() {
 function PanelLoading({ label }: { label: string }) {
   return (
     <div role="status" className="space-y-3 rounded-xl border border-hairline bg-panel p-4 sm:p-6">
-      <span className="text-caption text-text-muted">Loading {label}…</span>
+      <span className="text-caption text-text-muted">{`Loading ${label}…`}</span>
       <Skeleton aria-hidden="true" className="h-20 bg-surface motion-reduce:animate-none" />
     </div>
   );
 }
 
 async function PlatformKpisPanel() {
-  return <KpiCards kpis={await getPlatformKpis()} />;
+  return <KpiCards kpis={await getPlatformKpis()} refreshAction={refreshKpisAction} />;
 }
 
 async function PlatformActivityPanel() {
@@ -85,6 +91,7 @@ async function SystemHealthPanel({ temporal }: { temporal: Promise<TemporalTelem
   ]);
   return (
     <SystemHealthTab
+      toggleMaintenanceAction={toggleMaintenanceModeAction}
       initialMaintenanceMode={initialMaintenanceMode}
       initialTemporalTelemetry={initialTemporalTelemetry}
     />

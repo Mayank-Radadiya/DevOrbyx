@@ -7,21 +7,22 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { refreshKpisAction } from "@/app/admin/overview/actions";
 
 interface KpiCardsProps {
   kpis: PlatformKpiMetrics;
+  refreshAction?: () => Promise<{ success: boolean; kpis?: PlatformKpiMetrics }>;
 }
 
 /** Shows cached platform metrics and the existing force-refresh action. */
-export function KpiCards({ kpis }: KpiCardsProps) {
+export function KpiCards({ kpis, refreshAction }: KpiCardsProps) {
   const [isPending, startTransition] = useTransition();
   const [refreshResult, setRefreshResult] = useState<"success" | "failure" | null>(null);
 
   const handleRefresh = () => {
+    if (!refreshAction) return;
     setRefreshResult(null);
     startTransition(async () => {
-      const result = await refreshKpisAction();
+      const result = await refreshAction();
       setRefreshResult(result.success && result.kpis?.status === "healthy" ? "success" : "failure");
     });
   };
@@ -75,7 +76,12 @@ export function KpiCards({ kpis }: KpiCardsProps) {
           </span>
         </div>
 
-        <Button variant="outline" size="sm" onClick={handleRefresh} disabled={isPending}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleRefresh}
+          disabled={isPending || !refreshAction}
+        >
           <RefreshCw
             aria-hidden="true"
             className={`size-4 ${isPending ? "motion-safe:animate-spin" : ""}`}

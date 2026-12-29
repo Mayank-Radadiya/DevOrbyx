@@ -444,7 +444,7 @@ function screen(
   };
 }
 
-/** Provides synthetic Wave 2B views for the development-only gallery. */
+/** Provides synthetic Wave 2B views without binding the live routes’ server actions. */
 export const wave2b1PreviewScreens: readonly Screen[] = [
   screen("self-serve-onboarding", "Set up your workspace", "/onboarding", Wizard, [
     populated,

@@ -6,7 +6,7 @@ import { CheckCircle2, Loader2, XCircle, AlertTriangle, ArrowRight, Home } from 
 import { Card, CardContent, CardDescription, CardHeader, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { approveRunAction, type ApprovalActionState } from "./actions";
+import type { ApprovalActionState } from "./actions";
 
 export interface ApprovalClientProps {
   token: string;
@@ -16,7 +16,7 @@ export interface ApprovalClientProps {
     repoName?: string;
   };
   initialState?: ApprovalActionState;
-  /** Custom action handler used for testing */
+  /** The live route supplies the decision action. */
   actionHandler?: (
     token: string,
     prevState?: ApprovalActionState,
@@ -30,10 +30,11 @@ export function ApprovalClient({
   token,
   initialRunDetails,
   initialState = { status: "idle" },
-  actionHandler = approveRunAction,
+  actionHandler,
   autoSubmit = true,
 }: ApprovalClientProps) {
   const boundAction = async (prevState: ApprovalActionState, formData?: FormData) => {
+    if (!actionHandler) return prevState;
     return await actionHandler(token, prevState, formData);
   };
 
@@ -42,12 +43,12 @@ export function ApprovalClient({
   // Client-side auto-submit on mount
   // Headless email security scanners issuing HTTP GET requests never hydrate or run this hook
   useEffect(() => {
-    if (autoSubmit && state.status === "idle") {
+    if (actionHandler && autoSubmit && state.status === "idle") {
       startTransition(() => {
         formAction();
       });
     }
-  }, [autoSubmit, state.status, formAction]);
+  }, [actionHandler, autoSubmit, state.status, formAction]);
 
   const targetRunId = state.runId || initialRunDetails?.id;
   const targetTitle = state.runTitle || initialRunDetails?.title;

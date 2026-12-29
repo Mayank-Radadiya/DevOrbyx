@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardFooter } from "@/co
 import { Button } from "@/components/ui/button";
 import { RejectionClient } from "./rejection-client";
 
+import { rejectRunAction } from "./actions";
 import { SetupFrame } from "@/components/onboarding/setup-frame";
 
 export const dynamic = "force-dynamic";
@@ -95,7 +96,11 @@ export default async function RejectMagicLinkPage(props: RejectPageProps) {
         </Card>
       ) : (
         /* Client Component with Confirmation Screen and Reason Input */
-        <RejectionClient token={token} initialRunDetails={initialRunDetails} />
+        <RejectionClient
+          token={token}
+          initialRunDetails={initialRunDetails}
+          actionHandler={rejectRunAction}
+        />
       )}
     </SetupFrame>
   );
