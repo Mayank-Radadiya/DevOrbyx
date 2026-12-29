@@ -115,7 +115,7 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
         params: Promise.resolve({ slug: "acme-corp" }),
       });
 
-      expect(metadata.title).toBe("Security Insights | acme-corp | DevOrbyx");
+      expect(metadata.title).toBe("Security Insights | acme-corp");
       expect(metadata.description).toContain("acme-corp");
     });
 
@@ -304,7 +304,7 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
       const html = renderToString(pageComponent);
 
       expect(html).toContain("Security Insights");
-      expect(html).toContain("acme-corp");
+      expect(html).toContain("Acme Corp");
       expect(html).toContain("Total Violations (Last 30 Days)");
       expect(html).toContain("Critical Violations");
       expect(html).toContain("Top 3 Noisiest Repositories");
@@ -435,6 +435,7 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
         React.createElement(ViolationTable, {
           orgId: testOrgId,
           orgSlug: "acme-corp",
+          canManageGuardrails: false,
           repos: mockRepos,
           guardrails: mockGuardrails,
           initialLogs: mockViolations,
@@ -455,11 +456,12 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
       expect(html).toContain("View Details");
     });
 
-    it("renders celebratory empty state when organization has 0 violations", () => {
+    it("reports no recorded violations when the workspace has none", () => {
       const html = renderToString(
         React.createElement(ViolationTable, {
           orgId: testOrgId,
           orgSlug: "acme-corp",
+          canManageGuardrails: false,
           repos: mockRepos,
           guardrails: mockGuardrails,
           initialLogs: [],
@@ -467,7 +469,7 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
         })
       );
 
-      expect(html).toContain("Congratulations, your code is secure!");
+      expect(html).toContain("No guardrail violations recorded");
       expect(html).toContain("No guardrail violations have been detected");
     });
 
@@ -497,6 +499,7 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
         React.createElement(ViolationTable, {
           orgId: testOrgId,
           orgSlug: "acme-corp",
+          canManageGuardrails: false,
           repos: mockRepos,
           guardrails: mockGuardrails,
           initialLogs: [],
@@ -539,6 +542,7 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
       const html = renderToString(
         React.createElement(ViolationDetailContent, {
           violation: mockViolations[0],
+          canManageGuardrails: false,
         })
       );
 

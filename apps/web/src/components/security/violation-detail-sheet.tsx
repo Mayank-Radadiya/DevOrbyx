@@ -32,6 +32,7 @@ import { normalizeSeverity, type GuardrailViolationLog } from "@/lib/security";
 interface ViolationDetailSheetProps {
   violation: GuardrailViolationLog | null;
   orgSlug?: string;
+  canManageGuardrails: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   returnFocus?: RefObject<HTMLElement | null>;
@@ -71,9 +72,11 @@ export function ViolationSeverityBadge({ severity }: { severity: string }) {
 export function ViolationDetailContent({
   violation,
   orgSlug,
+  canManageGuardrails,
 }: {
   violation: GuardrailViolationLog;
   orgSlug?: string;
+  canManageGuardrails: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const [isFixing, setIsFixing] = useState(false);
@@ -91,7 +94,7 @@ export function ViolationDetailContent({
   };
 
   const handleFixWithAi = async () => {
-    if (!violation.repoId || !violation.orgId) return;
+    if (!canManageGuardrails || !violation.repoId || !violation.orgId) return;
     setIsFixing(true);
     try {
       const res = await fetch(
@@ -324,7 +327,7 @@ export function ViolationDetailContent({
                   )}
                 </div>
               </div>
-            ) : (
+            ) : canManageGuardrails ? (
               <Button
                 variant="default"
                 className="w-full"
@@ -344,7 +347,7 @@ export function ViolationDetailContent({
                   </>
                 )}
               </Button>
-            )}
+            ) : null}
           </div>
         )}
 
@@ -369,6 +372,7 @@ export function ViolationDetailContent({
 export function ViolationDetailSheet({
   violation,
   orgSlug,
+  canManageGuardrails,
   open,
   onOpenChange,
   returnFocus,
@@ -387,7 +391,11 @@ export function ViolationDetailSheet({
           <SheetTitle>{violation.guardrailName}</SheetTitle>
           <SheetDescription>Violation detail sheet</SheetDescription>
         </SheetHeader>
-        <ViolationDetailContent violation={violation} orgSlug={orgSlug} />
+        <ViolationDetailContent
+          violation={violation}
+          orgSlug={orgSlug}
+          canManageGuardrails={canManageGuardrails}
+        />
       </SheetContent>
     </Sheet>
   );

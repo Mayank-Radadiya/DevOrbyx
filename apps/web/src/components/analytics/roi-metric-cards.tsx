@@ -26,12 +26,7 @@ export function RoiMetricCards({ roi }: { roi: OrgRoiResult }) {
           label: "Budget Consumed",
           value: `$${budget.spent.toFixed(4)}`,
           status: budget.percentUsed >= 80 ? <Badge variant="error">Near or over cap</Badge> : null,
-          detail: (
-            <div className="space-y-2">
-              <p>{budget.percentUsed.toFixed(1)}% of tier cap used</p>
-              <SpendCapMeter spent={budget.spent} cap={budget.cap} label="Monthly tier cap" />
-            </div>
-          ),
+          detail: <SpendCapMeter spent={budget.spent} cap={budget.cap} label="Monthly tier cap" />,
         },
       ]}
     />

@@ -43,6 +43,7 @@ import { ViolationDetailSheet, ViolationSeverityBadge, ViolationTimestamp } from
 interface ViolationTableProps {
   orgId: string;
   orgSlug: string;
+  canManageGuardrails: boolean;
   repos: SecurityRepoOption[];
   guardrails: SecurityGuardrailOption[];
   initialLogs?: GuardrailViolationLog[] | null;
@@ -60,6 +61,7 @@ function filterClass(value: string) {
 export function ViolationTable({
   orgId,
   orgSlug,
+  canManageGuardrails,
   repos,
   guardrails,
   initialLogs = null,
@@ -361,6 +363,7 @@ export function ViolationTable({
       <ViolationDetailSheet
         violation={selectedViolation}
         orgSlug={orgSlug}
+        canManageGuardrails={canManageGuardrails}
         open={sheetOpen}
         onOpenChange={setSheetOpen}
         returnFocus={detailTrigger}

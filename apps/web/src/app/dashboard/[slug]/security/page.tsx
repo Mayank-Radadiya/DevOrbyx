@@ -217,6 +217,7 @@ export default async function SecurityInsightsPage({ params, searchParams }: Sec
           <ViolationTable
             orgId={org.id}
             orgSlug={org.slug}
+            canManageGuardrails={canManageGuardrails}
             repos={repoOptions}
             guardrails={guardrailOptions}
             initialLogs={initialLogs.slice(0, 20)}

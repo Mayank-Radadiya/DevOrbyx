@@ -274,12 +274,15 @@ function RoiFixture(variant: Variant) {
     orgId, days: 30, isEmpty: empty,
     breakdown: empty ? { total: 0, completed: 0, testFailed: 0, budgetPaused: 0 } : { total: 40, completed: 31, testFailed: 7, budgetPaused: 2 },
     hoursSaved: empty ? 0 : 77.5,
-    budget: { spent: empty ? 0 : 124.4171, cap: 100, remaining: empty ? 100 : -24.4171, percentUsed: empty ? 0 : 124.4171 },
+    // The API caps the percentage and floors the remaining amount at zero.
+    budget: empty
+      ? { spent: 0, cap: 100, remaining: 100, percentUsed: 0 }
+      : { spent: 124.4171, cap: 100, remaining: 0, percentUsed: 100 },
     trend: empty ? [] : Array.from({ length: 30 }, (_, i) => ({
       date: day(29 - i), completed: i % 3, failed: i % 5 === 0 ? 1 : 0,
     })),
     recentFailures: empty ? [] : [{
-      id: "run-1840", repoId, repoName: repository(state, 0), status: "budget_paused", createdAt: timestamp(3),
+      id: "run-1840", repoId, repoName: repository(state, 0), status: "paused_budget_exceeded", createdAt: timestamp(3),
     }],
   };
   const prBreakdown: RoiPrBreakdown = {
@@ -321,6 +324,7 @@ function securityReads(state: string) {
 
 function SecurityFixture({ state, role }: Variant) {
   const logs = state === "loading" || state === "error" ? [] : securityLogs(state);
+  const canManageGuardrails = role === "owner" || role === "maintainer";
   return (
     <Frame>
       <div className="min-w-0 space-y-2">
@@ -328,7 +332,7 @@ function SecurityFixture({ state, role }: Variant) {
         <PageHeader
           title="Security Insights"
           description="Track guardrail violations and investigate the rules and repositories involved."
-          action={role === "owner" && <Button variant="outline" render={<a href={`${workspace}/settings/guardrails`} />}>Manage Guardrails</Button>}
+          action={canManageGuardrails && <Button variant="outline" render={<a href={`${workspace}/settings/guardrails`} />}>Manage Guardrails</Button>}
         />
       </div>
       <SecurityStatsCards stats={{
@@ -342,7 +346,15 @@ function SecurityFixture({ state, role }: Variant) {
         <h2 id="fixture-violation-log" className="text-section font-medium">Guardrail Violations Log</h2>
         {state === "loading" ? <TableSkeleton columns={6} /> : (
           <Suspense fallback={<TableSkeleton columns={6} />}>
-            <ViolationTable orgId={orgId} orgSlug={orgSlug} repos={repos(state)} guardrails={[guardrail]} initialLogs={logs} initialTotal={logs.length} />
+            <ViolationTable
+              orgId={orgId}
+              orgSlug={orgSlug}
+              canManageGuardrails={canManageGuardrails}
+              repos={repos(state)}
+              guardrails={[guardrail]}
+              initialLogs={logs}
+              initialTotal={logs.length}
+            />
           </Suspense>
         )}
       </section>
