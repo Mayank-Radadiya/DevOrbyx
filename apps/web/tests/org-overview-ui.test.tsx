@@ -179,7 +179,7 @@ test("offers exactly one keyboard-focusable action in an empty workspace", async
   const action = get("[data-slot=empty-state] a");
   expect(action.textContent).toBe("Connect a repository");
   expect(action.getAttribute("href")).toBe("/dashboard/acme/repos/connect");
-  for (const token of ["bg-primary", "text-primary-foreground", "focus-visible:ring-ring"]) {
+  for (const token of ["bg-text", "text-bg", "focus-visible:ring-ring"]) {
     expect(action.classList.contains(token)).toBe(true);
   }
   action.focus();

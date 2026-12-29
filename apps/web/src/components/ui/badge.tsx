@@ -2,37 +2,12 @@
 
 import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
-import { cva, type VariantProps } from "class-variance-authority";
+import type { VariantProps } from "class-variance-authority";
 import type React from "react";
 import { cn } from "@/lib/utils";
+import { badgeVariants } from "./badge-variants";
 
-export const badgeVariants = cva(
-  "relative inline-flex shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg border font-medium outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none [button&,a&]:hover:underline [&_svg:not([class*='size-'])]:size-3.5 sm:[&_svg:not([class*='size-'])]:size-3 [&_svg]:pointer-events-none [&_svg]:shrink-0 [button&,a&]:cursor-pointer [button&,a&]:pointer-coarse:after:absolute [button&,a&]:pointer-coarse:after:size-full [button&,a&]:pointer-coarse:after:min-h-11 [button&,a&]:pointer-coarse:after:min-w-11",
-  {
-    defaultVariants: {
-      size: "default",
-      variant: "default",
-    },
-    variants: {
-      size: {
-        default:
-          "h-5.5 min-w-5.5 px-[calc(--spacing(1)-1px)] text-sm sm:h-4.5 sm:min-w-4.5 sm:text-xs",
-        lg: "h-6.5 min-w-6.5 px-[calc(--spacing(1.5)-1px)] text-base sm:h-5.5 sm:min-w-5.5 sm:text-sm",
-        sm: "h-5 min-w-5 rounded-lg px-[calc(--spacing(1)-1px)] text-xs sm:h-4 sm:min-w-4",
-      },
-      variant: {
-        default: "border-primary bg-primary text-primary-foreground",
-        destructive: "border-destructive bg-destructive text-destructive-foreground",
-        error: "border-danger bg-surface text-danger",
-        info: "border-input bg-surface text-info-foreground",
-        outline: "border-input bg-background text-foreground",
-        secondary: "border-input bg-secondary text-secondary-foreground",
-        success: "border-success bg-surface text-success",
-        warning: "border-warning bg-surface text-warning",
-      },
-    },
-  }
-);
+export { badgeVariants };
 
 export interface BadgeProps extends useRender.ComponentProps<"span"> {
   variant?: VariantProps<typeof badgeVariants>["variant"];

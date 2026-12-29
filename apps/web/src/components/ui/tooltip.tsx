@@ -244,7 +244,7 @@ export function Tooltip({
                     exit="exit"
                     style={{ transformOrigin: transformOrigin[side] }}
                     className={cn(
-                      "block whitespace-nowrap rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-floating",
+                      "block whitespace-nowrap rounded-lg border border-hairline bg-surface-raised px-2.5 py-1 text-xs font-medium text-foreground shadow-[var(--shadow-float)]",
                       className
                     )}
                   >

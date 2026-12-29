@@ -22,3 +22,41 @@ Only the root metadata assertions in `landing-page-seo.test.ts` changed. They no
 ### Deferred to P3-02
 
 Leave Watch and artwork assertions in place until the hero changes. Update `hero-backdrop.test.ts`, `landing-redesign.test.ts` and the home section of `landing-page-seo.test.ts` together. Check Watch → `#how-it-works`, Developers → `/developers/api`, the Run Track in place of the on-page beam, and separate social preview coverage. Preserve the H1, visible content, focus and reduced motion. Revisit the navigation, footer and motion expectations in `marketing-chrome.test.tsx` and configured documentation destinations in `docs-cross-linking.test.ts` when unifying public chrome.
+
+## P3-02 · Primitives and shells
+
+### Reconciled assertions
+
+| Test | Contract covered |
+| --- | --- |
+| `landing-redesign.test.ts` | Watch links to the existing `#how-it-works` section. Public navigation keeps its home label, mobile menu label and stable destinations, including Explore. Footer coverage requires the legal and status links and excludes the retired social and architecture links. |
+| `landing-page-seo.test.ts` | The hero assertion follows the new Watch destination. Root and home metadata, crawl rules, sitemap, pricing and the branded share image still have their original assertions. |
+| `hero-backdrop.test.ts` | Watch follows the on-page anchor. The sticky header stays visible and has a keyboard focus ring without scroll-hide transforms. The AVIF and JPEG, their reserved space and the hero motion checks still apply. |
+| `marketing-chrome.test.tsx` | Main and mobile navigation share the same destinations and account copy. Pending and authenticated states, focus, panel dismissal, link semantics and documentation targets remain covered. Footer checks include the current labels, legal links and retirement of the old links and status pulse. |
+| `docs-cross-linking.test.ts` | Public navigation links Developers to the first-party API reference. Dashboard and both public footers and the landing CTA still link to the configured documentation URL. |
+
+`/#how-it-works` is the cross-page destination for public visitors and `#how-it-works` is the home hero destination. The authenticated root redirect in `proxy.ts` still sends signed-in users to `/dashboard`. Wave 1A owns replacing the on-page beam and updating its assertions. The OG and Twitter share image tests are independent of that artwork. Update exact SEO copy alongside the metadata source when the owning wave changes it.
+
+### Existing contracts for follow-up verification
+
+- `mobile-nav-ui.test.ts`, `command-menu.test.ts`, `command-menu-interactions.test.tsx`, `notification-ui.test.ts`, `onboarding.test.ts` and `tests/e2e/dashboard-shell.spec.ts` exercise the shared routes, desktop and mobile IDs, navigation state, skip-target focus, the responsive breakpoint, shortcut handling, dialog focus and notification controls. The palette now also selects a repository for Ask. Verify selection against the current workspace and keyboard focus on close.
+- Settings and loading contracts in `remaining-settings-states.test.ts`, `billing-settings-states.test.ts`, `loading-skeletons.test.ts`, `repo-connect-ui.test.ts` and `tests/e2e/remaining-settings.spec.ts` still cover landmarks, headings, field labels or skeleton slots. Grouped settings navigation is ready for the settings screens to adopt.
+- `run-review-ui.test.tsx`, `run-review-contrast.test.ts`, `tests/e2e/runs.spec.ts` and the claim tracking tests cover the existing review and redacted claim surfaces. Wave 2 owns screen adoption of RunTrack. Wave 1B owns the overview approvals section, anchor and badge count. Preserve the existing `bg-emerald-500` hook, role and label assertions while adopting those components.
+- Runtime checks remain open for light and dark layouts at 375, 768, 1280 and 1440px, zoom, local diff overflow, keyboard and focus return, contrast, async states, and all four simulation paths with and without reduced motion. This task used source review, ESLint, type-check and Git checks.
+
+### R2 review corrections
+
+| Test | Updated assertion |
+| --- | --- |
+| `hero-backdrop.test.ts` | The sticky header itself has no transform transition. The CTA may use a press scale only under `motion-safe:`. Coverage still rejects navigation translation, shimmer and initial hidden opacity. |
+| `ui-primitives.test.tsx` | Select, Input and Textarea require the explicit `border-border-control` utility. Keyboard, field labels, error descriptions, focus rings and slots keep their existing assertions. |
+| `status-page.test.ts` | Subscribe uses the monochrome `bg-text text-bg` pairing, and service statuses use their v2 semantic tints. Link destination, focus, reduced motion and contrast thresholds keep their existing assertions. |
+| `ui-contrast.test.ts` | Buttons and badges require the v2 foreground, fill and border utilities. The checks measure semantic tints and translucent action states over their actual surfaces at 4.5:1 or higher for text. Focus rings, field edges and solid-action boundaries retain the 3:1 threshold. The exact hairline utility is asserted as a decorative separator. |
+
+The desktop and mobile Approvals links temporarily open the workspace overview, whose Overview link remains the only current item at that destination. When Wave 1B adds `id="approvals"`, restore the hash in `workspaceApprovalsHref` and wire the available approval count.
+
+### Default Button follow-up
+
+- `explore.test.tsx` requires `bg-text` and `text-bg` on the Search submit button itself.
+- `org-overview-ui.test.tsx` requires the same tokens on the empty workspace’s Connect a repository action, which renders a link through the default Button. The href, focus and sole-action assertions still apply.
+- The two remaining matches from `rg -n 'bg-primary|text-primary-foreground' apps/web/tests/` are in `usage-card-ui.test.ts`. Both cover the accent fill of the billing progress indicator.

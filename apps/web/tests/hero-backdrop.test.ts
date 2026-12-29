@@ -8,8 +8,8 @@ import { Nav } from "../src/components/landing/nav";
 describe("landing hero artwork and motion", () => {
   const html = renderToString(createElement(Hero));
 
-  it("links the developer CTA to the API reference", () => {
-    expect(html).toMatch(/<a\b[^>]*href="\/developers\/api"[^>]*>Watch the governance loop/);
+  it("links Watch to the on-page governance loop", () => {
+    expect(html).toMatch(/<a\b[^>]*href="#how-it-works"[^>]*>Watch the governance loop/);
   });
 
   it("reserves space for the decorative AVIF and JPEG without putting text over the image", () => {
@@ -30,10 +30,17 @@ describe("landing hero artwork and motion", () => {
     );
   });
 
-  it("keeps focused navigation visible and scopes scroll motion to motion-safe", () => {
+  it("keeps navigation visible at the top with an explicit keyboard focus indicator", () => {
     const nav = renderToString(createElement(Nav));
-    expect(nav).toContain("focus-within:translate-y-0");
-    expect(nav).toContain("motion-safe:transition-transform");
+    expect(nav).toMatch(/<header\b[^>]*class="[^"]*sticky top-0/);
+    expect(nav).toContain("focus-visible:ring-ring");
+    expect(nav).not.toContain("translate-y");
+    const header = nav.match(/<header\b[^>]*>/)?.[0] ?? "";
+    expect(header).not.toContain("transition-transform");
+    const cta = nav.match(/<a\b[^>]*>Start building<\/a>/)?.[0] ?? "";
+    expect(cta).toContain("motion-safe:transition-transform");
+    expect(cta).toContain("motion-safe:active:scale-");
+    expect(nav).not.toMatch(/(?<!motion-safe:)transition-transform/);
     expect(nav).not.toContain("hero-shimmer");
     expect(nav).not.toContain('style="opacity:0');
   });

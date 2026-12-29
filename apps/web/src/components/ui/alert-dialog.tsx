@@ -47,6 +47,7 @@ export function AlertDialogViewport({
   );
 }
 
+/** Renders the confirmation prompt in its portal. */
 export function AlertDialogPopup({
   className,
   bottomStickOnMobile = true,
@@ -64,7 +65,7 @@ export function AlertDialogPopup({
       >
         <AlertDialogPrimitive.Popup
           className={cn(
-            "relative row-start-2 flex max-h-full min-h-0 w-full min-w-0 max-w-lg origin-center flex-col rounded-2xl border bg-popover not-dark:bg-clip-padding text-popover-foreground opacity-[calc(1-var(--nested-dialogs))] shadow-floating transition-[scale,opacity,translate] duration-(--duration-dialog) ease-(--ease-enter) data-ending-style:ease-(--ease-exit) will-change-transform data-ending-style:opacity-0 data-starting-style:opacity-0 sm:scale-[calc(1-0.1*var(--nested-dialogs))] sm:data-ending-style:scale-98 sm:data-starting-style:scale-98",
+            "relative row-start-2 flex max-h-full min-h-0 w-full min-w-0 max-w-lg origin-center flex-col rounded-2xl border border-hairline bg-panel text-popover-foreground opacity-[calc(1-var(--nested-dialogs))] shadow-[var(--shadow-float)] transition-[scale,opacity,translate] duration-(--duration-dialog) ease-(--ease-enter) data-ending-style:ease-(--ease-exit) will-change-transform data-ending-style:opacity-0 data-starting-style:opacity-0 sm:scale-[calc(1-0.1*var(--nested-dialogs))] sm:data-ending-style:scale-98 sm:data-starting-style:scale-98",
             bottomStickOnMobile &&
               "max-sm:max-w-none max-sm:origin-bottom max-sm:rounded-none max-sm:border-x-0 max-sm:border-t max-sm:border-b-0 max-sm:data-ending-style:translate-y-4 max-sm:data-starting-style:translate-y-4",
             className
@@ -90,6 +91,7 @@ export function AlertDialogHeader({
   );
 }
 
+/** Groups confirmation and cancellation actions. */
 export function AlertDialogFooter({
   className,
   variant = "default",
@@ -101,7 +103,7 @@ export function AlertDialogFooter({
     <div
       className={cn(
         "flex flex-col-reverse gap-2 px-6 sm:flex-row sm:justify-end sm:rounded-b-[calc(var(--radius-2xl)-1px)]",
-        variant === "default" && "border-t bg-muted/72 py-4",
+        variant === "default" && "border-t border-hairline bg-surface py-4",
         variant === "bare" && "pb-6",
         className
       )}
@@ -111,13 +113,14 @@ export function AlertDialogFooter({
   );
 }
 
+/** Names the confirmation prompt. */
 export function AlertDialogTitle({
   className,
   ...props
 }: AlertDialogPrimitive.Title.Props): React.ReactElement {
   return (
     <AlertDialogPrimitive.Title
-      className={cn("font-heading font-semibold text-xl leading-none", className)}
+      className={cn("font-heading font-medium text-section leading-none", className)}
       data-slot="alert-dialog-title"
       {...props}
     />

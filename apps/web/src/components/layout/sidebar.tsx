@@ -1,43 +1,78 @@
 "use client";
 
-import type React from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { Building2 } from "lucide-react";
-import { buildOrgNav, isNavItemActive, type NavItem } from "@/components/layout/nav-config";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { usePathname } from "next/navigation";
+import { Check, ChevronsUpDown } from "lucide-react";
+import { buildWorkspaceNav, isNavItemActive, type NavItem } from "@/components/layout/nav-config";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
 export interface SidebarOrg {
   id: string;
   name: string;
   slug: string;
+  role?: string;
 }
 
 export interface SidebarProps {
   orgSlug: string;
-  /** Display name for the active org; falls back to the slug. */
   orgName?: string;
-  /** Orgs the user belongs to; renders a switcher when more than one. */
   orgs?: SidebarOrg[];
+  role?: string;
+  waitingApprovals?: number;
   className?: string;
 }
 
 export interface NavItemLinkProps {
   item: NavItem;
   pathname: string;
-  /** Called after activation; used by the mobile sheet to close itself. */
   onNavigate?: () => void;
 }
 
-/** Links to a workspace section and exposes its current route to assistive technology. */
-export function NavItemLink({ item, pathname, onNavigate }: NavItemLinkProps): React.ReactElement {
+function isSidebarOrg(candidate: unknown): candidate is SidebarOrg {
+  if (typeof candidate !== "object" || !candidate) return false;
+  return "id" in candidate && typeof candidate.id === "string"
+    && "name" in candidate && typeof candidate.name === "string"
+    && "slug" in candidate && typeof candidate.slug === "string"
+    && (!("role" in candidate) || typeof candidate.role === "string");
+}
+
+/** Reads the viewer's own workspace roles through the existing membership endpoint. */
+export function useWorkspaceMemberships(enabled: boolean, desktopOnly = false) {
+  const [orgs, setOrgs] = useState<SidebarOrg[]>([]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const desktop = desktopOnly ? window.matchMedia("(min-width: 48rem)") : null;
+    let request: AbortController | undefined;
+    function loadMemberships() {
+      request?.abort();
+      if (desktop && !desktop.matches) return;
+      const controller = new AbortController();
+      request = controller;
+      void fetch("/api/orgs", { signal: controller.signal, cache: "no-store" })
+        .then(async (response) => {
+          const rows: unknown = response.ok ? await response.json() : null;
+          if (!controller.signal.aborted) setOrgs(Array.isArray(rows) ? rows.filter(isSidebarOrg) : []);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setOrgs([]);
+        });
+    }
+    loadMemberships();
+    desktop?.addEventListener("change", loadMemberships);
+    return () => {
+      request?.abort();
+      desktop?.removeEventListener("change", loadMemberships);
+    };
+  }, [enabled, desktopOnly]);
+
+  return orgs;
+}
+
+/** Links to a workspace section and exposes its current route and available count. */
+export function NavItemLink({ item, pathname, onNavigate }: NavItemLinkProps): ReactElement {
   const isActive = isNavItemActive(pathname, item);
   const Icon = item.icon;
 
@@ -49,95 +84,112 @@ export function NavItemLink({ item, pathname, onNavigate }: NavItemLinkProps): R
       data-testid={`nav-item-${item.label.toLowerCase().replace(/\s+/g, "-")}`}
       data-active={isActive || undefined}
       className={cn(
-        "flex min-h-9 w-full min-w-0 items-center gap-3 rounded-md border border-transparent px-3 py-2 text-sm font-medium outline-hidden focus-visible:inset-ring-2",
+        "flex min-h-(--target) w-full min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-caption font-medium outline-hidden focus-visible:inset-ring-2",
         isActive
-          ? "bg-sidebar-primary text-sidebar-primary-foreground hover:underline focus-visible:inset-ring-sidebar-primary-foreground"
-          : "text-sidebar-foreground hover:border-input hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:inset-ring-sidebar-ring"
+          ? "bg-sidebar-primary text-sidebar-primary-foreground focus-visible:inset-ring-sidebar-primary-foreground [--sidebar-primary:var(--tint-accent)] [--sidebar-primary-foreground:var(--accent)]"
+          : "text-text-muted hover:bg-surface-hover hover:text-text focus-visible:inset-ring-ring"
       )}
     >
       <Icon aria-hidden="true" className="size-4 shrink-0" />
-      <span className="min-w-0 wrap-break-word">{item.label}</span>
+      <span className="min-w-0 wrap-anywhere">{item.label}</span>
+      {item.waitingCount !== undefined && (
+        <span className="ms-auto rounded-full bg-tint-warning px-1.5 text-meta text-warning tabular-nums">
+          {item.waitingCount}<span className="sr-only"> waiting in the workspace overview</span>
+        </span>
+      )}
     </Link>
   );
 }
 
-/**
- * Desktop workspace sidebar.
- *
- * Hidden below the `md` breakpoint (the MobileNav header + Sheet drawer take
- * over on small screens). Sits sticky beneath the top app Header.
- */
-export function Sidebar({ orgSlug, orgName, orgs, className }: SidebarProps): React.ReactElement {
-  const pathname = usePathname();
-  const router = useRouter();
-  const nav = buildOrgNav(orgSlug);
-  const switcherOrgs = (orgs ?? []).filter((o) => o.slug !== orgSlug);
+/** Switches between workspace destinations using a named button and ordinary links. */
+export function WorkspaceSwitcher({
+  orgSlug, orgName, orgs = [], onNavigate,
+}: SidebarProps & { onNavigate?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const name = orgName || orgSlug;
 
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        aria-label="Switch workspace"
+        data-testid="org-switcher"
+        className="flex min-h-(--target) w-full min-w-0 items-center gap-2 rounded-md px-2 text-start text-ui font-medium hover:bg-surface-hover"
+      >
+        <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-sm bg-surface-hover text-meta">
+          {Array.from(name)[0]?.toUpperCase()}
+        </span>
+        <span className="min-w-0 flex-1 truncate" data-testid="sidebar-org-name">{name}</span>
+        <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 text-text-muted" />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-52 p-1">
+        <ul aria-label="Workspaces" className="grid gap-1">
+          {orgs.map((org) => (
+            <li key={org.id}>
+              <Link
+                href={`/dashboard/${org.slug}`}
+                aria-current={org.slug === orgSlug ? "true" : undefined}
+                onClick={() => { setOpen(false); onNavigate?.(); }}
+                className="flex min-h-(--target) min-w-0 items-center justify-between gap-2 rounded-md px-2 text-caption hover:bg-surface-hover"
+              >
+                <span className="wrap-anywhere">{org.name}</span>
+                {org.slug === orgSlug && <Check aria-hidden="true" className="size-4 shrink-0 text-primary" />}
+              </Link>
+            </li>
+          ))}
+          <li>
+            <Link href="/dashboard" onClick={() => { setOpen(false); onNavigate?.(); }} className="flex min-h-(--target) items-center rounded-md px-2 text-caption hover:bg-surface-hover">
+              All workspaces
+            </Link>
+          </li>
+        </ul>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** Renders the same purpose groups in the sidebar and mobile drawer. */
+export function WorkspaceNavGroups({
+  orgSlug, role, waitingApprovals, onNavigate, className,
+}: SidebarProps & { onNavigate?: () => void }) {
+  const pathname = usePathname() ?? "";
+  const groups = buildWorkspaceNav(orgSlug, role, waitingApprovals);
+  return (
+    <nav aria-label="Workspace" className={cn("flex min-h-0 flex-col gap-4", className)}>
+      {groups.map((group) => (
+        <div key={group.label}>
+          <p className="px-2 pb-1 text-meta font-medium text-text-muted">{group.label}</p>
+          <ul className="grid gap-0.5">
+            {group.items.map((item) => (
+              <li key={item.label}><NavItemLink item={item} pathname={pathname} onNavigate={onNavigate} /></li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/** Provides a 228px workspace rail above the mobile navigation breakpoint. */
+export function Sidebar({ orgSlug, orgName, orgs, role, waitingApprovals, className }: SidebarProps): ReactElement {
+  const memberships = useWorkspaceMemberships(!role, true);
+  const viewerRole = role ?? memberships.find((org) => org.slug === orgSlug)?.role;
   return (
     <aside
       data-testid="app-sidebar"
       className={cn(
-        "sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-52 shrink-0 flex-col border-e border-sidebar-border bg-sidebar text-sidebar-foreground md:flex lg:w-60",
+        "sticky top-14 hidden h-[calc(100dvh-3.5rem)] w-[14.25rem] shrink-0 flex-col border-e border-hairline bg-bg text-text md:flex",
         className
       )}
     >
-      {/* Active organization context */}
-      <div className="flex items-center gap-2.5 border-b border-sidebar-border px-4 py-3">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-sidebar-border bg-sidebar-accent text-sidebar-primary">
-          <Building2 aria-hidden="true" className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-medium text-muted-foreground">Workspace</p>
-          <p
-            className="truncate text-sm font-semibold text-foreground"
-            data-testid="sidebar-org-name"
-          >
-            {orgName || orgSlug}
-          </p>
-        </div>
+      <div className="p-3">
+        <WorkspaceSwitcher orgSlug={orgSlug} orgName={orgName} orgs={orgs ?? memberships} />
       </div>
-
-      {switcherOrgs.length > 0 ? (
-        <div className="border-b border-sidebar-border px-3 py-2">
-          <Select
-            value={orgSlug}
-            onValueChange={(next) => {
-              if (next && next !== orgSlug) router.push(`/dashboard/${next}`);
-            }}
-          >
-            <SelectTrigger
-              aria-label="Switch workspace"
-              data-testid="org-switcher"
-              className="w-full border-input"
-            >
-              <SelectValue placeholder="Switch workspace" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={orgSlug}>{orgName || orgSlug} (current)</SelectItem>
-              {switcherOrgs.map((o) => (
-                <SelectItem key={o.id} value={o.slug}>
-                  {o.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      ) : null}
-
-      {/* Navigation */}
-      <nav
-        aria-label="Workspace"
-        className="flex min-h-0 flex-col gap-1 overflow-y-auto overscroll-y-contain p-3"
-      >
-        {nav.primary.map((item: NavItem) => (
-          <NavItemLink key={item.href} item={item} pathname={pathname} />
-        ))}
-
-        <p className="px-3 pb-1 pt-4 text-xs font-medium text-muted-foreground">Manage</p>
-        {nav.settings.map((item: NavItem) => (
-          <NavItemLink key={item.href} item={item} pathname={pathname} />
-        ))}
-      </nav>
+      <WorkspaceNavGroups
+        orgSlug={orgSlug}
+        role={viewerRole}
+        waitingApprovals={waitingApprovals}
+        className="overflow-y-auto overscroll-y-contain px-3 pb-4"
+      />
     </aside>
   );
 }

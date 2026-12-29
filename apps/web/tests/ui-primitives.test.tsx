@@ -68,7 +68,7 @@ test("select moves the active descendant without committing until Enter, and Esc
   expect(trigger.getAttribute("aria-label")).toBe("Time range");
   expect(trigger.getAttribute("role")).toBe("combobox");
   expect(trigger.dataset.testid).toBe("range");
-  expect(trigger.className.split(" ")).toContain("border-input");
+  expect(trigger.className.split(" ")).toContain("border-border-control");
   expect(trigger.className.split(" ")).toContain("focus-visible:ring-ring");
   const list = get("[role=listbox]");
   expect(trigger.getAttribute("aria-controls")).toBe(list.id);
@@ -200,7 +200,7 @@ test("preserves button, input, badge, card and loading selectors", async () => {
   expect(get("[data-slot=input-control]").className.split(" ")).toContain(
     "has-focus-visible:ring-ring"
   );
-  expect(get("[data-slot=input-control]").className.split(" ")).toContain("border-input");
+  expect(get("[data-slot=input-control]").className.split(" ")).toContain("border-border-control");
 });
 
 test("the invitation label and errors stay associated, and Tab leaves without committing", async () => {
@@ -261,7 +261,7 @@ test("both wrapped and unstyled fields keep a keyboard focus indicator", async (
   }
   const wrapper = get("[aria-label=Message]").parentElement;
   expect(wrapper?.className.split(" ")).toContain("has-focus-visible:ring-ring");
-  expect(wrapper?.className.split(" ")).toContain("border-input");
+  expect(wrapper?.className.split(" ")).toContain("border-border-control");
 });
 
 test("native button keyboard semantics, link composition and disabled state survive styling", async () => {

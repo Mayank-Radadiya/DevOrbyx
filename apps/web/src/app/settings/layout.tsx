@@ -24,7 +24,7 @@ export default async function SettingsLayout({ children }: { children: ReactNode
       <Header />
 
       {/* Main Settings Body */}
-      <main className="flex-1 pb-16">{children}</main>
+      <div className="flex-1 pb-16">{children}</div>
     </div>
   );
 }

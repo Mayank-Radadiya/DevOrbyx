@@ -99,7 +99,7 @@ describe("Task 90: System status page", () => {
     expect(link).toContain('href="https://status.example.com/"');
     expect(link).toContain('target="_blank"');
     expect(link).toContain('rel="noopener noreferrer"');
-    expect(link).toContain("bg-primary text-primary-foreground");
+    expect(link).toContain("bg-text text-bg");
     expect(link).toContain("focus-visible:ring-ring");
     expect(link).toContain("motion-reduce:transition-none");
     expect(html).not.toContain("available via our status provider soon");
@@ -117,10 +117,10 @@ function relativeLuminance(hex: string): number {
 
 describe("Status page colour tokens", () => {
   it.each([
-    ["success", "border-success bg-surface text-success"],
-    ["warning", "border-warning bg-surface text-warning"],
-    ["info", "border-input bg-surface text-info-foreground"],
-    ["error", "border-danger bg-surface text-danger"],
+    ["success", "bg-tint-success text-success"],
+    ["warning", "bg-tint-warning text-warning"],
+    ["info", "bg-tint-accent text-primary"],
+    ["error", "bg-tint-danger text-danger"],
   ] as const)("uses semantic tokens for the %s badge", (variant, classes) => {
     expect(badgeVariants({ variant })).toContain(classes);
   });
