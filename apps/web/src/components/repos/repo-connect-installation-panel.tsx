@@ -79,22 +79,23 @@ export function RepoConnectInstallationPanel({
 
   return (
     <Card
-      className="@container space-y-4 p-4 sm:p-6"
+      variant="outline"
+      className="@container space-y-4 bg-panel p-4 sm:p-5"
       data-testid={isAppNotConnected ? "unconnected-state-card" : "hero-connection-card"}
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-1 basis-72 items-start gap-3 sm:gap-4">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface">
             <GitHubIcon className="size-5" />
           </span>
           <div className="min-w-0">
-            <h1 className="text-2xl leading-tight font-semibold tracking-tight wrap-anywhere">
+            <h1 className="text-title font-medium tracking-display wrap-anywhere">
               {isConnected ? "GitHub Connected" : "Connect GitHub Organization"}
             </h1>
-            <p className="mt-2 max-w-prose text-sm wrap-anywhere text-muted-foreground">
+            <p className="mt-1 max-w-prose text-caption wrap-anywhere text-muted-foreground">
               {isConnected
-                ? `GitHub App is active for ${orgName}. Activate repositories below to enable autonomous AST indexing, live PR reviews, and multi-agent triage.`
-                : "Grant DevOrbyx read access to your repositories. Autonomous agents will extract AST symbols, track dependencies, and review incoming pull requests in real time."}
+                ? `The GitHub App is installed for ${orgName}. Activate repositories below to start indexing.`
+                : "Install the GitHub App to choose which repositories DevOrbyx can access."}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {isConnected ? (
@@ -110,7 +111,7 @@ export function RepoConnectInstallationPanel({
                   variant="outline"
                   size="xs"
                   onClick={handleCopyInstallationId}
-                  className="h-auto min-h-7 max-w-full py-1 font-mono text-xs whitespace-normal"
+                  className="h-auto min-h-(--target) max-w-full py-1 font-mono text-xs whitespace-normal"
                   aria-label={`Copy installation ID: ${installationId}`}
                   title="Click to copy Installation ID"
                 >
@@ -130,7 +131,10 @@ export function RepoConnectInstallationPanel({
           <>
             <a
               {...actionProps}
-              className={cn(buttonVariants({ variant: actionVariant }), "hidden sm:inline-flex")}
+              className={cn(
+                buttonVariants({ variant: actionVariant }),
+                "hidden min-h-(--target) sm:inline-flex"
+              )}
               data-testid="connect-github-cta"
             >
               {actionIcon}
@@ -139,7 +143,10 @@ export function RepoConnectInstallationPanel({
             </a>
             <a
               {...actionProps}
-              className={cn(buttonVariants({ variant: actionVariant }), "w-full sm:hidden")}
+              className={cn(
+                buttonVariants({ variant: actionVariant }),
+                "min-h-(--target) w-full sm:hidden"
+              )}
               data-testid="connect-github-cta-mobile"
             >
               {actionIcon}
@@ -170,9 +177,10 @@ export function RepoConnectInstallationPanel({
         indexingCount={indexingCount}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-2">
         <Button
           variant="ghost"
+          className="min-h-(--target)"
           onClick={() => setShowPermissions((prev) => !prev)}
           aria-expanded={showPermissions}
           aria-controls={permissionsDisclosureId}
@@ -187,9 +195,6 @@ export function RepoConnectInstallationPanel({
             )}
           />
         </Button>
-        <span className="hidden text-caption text-muted-foreground md:inline">
-          Multi-Agent Ingestion Engine
-        </span>
       </div>
 
       <RepoConnectPermissions id={permissionsDisclosureId} open={showPermissions} />

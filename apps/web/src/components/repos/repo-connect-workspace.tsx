@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, GitBranch, GitFork, Radio, Search, X } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -22,6 +23,8 @@ type WorkspaceData = Pick<
   | "isLoadingActive"
   | "isLoadingAvailable"
   | "availableError"
+  | "activeError"
+  | "fetchActiveRepos"
   | "activatingRepoId"
   | "handleActivateRepo"
   | "setDeactivatingRepo"
@@ -57,6 +60,8 @@ export function RepoConnectWorkspace({
     isLoadingActive,
     isLoadingAvailable,
     availableError,
+    activeError,
+    fetchActiveRepos,
     activatingRepoId,
     handleActivateRepo,
     setDeactivatingRepo,
@@ -99,22 +104,22 @@ export function RepoConnectWorkspace({
   );
 
   return (
-    <Card className="@container bg-background">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
+    <Card variant="outline" className="@container bg-panel">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline px-4 py-3 sm:px-6">
         <div className="flex flex-wrap items-center gap-3">
           <div
             role="group"
             aria-label="Filter repositories by availability"
-            className="flex flex-wrap gap-2"
+            className="flex flex-wrap gap-1 rounded-lg bg-segmented-track p-1"
           >
             <Button
-              variant={activeTab === "active" ? "default" : "outline"}
+              variant={activeTab === "active" ? "outline" : "ghost"}
               aria-pressed={activeTab === "active"}
               onClick={() => {
                 setActiveTab("active");
                 setSearchQuery("");
               }}
-              className="tabular-nums"
+              className="min-h-(--target) tabular-nums aria-pressed:border-b-primary aria-pressed:bg-surface-raised"
             >
               <GitBranch aria-hidden="true" />
               <span>Active</span>
@@ -122,13 +127,13 @@ export function RepoConnectWorkspace({
             </Button>
             {isConnected && (
               <Button
-                variant={activeTab === "available" ? "default" : "outline"}
+                variant={activeTab === "available" ? "outline" : "ghost"}
                 aria-pressed={activeTab === "available"}
                 onClick={() => {
                   setActiveTab("available");
                   setSearchQuery("");
                 }}
-                className="tabular-nums"
+                className="min-h-(--target) tabular-nums aria-pressed:border-b-primary aria-pressed:bg-surface-raised"
               >
                 <GitFork aria-hidden="true" />
                 <span>Available</span>
@@ -159,7 +164,7 @@ export function RepoConnectWorkspace({
             }
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="ps-6 pe-8"
+            className="min-h-(--target) items-center [&>input]:ps-9 [&>input]:pe-12"
             data-testid="repo-search-input"
           />
           {searchQuery ? (
@@ -168,14 +173,14 @@ export function RepoConnectWorkspace({
               size="icon-xs"
               onClick={() => setSearchQuery("")}
               aria-label="Clear search"
-              className="absolute end-1 top-1/2 -translate-y-1/2"
+              className="absolute end-0 top-1/2 min-h-(--target) min-w-(--target) -translate-y-1/2"
             >
               <X aria-hidden="true" />
             </Button>
           ) : (
             <kbd
               aria-hidden="true"
-              className="pointer-events-none absolute end-3 top-1/2 hidden -translate-y-1/2 rounded-sm border border-border bg-surface px-1 font-mono text-xs text-muted-foreground sm:block"
+              className="pointer-events-none absolute end-3 top-1/2 hidden -translate-y-1/2 rounded-sm border border-hairline bg-surface px-1 font-mono text-xs text-muted-foreground sm:block"
             >
               /
             </kbd>
@@ -183,18 +188,34 @@ export function RepoConnectWorkspace({
         </div>
       </div>
 
+      {activeTab === "active" && activeError && (
+        <Alert variant="destructive" className="mx-3 my-2 w-auto">
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+            <p>Active repositories could not be refreshed.</p>
+            <Button
+              variant="outline"
+              onClick={() => void fetchActiveRepos()}
+              disabled={isLoadingActive}
+            >
+              Retry
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       {activeTab === "active" ? (
-        <ActiveReposTable
-          repos={filteredActiveRepos}
-          isLoading={isLoadingActive && activeRepos.length === 0}
-          isConnected={isConnected}
-          canManage={canManage}
-          orgSlug={orgSlug}
-          onDisconnect={setDeactivatingRepo}
-          searchQuery={searchQuery}
-          availableCount={unactivatedAvailableRepos.length}
-          onSwitchToAvailable={() => setActiveTab("available")}
-        />
+        (!activeError || activeRepos.length > 0) && (
+          <ActiveReposTable
+            repos={filteredActiveRepos}
+            isLoading={isLoadingActive && activeRepos.length === 0}
+            isConnected={isConnected}
+            canManage={canManage}
+            orgSlug={orgSlug}
+            onDisconnect={setDeactivatingRepo}
+            searchQuery={searchQuery}
+            availableCount={unactivatedAvailableRepos.length}
+            onSwitchToAvailable={() => setActiveTab("available")}
+          />
+        )
       ) : (
         <AvailableReposTable
           repos={filteredAvailableRepos}
@@ -211,7 +232,7 @@ export function RepoConnectWorkspace({
         />
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-xl border-t border-border bg-surface px-4 py-3 text-caption text-muted-foreground tabular-nums sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-b-xl border-t border-hairline bg-surface px-4 py-3 text-caption text-muted-foreground tabular-nums sm:px-6">
         <div className="flex items-center gap-2">
           <Clock aria-hidden="true" className="size-4 shrink-0" />
           <span>Auto-sync polling active ({Math.round(pollingIntervalMs / 1000)}s interval)</span>

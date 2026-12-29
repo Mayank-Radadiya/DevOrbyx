@@ -114,7 +114,7 @@ export function AvailableReposTable({
 
   return (
     <table aria-label="Available repositories" className="w-full table-fixed text-left text-sm">
-      <thead className="border-b border-border bg-surface text-caption text-muted-foreground">
+      <thead className="border-b border-hairline bg-surface text-caption text-muted-foreground">
         <tr>
           <th scope="col" className="py-2 ps-4 pe-2 font-medium sm:ps-6">
             Repository
@@ -127,13 +127,13 @@ export function AvailableReposTable({
           </th>
         </tr>
       </thead>
-      <tbody className="divide-y divide-border">
+      <tbody className="divide-y divide-hairline">
         {repos.map((repo) => {
           const isActivating = activatingRepoId === repo.github_repo_id;
           return (
             <tr
               key={String(repo.github_repo_id)}
-              className="hover:bg-surface"
+              className="hover:bg-surface-hover"
               data-testid={`available-repo-row-${repo.github_repo_id}`}
             >
               <td className="py-3 ps-4 pe-2 sm:ps-6">
@@ -154,6 +154,7 @@ export function AvailableReposTable({
               <td className="py-2 ps-2 pe-4 text-right sm:pe-6">
                 <Button
                   size="sm"
+                  className="min-h-(--target)"
                   disabled={isActivating || !canManage}
                   loading={isActivating}
                   onClick={() => onActivate(repo)}
