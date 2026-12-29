@@ -133,7 +133,7 @@ export function SignInView({ children }: { children: ReactNode }) {
           className="w-full max-w-md bg-panel p-6 sm:p-8"
         >
           <div className="flex items-center gap-2.5">
-            <Image src="/icons/logo.svg" alt="" width={24} height={24} priority />
+            <Image src="/icons/logo.svg" alt="" width={41} height={40} className="h-6 w-auto" priority />
             <span className="text-ui font-medium">DevOrbyx</span>
           </div>
           <h1 className="mt-6 text-display font-medium tracking-display">Welcome back</h1>

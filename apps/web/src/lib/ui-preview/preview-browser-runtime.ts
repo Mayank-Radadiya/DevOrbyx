@@ -1,9 +1,16 @@
+import type { RepoMetricPoint } from "@/components/analytics/types";
 import type { PreviewRead } from "./manifest";
+
+/** Anchors date-only repository rollups to the browser's UTC reporting window. */
+export interface PreviewRelativeMetricRead extends PreviewRead {
+  body: { metrics: RepoMetricPoint[] };
+  metricsReferenceDay: string;
+}
 
 /** Describes the mock responses and preview links for a selected fixture. */
 export interface PreviewRuntimeConfig {
   path: string;
-  reads: Record<string, PreviewRead>;
+  reads: Record<string, PreviewRead | PreviewRelativeMetricRead>;
   links: [string, string][];
 }
 
@@ -59,8 +66,19 @@ export function installPreviewRuntime(config: PreviewRuntimeConfig, bootstrap = 
     });
     readsInFlight.add(frame);
     root.dataset.previewReads = String(readsInFlight.size);
-    const { body, status = 200 } = reads[key];
-    return request.method === "HEAD" || status === 204 ? new Response(null, { status }) : Response.json(body, { status });
+    const response = reads[key];
+    const { status = 200 } = response;
+    if (request.method === "HEAD" || status === 204) return new Response(null, { status });
+    if ("metricsReferenceDay" in response) {
+      // Use the same UTC day as AnalyticsView, including the audit's fixed clock.
+      const offset = new Date().setUTCHours(0, 0, 0, 0) - Date.parse(response.metricsReferenceDay);
+      const metrics = response.body.metrics.map((point) => ({
+        ...point,
+        date: new Date(Date.parse(point.date) + offset).toISOString().slice(0, 10),
+      }));
+      return Response.json({ metrics }, { status });
+    }
+    return Response.json(response.body, { status });
   };
 
   function routePreviewLink(event: MouseEvent) {
@@ -117,7 +135,7 @@ export function installPreviewRuntime(config: PreviewRuntimeConfig, bootstrap = 
   const installation: Installation = {
     fetch: previewFetch,
     acquire(next: PreviewRuntimeConfig, early: boolean) {
-      // The inline bootstrap covers hydration. The client effect owns its lifetime.
+      // The document bootstrap covers hydration. The client effect owns its lifetime.
       if (early) return () => {};
       reads = next.reads;
       destinations = new Map(next.links);

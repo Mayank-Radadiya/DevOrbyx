@@ -135,7 +135,7 @@ export function PricingView({
                 </p>
                 <Button
                   variant={isPro ? "default" : "outline"}
-                  className="h-11 w-full text-sm motion-reduce:transition-none"
+                  className="h-auto min-h-(--target) w-full text-sm motion-reduce:transition-none sm:h-auto"
                   render={isEnterprise ? <a href={plan.href} /> : <Link href={plan.href} />}
                 >
                   {plan.action}

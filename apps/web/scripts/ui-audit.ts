@@ -196,6 +196,7 @@ async function captureFixture(browser: Browser, audit: AuditCase, options: Optio
         return route.fulfill({ response });
       }
       if (!request.isNavigationRequest() && (url.pathname.startsWith("/_next/static/") ||
+          url.pathname.startsWith("/__nextjs_font/") ||
           options.routes.assets.has(url.pathname) || url.pathname === "/favicon.ico" ||
           (url.pathname === "/_next/image" && options.routes.assets.has(url.searchParams.get("url") ?? "")))) {
         return route.continue();

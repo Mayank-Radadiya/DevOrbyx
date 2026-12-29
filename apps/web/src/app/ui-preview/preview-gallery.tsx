@@ -1,6 +1,6 @@
 import { previewScreens, resolvePreview } from "@/lib/ui-preview/manifest";
 import { previewHref, previewPath } from "@/lib/ui-preview/preview-url";
-import { previewBootstrap, previewRuntimeConfig } from "@/lib/ui-preview/preview-runtime";
+import { previewBootstrapHtml, previewRuntimeConfig } from "@/lib/ui-preview/preview-runtime";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/redesign/page-header";
 import { PreviewReady } from "./preview-ready";
@@ -46,7 +46,7 @@ export async function PreviewGallery({ params }: { params: URLSearchParams }) {
 
   return (
     <>
-      <script dangerouslySetInnerHTML={{ __html: previewBootstrap(config) }} />
+      <div hidden dangerouslySetInnerHTML={{ __html: previewBootstrapHtml(config) }} />
       <PreviewReady key={params.toString()} config={config} />
       <a
         href="#preview-fixture"
