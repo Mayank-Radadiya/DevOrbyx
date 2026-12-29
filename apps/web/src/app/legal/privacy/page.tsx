@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, ShieldCheck, Lock, Cookie, CheckCircle2 } from "lucide-react";
-import { ThemeToggle } from "@/components/motion/theme-toggle";
+import { ShieldCheck, Lock, Cookie, CheckCircle2 } from "lucide-react";
+import { PublicHeader } from "@/components/marketing/public-header";
+import { PublicFooter } from "@/components/marketing/public-footer";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -20,55 +21,20 @@ const SECTIONS = [
   { id: "contact", title: "9. Data Protection Officer & Contact" },
 ];
 
+/** Presents the published document inside the shared public navigation. */
 export default function PrivacyPolicyPage() {
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/20 selection:text-primary">
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="group inline-flex items-center gap-2 rounded-lg border border-border/80 bg-card/60 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-border hover:bg-card hover:text-foreground"
-            >
-              <ArrowLeft className="size-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" />
-              <span>Back to Home</span>
-            </Link>
-            <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground font-mono">
-              <span>/</span>
-              <span>Legal</span>
-              <span>/</span>
-              <span className="text-foreground font-medium">Privacy Policy</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href="/legal/terms"
-              className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors px-2 py-1"
-            >
-              Terms of Service
-            </Link>
-            <ThemeToggle
-              className="flex size-8 items-center justify-center rounded-lg border border-border/80 bg-card/60 text-muted-foreground hover:text-foreground transition-colors"
-              iconClassName="size-3.5"
-            />
-          </div>
-        </div>
-      </header>
-
-      {/* Main Container */}
-      <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:py-16">
-        <article className="space-y-10">
+    <div className="min-h-svh bg-bg text-text">
+      <PublicHeader />
+      <div className="mx-auto box-content max-w-[75ch] px-4 py-12 sm:px-6 lg:py-16">
+        <article className="space-y-8">
           {/* Document Header */}
-          <header className="space-y-4 border-b border-border pb-8">
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+          <header className="space-y-4 border-b border-hairline pb-8">
+            <div className="inline-flex items-center gap-2 rounded-full border border-hairline bg-tint-success px-3 py-1 text-xs font-medium text-success">
               <ShieldCheck className="size-3.5" />
               <span>GDPR &amp; CCPA Compliant</span>
             </div>
-            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground font-sans">
-              Privacy Policy
-            </h1>
+            <h1 className="text-display font-medium tracking-display text-text">Privacy Policy</h1>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span>Effective Date: August 24, 2026</span>
               <span>•</span>
@@ -86,11 +52,9 @@ export default function PrivacyPolicyPage() {
           {/* Quick Jump Table of Contents */}
           <nav
             aria-label="Table of Contents"
-            className="rounded-xl border border-border/80 bg-muted/30 p-5"
+            className="rounded-xl border border-hairline bg-surface p-5"
           >
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-              Table of Contents
-            </h2>
+            <h2 className="mb-3 text-section font-medium text-text">Table of Contents</h2>
             <ul className="grid gap-1.5 sm:grid-cols-2 text-xs">
               {SECTIONS.map((sec) => (
                 <li key={sec.id}>
@@ -98,7 +62,7 @@ export default function PrivacyPolicyPage() {
                     href={`#${sec.id}`}
                     className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-1.5 py-0.5"
                   >
-                    <span className="size-1 rounded-full bg-emerald-500/60" />
+                    <span className="size-1 rounded-full bg-tint-success" />
                     <span>{sec.title}</span>
                   </a>
                 </li>
@@ -107,9 +71,9 @@ export default function PrivacyPolicyPage() {
           </nav>
 
           {/* Privacy by Default Callout */}
-          <div className="rounded-xl border border-border bg-card p-5 space-y-2">
+          <div className="rounded-xl border border-hairline bg-panel p-5 space-y-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-              <Lock className="size-4 text-emerald-500" />
+              <Lock className="size-4 text-success" />
               <span>Strict Privacy by Default Standard</span>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
@@ -120,10 +84,10 @@ export default function PrivacyPolicyPage() {
           </div>
 
           {/* Sections Content */}
-          <div className="space-y-10 text-sm leading-relaxed text-foreground/90">
+          <div className="space-y-8 text-body text-text">
             {/* Section 1 */}
-            <section id="overview" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="overview" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 1. Overview &amp; Privacy by Default
               </h2>
               <p>
@@ -134,8 +98,8 @@ export default function PrivacyPolicyPage() {
             </section>
 
             {/* Section 2 */}
-            <section id="data-collection" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="data-collection" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 2. Information We Collect
               </h2>
               <p>We process the following categories of data:</p>
@@ -164,26 +128,26 @@ export default function PrivacyPolicyPage() {
             </section>
 
             {/* Section 3 */}
-            <section id="cookies-tracking" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5 flex items-center gap-2">
-                <Cookie className="size-4 text-amber-500 inline" />
+            <section id="cookies-tracking" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5 flex items-center gap-2">
+                <Cookie className="size-4 text-warning inline" />
                 <span>3. Cookie Consent &amp; Telemetry</span>
               </h2>
               <p>
                 DevOrbyx uses essential cookies strictly necessary for authentication and session
                 integrity. Non-essential product analytics cookies are strictly opt-in:
               </p>
-              <div className="rounded-lg border border-border/80 bg-muted/40 p-4 text-xs space-y-2">
+              <div className="rounded-lg border border-hairline bg-surface p-4 text-xs space-y-2">
                 <div className="font-semibold text-foreground">Cookie Categories:</div>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <div className="rounded border border-border/60 bg-card p-2.5">
+                  <div className="rounded border border-hairline bg-panel p-2.5">
                     <span className="font-medium text-foreground">Essential Cookies:</span>
                     <p className="mt-1 text-muted-foreground">
                       Session tokens, CSRF protection, and consent preference storage (
                       <code>devorbit_cookie_consent</code>).
                     </p>
                   </div>
-                  <div className="rounded border border-border/60 bg-card p-2.5">
+                  <div className="rounded border border-hairline bg-panel p-2.5">
                     <span className="font-medium text-foreground">Analytics Cookies:</span>
                     <p className="mt-1 text-muted-foreground">
                       Product usage metrics and feature engagement (only active upon explicit
@@ -195,8 +159,8 @@ export default function PrivacyPolicyPage() {
             </section>
 
             {/* Section 4 */}
-            <section id="usage" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="usage" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 4. How We Use Information
               </h2>
               <ul className="list-disc space-y-1.5 pl-5 text-muted-foreground">
@@ -217,8 +181,8 @@ export default function PrivacyPolicyPage() {
             </section>
 
             {/* Section 5 */}
-            <section id="third-parties" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="third-parties" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 5. Third-Party Subprocessors
               </h2>
               <p className="text-muted-foreground">
@@ -226,19 +190,19 @@ export default function PrivacyPolicyPage() {
                 Data Processing Agreements (DPAs):
               </p>
               <div className="grid gap-2 sm:grid-cols-3 text-xs">
-                <div className="rounded border border-border bg-card p-3">
+                <div className="rounded border border-hairline bg-panel p-3">
                   <div className="font-semibold text-foreground">OpenAI / LLM Providers</div>
                   <div className="text-muted-foreground mt-0.5">
                     Automated code reasoning &amp; triage
                   </div>
                 </div>
-                <div className="rounded border border-border bg-card p-3">
+                <div className="rounded border border-hairline bg-panel p-3">
                   <div className="font-semibold text-foreground">Stripe</div>
                   <div className="text-muted-foreground mt-0.5">
                     Payment processing &amp; billing
                   </div>
                 </div>
-                <div className="rounded border border-border bg-card p-3">
+                <div className="rounded border border-hairline bg-panel p-3">
                   <div className="font-semibold text-foreground">GitHub API</div>
                   <div className="text-muted-foreground mt-0.5">
                     OAuth &amp; repository synchronization
@@ -248,8 +212,8 @@ export default function PrivacyPolicyPage() {
             </section>
 
             {/* Section 6 */}
-            <section id="gdpr-ccpa" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="gdpr-ccpa" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 6. GDPR &amp; CCPA User Rights
               </h2>
               <p>Under GDPR (EU) and CCPA (California), you have the right to:</p>
@@ -276,8 +240,8 @@ export default function PrivacyPolicyPage() {
             </section>
 
             {/* Section 7 */}
-            <section id="security" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="security" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 7. Data Security &amp; Encryption
               </h2>
               <p>
@@ -288,8 +252,8 @@ export default function PrivacyPolicyPage() {
             </section>
 
             {/* Section 8 */}
-            <section id="retention" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="retention" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 8. Data Retention &amp; Deletion
               </h2>
               <p className="text-muted-foreground">
@@ -300,15 +264,15 @@ export default function PrivacyPolicyPage() {
             </section>
 
             {/* Section 9 */}
-            <section id="contact" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="contact" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 9. Data Protection Officer &amp; Contact
               </h2>
               <p className="text-muted-foreground">
                 To exercise any of your GDPR/CCPA data rights, or for general inquiries, please
                 contact our Data Protection Officer:
               </p>
-              <div className="rounded-lg border border-border bg-card p-4 font-mono text-xs text-foreground">
+              <div className="rounded-lg border border-hairline bg-panel p-4 font-mono text-xs text-foreground">
                 DevOrbyx Data Privacy Office
                 <br />
                 Email: privacy@devorbit.internal
@@ -318,26 +282,22 @@ export default function PrivacyPolicyPage() {
             </section>
           </div>
 
-          {/* Footer Navigation */}
-          <footer className="border-t border-border pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
+          {/* Related policy */}
+          <div className="border-t border-hairline pt-8 flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="size-4 text-emerald-500" />
+              <CheckCircle2 className="size-4 text-success" />
               <span>DevOrbyx GDPR/CCPA Privacy Controls Active</span>
             </div>
-            <div className="flex items-center gap-4">
-              <Link
-                href="/legal/terms"
-                className="hover:text-foreground transition-colors underline"
-              >
-                Terms of Service
-              </Link>
-              <Link href="/status" className="hover:text-foreground transition-colors underline">
-                System Status
-              </Link>
-            </div>
-          </footer>
+            <Link
+              href="/legal/terms"
+              className="rounded-sm text-primary underline underline-offset-4"
+            >
+              Terms of Service
+            </Link>
+          </div>
         </article>
-      </main>
+      </div>
+      <PublicFooter />
     </div>
   );
 }

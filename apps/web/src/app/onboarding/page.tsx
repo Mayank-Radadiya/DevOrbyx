@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db, orgs, orgMemberships } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { OnboardingWizard, type WizardOrg } from "@/components/onboarding/self-serve/wizard";
+
+export const metadata: Metadata = { title: "Get Started" };
 
 export const dynamic = "force-dynamic";
 

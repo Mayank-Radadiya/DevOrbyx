@@ -5,51 +5,93 @@ import {
   getRecentPlatformActivity,
   getTemporalTelemetry,
   getOpsOverview,
+  type TemporalTelemetryData,
 } from "@/lib/admin/telemetry";
 import { getMaintenanceMode } from "@/lib/maintenance";
-import { AdminOverviewView } from "@/components/admin/admin-overview-view";
-
 import { AdminPageHeading } from "@/components/admin/admin-page-heading";
-import { OverviewSkeleton } from "./overview-skeleton";
+import { AdminOverviewView } from "@/components/admin/admin-overview-view";
+import { KpiCards } from "@/components/admin/kpi-cards";
+import { RecentActivityFeed } from "@/components/admin/recent-activity-feed";
+import { SystemHealthTab } from "@/components/admin/system-health-tab";
+import { OrgSearch } from "@/components/admin/org-search";
+import { OpsMetrics } from "@/components/admin/ops-metrics";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Telemetry & System Health | Super-Admin | DevOrbyx",
+  title: "Telemetry & System Health | Super-Admin",
   description: "Global system health, tenant growth, and background worker queues telemetry.",
 };
 
-/** Shows platform telemetry inside the super-admin layout. */
+/** Streams the platform panels independently inside the super-admin layout. */
 export default function AdminOverviewPage() {
+  const temporal = getTemporalTelemetry();
+
   return (
     <div className="space-y-6">
       <AdminPageHeading
         title="Platform Telemetry & System Health"
         description="Monitor tenant growth, AI usage, background workers, and recent activity across DevOrbyx."
       />
-      <Suspense fallback={<OverviewSkeleton />}>
-        <OverviewData />
-      </Suspense>
+      <AdminOverviewView
+        overview={
+          <div className="space-y-6">
+            <Suspense fallback={<PanelLoading label="platform telemetry" />}>
+              <PlatformKpisPanel />
+            </Suspense>
+            <Suspense fallback={<PanelLoading label="recent platform activity" />}>
+              <PlatformActivityPanel />
+            </Suspense>
+          </div>
+        }
+        health={
+          <Suspense fallback={<PanelLoading label="system health" />}>
+            <SystemHealthPanel temporal={temporal} />
+          </Suspense>
+        }
+        tenants={<OrgSearch />}
+        live={
+          <Suspense fallback={<PanelLoading label="live operations" />}>
+            <LiveOpsPanel temporal={temporal} />
+          </Suspense>
+        }
+      />
     </div>
   );
 }
 
-async function OverviewData() {
-  const [kpis, recentActivities, temporalTelemetry, maintenanceMode, ops] = await Promise.all([
-    getPlatformKpis(),
-    getRecentPlatformActivity(50),
-    getTemporalTelemetry(),
-    getMaintenanceMode(),
-    getOpsOverview(),
-  ]);
-
+function PanelLoading({ label }: { label: string }) {
   return (
-    <AdminOverviewView
-      kpis={kpis}
-      recentActivities={recentActivities}
-      temporalTelemetry={temporalTelemetry}
-      maintenanceMode={maintenanceMode}
-      ops={ops}
+    <div role="status" className="space-y-3 rounded-xl border border-hairline bg-panel p-4 sm:p-6">
+      <span className="text-caption text-text-muted">Loading {label}…</span>
+      <Skeleton aria-hidden="true" className="h-20 bg-surface motion-reduce:animate-none" />
+    </div>
+  );
+}
+
+async function PlatformKpisPanel() {
+  return <KpiCards kpis={await getPlatformKpis()} />;
+}
+
+async function PlatformActivityPanel() {
+  return <RecentActivityFeed initialActivities={await getRecentPlatformActivity(50)} />;
+}
+
+async function SystemHealthPanel({ temporal }: { temporal: Promise<TemporalTelemetryData> }) {
+  const [initialMaintenanceMode, initialTemporalTelemetry] = await Promise.all([
+    getMaintenanceMode(),
+    temporal,
+  ]);
+  return (
+    <SystemHealthTab
+      initialMaintenanceMode={initialMaintenanceMode}
+      initialTemporalTelemetry={initialTemporalTelemetry}
     />
   );
+}
+
+async function LiveOpsPanel({ temporal }: { temporal: Promise<TemporalTelemetryData> }) {
+  const [overview, telemetry] = await Promise.all([getOpsOverview(), temporal]);
+  return <OpsMetrics overview={overview} temporal={telemetry} />;
 }

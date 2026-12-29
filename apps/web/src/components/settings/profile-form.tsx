@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -127,7 +129,7 @@ export function ProfileForm({ user, onUserUpdate, className }: ProfileFormProps)
       <CardHeader className="pb-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <span className="flex size-9 items-center justify-center rounded-lg bg-tint-accent text-primary">
               <User className="size-4.5" />
             </span>
             <div>
@@ -141,7 +143,7 @@ export function ProfileForm({ user, onUserUpdate, className }: ProfileFormProps)
           </div>
           <Badge
             variant="outline"
-            className="hidden sm:inline-flex items-center gap-1.5 border-border/80 bg-muted/30 font-normal text-xs text-muted-foreground"
+            className="hidden sm:inline-flex items-center gap-1.5 border-hairline bg-surface font-normal text-xs text-muted-foreground"
           >
             <GitHubIcon className="size-3 text-foreground" />
             <span>GitHub Connected</span>
@@ -152,12 +154,12 @@ export function ProfileForm({ user, onUserUpdate, className }: ProfileFormProps)
       <form onSubmit={handleSubmit(onSubmit)}>
         <CardContent className="space-y-6">
           {/* Avatar Section */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 rounded-xl border border-border/60 bg-muted/20 p-4">
-            <Avatar className="size-16 shrink-0 ring-2 ring-primary/20 shadow-xs">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 rounded-xl border border-hairline bg-surface p-4">
+            <Avatar className="size-16 shrink-0 ring-2 ring-primary/20">
               {avatarUrl ? (
                 <AvatarImage src={avatarUrl} alt={initialName || "User Avatar"} />
               ) : null}
-              <AvatarFallback className="bg-primary/15 font-semibold text-primary text-base">
+              <AvatarFallback className="bg-tint-accent font-semibold text-primary text-base">
                 {getInitials(initialName, initialEmail)}
               </AvatarFallback>
             </Avatar>
@@ -235,7 +237,7 @@ export function ProfileForm({ user, onUserUpdate, className }: ProfileFormProps)
                   readOnly
                   disabled
                   nativeInput
-                  className="bg-muted/40 text-muted-foreground font-mono text-xs cursor-not-allowed opacity-90"
+                  className="bg-surface text-muted-foreground font-mono text-xs cursor-not-allowed opacity-90"
                 />
               </div>
               <p className="text-[11px] text-muted-foreground flex items-center gap-1">
@@ -246,7 +248,7 @@ export function ProfileForm({ user, onUserUpdate, className }: ProfileFormProps)
           </div>
         </CardContent>
 
-        <CardFooter className="flex items-center justify-between border-t border-border/50 pt-4">
+        <CardFooter className="flex items-center justify-between border-t border-hairline pt-4">
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <CheckCircle2 className="size-3.5 text-muted-foreground/80" />
             <span>Profile changes persist across all organizations.</span>
@@ -261,7 +263,7 @@ export function ProfileForm({ user, onUserUpdate, className }: ProfileFormProps)
           >
             {isSubmitting ? (
               <>
-                <Loader2 className="size-3.5 animate-spin" />
+                <Loader2 className="size-3.5 motion-safe:animate-spin" />
                 <span>Saving...</span>
               </>
             ) : (
@@ -271,5 +273,47 @@ export function ProfileForm({ user, onUserUpdate, className }: ProfileFormProps)
         </CardFooter>
       </form>
     </Card>
+  );
+}
+
+const personalSettings = [
+  { id: "profile", label: "Profile & Preferences" },
+  { id: "tokens", label: "Personal Access Tokens" },
+  { id: "privacy", label: "Data & Privacy" },
+] as const;
+
+/** Links the account-level settings pages and identifies the current destination. */
+export function PersonalSettingsNav({
+  active,
+}: {
+  active: (typeof personalSettings)[number]["id"];
+}) {
+  return (
+    <nav aria-label="Personal Settings" className="space-y-2">
+      <Link
+        href="/settings/profile"
+        data-testid="breadcrumb-personal-settings"
+        className="inline-flex min-h-(--target) items-center rounded-md px-2 text-caption font-medium text-text-muted hover:bg-surface-hover hover:text-text"
+      >
+        Personal Settings
+      </Link>
+      {active === "tokens" && (
+        <p className="text-caption text-text-muted">Global DevOrbyx Core account</p>
+      )}
+      <ul className="flex flex-wrap gap-x-4 border-b border-hairline">
+        {personalSettings.map(({ id, label }) => (
+          <li key={id}>
+            <Link
+              href={`/settings/${id}`}
+              data-testid={`tab-${id}-settings`}
+              aria-current={active === id ? "page" : undefined}
+              className="flex min-h-(--target) items-center border-b-2 border-transparent px-2 text-caption font-medium text-text-muted hover:text-text aria-[current=page]:border-primary aria-[current=page]:text-primary forced-colors:aria-[current=page]:border-[Highlight]"
+            >
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }

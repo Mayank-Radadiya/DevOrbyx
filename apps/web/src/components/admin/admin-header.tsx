@@ -17,7 +17,7 @@ export function AdminHeader() {
   const pathname = usePathname();
 
   return (
-    <header className="border-b border-border bg-background">
+    <header className="border-b border-hairline bg-bg">
       <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -31,7 +31,10 @@ export function AdminHeader() {
           </Link>
         </div>
 
-        <nav aria-label="Admin navigation" className="flex flex-wrap items-center gap-2">
+        <nav
+          aria-label="Admin navigation"
+          className="flex flex-wrap items-center gap-2 border-t border-hairline pt-2"
+        >
           {navItems.map(({ href, label, icon: Icon }) => {
             const active =
               pathname === href || (pathname === "/admin" && href === "/admin/overview");
@@ -41,6 +44,7 @@ export function AdminHeader() {
                 render={<Link href={href} aria-current={active ? "page" : undefined} />}
                 variant={active ? "default" : "ghost"}
                 size="sm"
+                className="min-h-(--target) forced-colors:[&[aria-current=page]]:border-[Highlight]"
               >
                 <Icon aria-hidden="true" className="size-4" />
                 {label}

@@ -48,7 +48,7 @@ export function OrgSearch({ initialResults = [] }: OrgSearchProps) {
   };
 
   return (
-    <Card>
+    <Card variant="outline" className="min-w-0 bg-panel">
       <CardHeader className="pb-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -132,7 +132,8 @@ export function OrgSearch({ initialResults = [] }: OrgSearchProps) {
             <TableBody>
               {results.map((org) => {
                 const isSelected = selectedOrg?.id === org.id;
-                const formattedCreated = new Date(org.createdAt).toLocaleDateString([], {
+                const formattedCreated = new Date(org.createdAt).toLocaleDateString("en-US", {
+                  timeZone: "UTC",
                   month: "short",
                   day: "numeric",
                   year: "numeric",
@@ -142,8 +143,15 @@ export function OrgSearch({ initialResults = [] }: OrgSearchProps) {
                   <TableRow key={org.id} className={isSelected ? "bg-background" : ""}>
                     <TableCell>
                       <div className="flex flex-col">
-                        <span className="font-semibold text-xs text-foreground">{org.name}</span>
-                        <span className="font-mono text-xs text-muted-foreground">{org.slug}</span>
+                        <span
+                          className="max-w-48 min-w-0 truncate text-caption font-medium text-text"
+                          title={org.name}
+                        >
+                          {org.name}
+                        </span>
+                        <span className="max-w-48 min-w-0 truncate font-mono text-caption text-text-muted">
+                          {org.slug}
+                        </span>
                       </div>
                     </TableCell>
                     <TableCell>
@@ -183,7 +191,7 @@ export function OrgSearch({ initialResults = [] }: OrgSearchProps) {
                       {org.aiActionsCount}
                     </TableCell>
                     <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
-                      {formattedCreated}
+                      {formattedCreated} UTC
                     </TableCell>
                     <TableCell className="text-right">
                       <Button
@@ -206,8 +214,8 @@ export function OrgSearch({ initialResults = [] }: OrgSearchProps) {
 
         {/* Tenant Inspector Modal / Drawer Detail View */}
         {selectedOrg && (
-          <div className="mt-4 space-y-4 rounded-xl border border-border bg-background p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+          <div className="mt-4 space-y-4 rounded-xl border border-hairline bg-background p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3">
               <div className="min-w-0">
                 <h3 className="text-sm font-semibold wrap-anywhere">{selectedOrg.name}</h3>
                 <p className="font-mono text-xs text-muted-foreground wrap-anywhere">
@@ -229,7 +237,7 @@ export function OrgSearch({ initialResults = [] }: OrgSearchProps) {
             </div>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="min-w-0 rounded-lg border border-border bg-surface p-3">
+              <div className="min-w-0 rounded-lg border border-hairline bg-surface p-3">
                 <p className="text-xs text-muted-foreground font-medium">
                   GitHub App Installation ID
                 </p>
@@ -238,7 +246,7 @@ export function OrgSearch({ initialResults = [] }: OrgSearchProps) {
                 </p>
               </div>
 
-              <div className="min-w-0 rounded-lg border border-border bg-surface p-3">
+              <div className="min-w-0 rounded-lg border border-hairline bg-surface p-3">
                 <p className="text-xs text-muted-foreground font-medium">Stripe Customer ID</p>
                 <p className="mt-1 font-mono text-xs font-semibold wrap-anywhere">
                   {selectedOrg.stripeCustomerId
@@ -247,7 +255,7 @@ export function OrgSearch({ initialResults = [] }: OrgSearchProps) {
                 </p>
               </div>
 
-              <div className="min-w-0 rounded-lg border border-border bg-surface p-3">
+              <div className="min-w-0 rounded-lg border border-hairline bg-surface p-3">
                 <p className="text-xs text-muted-foreground font-medium">Onboarding Lifecycle</p>
                 <p className="text-xs font-semibold text-foreground mt-0.5">
                   {selectedOrg.onboardingCompleted ? "Fully Completed" : "Pending Setup"}

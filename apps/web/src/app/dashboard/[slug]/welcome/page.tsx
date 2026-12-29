@@ -16,7 +16,7 @@ interface WelcomePageProps {
 export async function generateMetadata({ params }: WelcomePageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Welcome | ${slug} | DevOrbyx`,
+    title: `Welcome | ${slug}`,
     description: "Name your new DevOrbyx organization provisioned from GitHub.",
   };
 }
@@ -62,8 +62,8 @@ export default async function WelcomePage({ params }: WelcomePageProps) {
   const canManage = currentUserRole === "owner" || currentUserRole === "maintainer";
 
   return (
-    <div className="flex min-h-svh items-center justify-center bg-zinc-50 px-4 py-12 dark:bg-[#0a0b10]">
-      <div className="w-full max-w-xl rounded-3xl border border-zinc-200/80 bg-white/90 p-6 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.06)] backdrop-blur-2xl sm:p-10 dark:border-white/10 dark:bg-[#0a0b10]/95">
+    <div className="flex min-h-svh items-center justify-center bg-bg px-4 py-8 sm:px-6">
+      <div className="w-full max-w-xl rounded-xl border border-hairline bg-panel p-6 sm:p-10">
         <WelcomeNameOrgForm
           orgId={org.id}
           orgSlug={org.slug}

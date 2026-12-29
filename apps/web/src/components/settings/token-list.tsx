@@ -28,11 +28,12 @@ export function formatDate(date: Date | string | null | undefined): string {
   const d = typeof date === "string" ? new Date(date) : date;
   if (isNaN(d.getTime())) return "";
 
-  return d.toLocaleDateString("en-US", {
+  return `${d.toLocaleDateString("en-US", {
+    timeZone: "UTC",
     month: "short",
     day: "numeric",
     year: "numeric",
-  });
+  })} UTC`;
 }
 
 export function isTokenExpired(expiresAt: Date | string | null | undefined): boolean {
@@ -64,10 +65,14 @@ export function TokenList({ initialTokens = [], className }: TokenListProps) {
 
   return (
     <div className={cn("space-y-6", className)} data-testid="token-list-container">
-      <Card className="border-border/80 shadow-xs">
-        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border/60 pb-5">
+      <Card variant="outline" className="bg-panel">
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-hairline pb-5">
           <div>
-            <CardTitle className="text-lg font-semibold tracking-tight text-foreground flex items-center gap-2">
+            <CardTitle
+              role="heading"
+              aria-level={2}
+              className="text-lg font-semibold tracking-tight text-foreground flex items-center gap-2"
+            >
               <Key className="size-4 text-primary" />
               <span>Active Access Tokens</span>
             </CardTitle>
@@ -81,7 +86,7 @@ export function TokenList({ initialTokens = [], className }: TokenListProps) {
             type="button"
             onClick={() => setGenerateDialogOpen(true)}
             data-testid="generate-token-trigger"
-            className="gap-1.5 self-start sm:self-auto font-medium shadow-xs"
+            className="gap-1.5 min-h-(--target) self-start sm:self-auto font-medium"
           >
             <Plus className="size-4" />
             <span>Generate New Token</span>
@@ -95,7 +100,7 @@ export function TokenList({ initialTokens = [], className }: TokenListProps) {
               className="flex flex-col items-center justify-center p-8 sm:p-12 text-center"
               data-testid="empty-token-state"
             >
-              <div className="flex size-12 items-center justify-center rounded-full bg-primary/10 text-primary mb-3.5 ring-1 ring-primary/20">
+              <div className="flex size-12 items-center justify-center rounded-full bg-tint-accent text-primary mb-3.5 ring-1 ring-primary/20">
                 <Key className="size-6" />
               </div>
               <h3 className="text-base font-semibold text-foreground">No personal access tokens</h3>
@@ -118,7 +123,7 @@ export function TokenList({ initialTokens = [], className }: TokenListProps) {
             /* Tokens Table */
             <Table data-testid="tokens-table">
               <TableHeader>
-                <TableRow className="border-border/60 hover:bg-transparent">
+                <TableRow className="border-hairline hover:bg-transparent">
                   <TableHead className="w-[28%] font-semibold text-xs text-muted-foreground">
                     Name
                   </TableHead>
@@ -147,10 +152,7 @@ export function TokenList({ initialTokens = [], className }: TokenListProps) {
                     <TableRow
                       key={token.id}
                       data-testid={`token-row-${token.id}`}
-                      className={cn(
-                        "border-border/60 transition-colors",
-                        expired && "opacity-60 bg-muted/20"
-                      )}
+                      className={cn("border-hairline transition-colors", expired && "bg-surface")}
                     >
                       {/* Name */}
                       <TableCell className="font-medium text-foreground py-3.5">
@@ -165,7 +167,7 @@ export function TokenList({ initialTokens = [], className }: TokenListProps) {
                       {/* Token Prefix */}
                       <TableCell className="py-3.5">
                         <code
-                          className="rounded-md border border-border/80 bg-muted/60 px-2 py-0.5 font-mono text-[11px] text-muted-foreground select-all"
+                          className="rounded-md border border-hairline bg-surface px-2 py-0.5 font-mono text-[11px] text-muted-foreground select-all"
                           data-testid={`token-prefix-${token.id}`}
                         >
                           {token.prefix ? `${token.prefix}...` : "••••••••••••••••"}
@@ -214,7 +216,7 @@ export function TokenList({ initialTokens = [], className }: TokenListProps) {
                         ) : (
                           <Badge
                             variant="outline"
-                            className="font-normal text-[11px] text-muted-foreground border-border/80 bg-muted/30 px-2 py-0.5"
+                            className="font-normal text-[11px] text-muted-foreground border-hairline bg-surface px-2 py-0.5"
                             data-testid={`token-badge-never-expires-${token.id}`}
                           >
                             Never
@@ -230,7 +232,7 @@ export function TokenList({ initialTokens = [], className }: TokenListProps) {
                           size="sm"
                           onClick={() => openRevokeDialog(token)}
                           data-testid={`revoke-token-button-${token.id}`}
-                          className="h-8 px-2.5 text-xs text-destructive hover:bg-destructive/10 hover:text-destructive gap-1.5 transition-colors"
+                          className="h-8 px-2.5 text-xs text-destructive hover:bg-tint-danger hover:text-destructive gap-1.5 transition-colors"
                         >
                           <Trash2 className="size-3.5" />
                           <span>Revoke</span>

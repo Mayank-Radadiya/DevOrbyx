@@ -1,14 +1,13 @@
 import { randomUUID } from "node:crypto";
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { getServerSession } from "@/lib/auth";
 import {
   canManageGitHubInstallation,
   isGitHubInstallationId,
 } from "@/lib/github/installation-authority";
 import { issueGitHubInstallState } from "@/lib/github/installation-state";
+
+import { GithubInstallCard } from "@/components/onboarding/github-install-card";
 
 export const dynamic = "force-dynamic";
 
@@ -43,35 +42,10 @@ export default async function GitHubInstallPage({ searchParams }: GitHubInstallP
   }
 
   return (
-    <main className="mx-auto flex min-h-svh max-w-lg items-center px-4 py-8">
-      <Card className="w-full">
-        <CardHeader>
-          <h1 className="font-semibold">Create an organization for GitHub</h1>
-          <CardDescription>
-            {state
-              ? `Create a DevOrbyx organization and link GitHub installation ${installationId} to it.`
-              : "Create a DevOrbyx organization and link your GitHub App installation to it."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {error && (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          )}
-          <form action="/api/github/callback" method="post" className="flex flex-wrap gap-2">
-            {state && (
-              <>
-                <input type="hidden" name="state" value={state} />
-                <Button type="submit">Create organization</Button>
-              </>
-            )}
-            <Button variant="outline" render={<Link href="/dashboard" />}>
-              Back to dashboard
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-    </main>
+    <GithubInstallCard
+      installationId={typeof installationId === "string" ? installationId : undefined}
+      state={state}
+      error={error}
+    />
   );
 }

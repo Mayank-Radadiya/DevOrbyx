@@ -14,12 +14,13 @@ interface OpsMetricsProps {
 }
 
 function formatUpdated(d: Date): string {
-  return new Date(d).toLocaleString([], {
+  return `${new Date(d).toLocaleString("en-US", {
+    timeZone: "UTC",
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
-  });
+  })} UTC`;
 }
 
 /**
@@ -31,19 +32,19 @@ export function OpsMetrics({ overview, temporal }: OpsMetricsProps) {
   const stats = [
     {
       label: "Active Runs (all tenants)",
-      value: overview.activeRunsCount.toLocaleString(),
+      value: overview.activeRunsCount.toLocaleString("en-US"),
       sub: `${overview.activeRuns.length} most recent shown`,
       icon: Activity,
     },
     {
       label: "Indexed Active Repos",
-      value: overview.totalActiveRepos.toLocaleString(),
+      value: overview.totalActiveRepos.toLocaleString("en-US"),
       sub: `${overview.repos.length} most recent shown`,
       icon: GitFork,
     },
     {
       label: "Temporal In-Flight Workflows",
-      value: temporal.totalRunningWorkflows.toLocaleString(),
+      value: temporal.totalRunningWorkflows.toLocaleString("en-US"),
       sub: temporal.isConnected ? `queue latency ${temporal.latencyMs}ms` : "Temporal offline",
       icon: Layers,
     },
@@ -67,7 +68,7 @@ export function OpsMetrics({ overview, temporal }: OpsMetricsProps) {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {stats.map((s) => (
-          <Card key={s.label} className="min-w-0">
+          <Card key={s.label} variant="outline" className="min-w-0 bg-panel">
             <CardHeader className="flex flex-row items-center justify-between gap-2 p-4 pb-2">
               <CardTitle className="text-xs font-medium text-muted-foreground">{s.label}</CardTitle>
               <s.icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
@@ -80,7 +81,7 @@ export function OpsMetrics({ overview, temporal }: OpsMetricsProps) {
         ))}
       </div>
 
-      <Card data-testid="ops-active-runs">
+      <Card variant="outline" className="min-w-0 bg-panel" data-testid="ops-active-runs">
         <CardHeader className="pb-4">
           <CardTitle role="heading" aria-level={2} className="text-base">
             Active Runs Across All Tenants
@@ -114,7 +115,12 @@ export function OpsMetrics({ overview, temporal }: OpsMetricsProps) {
                       {run.repoFullName ?? run.repoId}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">
-                      {run.orgSlug ?? "—"}
+                      <span
+                        className="block min-w-0 max-w-40 truncate"
+                        title={run.orgSlug ?? undefined}
+                      >
+                        {run.orgSlug ?? "—"}
+                      </span>
                     </TableCell>
                     <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
                       {formatUpdated(run.updatedAt)}
@@ -127,7 +133,7 @@ export function OpsMetrics({ overview, temporal }: OpsMetricsProps) {
         </CardContent>
       </Card>
 
-      <Card data-testid="ops-repos">
+      <Card variant="outline" className="min-w-0 bg-panel" data-testid="ops-repos">
         <CardHeader className="pb-4">
           <CardTitle role="heading" aria-level={2} className="text-base">
             Repositories Across All Tenants

@@ -123,14 +123,16 @@ export function StepOrg({ initialOrg, onOrgCreated }: StepOrgProps) {
   if (initialOrg) {
     return (
       <div className="space-y-4 text-center" data-testid="step-org-resume">
-        <div className="mx-auto flex size-12 items-center justify-center rounded-2xl border border-zinc-200/80 bg-zinc-100 text-zinc-700 dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
+        <div className="mx-auto flex size-12 items-center justify-center rounded-xl border border-hairline bg-surface text-text">
           <Building2 className="size-6" />
         </div>
         <div>
           <h2 className="text-lg font-semibold">Welcome back</h2>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="mt-1 text-sm text-text-muted">
             Your organization{" "}
-            <span className="font-medium text-zinc-800 dark:text-zinc-200">{initialOrg.name}</span>{" "}
+            <span className="block min-w-0 truncate font-medium text-text" title={initialOrg.name}>
+              {initialOrg.name}
+            </span>{" "}
             is already created. Continue where you left off.
           </p>
         </div>
@@ -146,7 +148,7 @@ export function StepOrg({ initialOrg, onOrgCreated }: StepOrgProps) {
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6" noValidate data-testid="step-org">
       <div>
         <h2 className="text-lg font-semibold">Create your organization</h2>
-        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+        <p className="mt-1 text-sm text-text-muted">
           This becomes your workspace for repositories, reviews, and team members.
         </p>
       </div>
@@ -154,7 +156,7 @@ export function StepOrg({ initialOrg, onOrgCreated }: StepOrgProps) {
       {serverError && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-red-500/25 bg-red-50 p-3.5 text-xs text-red-700 dark:border-red-500/20 dark:bg-red-950/40 dark:text-red-300"
+          className="flex items-start gap-2.5 rounded-xl border border-hairline bg-tint-danger p-3.5 text-xs text-danger"
         >
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           <p>{serverError}</p>
@@ -164,9 +166,9 @@ export function StepOrg({ initialOrg, onOrgCreated }: StepOrgProps) {
       <div className="space-y-2">
         <label
           htmlFor="wizard-org-name"
-          className="flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300"
+          className="flex items-center gap-1.5 text-xs font-medium text-text"
         >
-          <Building2 className="size-3.5 text-zinc-400" />
+          <Building2 className="size-3.5 text-text-muted" />
           Organization Name
         </label>
         <Input
@@ -179,18 +181,18 @@ export function StepOrg({ initialOrg, onOrgCreated }: StepOrgProps) {
           {...register("name", { onChange: handleNameChange })}
         />
         {errors.name ? (
-          <p className="text-xs font-medium text-red-500">{errors.name.message}</p>
+          <p className="text-xs font-medium text-danger">{errors.name.message}</p>
         ) : (
-          <p className="text-[11px] text-zinc-500">The display name of your team.</p>
+          <p className="text-[11px] text-text-muted">The display name of your team.</p>
         )}
       </div>
 
       <div className="space-y-2">
         <label
           htmlFor="wizard-org-slug"
-          className="flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300"
+          className="flex items-center gap-1.5 text-xs font-medium text-text"
         >
-          <Globe className="size-3.5 text-zinc-400" />
+          <Globe className="size-3.5 text-text-muted" />
           Workspace URL Slug
         </label>
         <Input
@@ -205,18 +207,18 @@ export function StepOrg({ initialOrg, onOrgCreated }: StepOrgProps) {
           onChange={handleSlugChange}
         />
         {errors.slug ? (
-          <p className="text-xs font-medium text-red-500" data-testid="step-org-slug-error">
+          <p className="text-xs font-medium text-danger" data-testid="step-org-slug-error">
             {errors.slug.message}
           </p>
         ) : (
-          <p className="text-[11px] text-zinc-500">
+          <p className="text-[11px] text-text-muted">
             Lowercase letters, numbers, and hyphens only. Used in your dashboard URL.
           </p>
         )}
       </div>
 
       {/* Task 183: Terms of Service & Privacy Policy Acceptance Checkboxes */}
-      <div className="space-y-3 rounded-xl border border-zinc-200/80 bg-zinc-50/50 p-3.5 dark:border-white/8 dark:bg-white/2">
+      <div className="space-y-3 rounded-xl border border-hairline bg-surface p-3.5">
         <div className="flex items-start gap-2.5">
           <Checkbox
             id="wizard-tos-checkbox"
@@ -227,14 +229,14 @@ export function StepOrg({ initialOrg, onOrgCreated }: StepOrgProps) {
           />
           <label
             htmlFor="wizard-tos-checkbox"
-            className="cursor-pointer text-xs text-zinc-700 dark:text-zinc-300 select-none leading-relaxed"
+            className="cursor-pointer text-xs text-text leading-relaxed"
           >
             I accept the{" "}
             <Link
               href={LEGAL_PATHS.tos}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-medium text-blue-600 underline underline-offset-2 hover:text-blue-500 dark:text-blue-400"
+              className="font-medium text-primary underline underline-offset-2 hover:text-primary"
             >
               Terms of Service
             </Link>
@@ -251,14 +253,14 @@ export function StepOrg({ initialOrg, onOrgCreated }: StepOrgProps) {
           />
           <label
             htmlFor="wizard-privacy-checkbox"
-            className="cursor-pointer text-xs text-zinc-700 dark:text-zinc-300 select-none leading-relaxed"
+            className="cursor-pointer text-xs text-text leading-relaxed"
           >
             I accept the{" "}
             <Link
               href={LEGAL_PATHS.privacy}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-medium text-blue-600 underline underline-offset-2 hover:text-blue-500 dark:text-blue-400"
+              className="font-medium text-primary underline underline-offset-2 hover:text-primary"
             >
               Privacy Policy
             </Link>
@@ -274,7 +276,7 @@ export function StepOrg({ initialOrg, onOrgCreated }: StepOrgProps) {
       >
         {isSubmitting ? (
           <>
-            <Loader2 className="size-4 animate-spin" />
+            <Loader2 className="size-4 motion-safe:animate-spin" />
             Creating organization…
           </>
         ) : (
