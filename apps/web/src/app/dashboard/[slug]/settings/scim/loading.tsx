@@ -1,6 +1,6 @@
 import { SecuritySettingsLoading } from "@/components/settings/security-settings-loading";
 
-/** Shows a skeleton while settings load. */
+/** Reserves the security settings layout while workspace data loads. */
 export default function Loading() {
-  return <SecuritySettingsLoading title="SCIM 2.0 Directory Sync" layout="identity" />;
+  return <SecuritySettingsLoading title="SCIM 2.0 Directory Sync" layout="scim" />;
 }

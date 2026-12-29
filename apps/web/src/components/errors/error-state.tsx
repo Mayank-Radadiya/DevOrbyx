@@ -1,44 +1,55 @@
 "use client";
 
 import Link from "next/link";
-import { TriangleAlertIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 interface ErrorStateProps {
   title?: string;
   description?: string;
-  /** Next.js digest or Sentry event ID for correlating with logs; safe to display. */
+  /** @deprecated Error identifiers are no longer rendered. */
   digest?: string;
-  eventId?: string;
   onRetry?: () => void;
+  returnToDashboard?: boolean;
+  standalone?: boolean;
+  className?: string;
 }
 
+/** Shows safe recovery copy and actions within the current page landmark. */
 export function ErrorState({
   title = "Something went wrong",
-  description = "An unexpected error occurred. You can retry, or return to the dashboard.",
-  digest,
-  eventId,
+  description = "This page could not be loaded. Try again or return to the dashboard.",
   onRetry,
+  returnToDashboard = true,
+  standalone = false,
+  className,
 }: ErrorStateProps) {
-  const displayId = eventId || digest;
-
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 px-4 text-center">
-      <div className="flex size-12 items-center justify-center rounded-full border border-destructive/30 bg-destructive/10">
-        <TriangleAlertIcon className="size-6 text-destructive" aria-hidden />
+    <div
+      className={cn(
+        "mx-auto grid w-full min-w-0 max-w-6xl content-start gap-5 bg-bg px-4 py-8 text-text sm:px-6 lg:px-8",
+        className
+      )}
+    >
+      <div className="space-y-2" role={onRetry ? "alert" : undefined}>
+        <h1 className="text-title font-medium tracking-tight wrap-anywhere">{title}</h1>
+        <p className="max-w-prose text-ui text-text-muted">{description}</p>
       </div>
-      <div className="space-y-1.5">
-        <h1 className="text-lg font-semibold text-foreground">{title}</h1>
-        <p className="mx-auto max-w-sm text-sm text-muted-foreground">{description}</p>
-      </div>
-      {displayId ? (
-        <p className="font-mono text-xs text-muted-foreground">Error ID: {displayId}</p>
-      ) : null}
-      <div className="flex items-center gap-3 pt-2">
-        {onRetry ? <Button onClick={onRetry}>Try again</Button> : null}
-        <Button variant={onRetry ? "outline" : "default"} render={<Link href="/dashboard" />}>
-          Return to Dashboard
-        </Button>
+      <div className="flex flex-wrap items-center gap-3">
+        {onRetry && (
+          <Button className="min-h-(--target)" onClick={onRetry}>
+            Try again
+          </Button>
+        )}
+        {returnToDashboard && (
+          <Button
+            variant={onRetry ? "outline" : "default"}
+            className="min-h-(--target)"
+            render={standalone ? <a href="/dashboard" /> : <Link href="/dashboard" />}
+          >
+            Return to Dashboard
+          </Button>
+        )}
       </div>
     </div>
   );

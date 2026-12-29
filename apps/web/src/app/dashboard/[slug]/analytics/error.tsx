@@ -1,17 +1,16 @@
 "use client";
 
-import { AnalyticsError } from "@/components/analytics/analytics-controls";
+import { ErrorState } from "@/components/errors/error-state";
 
-/** Shows a recoverable error when the workspace analytics route fails to load. */
+/** Offers a retry when this route fails to load. */
 export default function AnalyticsRouteError({ retry }: { retry: () => void }) {
   return (
-    <>
-      <h1 className="text-2xl font-semibold tracking-tight sm:text-display">Analytics</h1>
-      <AnalyticsError
-        title="Could not load analytics"
-        message="Try loading this page again."
-        onRetry={retry}
-      />
-    </>
+    <ErrorState
+      title="Analytics"
+      description="This analytics report could not be loaded."
+      onRetry={retry}
+      returnToDashboard={false}
+      className="px-0 py-0 sm:px-0 lg:px-0"
+    />
   );
 }
