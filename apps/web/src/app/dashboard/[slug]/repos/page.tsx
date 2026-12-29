@@ -10,7 +10,7 @@ type ReposPageProps = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: ReposPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Repositories | ${slug} | DevOrbyx`,
+    title: `Repositories | ${slug}`,
     description: `Browse active repositories in the ${slug} workspace.`,
   };
 }

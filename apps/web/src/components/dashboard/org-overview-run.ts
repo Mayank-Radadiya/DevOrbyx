@@ -32,6 +32,12 @@ const activeStatuses = new Set([
   "sandbox_teardown",
 ]);
 
+const blockedStatuses = new Set([
+  "auto_rejected",
+  "paused_rogue_agent_rollback",
+  "paused_budget_exceeded",
+]);
+
 /** Selects active workflow stages and keeps approvals ordered by creation time. */
 export function groupOverviewRuns(runs: RecentRun[]) {
   return {
@@ -39,7 +45,7 @@ export function groupOverviewRuns(runs: RecentRun[]) {
       .filter((run) => run.status === "awaiting_approval")
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     running: runs.filter((run) => activeStatuses.has(run.status)),
-    blocked: runs.filter((run) => run.status === "auto_rejected" || run.policyStop),
+    blocked: runs.filter((run) => blockedStatuses.has(run.status) || run.policyStop),
   };
 }
 
