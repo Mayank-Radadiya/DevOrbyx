@@ -125,14 +125,18 @@ export function ReposIndexView({
       <PageHeader
         title="Repositories"
         breadcrumb={
-          <ol className="flex flex-wrap items-center gap-2 text-caption text-text-muted">
+          <ol className="flex min-w-0 items-center gap-2 text-caption text-text-muted">
             <li className="min-w-0">
-              <Link href={workspace} className={`${linkClass} wrap-anywhere`}>
+              <Link href={workspace} className={`${linkClass} block truncate`} title={orgName}>
                 {orgName}
               </Link>
             </li>
-            <li aria-hidden="true">/</li>
-            <li aria-current="page">Repos</li>
+            <li aria-hidden="true" className="shrink-0">
+              /
+            </li>
+            <li aria-current="page" className="shrink-0">
+              Repos
+            </li>
           </ol>
         }
         action={

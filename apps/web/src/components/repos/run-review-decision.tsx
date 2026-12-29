@@ -66,6 +66,7 @@ export function RunReviewDecision({
         run={run}
         canAnswer={canParticipate}
         canDecide={canDecide}
+        canRerun={canRerun}
         actions={actions}
       />
       {canSubmitDecision && (

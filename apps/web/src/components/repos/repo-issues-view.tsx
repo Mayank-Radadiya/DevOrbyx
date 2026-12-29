@@ -95,6 +95,10 @@ const CONFIDENCE_THRESHOLDS = [
   { label: "≥ 50% (Any)", value: "0.5" },
 ] as const;
 
+function formatIssueDate(timestamp: string) {
+  return new Date(timestamp).toLocaleDateString("en-US", { timeZone: "UTC" });
+}
+
 function TriageBadges({ triage }: { triage: IssueTriageData | null }) {
   if (!triage?.classification && !triage?.priority && !triage?.difficulty) {
     return <Badge variant="outline">untriaged</Badge>;
@@ -232,8 +236,8 @@ export function RepoIssuesView({
             ))}
           </SelectContent>
         </Select>
-        <Select value={difficultyFilter} onValueChange={setDifficultyFilter}>
-          <SelectTrigger aria-label="Difficulty" className="w-[135px]">
+        <Select value={difficultyFilter} onValueChange={setDifficultyFilter} className="min-w-40">
+          <SelectTrigger aria-label="Difficulty">
             <SelectValue placeholder="Difficulty" />
           </SelectTrigger>
           <SelectContent>
@@ -356,8 +360,7 @@ export function RepoIssuesView({
                         issue.title
                       )}
                       <p className="text-caption tabular-nums text-text-muted lg:hidden">
-                        {issue.authorGithubUsername} ·{" "}
-                        {new Date(issue.updatedAt).toLocaleDateString()}
+                        {issue.authorGithubUsername} · {formatIssueDate(issue.updatedAt)}
                       </p>
                       <div className="flex flex-wrap items-center gap-1">
                         <Badge variant={issue.state === "open" ? "success" : "outline"}>
@@ -388,7 +391,7 @@ export function RepoIssuesView({
                       {issue.authorGithubUsername}
                     </TableCell>
                     <TableCell className="hidden text-caption tabular-nums lg:table-cell">
-                      {new Date(issue.updatedAt).toLocaleDateString()}
+                      {formatIssueDate(issue.updatedAt)}
                     </TableCell>
                   </TableRow>
                   {expanded && (
@@ -548,8 +551,8 @@ function IssueDetail({
         </>
       )}
       <p className="text-muted-foreground text-xs">
-        Opened {new Date(issue.createdAt).toLocaleDateString()} by {issue.authorGithubUsername} ·
-        Labels: {issue.labels.length > 0 ? issue.labels.join(", ") : "none"}
+        Opened {formatIssueDate(issue.createdAt)} by {issue.authorGithubUsername} · Labels:{" "}
+        {issue.labels.length > 0 ? issue.labels.join(", ") : "none"}
       </p>
     </div>
   );

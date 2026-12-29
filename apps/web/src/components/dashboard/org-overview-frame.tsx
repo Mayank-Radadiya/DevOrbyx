@@ -15,8 +15,9 @@ export function OrgOverviewHeading({ orgName, summary }: { orgName?: string; sum
   return (
     <header className="min-w-0 space-y-2">
       <h1
-        className="text-caption font-medium wrap-anywhere text-text-muted"
+        className="truncate text-caption font-medium text-text-muted"
         data-testid={orgName ? "overview-org-name" : undefined}
+        title={orgName}
       >
         {orgName ?? "Workspace overview"}
       </h1>
