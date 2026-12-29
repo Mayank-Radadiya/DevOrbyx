@@ -30,7 +30,10 @@ export function PublicChrome() {
 export function WorkspaceChrome({ state, role }: { state: string; role: string }) {
   const name = state === "stress" ? longWorkspaceName : workspaceName;
   const nav = {
-    orgSlug: workspaceSlug, orgName: name, role, waitingApprovals: 3,
+    orgSlug: workspaceSlug,
+    orgName: name,
+    role,
+    waitingApprovals: 3,
     orgs: [{ id: workspaceSlug, slug: workspaceSlug, name, role }],
   };
   return (
@@ -41,7 +44,15 @@ export function WorkspaceChrome({ state, role }: { state: string; role: string }
         <Sidebar {...nav} />
         <div className="flex min-w-0 flex-1 flex-col justify-between">
           <div className="px-4 py-6 sm:px-6 xl:px-8">
-            <PageHeader title={name} description="Workspace overview" />
+            <PageHeader
+              className="grid-cols-1"
+              title={
+                <span className="block truncate" title={name}>
+                  {name}
+                </span>
+              }
+              description="Workspace overview"
+            />
           </div>
           <Footer />
         </div>
@@ -54,20 +65,27 @@ export function WorkspaceChrome({ state, role }: { state: string; role: string }
 export function SettingsChrome({ role }: { role: string }) {
   const billing = previewHref("settings-shell", "populated", "owner");
   const restricted = previewHref("settings-shell", "restricted", "member");
-  const groups = [{
-    label: "Workspace",
-    items: [
-      { label: "Overview", href: previewHref("app-shell", "populated", "owner") },
-      { label: "Budget", href: role === "member" ? restricted : billing },
-    ],
-  }];
+  const groups = [
+    {
+      label: "Workspace",
+      items: [
+        { label: "Overview", href: previewHref("app-shell", "populated", "owner") },
+        { label: "Budget", href: role === "member" ? restricted : billing },
+      ],
+    },
+  ];
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 xl:px-8">
       <PageHeader title="Workspace settings" />
       <SettingsShell groups={groups} activeHref={role === "member" ? restricted : billing}>
         {role === "member" ? (
-          <EmptyState title="Budget settings are restricted" description="Ask a workspace owner to review the cap." />
-        ) : <SpendCapMeter spent={420} cap={500} />}
+          <EmptyState
+            title="Budget settings are restricted"
+            description="Ask a workspace owner to review the cap."
+          />
+        ) : (
+          <SpendCapMeter spent={420} cap={500} />
+        )}
       </SettingsShell>
     </div>
   );

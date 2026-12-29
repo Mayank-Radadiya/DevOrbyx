@@ -47,6 +47,7 @@ interface RunEventFeedProps {
 export function RunEventFeed({ events, connected, loading = false, className }: RunEventFeedProps) {
   const feedRef = useRef<HTMLDivElement>(null);
   const nearBottom = useRef(true);
+  const smoothScrollTop = useRef<number | null>(null);
   const eventCount = events.length;
   const previousEventCount = useRef(eventCount);
 
@@ -62,6 +63,7 @@ export function RunEventFeed({ events, connected, loading = false, className }: 
     if (!feed || !hasNewEvents || !nearBottom.current) return;
 
     const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    smoothScrollTop.current = prefersReduced ? null : feed.scrollTop;
     feed.scrollTo({ top: feed.scrollHeight, behavior: prefersReduced ? "auto" : "smooth" });
   }, [eventCount]);
 
@@ -88,7 +90,19 @@ export function RunEventFeed({ events, connected, loading = false, className }: 
       <div
         ref={feedRef}
         onScroll={({ currentTarget: feed }) => {
-          nearBottom.current = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 40;
+          const { scrollTop, scrollHeight, clientHeight } = feed;
+          const atBottom = scrollHeight - scrollTop - clientHeight < 40;
+          // Keep following during forward animation frames. Scrolling back stops it.
+          if (
+            !atBottom &&
+            smoothScrollTop.current !== null &&
+            scrollTop > smoothScrollTop.current
+          ) {
+            smoothScrollTop.current = scrollTop;
+            return;
+          }
+          smoothScrollTop.current = null;
+          nearBottom.current = atBottom;
         }}
         className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-3"
       >

@@ -119,7 +119,12 @@ test.each([
       }
       return result;
     });
-    const scroll = spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    const scrollIntoView = spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+    const windowScrollTo = spyOn(window, "scrollTo");
+    const documentScrollTo = spyOn(document.documentElement, "scrollTo");
+    const initialWindowY = window.scrollY;
+    const initialDocumentTop = document.documentElement.scrollTop;
+    const initialBodyTop = document.body.scrollTop;
     const props = {
       connected: true,
       loading: false,
@@ -128,12 +133,48 @@ test.each([
     };
     try {
       await mount(<RunReviewActivity {...props} events={[event]} />);
-      scroll.mockClear();
-      await mount(<RunReviewActivity {...props} events={[event, { ...event, id: "next" }]} />);
-      expect(scroll).toHaveBeenCalledTimes(1);
-      expect(scroll).toHaveBeenCalledWith({ behavior, block: "end" });
+      const feed = get('[role="tabpanel"]:not([hidden]) .overflow-y-auto');
+      let scrollHeight = 600;
+      Object.defineProperties(feed, {
+        clientHeight: { value: 200 },
+        scrollHeight: { get: () => scrollHeight },
+      });
+      const feedScrollTo = spyOn(feed, "scrollTo").mockImplementation(() => {});
+      const scrollFeedTo = (top: number) => {
+        feed.scrollTop = top;
+        feed.dispatchEvent(new Event("scroll"));
+      };
+
+      scrollFeedTo(400);
+      scrollHeight = 700;
+      const nextEvents = [event, { ...event, id: "next" }];
+      await mount(<RunReviewActivity {...props} events={nextEvents} />);
+      expect(feedScrollTo).toHaveBeenNthCalledWith(1, { top: 700, behavior });
+
+      // An in-progress smooth scroll can still be more than 40px from the bottom.
+      scrollFeedTo(reduced ? 500 : 450);
+      scrollHeight = 800;
+      const moreEvents = [...nextEvents, { ...event, id: "more" }];
+      await mount(<RunReviewActivity {...props} events={moreEvents} />);
+      expect(feedScrollTo).toHaveBeenNthCalledWith(2, { top: 800, behavior });
+
+      scrollFeedTo(100);
+      scrollHeight = 900;
+      await mount(
+        <RunReviewActivity {...props} events={[...moreEvents, { ...event, id: "latest" }]} />
+      );
+      expect(feedScrollTo).toHaveBeenCalledTimes(2);
+      expect(feed.scrollTop).toBe(100);
+      expect(scrollIntoView).not.toHaveBeenCalled();
+      expect(windowScrollTo).not.toHaveBeenCalled();
+      expect(documentScrollTo).not.toHaveBeenCalled();
+      expect(window.scrollY).toBe(initialWindowY);
+      expect(document.documentElement.scrollTop).toBe(initialDocumentTop);
+      expect(document.body.scrollTop).toBe(initialBodyTop);
     } finally {
-      scroll.mockRestore();
+      documentScrollTo.mockRestore();
+      windowScrollTo.mockRestore();
+      scrollIntoView.mockRestore();
       preference.mockRestore();
     }
   }
