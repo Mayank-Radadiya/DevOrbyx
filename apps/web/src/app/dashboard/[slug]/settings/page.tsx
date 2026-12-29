@@ -85,7 +85,7 @@ export default async function OrgSettingsPage({ params }: OrgSettingsPageProps) 
         />
       </Suspense>
 
-      <WorkspaceSettingsTools orgSlug={org.slug} />
+      <WorkspaceSettingsTools orgSlug={org.slug} role={currentUserRole} />
       {/* Danger Zone (Task 182: GDPR/CCPA Automated Deletion) */}
       <DangerZone orgId={org.id} orgSlug={org.slug} currentUserRole={currentUserRole} />
     </WorkspaceSettingsFrame>

@@ -27,7 +27,9 @@ for (const [route, title] of [
     await expect(workspace).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(orgLink).toBeFocused();
-    await expect(orgLink).not.toHaveCSS("box-shadow", "none");
+    await expect(orgLink).toHaveCSS("outline-style", "solid");
+    await expect(orgLink).toHaveCSS("outline-width", "2px");
+    await expect(orgLink).not.toHaveCSS("outline-color", "rgba(0, 0, 0, 0)");
 
     if (route === "data") {
       const trigger = workspace.getByRole("button", { name: "Delete all data" });

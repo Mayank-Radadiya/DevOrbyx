@@ -139,6 +139,14 @@ const pages: Record<
   },
 };
 
+/** Determines which destinations to show in workspace settings navigation. */
+export function canShowWorkspaceSetting(path: SettingsPath, role: OrgRole) {
+  const { access } = pages[path];
+  return (
+    access === "member" || role === "owner" || (access === "maintainer" && role === "maintainer")
+  );
+}
+
 const breadcrumbLink =
   "inline-block max-w-full truncate rounded-(--radius-control) align-bottom underline-offset-4 hover:text-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
@@ -173,15 +181,7 @@ export function WorkspaceSettingsFrame({
   const navigation = groups.map(({ label, paths }) => ({
     label,
     items: paths
-      .filter((item) => {
-        const { access } = pages[item];
-        return (
-          item === path ||
-          access === "member" ||
-          role === "owner" ||
-          (access === "maintainer" && managesWorkspace)
-        );
-      })
+      .filter((item) => item === path || canShowWorkspaceSetting(item, role))
       .map((item) => ({ label: pages[item].label, href: hrefFor(item) })),
   }));
   const page = pages[path];

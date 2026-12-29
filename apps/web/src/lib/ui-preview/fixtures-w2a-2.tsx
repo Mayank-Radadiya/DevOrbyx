@@ -118,7 +118,7 @@ function General(context: Context) {
               }
         }
       />
-      <WorkspaceSettingsTools orgSlug={org.slug} />
+      <WorkspaceSettingsTools orgSlug={org.slug} role={role} />
       <DangerZone orgId={orgId} orgSlug={orgSlug} currentUserRole={role} />
     </>
   );

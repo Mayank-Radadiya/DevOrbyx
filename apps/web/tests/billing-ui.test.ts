@@ -112,7 +112,7 @@ describe("Task 74: Billing & Subscription Management UI", () => {
       params: Promise.resolve({ slug: "acme-corp" }),
       searchParams: Promise.resolve({}),
     });
-    expect(metadata.title).toBe("Billing | acme-corp | DevOrbyx");
+    expect(metadata.title).toBe("Billing | acme-corp");
   });
 
   it("redirects unauthenticated callers to /sign-in with billing callbackUrl", async () => {

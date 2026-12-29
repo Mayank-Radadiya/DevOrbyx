@@ -9,7 +9,9 @@ import {
   Database,
   Download,
 } from "lucide-react";
+import type { OrgRole } from "@/db";
 import { Button } from "@/components/ui/button";
+import { canShowWorkspaceSetting } from "./workspace-settings-frame";
 
 const settingsLinks = [
   {
@@ -84,10 +86,11 @@ const settingsLinks = [
     path: "data",
     action: "Manage Data",
   },
-];
+] as const;
 
-/** Documents the settings destinations available from the workspace overview. */
-export function WorkspaceSettingsTools({ orgSlug }: { orgSlug: string }) {
+/** Lists the settings destinations available to the current workspace role. */
+export function WorkspaceSettingsTools({ orgSlug, role }: { orgSlug: string; role: OrgRole }) {
+  const availableLinks = settingsLinks.filter(({ path }) => canShowWorkspaceSetting(path, role));
   return (
     <nav
       aria-labelledby="settings-tools-heading"
@@ -97,7 +100,7 @@ export function WorkspaceSettingsTools({ orgSlug }: { orgSlug: string }) {
         Workspace tools
       </h2>
       <ul className="divide-y divide-hairline rounded-(--radius-panel) border border-hairline">
-        {settingsLinks.map(({ icon: Icon, title, description, path, action }) => (
+        {availableLinks.map(({ icon: Icon, title, description, path, action }) => (
           <li
             key={path}
             className="flex flex-col items-start gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"

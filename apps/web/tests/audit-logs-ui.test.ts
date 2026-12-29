@@ -287,7 +287,7 @@ describe("Task 80: Organization Audit Logs UI", () => {
       const metadata = await generateMetadata({
         params: Promise.resolve({ slug: "acme-corp" }),
       });
-      expect(metadata.title).toBe("Audit Logs | acme-corp | DevOrbyx");
+      expect(metadata.title).toBe("Audit Logs | acme-corp");
     });
 
     it("redirects unauthenticated callers to /sign-in with callbackUrl", async () => {
