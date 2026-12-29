@@ -35,14 +35,23 @@ The environment used loopback Next dev, dummy service settings and the bundled G
 
 Rechecked `origin/v2.1.0` at `69dc109` after [FIX-W1A](https://github.com/Mayank-Radadiya/DevOrbyx/pull/140) and [FIX-W1B](https://github.com/Mayank-Radadiya/DevOrbyx/pull/141) merged. Chromium 151.0.7922.34 captured the original 375, 768, 1280 and 1440 × 900 matrix in light and dark. Next dev ran on `127.0.0.1:3000` in `Asia/Kolkata` with dummy service configuration. Browser contexts used UTC, reduced motion and the audit’s fixed clock. The Chromium launcher allowed Next’s loopback development WebSocket. The separate analytics wall-clock probe used the actual date.
 
-**20 closed · 1 accepted upstream · 2 open.**
+**22 closed · 1 accepted upstream (W1-021) · 0 open.**
 
 | Wave           | Viewport PNGs | Failed cases | Overflow | Console errors | Hydration warnings | Page errors | Broken links | Unverified link occurrences |
 | -------------- | ------------: | -----------: | -------: | -------------: | -----------------: | ----------: | -----------: | --------------------------: |
 | 0 · Foundation |       176/176 |            0 |        0 |              0 |                  0 |           0 |            0 |                         672 |
 | 1              |   1,088/1,088 |            8 |        8 |              0 |                  0 |           0 |            0 |                      15,176 |
 
-The viewport-only `ui-audit.ts --wave 0` run exited 0. The `--wave 1` run exited 1 for the eight Repositories overflow cases in W1-003. The separate bundled Swagger probe reproduced the upstream warning in W1-021. Its read-only loopback request filter also blocked the Next DevTools POST for that warning’s stack frames. The two open findings have fresh viewport PNGs below. Service-backed destinations, authenticated workflows, live mutations and production behavior remain unverified.
+The viewport-only `ui-audit.ts --wave 0` run exited 0. The `--wave 1` run exited 1 for the eight Repositories overflow cases in W1-003. The separate bundled Swagger probe reproduced the upstream warning in W1-021. Its read-only loopback request filter also blocked the Next DevTools POST for that warning’s stack frames. Service-backed destinations, authenticated workflows, live mutations and production behavior remain unverified.
+
+### Final targeted recheck · 29 December 2026
+
+After [FIX-W1-FINAL](https://github.com/Mayank-Radadiya/DevOrbyx/pull/143) merged at `67d942a`, `ui-audit.ts --wave 1 --screens landing,repos-index` exited 0. It covered every registered state and role for the two screens at 375, 768, 1280 and 1440px, each 900px high, in light and dark.
+
+| Screen       | Viewport PNGs | Failed cases | Overflow | Console errors | Hydration warnings | Page errors | Broken links |
+| ------------ | ------------: | -----------: | -------: | -------------: | -----------------: | ----------: | -----------: |
+| Landing      |         32/32 |            0 |        0 |              0 |                  0 |           0 |            0 |
+| Repositories |         48/48 |            0 |        0 |              0 |                  0 |           0 |            0 |
 
 ## Wave 1 findings
 
@@ -57,14 +66,14 @@ The reproduction steps and original evidence record the initial pass.
 
 ### W1-002 · P2 · The mobile landing fold loses the Run Track evidence
 
-- **Recheck** — **OPEN**. At 375 × 900 in both themes, the Run Track panel starts at y=441.47px and its heading at y=450.47px. All seven stage labels are visible. The PR Created row ends at y=903.47px and its selected evidence begins at y=907.47px, entirely below the initial viewport. [Fresh 375px landing capture](screenshots/qa-w1/w1-002-landing-375-light-recheck.png)
+- **Recheck** — **CLOSED**. At 375 × 900 in both themes, the Run Track panel starts at y=413.46875px. All seven stage rows fit, with PR Created ending at y=855.46875px. The selected evidence panel starts at y=859.46875px, and its “Approved scope verified” heading is fully visible at y=871.46875–891.46875px. The description and diff continue below the fold. [Closing 375px Landing capture](screenshots/qa-w1/w1-002-landing-375-light-closed.png)
 - **Screen and state** — Landing, ready visitor, 375px, light and dark.
 - **Reproduce** — Load `/ui-preview?screen=landing&state=empty&role=visitor`. The hero headline wraps to four lines. The early access badge, headline, actions and inline waitlist push the top of the Run Track panel to about y=595 in the light capture. At 900px, the first stage is at the bottom edge and the evidence is below the fold.
 - **Evidence** — The [375px prototype](screenshots/prototypes-v2/v2-landing-375-light.png) uses three headline lines and shows the reached stages within the first 900px. The prototype starts the Run Track at about y=370, or y=423 with the fixture strip accounted for. [375px landing capture](screenshots/qa-w1/w1-002-landing-375-light.png)
 
 ### W1-003 · P2 · The workspace stress heading consumes most of the mobile screen
 
-- **Recheck** — **OPEN**. At 375px in both themes, the shell heading, Overview heading and Connect breadcrumb and installation copy render the 238-character name on one line with an ellipsis. The Repositories breadcrumb link expands to 1,685.88px, so the name runs offscreen before the Repos crumb. Its document scroll width is 1,762px at 375px, 1,770px at 768px, 1,842px at 1280px and 1,922px at 1440px in both themes. This accounts for all eight Wave 1 audit failures. [Fresh 375px Repositories capture](screenshots/qa-w1/w1-003-repos-index-375-light-recheck.png)
+- **Recheck** — **CLOSED**. All eight Repositories stress cases passed with document scroll width equal to viewport width and zero errors. The 238-character workspace link ellipsizes and retains its full title. “Repos” remains visible. Tab reached the link in all eight cases and showed a solid 3px blue focus outline within the breadcrumb bounds. At 375px, the link is 275px wide and the document stays 375px wide. [Closing 375px keyboard-focus capture](screenshots/qa-w1/w1-003-repos-index-375-light-closed.png)
 - **Screen and state** — Wave 0 workspace shell, unbroken workspace name, owner, 375px, light and dark.
 - **Reproduce** — Load `/ui-preview?screen=app-shell&state=stress&role=owner` and inspect `#preview-fixture h1`. The heading wraps into 12 display-size lines, breaking the same workspace name at different points. The workspace context line starts below y=640. The fixture fits the viewport horizontally.
 - **Evidence** — The workspace name dominates the shell. The same stress name occupies five breadcrumb or context lines on Repositories, Connect and Overview. Connect also repeats it in the installation panel. [375px workspace stress capture](screenshots/qa-w1/w1-003-workspace-name-375-light.png)
