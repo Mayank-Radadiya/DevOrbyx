@@ -124,10 +124,11 @@ export function ReposIndexView({
     <div className={frame}>
       <PageHeader
         title="Repositories"
+        className="grid-cols-1"
         breadcrumb={
-          <ol className="flex min-w-0 items-center gap-2 text-caption text-text-muted">
+          <ol className="-my-1 -ms-1 flex min-w-0 max-w-full items-center gap-2 overflow-hidden p-1 text-caption text-text-muted">
             <li className="min-w-0">
-              <Link href={workspace} className={`${linkClass} block truncate`} title={orgName}>
+              <Link href={workspace} className={`${linkClass} block min-w-0 truncate`} title={orgName}>
                 {orgName}
               </Link>
             </li>
