@@ -212,12 +212,13 @@ describe("Workspace analytics shell", () => {
     }
   );
 
-  it.each([...sections])("reserves motion-safe chart space during $key loading", (section) => {
+  it.each([...sections])("reserves static chart space during $key loading", (section) => {
     const html = renderToString(React.createElement(section.loading));
     expect(html.match(/<h1\b/g)).toHaveLength(1);
     expect(html).not.toMatch(/<main\b|role="main"/);
     expect(html).toContain('role="status"');
-    expect(html).toContain("motion-reduce:animate-none");
+    expect(html).toContain("[&amp;_[data-slot=skeleton]]:animate-none");
+    expect(html).not.toContain("animate-shimmer");
     const chartSize = section.key === "overview" ? "h-60" : section.key === "roi" ? "h-48" : "h-64";
     expect(html).toContain(chartSize);
   });
@@ -228,7 +229,7 @@ describe("Workspace analytics shell", () => {
     expect(html).not.toMatch(/<main\b|role="main"/);
     expect(html).toContain('role="alert"');
     expect(html).toContain('data-slot="button"');
-    expect(html).toContain("Retry");
+    expect(html).toContain(">Try again</button>");
     expect(html).toContain("focus-visible:ring-ring");
   });
 });

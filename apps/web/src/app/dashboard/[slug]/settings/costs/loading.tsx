@@ -1,19 +1,29 @@
+import { Skeleton } from "@/components/ui/skeleton";
 import {
-  BillingSettingsLoading,
   SettingsPanelSkeleton,
+  WorkspaceSettingsLoading,
 } from "@/components/settings/billing-settings-loading";
 
-/** Shows the costs layout while its workspace data loads. */
+/** Reserves the settings page structure while workspace data loads. */
 export default function Loading() {
   return (
-    <BillingSettingsLoading title="LLM spend">
-      <SettingsPanelSkeleton className="h-10" />
-      <SettingsPanelSkeleton className="h-48" />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <SettingsPanelSkeleton className="h-20" />
-        <SettingsPanelSkeleton className="h-20" />
+    <WorkspaceSettingsLoading title="LLM spend">
+      <SettingsPanelSkeleton>
+        <Skeleton className="h-10 w-32" />
+      </SettingsPanelSkeleton>
+      <div className="grid gap-4 xl:grid-cols-2">
+        {[0, 1].map((series) => (
+          <SettingsPanelSkeleton key={series}>
+            <Skeleton className="h-56" />
+          </SettingsPanelSkeleton>
+        ))}
       </div>
-      <SettingsPanelSkeleton className="h-20" />
-    </BillingSettingsLoading>
+      <SettingsPanelSkeleton>
+        <Skeleton className="h-16" />
+      </SettingsPanelSkeleton>
+      <SettingsPanelSkeleton>
+        <Skeleton className="h-56" />
+      </SettingsPanelSkeleton>
+    </WorkspaceSettingsLoading>
   );
 }

@@ -1,50 +1,75 @@
-import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  SettingsCountSkeleton,
+  SettingsPanelSkeleton,
+  WorkspaceSettingsLoading,
+} from "./billing-settings-loading";
+import { TableSkeleton } from "./table-skeleton";
 
-/** Mirrors the heading and panel structure while security settings load. */
+/** Reserves the route-specific network, policy, or identity settings content. */
 export function SecuritySettingsLoading({
   title,
   layout,
 }: {
   title: string;
-  layout: "allowlist" | "rules" | "identity";
+  layout: "allowlist" | "rules" | "scim" | "sso";
 }) {
   return (
-    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-      <p role="status" className="sr-only">
-        Loading {title}
-      </p>
-      <header className="space-y-3">
-        <Skeleton aria-hidden="true" className="h-4 w-40 motion-reduce:animate-none" />
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        <Skeleton aria-hidden="true" className="h-4 w-full max-w-md motion-reduce:animate-none" />
-      </header>
-      {layout === "rules" && (
-        <div aria-hidden="true" className="grid gap-3 md:grid-cols-3">
-          {[0, 1, 2].map((card) => (
-            <Card key={card} className="space-y-3 p-4">
-              <Skeleton className="h-4 w-24 bg-background motion-reduce:animate-none" />
-              <Skeleton className="h-7 w-12 bg-background motion-reduce:animate-none" />
-            </Card>
-          ))}
-        </div>
-      )}
-      <Card aria-hidden="true">
-        <CardContent className="space-y-4 pt-6">
-          <Skeleton className="h-5 w-40 bg-background motion-reduce:animate-none" />
-          <Skeleton className="h-4 w-full max-w-sm bg-background motion-reduce:animate-none" />
-          <div className="grid gap-3 lg:grid-cols-2">
-            <Skeleton className="h-9 bg-background motion-reduce:animate-none" />
-            <Skeleton className="h-9 bg-background motion-reduce:animate-none" />
+    <WorkspaceSettingsLoading title={title}>
+      {layout === "rules" ? (
+        <>
+          <SettingsCountSkeleton />
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Skeleton className="h-6 w-32" />
+            <Skeleton className="min-h-(--target) w-24" />
           </div>
-        </CardContent>
-      </Card>
-      {layout === "identity" && (
-        <Card aria-hidden="true" className="space-y-4 p-6">
-          <Skeleton className="h-5 w-36 bg-background motion-reduce:animate-none" />
-          <Skeleton className="h-20 bg-background motion-reduce:animate-none" />
-        </Card>
+          <TableSkeleton columns={5} announce={false} />
+        </>
+      ) : layout === "allowlist" ? (
+        <SettingsPanelSkeleton>
+          <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] xl:items-end">
+            {[0, 1].map((field) => (
+              <div key={field} className="space-y-1.5">
+                <Skeleton className="h-4 w-24 max-w-full" />
+                <Skeleton className="min-h-(--target)" />
+              </div>
+            ))}
+            <Skeleton className="min-h-(--target) w-24" />
+          </div>
+          <div className="divide-y divide-hairline rounded-lg border border-hairline">
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="flex items-center justify-between gap-3 p-3">
+                <div className="min-w-0 space-y-1">
+                  <Skeleton className="h-4 w-32 max-w-full" />
+                  <Skeleton className="h-3 w-24 max-w-full" />
+                </div>
+                <Skeleton className="size-8 shrink-0" />
+              </div>
+            ))}
+          </div>
+        </SettingsPanelSkeleton>
+      ) : (
+        <>
+          <SettingsPanelSkeleton>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Skeleton className="h-10" />
+              {layout === "sso" && <Skeleton className="h-10" />}
+            </div>
+          </SettingsPanelSkeleton>
+          <SettingsPanelSkeleton>
+            <Skeleton className="h-16" />
+          </SettingsPanelSkeleton>
+          {layout === "sso" && (
+            <SettingsPanelSkeleton>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Skeleton className="h-14" />
+                <Skeleton className="h-14" />
+              </div>
+              <Skeleton className="h-16" />
+            </SettingsPanelSkeleton>
+          )}
+        </>
       )}
-    </div>
+    </WorkspaceSettingsLoading>
   );
 }

@@ -1,8 +1,15 @@
 "use client";
 
-import { ApiKeysSettingsError } from "@/components/settings/api-keys-settings-state";
+import { ErrorState } from "@/components/errors/error-state";
 
-/** Lets the user retry loading key settings. */
-export default function Error({ retry }: { retry: () => void }) {
-  return <ApiKeysSettingsError title="Provider keys" retry={retry} />;
+/** Offers a retry when this route fails to load. */
+export default function SettingsRouteError({ retry }: { retry: () => void }) {
+  return (
+    <ErrorState
+      title="Provider keys"
+      description="Provider key settings could not be loaded."
+      onRetry={retry}
+      returnToDashboard={false}
+    />
+  );
 }

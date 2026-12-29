@@ -2,7 +2,7 @@
 
 import { SecuritySettingsError } from "@/components/settings/security-settings-error";
 
-/** Lets the user retry loading settings. */
+/** Shows a retry action when this settings route fails to load. */
 export default function Error({ retry }: { retry: () => void }) {
-  return <SecuritySettingsError title="IP Allowlisting" retry={retry} />;
+  return <SecuritySettingsError title="IP allowlisting" retry={retry} />;
 }
