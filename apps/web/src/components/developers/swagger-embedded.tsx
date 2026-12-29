@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentProps, ComponentType, ReactNode } from "react";
+import { useEffect, useRef, type ComponentProps, type ComponentType, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import SwaggerUI from "swagger-ui-react";
 
@@ -181,8 +181,59 @@ function EmbeddedLayout(props: EmbeddedLayoutProps) {
 
 const embeddedLayout = { components: { EmbeddedLayout } };
 const plugins = [embeddedLayout];
+const authorizationTrigger = "button.btn.authorize, button.authorization__btn";
 
 /** Reuses Swagger's interactive controls within the API page's existing main landmark. */
 export default function SwaggerEmbedded(props: ComponentProps<typeof SwaggerUI>) {
-  return <SwaggerUI {...props} layout="EmbeddedLayout" plugins={plugins} />;
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    let opener: HTMLButtonElement | null = null;
+    let wasOpen = false;
+
+    function rememberOpener(event: MouseEvent) {
+      if (!(event.target instanceof Element)) return;
+      const trigger = event.target.closest<HTMLButtonElement>(authorizationTrigger);
+      if (trigger && !trigger.closest(".dialog-ux")) opener = trigger;
+    }
+
+    const updateControls = () => {
+      const dialog = root.querySelector(".dialog-ux");
+      dialog?.querySelector("button.close-modal")
+        ?.setAttribute("aria-label", "Close authorization dialog");
+
+      root.querySelectorAll<HTMLButtonElement>("button.expand-operation").forEach((button) => {
+        const action = button.getAttribute("aria-expanded") === "true" ? "Collapse" : "Expand";
+        const tag = button.closest<HTMLElement>("[data-tag]")?.dataset.tag;
+        button.setAttribute("aria-label", tag ? `${action} ${tag} operations` : `${action} operations`);
+      });
+
+      if (wasOpen && !dialog) {
+        const trigger = opener?.isConnected
+          ? opener
+          : root.querySelector<HTMLButtonElement>(".scheme-container button.btn.authorize");
+        trigger?.focus({ preventScroll: true });
+        opener = null;
+      }
+      wasOpen = Boolean(dialog);
+    };
+
+    // Swagger handles dismissal. Observe removal so every close path restores focus.
+    const observer = new MutationObserver(updateControls);
+    observer.observe(root, { childList: true, subtree: true, attributeFilter: ["aria-expanded"] });
+    root.addEventListener("click", rememberOpener, true);
+    updateControls();
+    return () => {
+      observer.disconnect();
+      root.removeEventListener("click", rememberOpener, true);
+    };
+  }, []);
+
+  return (
+    <div ref={rootRef}>
+      <SwaggerUI {...props} layout="EmbeddedLayout" plugins={plugins} />
+    </div>
+  );
 }

@@ -33,6 +33,11 @@
   font-family: var(--font-mono);
 }
 
+.swagger-ui .info .markdown :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
 .swagger-ui :is(.info, .renderedMarkdown, .markdown) :is(p, li, table, pre),
 .swagger-ui :is(.base-url, .response-col_links, .response-col_description, .response-undocumented) {
   color: var(--text-muted);

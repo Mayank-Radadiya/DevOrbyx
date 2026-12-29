@@ -33,7 +33,10 @@ export function previewRuntimeConfig(selection: PreviewSelection | null): Previe
   return { path: previewPath, reads: previewReads(selection), links: destinations };
 }
 
-/** Seeds read-only mock responses before the preview's client islands hydrate. */
-export function previewBootstrap(config: PreviewRuntimeConfig) {
-  return `(${installPreviewRuntime.toString()})(${JSON.stringify(config).replaceAll("<", "\\u003c")}, true)`;
+/** Seeds mocks before modules like Better Auth capture fetch on a fresh document. */
+export function previewBootstrapHtml(config: PreviewRuntimeConfig) {
+  const serialized = JSON.stringify(config).replaceAll("<", "\\u003c");
+  // The document parser runs this once on direct loads. App Router inserts it as
+  // inert HTML during client navigation, where PreviewReady installs the runtime.
+  return `<script>(${installPreviewRuntime.toString()})(${serialized}, true)</script>`;
 }

@@ -27,6 +27,7 @@ import type { DependencyVulnerability } from "@/db";
 import type { RemediationTaskItem } from "@/lib/validations/remediation";
 import { longPath, longRepo, workspaceSlug } from "./fixture-data";
 import type { PreviewSelection } from "./manifest";
+import type { PreviewRelativeMetricRead } from "./preview-browser-runtime";
 import { previewClock } from "./preview-url";
 
 type Screen = PreviewSelection["screen"];
@@ -373,7 +374,12 @@ function AnalyticsFixture({ state }: Variant) {
     );
   return (
     <Frame title="Repository Analytics" state="populated">
-      <AnalyticsView {...scope} />
+      <div
+        className="min-w-0"
+        data-preview-chart-count={state === "populated" || state === "stress" ? 3 : undefined}
+      >
+        <AnalyticsView {...scope} />
+      </div>
     </Frame>
   );
 }
@@ -492,7 +498,10 @@ export const wave1b3PreviewScreens: readonly Screen[] = [
         `${api}/metrics?days=${days}`,
         state === "error"
           ? { body: {}, status: 503 }
-          : { body: { metrics: metrics(state).slice(0, days) } },
+          : {
+              body: { metrics: metrics(state).slice(0, days) },
+              metricsReferenceDay: previewClock.slice(0, 10),
+            } satisfies PreviewRelativeMetricRead,
       ])
     )
   ),
