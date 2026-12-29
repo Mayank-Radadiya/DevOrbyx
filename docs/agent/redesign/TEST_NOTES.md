@@ -39,8 +39,18 @@ Leave Watch and artwork assertions in place until the hero changes. Update `hero
 
 ### Existing contracts for follow-up verification
 
-- `ui-contrast.test.ts` expects the old solid accent button, strong button and badge borders and exact fill utilities. The new monochrome buttons, decorative hairlines and semantic tints supersede those visual literals. This file is outside the owner-approved edit list. Reconcile it against the rendered v2 pairs, measuring the 3:1 edge threshold on essential controls and the 4.5:1 threshold on composited text. Expect failures on its old variant assertions until coordinated.
 - `mobile-nav-ui.test.ts`, `command-menu.test.ts`, `command-menu-interactions.test.tsx`, `notification-ui.test.ts`, `onboarding.test.ts` and `tests/e2e/dashboard-shell.spec.ts` exercise the shared routes, desktop and mobile IDs, navigation state, skip-target focus, the responsive breakpoint, shortcut handling, dialog focus and notification controls. The palette now also selects a repository for Ask. Verify selection against the current workspace and keyboard focus on close.
 - Settings and loading contracts in `remaining-settings-states.test.ts`, `billing-settings-states.test.ts`, `loading-skeletons.test.ts`, `repo-connect-ui.test.ts` and `tests/e2e/remaining-settings.spec.ts` still cover landmarks, headings, field labels or skeleton slots. Grouped settings navigation is ready for the settings screens to adopt.
-- `run-review-ui.test.tsx`, `run-review-contrast.test.ts`, `tests/e2e/runs.spec.ts` and the claim tracking tests cover the existing review and redacted claim surfaces. Wave 2 owns screen adoption of RunTrack and the `#approvals` target and badge count. Preserve the existing `bg-emerald-500` hook, role and label assertions while adopting those components.
+- `run-review-ui.test.tsx`, `run-review-contrast.test.ts`, `tests/e2e/runs.spec.ts` and the claim tracking tests cover the existing review and redacted claim surfaces. Wave 2 owns screen adoption of RunTrack. Wave 1B owns the overview approvals section, anchor and badge count. Preserve the existing `bg-emerald-500` hook, role and label assertions while adopting those components.
 - Runtime checks remain open for light and dark layouts at 375, 768, 1280 and 1440px, zoom, local diff overflow, keyboard and focus return, contrast, async states, and all four simulation paths with and without reduced motion. This task used source review, ESLint, type-check and Git checks.
+
+### R2 review corrections
+
+| Test | Updated assertion |
+| --- | --- |
+| `hero-backdrop.test.ts` | The sticky header itself has no transform transition. The CTA may use a press scale only under `motion-safe:`. Coverage still rejects navigation translation, shimmer and initial hidden opacity. |
+| `ui-primitives.test.tsx` | Select, Input and Textarea require the explicit `border-border-control` utility. Keyboard, field labels, error descriptions, focus rings and slots keep their existing assertions. |
+| `status-page.test.ts` | Subscribe uses the monochrome `bg-text text-bg` pairing, and service statuses use their v2 semantic tints. Link destination, focus, reduced motion and contrast thresholds keep their existing assertions. |
+| `ui-contrast.test.ts` | Buttons and badges require the v2 foreground, fill and border utilities. The checks measure semantic tints and translucent action states over their actual surfaces at 4.5:1 or higher for text. Focus rings, field edges and solid-action boundaries retain the 3:1 threshold. The exact hairline utility is asserted as a decorative separator. |
+
+The desktop and mobile Approvals links temporarily open the workspace overview, whose Overview link remains the only current item at that destination. When Wave 1B adds `id="approvals"`, restore the hash in `workspaceApprovalsHref` and wire the available approval count.

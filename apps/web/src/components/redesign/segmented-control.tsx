@@ -32,7 +32,7 @@ export function SegmentedControl<Value extends string>({
               disabled={option.disabled}
               onChange={() => onValueChange(option.value)}
             />
-            <span className="flex min-h-(--target) cursor-pointer items-center justify-center rounded-md px-1 text-center text-meta font-medium wrap-anywhere sm:px-2 sm:text-caption text-text-muted hover:text-text peer-checked:bg-surface-raised peer-checked:text-primary peer-checked:shadow-[var(--shadow-card)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-60 forced-colors:peer-checked:border forced-colors:peer-checked:border-[Highlight]">
+            <span className="flex min-h-(--target) cursor-pointer items-center justify-center rounded-md border border-transparent px-1 pb-1 text-center text-meta font-medium wrap-anywhere sm:px-2 sm:text-caption text-text-muted hover:text-text after:absolute after:inset-x-1/4 after:bottom-1 after:hidden after:h-0.5 after:rounded-full after:bg-primary peer-checked:border-border peer-checked:bg-surface-raised peer-checked:text-text peer-checked:after:block peer-checked:shadow-[var(--shadow-card)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:cursor-not-allowed peer-disabled:opacity-60 forced-colors:peer-checked:border-[Highlight] forced-colors:peer-checked:after:bg-[Highlight]">
               {option.label}
             </span>
           </label>

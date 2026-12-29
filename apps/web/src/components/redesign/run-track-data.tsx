@@ -3,7 +3,7 @@
 import {
   useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent,
 } from "react";
-import { Check, Clock, OctagonAlert, Pause, Play, RotateCcw } from "lucide-react";
+import { Check, Clock, Clock3, OctagonAlert, Pause, Play, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DiffEvidence } from "./diff-evidence";
@@ -14,6 +14,8 @@ import { scenarios, choices, exampleEvidence, type Scenario } from "./run-track-
 
 const statusStyles = {
   passed: { label: "Passed", icon: Check, tone: "bg-tint-success text-success" },
+  queued: { label: "Queued", icon: Clock3, tone: "bg-surface text-text-muted" },
+  paused: { label: "Paused", icon: Pause, tone: "bg-tint-warning text-warning" },
   waiting: { label: "Awaiting approval", icon: Clock, tone: "bg-tint-warning text-warning" },
   blocked: { label: "Blocked", icon: OctagonAlert, tone: "bg-tint-danger text-danger" },
   running: { label: "Running", icon: Play, tone: "bg-tint-accent text-primary" },
@@ -70,10 +72,10 @@ function TrackList({ steps, current, labels, selected, onInspect, extra }: Track
               {Icon && <Icon className="size-3" />}
             </span>
             <span className="min-w-0 font-medium wrap-anywhere">{labels[index]}</span>
-            <span className={cn("rounded-sm px-1.5 py-0.5 text-end text-meta", tone)}>{label}</span>
+            <span className={cn("rounded-sm px-1.5 py-0.5 text-end text-meta wrap-anywhere", tone)}>{step.statusLabel ?? label}</span>
           </>
         );
-        const rowClass = "relative grid min-h-(--target) w-full min-w-0 grid-cols-[1.375rem_minmax(0,1fr)_auto] items-center gap-2 rounded-md pe-1 text-start text-caption";
+        const rowClass = "relative grid min-h-(--target) w-full min-w-0 grid-cols-[1.375rem_minmax(0,1fr)_fit-content(54%)] items-center gap-2 rounded-md pe-1 text-start text-caption";
         return (
           <li key={labels[index]} className="relative min-w-0">
             {next && (

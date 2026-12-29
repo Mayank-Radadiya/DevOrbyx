@@ -1,4 +1,4 @@
-import { RunStatusBadge } from "@/components/runs/run-status-badge";
+import { badgeVariants } from "@/components/ui/badge-variants";
 import type { RunEvent } from "@/lib/hooks/use-run-events";
 import { getRunStatusMeta } from "@/lib/runs/status-meta";
 import { cn } from "@/lib/utils";
@@ -9,7 +9,15 @@ export const runSteps = [
   "Trigger", "Draft Plan", "Gate 1 Intent", "Approval", "Sandbox", "Gate 2 Outcome", "PR Created",
 ] as const;
 
-export type StepState = "passed" | "waiting" | "blocked" | "running" | "unknown" | "unreached";
+export type StepState =
+  | "passed"
+  | "queued"
+  | "waiting"
+  | "paused"
+  | "blocked"
+  | "running"
+  | "unknown"
+  | "unreached";
 
 export interface StepEvidence {
   title: string;
@@ -20,6 +28,7 @@ export interface StepEvidence {
 
 export interface TrackStep {
   state: StepState;
+  statusLabel?: string;
   evidence?: StepEvidence;
 }
 
@@ -45,7 +54,7 @@ export type RunTrackProps = Summary | Member | { mode: "simulation"; className?:
 type StageMarker = readonly [index: number, state: StepState];
 
 const statusStages: Readonly<Partial<Record<string, StageMarker>>> = {
-  queued: [0, "waiting"],
+  queued: [0, "queued"],
   plan_generating: [1, "running"],
   plan_generated: [1, "passed"],
   gate_a_checking: [2, "running"],
@@ -56,8 +65,8 @@ const statusStages: Readonly<Partial<Record<string, StageMarker>>> = {
   sandbox_provisioning: [4, "running"],
   executing: [4, "running"],
   paused_budget_exceeded: [4, "blocked"],
-  paused_awaiting_clarification: [4, "waiting"],
-  paused_conflict_handoff: [4, "waiting"],
+  paused_awaiting_clarification: [4, "paused"],
+  paused_conflict_handoff: [4, "paused"],
   testing: [4, "running"],
   test_failed: [4, "blocked"],
   gate_b_checking: [5, "running"],
@@ -82,10 +91,11 @@ const eventStages: Readonly<Partial<Record<string, StageMarker>>> = {
 /** Adapts authorized snapshots and canonical events without filling gaps in the record. */
 export function adaptMemberRun({ run, events = [], snapshots = [], evidence }: Member) {
   const steps: TrackStep[] = runSteps.map((name) => ({ state: "unknown", evidence: evidence?.[name] }));
-  const mark = (index: number, state: StepState, description?: string) => {
+  const mark = (index: number, state: StepState, description?: string, status?: string) => {
     const previous = steps[index];
     steps[index] = {
       state,
+      statusLabel: status?.startsWith("paused_") ? getRunStatusMeta(status).label : undefined,
       evidence: evidence?.[runSteps[index]] ?? (description
         ? { title: runSteps[index], description }
         : previous.state === state ? previous.evidence : undefined),
@@ -104,13 +114,17 @@ export function adaptMemberRun({ run, events = [], snapshots = [], evidence }: M
     const marker = Object.hasOwn(table, key) ? table[key] : undefined;
     if (!marker) continue;
     const [index, state] = marker;
-    mark(index, state, event.event_type === "status_changed" ? getRunStatusMeta(eventStatus).label : event.summary_text);
+    if (event.event_type === "status_changed") {
+      mark(index, state, getRunStatusMeta(eventStatus).label, eventStatus);
+    } else {
+      mark(index, state, event.summary_text);
+    }
     current = index;
   }
 
   const marker = Object.hasOwn(statusStages, run.status) ? statusStages[run.status] : undefined;
   if (marker) {
-    mark(...marker);
+    mark(...marker, undefined, run.status);
     current = marker[0];
   }
   if (getPrHref(run.prUrl)) {
@@ -132,9 +146,12 @@ function getPrHref(url?: string | null) {
 
 function ClaimSummary({ status, prUrl, prNumber, className }: Summary) {
   const href = getPrHref(prUrl);
+  const { label, variant } = getRunStatusMeta(status);
   return (
     <div className={cn("flex flex-wrap items-center gap-3", className)}>
-      <RunStatusBadge status={status} />
+      <span data-slot="badge" className={cn(badgeVariants({ variant }), "font-mono")}>
+        {label}
+      </span>
       {href ? (
         <a href={href} className="rounded-sm text-ui text-primary underline underline-offset-2">
           {prNumber ? `Pull request #${prNumber}` : "Open pull request"}

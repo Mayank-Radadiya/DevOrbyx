@@ -34,7 +34,13 @@ describe("landing hero artwork and motion", () => {
     const nav = renderToString(createElement(Nav));
     expect(nav).toMatch(/<header\b[^>]*class="[^"]*sticky top-0/);
     expect(nav).toContain("focus-visible:ring-ring");
-    expect(nav).not.toMatch(/translate-y|transition-transform/);
+    expect(nav).not.toContain("translate-y");
+    const header = nav.match(/<header\b[^>]*>/)?.[0] ?? "";
+    expect(header).not.toContain("transition-transform");
+    const cta = nav.match(/<a\b[^>]*>Start building<\/a>/)?.[0] ?? "";
+    expect(cta).toContain("motion-safe:transition-transform");
+    expect(cta).toContain("motion-safe:active:scale-");
+    expect(nav).not.toMatch(/(?<!motion-safe:)transition-transform/);
     expect(nav).not.toContain("hero-shimmer");
     expect(nav).not.toContain('style="opacity:0');
   });

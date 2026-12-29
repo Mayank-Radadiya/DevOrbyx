@@ -160,7 +160,7 @@ export function WorkspaceNavGroups({
           <p className="px-2 pb-1 text-meta font-medium text-text-muted">{group.label}</p>
           <ul className="grid gap-0.5">
             {group.items.map((item) => (
-              <li key={item.href}><NavItemLink item={item} pathname={pathname} onNavigate={onNavigate} /></li>
+              <li key={item.label}><NavItemLink item={item} pathname={pathname} onNavigate={onNavigate} /></li>
             ))}
           </ul>
         </div>

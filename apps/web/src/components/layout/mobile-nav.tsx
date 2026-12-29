@@ -18,6 +18,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { CommandMenuTrigger } from "@/components/layout/command-menu";
+import { workspaceApprovalsHref } from "@/components/layout/nav-config";
 import {
   useWorkspaceMemberships,
   WorkspaceNavGroups,
@@ -147,7 +148,7 @@ export function MobileNav({ orgSlug, orgName, className, role, orgs, waitingAppr
       {/* Right-side controls */}
       <div className="flex shrink-0 items-center gap-1">
         <Link
-          href={`/dashboard/${orgSlug}#approvals`}
+          href={workspaceApprovalsHref(orgSlug)}
           aria-label={waitingApprovals === undefined ? "Approvals" : `Approvals, ${waitingApprovals} waiting`}
           className="relative grid size-(--target) place-items-center rounded-md text-text-muted hover:bg-surface-hover"
         >

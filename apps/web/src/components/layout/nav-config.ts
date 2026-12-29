@@ -30,6 +30,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** Match only the exact pathname instead of any nested route. */
   exact?: boolean;
+  /** Leave overview current while a shortcut shares its destination. */
+  matchCurrent?: false;
   waitingCount?: number;
   exclude?: string;
 }
@@ -65,6 +67,7 @@ export function buildOrgNav(orgSlug: string): OrgNav {
 
 /** Returns true when `href` is the active route for `pathname`. */
 export function isNavItemActive(pathname: string, item: NavItem): boolean {
+  if (item.matchCurrent === false) return false;
   if (item.exclude && (pathname === item.exclude || pathname.startsWith(`${item.exclude}/`))) return false;
   if (item.exact) {
     return pathname === item.href;
@@ -75,6 +78,11 @@ export function isNavItemActive(pathname: string, item: NavItem): boolean {
 export interface WorkspaceNavGroup {
   label: string;
   items: NavItem[];
+}
+
+/** Targets overview until the approvals section has its own anchor. */
+export function workspaceApprovalsHref(orgSlug: string): string {
+  return `/dashboard/${orgSlug}`;
 }
 
 /** Groups workspace routes and shows policy shortcuts for verified roles. */
@@ -91,7 +99,7 @@ export function buildWorkspaceNav(orgSlug: string, role?: string, waitingCount?:
   return [
     { label: "Review", items: [
       overview,
-      { label: "Approvals", href: `${base}#approvals`, icon: ClipboardCheck, exact: true, waitingCount },
+      { label: "Approvals", href: workspaceApprovalsHref(orgSlug), icon: ClipboardCheck, matchCurrent: false, waitingCount },
       activity,
     ] },
     { label: "Code", items: [
