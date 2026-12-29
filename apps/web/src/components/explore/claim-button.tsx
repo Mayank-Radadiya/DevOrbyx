@@ -47,6 +47,7 @@ export function ClaimButton({ issueId, claimed }: { issueId: string; claimed: bo
         disabled={busy || claimed}
         aria-busy={busy || undefined}
         data-testid="claim-button"
+        className="min-h-(--target) scroll-mt-16"
       >
         {claimed ? "Claimed" : busy ? "Claiming…" : "Claim"}
       </Button>

@@ -1,7 +1,9 @@
-import { ExternalLink, History } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import { publicFocus } from "@/components/marketing/public-footer";
 import { RunStatusBadge } from "@/components/runs/run-status-badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import type { ProfileActivityItem } from "@/lib/users/stats";
+import { cn } from "@/lib/utils";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleString([], {
@@ -13,67 +15,55 @@ function formatDate(iso: string): string {
   });
 }
 
-/** Recent runs + merged PRs timeline. Unresolvable repos render redacted. */
+/** Lists recent runs and pull requests, with unavailable repository details redacted. */
 export function RecentActivityList({ activities }: { activities: ProfileActivityItem[] }) {
   return (
-    <Card className="border-border/80 bg-card shadow-xs" data-testid="recent-activity">
-      <CardHeader className="pb-4">
-        <CardTitle className="flex items-center gap-2 text-base font-semibold text-foreground">
-          <History className="size-4 text-primary" aria-hidden />
-          <span>Recent activity</span>
-        </CardTitle>
-        <CardDescription className="text-xs">Latest runs and merged pull requests.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {activities.length === 0 ? (
-          <div
-            data-testid="recent-activity-empty"
-            className="flex flex-col items-center justify-center rounded-lg border border-dashed p-8 text-center"
-          >
-            <p className="text-sm text-muted-foreground">
-              This user hasn&apos;t made any AI-assisted contributions yet.
-            </p>
-          </div>
-        ) : (
-          <div className="divide-y divide-border/60">
-            {activities.map((item) => (
-              <div
-                key={item.id}
-                data-testid="recent-activity-item"
-                className="flex items-center justify-between gap-3 px-1 py-3"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <RunStatusBadge status={item.status} />
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-foreground">
-                      {item.issueTitle ?? `Run ${item.id.slice(0, 8)}`}
-                    </p>
-                    <p className="truncate font-mono text-[11px] text-muted-foreground">
-                      {item.repoFullName ?? "private repository"}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex shrink-0 items-center gap-2 pl-2">
-                  {item.prUrl && (
-                    <a
-                      href={item.prUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-1 font-mono text-[11px] text-primary hover:underline"
-                    >
-                      <ExternalLink className="size-3" aria-hidden />
-                      <span>{item.prNumber != null ? `PR #${item.prNumber}` : "PR"}</span>
-                    </a>
-                  )}
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    {formatDate(item.createdAt)}
-                  </span>
-                </div>
+    <section aria-labelledby="recent-activity-heading" className="space-y-3" data-testid="recent-activity">
+      <h2 id="recent-activity-heading" className="text-section font-medium tracking-tight">Recent activity</h2>
+      {activities.length === 0 ? (
+        <EmptyState
+          data-testid="recent-activity-empty"
+          heading="h3"
+          className="rounded-xl border border-hairline bg-panel"
+          title="This user hasn’t made any AI-assisted contributions yet."
+        />
+      ) : (
+        <ul role="list" className="divide-y divide-hairline border-y border-hairline">
+          {activities.map((item) => (
+            <li
+              key={item.id}
+              data-testid="recent-activity-item"
+              className="grid min-w-0 gap-2 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4"
+            >
+              <div className="min-w-0 space-y-1">
+                <p className="text-ui font-medium wrap-anywhere">
+                  {item.issueTitle ?? `Run ${item.id.slice(0, 8)}`}
+                </p>
+                <p className="font-mono text-caption text-text-muted wrap-anywhere" translate="no">
+                  {item.repoFullName ?? "private repository"}
+                </p>
               </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 sm:max-w-72 sm:justify-end">
+                <RunStatusBadge status={item.status} />
+                {item.prUrl ? (
+                  <a
+                    href={item.prUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={cn("inline-flex min-h-(--target) scroll-mt-16 items-center gap-1 rounded-md text-caption font-medium text-primary tabular-nums hover:underline", publicFocus)}
+                  >
+                    <span>{item.prNumber != null ? `PR #${item.prNumber}` : "PR"}</span>
+                    <ArrowUpRight className="size-4" aria-hidden="true" />
+                  </a>
+                ) : null}
+                <time dateTime={item.createdAt} className="text-meta text-text-muted tabular-nums">
+                  {formatDate(item.createdAt)}
+                </time>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
