@@ -21,7 +21,7 @@ interface DoraPageProps {
 export async function generateMetadata({ params }: DoraPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `DORA Metrics | ${slug} | DevOrbyx`,
+    title: `DORA Metrics | ${slug}`,
     description: `Executive DORA Metrics (Deployment Frequency, Lead Time, Change Failure Rate, MTTR) for ${slug} on DevOrbyx.`,
   };
 }

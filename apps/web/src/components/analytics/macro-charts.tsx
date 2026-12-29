@@ -61,18 +61,18 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
     <div className="space-y-6" data-testid="macro-charts">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* 1. PR Reviews & Approvals Throughput */}
-        <Card className="min-w-0 bg-surface">
+        <Card variant="outline" className="min-w-0">
           <CardHeader className="gap-2 px-4 pb-2 pt-4 sm:px-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-2">
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-primary">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-primary">
                   <GitPullRequest className="size-4" />
                 </div>
                 <div>
-                  <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+                  <CardTitle role="heading" aria-level={2} className="text-section leading-snug">
                     PR Reviews & Approvals
                   </CardTitle>
-                  <CardDescription className="text-xs">
+                  <CardDescription className="text-caption">
                     Daily AI pull request reviews and approved volumes
                   </CardDescription>
                 </div>
@@ -89,7 +89,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
               </div>
             </div>
           </CardHeader>
-          <CardContent className="px-4 pt-4 sm:px-6 [&_[data-slot=skeleton]]:bg-border">
+          <CardContent className="px-4 pt-4 sm:px-6">
             {isLoading ? (
               <div className="h-68 pb-8">
                 <ChartLoading />
@@ -111,16 +111,6 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                   onKeyDown={handleChartKey}
                   onBlur={() => setActiveHoverIndex(null)}
                 >
-                  <defs>
-                    <linearGradient id="prReviewsGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.3" />
-                      <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.0" />
-                    </linearGradient>
-                    <linearGradient id="approvedGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--success)" stopOpacity="0.25" />
-                      <stop offset="100%" stopColor="var(--success)" stopOpacity="0.0" />
-                    </linearGradient>
-                  </defs>
 
                   {/* Horizontal grid lines */}
                   {[0, 0.25, 0.5, 0.75, 1].map((pct, i) => {
@@ -133,7 +123,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                           x2="500"
                           y2={y}
                           stroke="currentColor"
-                          className="text-border/40"
+                          className="text-hairline"
                           strokeDasharray="4 4"
                         />
                         <text
@@ -147,19 +137,6 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                     );
                   })}
 
-                  {/* Area fill for Total PR Reviews */}
-                  {timeSeries.length > 1 && (
-                    <polygon
-                      points={`0,180 ${timeSeries
-                        .map((pt, i) => {
-                          const x = (i / (timeSeries.length - 1)) * 500;
-                          const y = 180 - (pt.totalPrReviews / maxPrs) * 160;
-                          return `${x},${y}`;
-                        })
-                        .join(" ")} 500,180`}
-                      fill="url(#prReviewsGradient)"
-                    />
-                  )}
 
                   {/* Line for Total PR Reviews */}
                   {timeSeries.length > 1 && (
@@ -231,7 +208,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                     aria-atomic="true"
                     className="mt-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground tabular-nums"
                   >
-                    <span className="tabular-nums">{activePoint.date}</span>
+                    <span className="tabular-nums">{activePoint.date} UTC</span>
                     <span className="flex items-center gap-3">
                       <span>
                         Total:{" "}
@@ -254,31 +231,31 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
         </Card>
 
         {/* 2. AI Approval Rate Trend */}
-        <Card className="min-w-0 bg-surface">
+        <Card variant="outline" className="min-w-0">
           <CardHeader className="gap-2 px-4 pb-2 pt-4 sm:px-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-2">
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-success">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-success">
                   <TrendingUp className="size-4" />
                 </div>
                 <div>
-                  <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+                  <CardTitle role="heading" aria-level={2} className="text-section leading-snug">
                     AI Approval Rate Trend
                   </CardTitle>
-                  <CardDescription className="text-xs">
+                  <CardDescription className="text-caption">
                     Weighted daily percentage of accepted PRs
                   </CardDescription>
                 </div>
               </div>
               <Badge
                 variant="outline"
-                className="tabular-nums text-xs text-success border-success/30 bg-success/10"
+                className="tabular-nums"
               >
                 Target: &ge; 80%
               </Badge>
             </div>
           </CardHeader>
-          <CardContent className="px-4 pt-4 sm:px-6 [&_[data-slot=skeleton]]:bg-border">
+          <CardContent className="px-4 pt-4 sm:px-6">
             {isLoading ? (
               <div className="h-68 pb-8">
                 <ChartLoading />
@@ -300,12 +277,6 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                   onKeyDown={handleChartKey}
                   onBlur={() => setActiveHoverIndex(null)}
                 >
-                  <defs>
-                    <linearGradient id="rateGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--success)" stopOpacity="0.3" />
-                      <stop offset="100%" stopColor="var(--success)" stopOpacity="0.0" />
-                    </linearGradient>
-                  </defs>
 
                   {/* 80% Target Baseline */}
                   <line
@@ -313,14 +284,14 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                     y1={180 - 0.8 * 160}
                     x2="500"
                     y2={180 - 0.8 * 160}
-                    stroke="var(--success)"
+                    stroke="var(--text-muted)"
                     strokeWidth="1"
                     strokeDasharray="4 4"
                   />
                   <text
                     x="458"
                     y={180 - 0.8 * 160 - 4}
-                    className="fill-success text-[14px] tabular-nums"
+                    className="fill-text-muted text-[14px] tabular-nums"
                   >
                     80%
                   </text>
@@ -336,7 +307,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                           x2="500"
                           y2={y}
                           stroke="currentColor"
-                          className="text-border/40"
+                          className="text-hairline"
                           strokeDasharray="4 4"
                         />
                         <text
@@ -350,19 +321,6 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                     );
                   })}
 
-                  {/* Area fill */}
-                  {timeSeries.length > 1 && (
-                    <polygon
-                      points={`0,180 ${timeSeries
-                        .map((pt, i) => {
-                          const x = (i / (timeSeries.length - 1)) * 500;
-                          const y = 180 - (pt.aiApprovalRate / 100) * 160;
-                          return `${x},${y}`;
-                        })
-                        .join(" ")} 500,180`}
-                      fill="url(#rateGradient)"
-                    />
-                  )}
 
                   {/* Line */}
                   {timeSeries.length > 1 && (
@@ -415,7 +373,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                     aria-atomic="true"
                     className="mt-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground tabular-nums"
                   >
-                    <span className="tabular-nums">{activePoint.date}</span>
+                    <span className="tabular-nums">{activePoint.date} UTC</span>
                     <span>
                       Approval Rate:{" "}
                       <strong className="text-success tabular-nums font-semibold">
@@ -431,18 +389,18 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
       </div>
 
       {/* 3. Guardrail Violations Trend */}
-      <Card className="min-w-0 bg-surface">
+      <Card variant="outline" className="min-w-0">
         <CardHeader className="gap-2 px-4 pb-2 pt-4 sm:px-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-2">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-danger">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-danger">
                 <ShieldAlert className="size-4" />
               </div>
               <div>
-                <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+                <CardTitle role="heading" aria-level={2} className="text-section leading-snug">
                   Guardrail Violations Trend
                 </CardTitle>
-                <CardDescription className="text-xs">
+                <CardDescription className="text-caption">
                   Daily security violations intercepted across all repositories
                 </CardDescription>
               </div>
@@ -459,7 +417,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
             </div>
           </div>
         </CardHeader>
-        <CardContent className="px-4 pt-4 sm:px-6 [&_[data-slot=skeleton]]:bg-border">
+        <CardContent className="px-4 pt-4 sm:px-6">
           {isLoading ? (
             <div className="h-56 pb-8">
               <ChartLoading />
@@ -481,12 +439,6 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                 onKeyDown={handleChartKey}
                 onBlur={() => setActiveHoverIndex(null)}
               >
-                <defs>
-                  <linearGradient id="violGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--warning)" stopOpacity="0.25" />
-                    <stop offset="100%" stopColor="var(--warning)" stopOpacity="0.0" />
-                  </linearGradient>
-                </defs>
 
                 {/* Grid */}
                 {[0, 0.5, 1].map((pct, i) => {
@@ -499,7 +451,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                         x2="500"
                         y2={y}
                         stroke="currentColor"
-                        className="text-border/40"
+                        className="text-hairline"
                         strokeDasharray="4 4"
                       />
                       <text
@@ -513,19 +465,6 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                   );
                 })}
 
-                {/* Total Violations Area */}
-                {timeSeries.length > 1 && (
-                  <polygon
-                    points={`0,140 ${timeSeries
-                      .map((pt, i) => {
-                        const x = (i / (timeSeries.length - 1)) * 500;
-                        const y = 140 - (pt.totalGuardrailViolations / maxViolations) * 120;
-                        return `${x},${y}`;
-                      })
-                      .join(" ")} 500,140`}
-                    fill="url(#violGradient)"
-                  />
-                )}
 
                 {/* Total Violations Line */}
                 {timeSeries.length > 1 && (
@@ -597,7 +536,7 @@ export function MacroCharts({ timeSeries = [], isLoading = false }: MacroChartsP
                   aria-atomic="true"
                   className="mt-2 flex flex-wrap items-start justify-between gap-x-3 gap-y-1 border-t border-border pt-2 text-xs text-muted-foreground tabular-nums"
                 >
-                  <span className="tabular-nums">{activePoint.date}</span>
+                  <span className="tabular-nums">{activePoint.date} UTC</span>
                   <span className="flex items-center gap-3">
                     <span>
                       Total:{" "}

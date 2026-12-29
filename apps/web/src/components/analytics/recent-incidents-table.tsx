@@ -99,18 +99,18 @@ export function RecentIncidentsTable({
   isLoading = false,
 }: RecentIncidentsTableProps) {
   return (
-    <Card className="min-w-0 bg-surface" data-testid="recent-incidents-card">
+    <Card variant="outline" className="min-w-0" data-testid="recent-incidents-card">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex items-center gap-2">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-background text-danger">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-surface text-danger">
               <ShieldAlert className="size-4" />
             </div>
             <div>
-              <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+              <CardTitle role="heading" aria-level={2} className="text-section leading-snug">
                 Recent Incidents &amp; Outages
               </CardTitle>
-              <CardDescription className="text-xs">
+              <CardDescription className="text-caption">
                 Production disruptions impacting Change Failure Rate and MTTR
               </CardDescription>
             </div>
@@ -191,7 +191,7 @@ export function RecentIncidentsTable({
                       )}
                     </TableCell>
                     <TableCell className="text-muted-foreground">
-                      {formatUtcDateTime(incident.createdAt)}
+                      <time dateTime={incident.createdAt}>{formatUtcDateTime(incident.createdAt)}</time>
                     </TableCell>
                     <TableCell className="text-right tabular-nums font-medium">
                       {incident.status === "resolved" && incident.durationMinutes !== null ? (

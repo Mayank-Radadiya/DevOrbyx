@@ -22,9 +22,10 @@ const columns: Array<DataTableColumn<RoiPrRow>> = [
     id: "pr",
     header: "PR",
     cell: (row) => (
-      <span className="tabular-nums text-xs">
-        #{row.prNumber} <span className="text-muted-foreground">{row.repoName}</span>
-      </span>
+      <div className="flex max-w-48 items-center gap-2 tabular-nums">
+        <span className="font-mono">#{row.prNumber}</span>
+        <span className="min-w-0 truncate text-text-muted" title={row.repoName}>{row.repoName}</span>
+      </div>
     ),
   },
   {
@@ -71,7 +72,7 @@ const columns: Array<DataTableColumn<RoiPrRow>> = [
       row.hoursSaved === null ? (
         <span className="text-muted-foreground">—</span>
       ) : (
-        <span className="tabular-nums font-medium text-success dark:text-success">
+        <span className="tabular-nums font-medium text-success">
           {`${row.hoursSaved}h`}
         </span>
       ),
@@ -84,14 +85,14 @@ const columns: Array<DataTableColumn<RoiPrRow>> = [
  */
 export function UnderlyingDataTable({ rows }: { rows: RoiPrRow[] }) {
   return (
-    <Card className="min-w-0 bg-surface" data-testid="roi-underlying-card">
+    <Card variant="outline" className="min-w-0" data-testid="roi-underlying-card">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+            <CardTitle role="heading" aria-level={2} className="text-section leading-snug">
               Underlying data & methodology
             </CardTitle>
-            <CardDescription className="text-xs">{ROI_METHODOLOGY_TEXT}</CardDescription>
+            <CardDescription className="text-caption">{ROI_METHODOLOGY_TEXT}</CardDescription>
           </div>
           <Badge variant="outline" className="text-xs font-normal">
             {rows.length} PR{rows.length === 1 ? "" : "s"}

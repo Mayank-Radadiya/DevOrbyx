@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import {
   ResponsiveContainer,
-  AreaChart,
-  Area,
+  LineChart,
+  Line,
   BarChart,
   Bar,
   XAxis,
@@ -59,17 +59,11 @@ export function RecoveryTimePlot({ timeSeries }: PlotProps) {
   }, [timeSeries]);
   return (
     <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-      <AreaChart
+      <LineChart
         title="Mean time to recovery by day"
         data={timeSeries}
         margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
       >
-        <defs>
-          <linearGradient id="mttrGradient" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="5%" stopColor="var(--danger)" stopOpacity={0.4} />
-            <stop offset="95%" stopColor="var(--danger)" stopOpacity={0.0} />
-          </linearGradient>
-        </defs>
         <CartesianGrid strokeDasharray="3 3" className="stroke-border" vertical={false} />
         <XAxis
           dataKey="date"
@@ -87,7 +81,7 @@ export function RecoveryTimePlot({ timeSeries }: PlotProps) {
           tickFormatter={(v: number) => (v >= 60 ? `${Math.round(v / 60)}h` : `${v}m`)}
         />
         <Tooltip
-          labelFormatter={(label) => formatDayTooltip(String(label))}
+          labelFormatter={(label) => formatDayTooltip(String(label)) + " UTC"}
           formatter={(value, name) => {
             if (name === "meanTimeToRecoveryMinutes") {
               return [formatMinutesHuman(Number(value)), "MTTR"];
@@ -98,15 +92,16 @@ export function RecoveryTimePlot({ timeSeries }: PlotProps) {
           itemStyle={{ color: "var(--text)" }}
           labelStyle={{ color: "var(--text-muted)" }}
         />
-        <Area
+        <Line
           type="monotone"
           dataKey="meanTimeToRecoveryMinutes"
           stroke="var(--danger)"
           strokeWidth={2}
-          fill="url(#mttrGradient)"
+          dot={timeSeries.length === 1}
+          isAnimationActive={false}
           activeDot={{ r: 4 }}
         />
-      </AreaChart>
+      </LineChart>
     </ResponsiveContainer>
   );
 }
@@ -144,7 +139,7 @@ export function ChangeFailurePlot({ timeSeries }: PlotProps) {
           axisLine={false}
         />
         <Tooltip
-          labelFormatter={(label) => formatDayTooltip(String(label))}
+          labelFormatter={(label) => formatDayTooltip(String(label)) + " UTC"}
           formatter={(value, name) => {
             if (name === "deployments") return [value, "Total Deployments"];
             if (name === "failedDeployments") return [value, "Failed Deployments"];
@@ -155,8 +150,9 @@ export function ChangeFailurePlot({ timeSeries }: PlotProps) {
           itemStyle={{ color: "var(--text)" }}
           labelStyle={{ color: "var(--text-muted)" }}
         />
-        <Bar dataKey="deployments" fill="var(--accent)" radius={[4, 4, 0, 0]} maxBarSize={28} />
+        <Bar isAnimationActive={false} dataKey="deployments" fill="var(--accent)" radius={[4, 4, 0, 0]} maxBarSize={28} />
         <Bar
+          isAnimationActive={false}
           dataKey="failedDeployments"
           fill="var(--danger)"
           stroke="var(--bg)"
@@ -204,13 +200,14 @@ export function LeadTimePlot({ timeSeries }: PlotProps) {
           tickFormatter={(v: number) => (v >= 60 ? `${Math.round(v / 60)}h` : `${v}m`)}
         />
         <Tooltip
-          labelFormatter={(label) => formatDayTooltip(String(label))}
+          labelFormatter={(label) => formatDayTooltip(String(label)) + " UTC"}
           formatter={(value) => [formatMinutesHuman(Number(value)), "Median Lead Time"]}
           contentStyle={analyticsTooltipStyle}
           itemStyle={{ color: "var(--text)" }}
           labelStyle={{ color: "var(--text-muted)" }}
         />
         <Bar
+          isAnimationActive={false}
           dataKey="medianLeadTimeMinutes"
           fill="var(--success)"
           radius={[4, 4, 0, 0]}

@@ -89,7 +89,7 @@ export function QualityDashboardView({
           disabled={isLoading || isPending}
           data-testid="bot-filter-toggle"
           aria-pressed={includeBots}
-          className="h-8 text-xs font-medium"
+          className="min-h-(--target) font-medium forced-colors:aria-pressed:border-[Highlight]"
         >
           Include bot PRs
         </Button>

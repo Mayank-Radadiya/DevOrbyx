@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, type RefObject } from "react";
 import Link from "next/link";
 import {
   Sheet,
@@ -26,23 +26,57 @@ import {
   Loader2,
   CheckCircle2,
 } from "lucide-react";
-import { formatAuditTimestamp } from "@/lib/date-utils";
 import { toastManager } from "@/components/ui/toast";
-import type { GuardrailViolationLog } from "@/lib/security";
+import { normalizeSeverity, type GuardrailViolationLog } from "@/lib/security";
 
 interface ViolationDetailSheetProps {
   violation: GuardrailViolationLog | null;
   orgSlug?: string;
+  canManageGuardrails: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  returnFocus?: RefObject<HTMLElement | null>;
 }
 
+const violationDate = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+  timeZone: "UTC",
+});
+
+/** Shows the recorded finding time on the same clock in the ledger and evidence. */
+export function ViolationTimestamp({ value }: { value: string }) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  return <time dateTime={date.toISOString()}>{violationDate.format(date)} UTC</time>;
+}
+
+/** Names severity alongside the shared status color and icon. */
+export function ViolationSeverityBadge({ severity }: { severity: string }) {
+  const norm = normalizeSeverity(severity);
+  if (norm === "critical" || norm === "strict") {
+    return <Badge variant="error" data-testid="badge-critical"><ShieldAlert aria-hidden="true" />Critical</Badge>;
+  }
+  if (norm === "warning") {
+    return <Badge variant="warning" data-testid="badge-warning"><AlertTriangle aria-hidden="true" />Warning</Badge>;
+  }
+  return <Badge variant="info" data-testid="badge-info"><Info aria-hidden="true" />Info</Badge>;
+}
+
+/** Presents recorded violation evidence and its remediation controls. */
 export function ViolationDetailContent({
   violation,
   orgSlug,
+  canManageGuardrails,
 }: {
   violation: GuardrailViolationLog;
   orgSlug?: string;
+  canManageGuardrails: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const [isFixing, setIsFixing] = useState(false);
@@ -60,7 +94,7 @@ export function ViolationDetailContent({
   };
 
   const handleFixWithAi = async () => {
-    if (!violation.repoId || !violation.orgId) return;
+    if (!canManageGuardrails || !violation.repoId || !violation.orgId) return;
     setIsFixing(true);
     try {
       const res = await fetch(
@@ -104,39 +138,6 @@ export function ViolationDetailContent({
     }
   };
 
-  const getSeverityBadge = (severity: string) => {
-    switch (severity) {
-      case "critical":
-      case "strict":
-        return (
-          <Badge variant="destructive" className="flex items-center gap-1 font-semibold">
-            <ShieldAlert className="size-3" />
-            <span>Critical</span>
-          </Badge>
-        );
-      case "warning":
-        return (
-          <Badge
-            variant="outline"
-            className="flex items-center gap-1 border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold"
-          >
-            <AlertTriangle className="size-3" />
-            <span>Warning</span>
-          </Badge>
-        );
-      default:
-        return (
-          <Badge
-            variant="secondary"
-            className="flex items-center gap-1 bg-blue-500/10 text-blue-600 dark:text-blue-400 font-semibold"
-          >
-            <Info className="size-3" />
-            <span>Info</span>
-          </Badge>
-        );
-    }
-  };
-
   const prFileLink =
     violation.prUrl && violation.filePath
       ? `${violation.prUrl}/files#diff-${violation.filePath}${
@@ -150,35 +151,35 @@ export function ViolationDetailContent({
     : null;
 
   return (
-    <div className="space-y-6" data-testid="violation-detail-content">
-      <div className="space-y-2 border-b border-border/60 pb-4">
-        <div className="flex items-center justify-between gap-2">
-          {getSeverityBadge(violation.severity)}
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Clock className="size-3.5" />
-            <span>{formatAuditTimestamp(violation.createdAt)}</span>
+    <div className="min-w-0 space-y-6" data-testid="violation-detail-content">
+      <div className="space-y-2 border-b border-hairline pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <ViolationSeverityBadge severity={violation.severity} />
+          <div className="flex items-center gap-1.5 text-caption text-text-muted tabular-nums">
+            <Clock aria-hidden="true" className="size-3.5" />
+            <ViolationTimestamp value={violation.createdAt} />
           </div>
         </div>
-        <h3 className="text-xl font-bold tracking-tight text-foreground text-left">
+        <h3 className="text-section font-medium tracking-tight text-text wrap-anywhere">
           {violation.guardrailName}
         </h3>
-        <p className="text-xs text-muted-foreground text-left">
+        <p className="text-caption text-text-muted">
           Policy violation captured during automated Project Brain pull request verification.
         </p>
       </div>
 
       {/* Metadata Section */}
-      <div className="grid grid-cols-1 gap-3 rounded-lg border border-border/80 bg-muted/30 p-4 text-xs sm:grid-cols-2">
-        <div>
-          <span className="text-muted-foreground font-medium">Repository:</span>
+      <div className="grid grid-cols-1 gap-3 rounded-lg border border-hairline bg-surface p-4 text-caption sm:grid-cols-2">
+        <div className="min-w-0">
+          <span className="text-text-muted font-medium">Repository</span>
           <div className="flex items-center gap-1.5 font-medium text-foreground mt-0.5">
-            <GitBranch className="size-3.5 text-muted-foreground" />
-            <span>{violation.repoName}</span>
+            <GitBranch aria-hidden="true" className="size-3.5 text-muted-foreground" />
+            <span className="min-w-0 truncate" title={violation.repoName}>{violation.repoName}</span>
           </div>
         </div>
 
         <div>
-          <span className="text-muted-foreground font-medium">Pull Request:</span>
+          <span className="text-muted-foreground font-medium">Pull request</span>
           <div className="flex items-center gap-1.5 font-medium mt-0.5">
             {violation.prNumber ? (
               <a
@@ -190,9 +191,9 @@ export function ViolationDetailContent({
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-primary hover:underline"
               >
-                <GitPullRequest className="size-3.5" />
+                <GitPullRequest aria-hidden="true" className="size-3.5" />
                 <span>{`PR #${violation.prNumber}`}</span>
-                <ExternalLink className="size-3" />
+                <ExternalLink aria-hidden="true" className="size-3" />
               </a>
             ) : (
               <span className="text-muted-foreground">N/A (Push scan)</span>
@@ -201,22 +202,22 @@ export function ViolationDetailContent({
         </div>
 
         {violation.filePath && (
-          <div className="sm:col-span-2">
-            <span className="text-muted-foreground font-medium">File Location:</span>
+          <div className="min-w-0 sm:col-span-2">
+            <span className="text-muted-foreground font-medium">File location</span>
             <div className="flex items-center gap-1.5 mt-0.5">
-              <FileCode2 className="size-3.5 text-muted-foreground" />
+              <FileCode2 aria-hidden="true" className="size-3.5 text-muted-foreground" />
               {prFileLink ? (
                 <a
                   href={prFileLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-mono text-primary hover:underline truncate"
+                  className="min-w-0 font-mono text-primary hover:underline wrap-anywhere"
                 >
                   {violation.filePath}
                   {violation.lineNumber ? `:${violation.lineNumber}` : ""}
                 </a>
               ) : (
-                <span className="font-mono text-foreground">
+                <span className="min-w-0 font-mono text-text wrap-anywhere">
                   {violation.filePath}
                   {violation.lineNumber ? `:${violation.lineNumber}` : ""}
                 </span>
@@ -229,7 +230,7 @@ export function ViolationDetailContent({
       {/* Detailed Explanation / Message */}
       <div className="space-y-2">
         <h4 className="text-sm font-semibold text-foreground">Violation Explanation</h4>
-        <div className="rounded-lg border border-border/80 bg-card p-4 text-sm text-foreground/90 leading-relaxed whitespace-pre-wrap">
+        <div className="rounded-lg border border-hairline bg-panel p-4 text-ui text-text leading-relaxed whitespace-pre-wrap wrap-anywhere">
           {violation.message}
         </div>
       </div>
@@ -247,18 +248,18 @@ export function ViolationDetailContent({
             >
               {copied ? (
                 <>
-                  <Check className="size-3.5 mr-1 text-emerald-500" />
+                  <Check aria-hidden="true" className="size-3.5 mr-1 text-success" />
                   Copied
                 </>
               ) : (
                 <>
-                  <Copy className="size-3.5 mr-1" />
+                  <Copy aria-hidden="true" className="size-3.5 mr-1" />
                   Copy
                 </>
               )}
             </Button>
           </div>
-          <div className="relative rounded-lg border border-border/80 bg-zinc-950 p-4 font-mono text-xs text-zinc-100 dark:bg-zinc-900 overflow-x-auto">
+          <div role="region" aria-label="Violating code" tabIndex={0} className="relative rounded-lg border border-hairline bg-evidence-surface p-4 font-mono text-caption text-text overflow-x-auto focus-visible:outline-2 focus-visible:outline-ring">
             <pre>
               <code>{violation.codeSnippet}</code>
             </pre>
@@ -273,14 +274,14 @@ export function ViolationDetailContent({
           <div>
             {fixStatus === "generating" || fixStatus === "pending" ? (
               <div
-                className="flex flex-col gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 p-3.5 text-xs text-blue-700 dark:text-blue-300"
+                className="flex flex-col gap-2 rounded-lg border border-hairline bg-tint-accent p-4 text-ui text-text"
                 data-testid="remediation-generating-banner"
               >
                 <div className="flex items-center gap-2 font-semibold">
-                  <Loader2 className="size-4 animate-spin text-blue-600 dark:text-blue-400" />
+                  <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin text-primary" />
                   <span>AI Auto-Remediation In Progress</span>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-caption text-muted-foreground">
                   The agent is preparing a fix branch and generating a GitHub Pull Request.
                 </p>
                 {remediationsDashboardUrl && (
@@ -290,30 +291,30 @@ export function ViolationDetailContent({
                     data-testid="view-remediations-link"
                   >
                     <span>Track on Remediations Dashboard</span>
-                    <ExternalLink className="size-3" />
+                    <ExternalLink aria-hidden="true" className="size-3" />
                   </Link>
                 )}
               </div>
             ) : fixStatus === "committed" ? (
               <div
-                className="flex flex-col gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-700 dark:text-emerald-300"
+                className="flex flex-col gap-2 rounded-lg border border-hairline bg-tint-success p-4 text-ui text-text"
                 data-testid="remediation-committed-banner"
               >
                 <div className="flex items-center gap-2 font-semibold">
-                  <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+                  <CheckCircle2 aria-hidden="true" className="size-4 text-success" />
                   <span>Fix Committed via Pull Request</span>
                 </div>
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-1">
                   {fixPrUrl && (
                     <Button
                       variant="outline"
                       size="sm"
                       render={<a href={fixPrUrl} target="_blank" rel="noopener noreferrer" />}
-                      className="h-8 text-xs font-medium border-emerald-500/40 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
+                      className="font-medium"
                     >
-                      <GitPullRequest className="size-3.5 mr-1" />
+                      <GitPullRequest aria-hidden="true" className="size-3.5 mr-1" />
                       View Fix PR
-                      <ExternalLink className="size-3 ml-1" />
+                      <ExternalLink aria-hidden="true" className="size-3 ml-1" />
                     </Button>
                   )}
                   {remediationsDashboardUrl && (
@@ -326,7 +327,7 @@ export function ViolationDetailContent({
                   )}
                 </div>
               </div>
-            ) : (
+            ) : canManageGuardrails ? (
               <Button
                 variant="default"
                 className="w-full"
@@ -336,17 +337,17 @@ export function ViolationDetailContent({
               >
                 {isFixing ? (
                   <>
-                    <Loader2 className="size-4 mr-2 animate-spin" />
-                    <span>Triggering Auto-Fix Agent...</span>
+                    <Loader2 aria-hidden="true" className="size-4 mr-2 motion-safe:animate-spin" />
+                    <span>Triggering Auto-Fix Agent…</span>
                   </>
                 ) : (
                   <>
-                    <Sparkles className="size-4 mr-2 text-yellow-300" />
+                    <Sparkles aria-hidden="true" className="size-4 mr-2" />
                     <span>Fix with AI</span>
                   </>
                 )}
               </Button>
-            )}
+            ) : null}
           </div>
         )}
 
@@ -357,9 +358,9 @@ export function ViolationDetailContent({
             className="w-full"
             render={<a href={violation.prUrl} target="_blank" rel="noopener noreferrer" />}
           >
-            <GitPullRequest className="size-4 mr-2" />
+            <GitPullRequest aria-hidden="true" className="size-4 mr-2" />
             View Pull Request on GitHub
-            <ExternalLink className="size-3.5 ml-1.5" />
+            <ExternalLink aria-hidden="true" className="size-3.5 ml-1.5" />
           </Button>
         )}
       </div>
@@ -367,11 +368,14 @@ export function ViolationDetailContent({
   );
 }
 
+/** Opens the evidence in a dismissible sheet and restores the invoking control. */
 export function ViolationDetailSheet({
   violation,
   orgSlug,
+  canManageGuardrails,
   open,
   onOpenChange,
+  returnFocus,
 }: ViolationDetailSheetProps) {
   if (!violation) return null;
 
@@ -379,14 +383,19 @@ export function ViolationDetailSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="w-full max-w-xl sm:max-w-xl p-6 overflow-y-auto"
+        className="w-full max-w-xl overscroll-contain px-4 pb-6 pt-12 motion-reduce:transition-none sm:px-6"
+        finalFocus={returnFocus}
         data-testid="violation-detail-sheet"
       >
         <SheetHeader className="sr-only">
           <SheetTitle>{violation.guardrailName}</SheetTitle>
           <SheetDescription>Violation detail sheet</SheetDescription>
         </SheetHeader>
-        <ViolationDetailContent violation={violation} orgSlug={orgSlug} />
+        <ViolationDetailContent
+          violation={violation}
+          orgSlug={orgSlug}
+          canManageGuardrails={canManageGuardrails}
+        />
       </SheetContent>
     </Sheet>
   );

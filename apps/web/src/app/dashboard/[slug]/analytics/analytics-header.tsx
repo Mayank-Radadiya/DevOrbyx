@@ -1,3 +1,5 @@
+import { LockKeyhole } from "lucide-react";
+import { PageHeader } from "@/components/redesign/page-header";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { cn } from "@/lib/utils";
 
@@ -36,37 +38,39 @@ export function AnalyticsHeader({
   restricted = false,
 }: AnalyticsHeaderProps) {
   return (
-    <header className="space-y-4 border-b border-border pb-4">
-      <p className="text-sm font-medium text-muted-foreground wrap-anywhere">{organization}</p>
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-display">
-        {title}
-      </h1>
+    <div className="min-w-0 space-y-4">
+      <div className="min-w-0 space-y-2">
+        <p className="min-w-0 truncate text-caption text-text-muted" title={organization}>{organization}</p>
+        <PageHeader
+          className={restricted ? undefined : "border-b-0 pb-0"}
+          title={title}
+          description={restricted ? undefined : description}
+        />
+      </div>
       {restricted ? (
         <Alert variant="warning">
+          <LockKeyhole className="size-4" aria-hidden="true" />
           <AlertDescription>{description}</AlertDescription>
         </Alert>
       ) : (
-        <>
-          <p className="max-w-prose text-sm text-muted-foreground">{description}</p>
-          <nav aria-label="Analytics" className="flex flex-wrap gap-2">
-            {sections[section].map((item) => (
-              <a
-                key={item}
-                href={`/dashboard/${slug}/analytics${links[item].path}`}
-                aria-current={section === item ? "page" : undefined}
-                className={cn(
-                  "inline-flex min-h-9 items-center rounded-md border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                  section === item
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-transparent text-muted-foreground hover:bg-surface hover:text-foreground"
-                )}
-              >
-                {links[item].label}
-              </a>
-            ))}
-          </nav>
-        </>
+        <nav aria-label="Analytics" className="flex flex-wrap gap-1 border-b border-hairline">
+          {sections[section].map((item) => (
+            <a
+              key={item}
+              href={`/dashboard/${slug}/analytics${links[item].path}`}
+              aria-current={section === item ? "page" : undefined}
+              className={cn(
+                "inline-flex min-h-(--target) items-center rounded-t-md border-b-2 px-3 text-ui font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                section === item
+                  ? "border-primary text-primary forced-colors:border-[Highlight] forced-colors:text-[LinkText]"
+                  : "border-transparent text-text-muted hover:bg-surface-hover hover:text-text"
+              )}
+            >
+              {links[item].label}
+            </a>
+          ))}
+        </nav>
       )}
-    </header>
+    </div>
   );
 }

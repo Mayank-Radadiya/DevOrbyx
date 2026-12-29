@@ -1,9 +1,7 @@
 import { GitPullRequest, MessageSquare, ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
-import { formatRelativeTime } from "@/lib/date-utils";
 import { safeGithubUrl, STATUS_BADGES, type AiActionEntry } from "@/lib/activity";
-import { cn } from "@/lib/utils";
 
 const ACTION_TYPE_META: Record<
   AiActionEntry["actionType"],
@@ -13,7 +11,17 @@ const ACTION_TYPE_META: Record<
   issue_triage: { label: "Issue Triage", icon: MessageSquare },
 };
 
-/** Renders a ledger entry and its GitHub link when the URL is safe. */
+const activityDate = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+  timeZone: "UTC",
+});
+
+ /** Renders a ledger entry and its GitHub link when the URL is safe. */
 export function ActivityCard({ action }: { action: AiActionEntry }) {
   const typeMeta = ACTION_TYPE_META[action.actionType] ?? {
     label: "AI Action",
@@ -25,54 +33,48 @@ export function ActivityCard({ action }: { action: AiActionEntry }) {
     variant: "secondary" as const,
   };
   const githubUrl = safeGithubUrl(action.githubUrl);
+  const timestamp = new Date(action.createdAt);
 
   return (
-    <li className="flex min-w-0 flex-col items-start gap-3 px-4 py-4 sm:flex-row sm:justify-between">
+    <li className="grid min-w-0 gap-3 px-4 py-4 sm:grid-cols-[9rem_minmax(0,1fr)] sm:px-6">
+      <time
+        dateTime={timestamp.toISOString()}
+        className="text-caption text-text-muted tabular-nums sm:pt-1"
+      >
+        {activityDate.format(timestamp)} UTC
+      </time>
       <div className="flex min-w-0 items-start gap-3">
         <span
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface text-muted-foreground"
+          className="grid size-8 shrink-0 place-items-center rounded-md bg-surface text-text-muted"
           aria-hidden="true"
         >
           <TypeIcon className="size-4" />
         </span>
-
-        <div className="min-w-0 space-y-1">
+        <div className="grid min-w-0 flex-1 gap-2">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="text-sm font-medium text-foreground">{typeMeta.label}</span>
-            <span className="min-w-0 text-sm text-muted-foreground wrap-anywhere">
-              {action.repoName ?? "Unknown Repository"}
-            </span>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              #{action.githubNumber}
-            </span>
+            <span className="text-ui font-medium text-text">{typeMeta.label}</span>
             <Badge size="sm" variant={badge.variant === "destructive" ? "error" : badge.variant}>
               {badge.label}
             </Badge>
           </div>
-
-          <p className="max-w-prose text-sm text-foreground wrap-anywhere">{action.summary}</p>
-
-          <time
-            dateTime={new Date(action.createdAt).toISOString()}
-            className="block text-xs text-muted-foreground tabular-nums"
-          >
-            {formatRelativeTime(action.createdAt)}
-          </time>
+          <p className="min-w-0 truncate text-caption text-text-muted" title={action.repoName ?? undefined}>
+            {action.repoName ?? "Unknown Repository"} <span className="font-mono">#{action.githubNumber}</span>
+          </p>
+          <p className="max-w-prose text-ui text-text wrap-anywhere">{action.summary}</p>
+          {githubUrl ? (
+            <a
+              href={githubUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({ variant: "link", size: "sm", className: "-ms-2 w-fit min-h-(--target)" })}
+              aria-label={`View ${typeMeta.label.toLowerCase()} #${action.githubNumber} on GitHub`}
+            >
+              View on GitHub
+              <ExternalLink aria-hidden="true" className="size-3.5" />
+            </a>
+          ) : null}
         </div>
       </div>
-
-      {githubUrl ? (
-        <a
-          href={githubUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cn(buttonVariants({ variant: "outline" }), "ml-12 sm:ml-0")}
-          aria-label={`View ${typeMeta.label.toLowerCase()} #${action.githubNumber} on GitHub`}
-        >
-          View on GitHub
-          <ExternalLink aria-hidden="true" className="size-3.5" />
-        </a>
-      ) : null}
     </li>
   );
 }
