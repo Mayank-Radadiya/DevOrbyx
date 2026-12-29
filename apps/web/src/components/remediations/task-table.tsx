@@ -44,7 +44,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toastManager } from "@/components/ui/toast";
-import { formatAuditTimestamp } from "@/lib/date-utils";
 import type { RemediationTaskItem } from "@/lib/validations/remediation";
 
 export interface RemediationTaskTableProps {
@@ -58,6 +57,22 @@ export interface RemediationTaskTableProps {
 }
 
 const TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes threshold for stale workflows
+
+const taskDateTime = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+  timeZone: "UTC",
+});
+
+function formatTaskTimestamp(timestamp: string): string {
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? "" : `${taskDateTime.format(date)} UTC`;
+}
 
 /**
  * Evaluates whether a task has been stuck in generating/pending for >15 minutes.
@@ -412,6 +427,7 @@ export function RemediationTaskTable({
                 filteredTasks.map((task) => {
                   const timedOut = isTaskTimedOut(task);
                   const isRetrying = retryingTaskId === task.id;
+                  const timestamp = formatTaskTimestamp(task.createdAt);
 
                   return (
                     <TableRow
@@ -421,7 +437,7 @@ export function RemediationTaskTable({
                     >
                       {/* Date/Time */}
                       <TableCell className="hidden whitespace-normal text-caption tabular-nums text-text-muted lg:table-cell">
-                        {formatAuditTimestamp(task.createdAt)}
+                        <time dateTime={task.createdAt}>{timestamp}</time>
                       </TableCell>
 
                       {/* Violation Rule */}
@@ -433,9 +449,12 @@ export function RemediationTaskTable({
                           >
                             {task.violation?.guardrailName || "Guardrail Rule"}
                           </span>
-                          <span className="text-caption tabular-nums text-text-muted lg:hidden">
-                            {formatAuditTimestamp(task.createdAt)}
-                          </span>
+                          <time
+                            dateTime={task.createdAt}
+                            className="text-caption tabular-nums text-text-muted lg:hidden"
+                          >
+                            {timestamp}
+                          </time>
                           {task.violation?.filePath && (
                             <code className="text-caption wrap-anywhere text-text-muted lg:hidden">
                               {task.violation.filePath}

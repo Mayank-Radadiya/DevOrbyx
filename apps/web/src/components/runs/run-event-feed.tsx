@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { RunEvent } from "@/lib/hooks/use-run-events";
@@ -23,10 +23,17 @@ function eventColor(type: string): string {
   return EVENT_COLORS[type] || "bg-muted text-muted-foreground";
 }
 
+const eventTime = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  timeZone: "UTC",
+});
+
 function formatTimestamp(ts: string): string {
   const date = new Date(ts);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString([], { hour12: false });
+  return `${eventTime.format(date)} UTC`;
 }
 
 interface RunEventFeedProps {
@@ -38,19 +45,27 @@ interface RunEventFeedProps {
 
 /** Renders live run events and follows new entries while pinned. */
 export function RunEventFeed({ events, connected, loading = false, className }: RunEventFeedProps) {
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [pinned, setPinned] = useState(true);
+  const feedRef = useRef<HTMLDivElement>(null);
+  const nearBottom = useRef(true);
+  const smoothScrollTop = useRef<number | null>(null);
+  const eventCount = events.length;
+  const previousEventCount = useRef(eventCount);
 
   useEffect(() => {
-    if (pinned) {
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      bottomRef.current?.scrollIntoView({
-        behavior: reduceMotion ? "auto" : "smooth",
-        block: "end",
-      });
-    }
-  }, [events.length, pinned]);
+    const feed = feedRef.current;
+    if (feed) feed.scrollTop = feed.scrollHeight;
+  }, []);
+
+  useEffect(() => {
+    const hasNewEvents = eventCount > previousEventCount.current;
+    previousEventCount.current = eventCount;
+    const feed = feedRef.current;
+    if (!feed || !hasNewEvents || !nearBottom.current) return;
+
+    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    smoothScrollTop.current = prefersReduced ? null : feed.scrollTop;
+    feed.scrollTo({ top: feed.scrollHeight, behavior: prefersReduced ? "auto" : "smooth" });
+  }, [eventCount]);
 
   const totalCost = events.reduce((sum, e) => sum + (e.cost_delta || 0), 0);
 
@@ -73,11 +88,21 @@ export function RunEventFeed({ events, connected, loading = false, className }: 
         </Badge>
       </div>
       <div
-        ref={scrollRef}
-        onScroll={() => {
-          const el = scrollRef.current;
-          if (!el) return;
-          setPinned(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
+        ref={feedRef}
+        onScroll={({ currentTarget: feed }) => {
+          const { scrollTop, scrollHeight, clientHeight } = feed;
+          const atBottom = scrollHeight - scrollTop - clientHeight < 40;
+          // Keep following during forward animation frames. Scrolling back stops it.
+          if (
+            !atBottom &&
+            smoothScrollTop.current !== null &&
+            scrollTop > smoothScrollTop.current
+          ) {
+            smoothScrollTop.current = scrollTop;
+            return;
+          }
+          smoothScrollTop.current = null;
+          nearBottom.current = atBottom;
         }}
         className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-3"
       >
@@ -122,7 +147,6 @@ export function RunEventFeed({ events, connected, loading = false, className }: 
             </div>
           ))
         )}
-        <div ref={bottomRef} />
       </div>
     </div>
   );

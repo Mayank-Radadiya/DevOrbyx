@@ -33,33 +33,46 @@ export function OrgOverviewApprovals({
     <div className="grid lg:grid-cols-[minmax(0,42fr)_minmax(0,58fr)]">
       <fieldset className="grid min-w-0 content-start gap-1 border-b border-hairline p-2 lg:border-e lg:border-b-0">
         <legend className="sr-only">Waiting proposals</legend>
-        {runs.map((run) => (
-          <label key={run.id} className="relative min-w-0">
-            <input
-              type="radio"
-              name={name}
-              checked={run.id === current.id}
-              onChange={() => setSelected(run.id)}
-              className="peer sr-only"
-            />
-            <span className="grid min-h-14 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-3 py-2 text-start hover:bg-surface-hover peer-checked:bg-tint-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring lg:min-h-16">
-              <span className="min-w-0">
-                <span className="block text-caption font-medium wrap-anywhere">
-                  {run.issueTitle || "Run awaiting approval"}
+        {runs.map((run) => {
+          const title = run.issueTitle || "Run awaiting approval";
+          const repoName = repoNames.get(run.repoId);
+          return (
+            <label key={run.id} className="relative min-w-0">
+              <input
+                type="radio"
+                name={name}
+                checked={run.id === current.id}
+                onChange={() => setSelected(run.id)}
+                className="peer sr-only"
+              />
+              <span className="grid min-h-14 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg px-3 py-2 text-start hover:bg-surface-hover peer-checked:bg-tint-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring lg:min-h-16">
+                <span className="min-w-0">
+                  <span className="block truncate text-caption font-medium" title={title}>
+                    {title}
+                  </span>
+                  <span className="mt-0.5 flex items-baseline gap-1 text-meta text-text-muted">
+                    {repoName && (
+                      <>
+                        <span className="min-w-0 truncate" title={repoName}>
+                          {repoName}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                      </>
+                    )}
+                    <span className="shrink-0">
+                      Created {formatOverviewDate(run.createdAt)} UTC
+                    </span>
+                  </span>
                 </span>
-                <span className="mt-0.5 block text-meta wrap-anywhere text-text-muted">
-                  {repoNames.get(run.repoId) && <>{repoNames.get(run.repoId)} · </>}
-                  Created {formatOverviewDate(run.createdAt)} UTC
-                </span>
+                {run.id === current.id ? (
+                  <Check className="size-4 text-primary" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="size-4 text-text-muted" aria-hidden="true" />
+                )}
               </span>
-              {run.id === current.id ? (
-                <Check className="size-4 text-primary" aria-hidden="true" />
-              ) : (
-                <ChevronRight className="size-4 text-text-muted" aria-hidden="true" />
-              )}
-            </span>
-          </label>
-        ))}
+            </label>
+          );
+        })}
       </fieldset>
       <div className="grid min-w-0 rounded-b-xl bg-evidence-surface lg:rounded-s-none lg:rounded-e-xl">
         {runs.map((run) => (
@@ -74,7 +87,7 @@ export function OrgOverviewApprovals({
             aria-label="Selected proposal"
           >
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-              <p className="font-medium wrap-anywhere">
+              <p className="min-w-0 font-medium wrap-anywhere" title={run.issueTitle || undefined}>
                 {run.issueTitle || "Run awaiting approval"}
               </p>
               <Badge variant="warning">Awaiting approval</Badge>

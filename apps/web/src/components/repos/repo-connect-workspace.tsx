@@ -240,7 +240,12 @@ export function RepoConnectWorkspace({
         <div className="flex items-center gap-2 sm:hidden">
           <Radio aria-hidden="true" className="size-4 text-success" />
           <time dateTime={lastSyncedAt.toISOString()} suppressHydrationWarning>
-            {lastSyncedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+            {lastSyncedAt.toLocaleTimeString("en-GB", {
+              hour: "2-digit",
+              minute: "2-digit",
+              timeZone: "UTC",
+            })}{" "}
+            UTC
           </time>
         </div>
       </div>

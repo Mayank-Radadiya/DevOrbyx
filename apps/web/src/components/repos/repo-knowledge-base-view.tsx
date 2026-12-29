@@ -128,14 +128,15 @@ export function RepoKnowledgeBaseView({
   }
 
   const formattedDate = lastSync
-    ? new Date(lastSync).toLocaleString("en-US", {
+    ? `${new Date(lastSync).toLocaleString("en-US", {
         month: "short",
         day: "numeric",
         year: "numeric",
         hour: "numeric",
         minute: "2-digit",
         hour12: true,
-      })
+        timeZone: "UTC",
+      })} UTC`
     : "Never";
 
   return (

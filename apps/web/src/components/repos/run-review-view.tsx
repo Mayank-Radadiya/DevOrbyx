@@ -121,7 +121,7 @@ export function RunReviewView({
                 {run.planEditHistory!.map((h, i) => (
                   <p key={i} className="text-xs wrap-anywhere text-muted-foreground">
                     <span className="font-mono tabular-nums">
-                      {new Date(h.timestamp).toLocaleString()}
+                      {new Date(h.timestamp).toLocaleString("en-US", { timeZone: "UTC" })} UTC
                     </span>
                     {h.editorUserId ? ` — ${h.editorUserId.slice(0, 8)}` : ""}
                     {h.comment ? ` — ${h.comment}` : ""}

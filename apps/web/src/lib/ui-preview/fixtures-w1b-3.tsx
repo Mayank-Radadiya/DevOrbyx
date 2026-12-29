@@ -159,7 +159,7 @@ function ChatFixture({ state }: Variant) {
 function SessionFixture({ state }: Variant) {
   return (
     <div className="flex min-w-0 flex-col md:flex-row">
-      <SessionSidebar {...scope} slug={slug} />
+      <SessionSidebar {...scope} slug={slug} activeSessionId={sessionId} />
       <div className="min-w-0 flex-1 p-4">
         {state === "loading" || state === "error" ? (
           <Frame title="Project Brain" state={state}>

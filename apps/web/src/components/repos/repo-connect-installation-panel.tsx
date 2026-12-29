@@ -92,10 +92,18 @@ export function RepoConnectInstallationPanel({
             <h1 className="text-title font-medium tracking-display wrap-anywhere">
               {isConnected ? "GitHub Connected" : "Connect GitHub Organization"}
             </h1>
-            <p className="mt-1 max-w-prose text-caption wrap-anywhere text-muted-foreground">
-              {isConnected
-                ? `The GitHub App is installed for ${orgName}. Activate repositories below to start indexing.`
-                : "Install the GitHub App to choose which repositories DevOrbyx can access."}
+            <p className="mt-1 max-w-prose text-caption text-muted-foreground">
+              {isConnected ? (
+                <>
+                  The GitHub App is installed for{" "}
+                  <span className="inline-block max-w-full truncate align-bottom" title={orgName}>
+                    {orgName}.
+                  </span>{" "}
+                  Activate repositories below to start indexing.
+                </>
+              ) : (
+                "Install the GitHub App to choose which repositories DevOrbyx can access."
+              )}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {isConnected ? (

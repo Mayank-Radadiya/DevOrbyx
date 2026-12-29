@@ -19,13 +19,16 @@ export interface SessionSidebarProps {
   orgId: string;
   slug: string;
   repoId: string;
+  /** Current conversation when the URL does not contain the chat route. */
+  activeSessionId?: string;
 }
 
 /**
  * Lists the caller's chat sessions in a compact stack or desktop sidebar.
  */
-export function SessionSidebar({ orgId, slug, repoId }: SessionSidebarProps) {
+export function SessionSidebar({ orgId, slug, repoId, activeSessionId }: SessionSidebarProps) {
   const pathname = usePathname();
+  const chatHref = `/dashboard/${slug}/repos/${repoId}/chat`;
   const historyId = useId();
   const [historyOpen, setHistoryOpen] = useState(false);
   const sessionRequest = useRef<AbortController | null>(null);
@@ -139,7 +142,9 @@ export function SessionSidebar({ orgId, slug, repoId }: SessionSidebarProps) {
           )}
 
           {sessions?.map((session) => {
-            const isActive = pathname?.endsWith(`/${session.id}`) ?? false;
+            const href = `${chatHref}/${session.id}`;
+            const isActive =
+              activeSessionId === undefined ? pathname === href : activeSessionId === session.id;
             return (
               <div
                 key={session.id}
@@ -152,7 +157,7 @@ export function SessionSidebar({ orgId, slug, repoId }: SessionSidebarProps) {
                 )}
               >
                 <Link
-                  href={`/dashboard/${slug}/repos/${repoId}/chat/${session.id}`}
+                  href={href}
                   aria-current={isActive ? "page" : undefined}
                   className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md px-2 py-2 outline-hidden focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
                 >

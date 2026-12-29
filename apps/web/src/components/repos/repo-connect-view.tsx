@@ -104,17 +104,20 @@ export function RepoConnectScreen({
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3">
         <nav aria-label="Breadcrumb" className="min-w-0 text-caption text-muted-foreground">
-          <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <ol className="flex min-w-0 items-center gap-2">
             <li className="min-w-0">
               <Link
                 href={`/dashboard/${orgSlug}`}
-                className="rounded-sm wrap-anywhere underline-offset-4 hover:text-foreground hover:underline"
+                className="block truncate rounded-sm underline-offset-4 hover:text-foreground hover:underline"
+                title={orgName}
               >
                 {orgName}
               </Link>
             </li>
-            <li aria-hidden="true">/</li>
-            <li>
+            <li aria-hidden="true" className="shrink-0">
+              /
+            </li>
+            <li className="shrink-0">
               <Link
                 href={`/dashboard/${orgSlug}/repos`}
                 className="underline-offset-4 hover:underline"
@@ -122,8 +125,10 @@ export function RepoConnectScreen({
                 Repositories
               </Link>
             </li>
-            <li aria-hidden="true">/</li>
-            <li aria-current="page" className="font-medium text-foreground">
+            <li aria-hidden="true" className="shrink-0">
+              /
+            </li>
+            <li aria-current="page" className="shrink-0 font-medium text-foreground">
               Connect
             </li>
           </ol>
@@ -138,11 +143,13 @@ export function RepoConnectScreen({
             <span className="font-medium text-foreground">Live</span>
             <span aria-hidden="true">·</span>
             <time dateTime={lastSyncedAt.toISOString()} suppressHydrationWarning>
-              {lastSyncedAt.toLocaleTimeString([], {
+              {lastSyncedAt.toLocaleTimeString("en-GB", {
                 hour: "2-digit",
                 minute: "2-digit",
                 second: "2-digit",
-              })}
+                timeZone: "UTC",
+              })}{" "}
+              UTC
             </time>
           </div>
 

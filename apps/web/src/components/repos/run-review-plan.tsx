@@ -54,13 +54,21 @@ export function RunReviewPlan({ plan }: Pick<RunDetail, "plan">) {
               </div>
             )}
 
-            <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground tabular-nums">
-              <span>~{plan.estimatedTotalFiles ?? 0} files</span>
-              <span>~{plan.estimatedTotalLines ?? 0} lines</span>
-              {typeof plan.confidence === "number" && (
-                <span>confidence {(plan.confidence * 100).toFixed(0)}%</span>
-              )}
-            </div>
+            {(typeof plan.estimatedTotalFiles === "number" ||
+              typeof plan.estimatedTotalLines === "number" ||
+              typeof plan.confidence === "number") && (
+              <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground tabular-nums">
+                {typeof plan.estimatedTotalFiles === "number" && (
+                  <span>~{plan.estimatedTotalFiles} files</span>
+                )}
+                {typeof plan.estimatedTotalLines === "number" && (
+                  <span>~{plan.estimatedTotalLines} lines</span>
+                )}
+                {typeof plan.confidence === "number" && (
+                  <span>confidence {(plan.confidence * 100).toFixed(0)}%</span>
+                )}
+              </div>
+            )}
           </>
         )}
       </CardContent>
