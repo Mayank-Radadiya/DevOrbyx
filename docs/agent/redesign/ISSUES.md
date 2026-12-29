@@ -2,7 +2,7 @@
 
 Reviewed `origin/v2.1.0` at `9d3370c`. The fixture matrix uses Chromium at 375, 768, 1280 and 1440px, 900px high, in light and dark with reduced motion. Public and workspace data are synthetic. Browser requests were restricted to loopback and fixture responses. The audit checks rendered DOM and route registrations, including registered fragment destinations.
 
-There are 22 open findings, with 0 P0, 9 P1 and 13 P2. Phase 5 stays open until builders resolve the findings and the affected cases pass a recheck.
+There are 23 open findings, with 0 P0, 9 P1 and 14 P2. Phase 5 stays open until builders resolve the findings and the affected cases pass a recheck.
 
 ## Audit results
 
@@ -139,7 +139,7 @@ The environment used loopback Next dev, dummy service settings and the bundled G
 
 - **Screen and state** — Repository Analytics, populated and stress owner, 375, 768, 1280 and 1440px, both themes.
 - **Reproduce** — Open `/ui-preview?screen=repo-analytics&state=populated&role=owner`. At `[data-preview-ready="true"]`, inspect `svg.recharts-surface` and the approval-rate card. In 15 of 16 follow-up cases the marker appeared before any chart. All five charts rendered after waiting for the deferred plots in every case.
-- **Evidence** — The first populated mobile capture shows a placeholder under the loaded KPI values. The settled recapture shows the actual plot. [375px at audit readiness](screenshots/qa-w1/w1-018-analytics-ready-375-light.png), [375px settled](screenshots/qa-w1/w1-018-analytics-settled-375-light.png)
+- **Evidence** — The first populated mobile capture shows a placeholder under the loaded KPI values. The settled recapture uses the same frozen clock and KPI values and shows the actual plot. [375px at audit readiness](screenshots/qa-w1/w1-018-analytics-ready-375-light.png), [375px settled](screenshots/qa-w1/w1-018-analytics-settled-375-light.png)
 
 ### W1-019 · P1 · The embedded OpenAPI description title fails dark text contrast
 
@@ -164,3 +164,9 @@ The environment used loopback Next dev, dummy service settings and the bundled G
 - **Screen and state** — Audit harness, reproduced on Landing and Run Review, 1440px dark.
 - **Reproduce** — Run `ui-audit.ts` on the landing ready or populated review fixture. After React logs a hydration problem, Next DevTools requests `GET /__nextjs_font/geist-latin.woff2`. The audit's resource allowlist aborts it. The browser records `Failed to load resource: net::ERR_FAILED`.
 - **Evidence** — The same audit routing and request tracing identified the DevTools font URL on Landing, Run Review and General settings. Wave 0 recorded 16 generic resource errors and Wave 1 recorded 353. The single extra generic error on Status stress at 1440px dark did not recur in the targeted rerun. [Audit allowlist](../../../apps/web/scripts/ui-audit.ts#L169), [DevTools indicator on a hydration failure](screenshots/qa-w1/w1-001-public-chrome-375-dark.png)
+
+### W1-023 · P2 · Populated analytics preview shows zeroes outside the fixture's date range
+
+- **Screen and state** — Repository Analytics, populated owner, 375px light.
+- **Reproduce** — Open `/ui-preview?screen=repo-analytics&state=populated&role=owner` in a browser using the 29 December 2026 wall clock. Leave the reporting window at Last 30 Days. `[data-testid="repo-kpi-summary"]` shows 0% approvals, 0 reviews and 0 critical violations because the seeded points end in June.
+- **Evidence** — With the audit's frozen June clock, the same fixture and reporting window show 85%, 1,695 reviews and 30 critical violations. Normal gallery navigation uses the current date to build the chart range. [Current-date capture](screenshots/qa-w1/w1-023-analytics-wall-clock-375-light.png), [Capture with the audit clock](screenshots/qa-w1/w1-018-analytics-settled-375-light.png)
