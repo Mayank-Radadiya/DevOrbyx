@@ -1,6 +1,6 @@
 name: Production Deploy
 
-# Manual deployments require green push CI for the selected commit.
+# Manual deployments require successful manual or push CI for the selected branch and commit.
 on:
   workflow_dispatch:
 
@@ -18,22 +18,35 @@ jobs:
     permissions:
       actions: read
     steps:
-      - name: Check push CI for the selected commit
+      - name: Check manual or push CI for the selected commit
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+        shell: bash
         run: |
           case "$GITHUB_REF" in
             refs/heads/main|refs/heads/v2.0.0) ;;
             *) echo '::error::Dispatch production deployment from main or v2.0.0.'; exit 1 ;;
           esac
 
-          conclusion=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" \
-            --commit "$GITHUB_SHA" --event push --limit 1 --json conclusion --jq '.[0].conclusion')
-          if [ "$conclusion" != success ]; then
-            echo '::error::The selected commit needs a successful push run of ci.yml.'
-            exit 1
-          fi
+          for event in workflow_dispatch push; do
+            if ! runs=$(gh run list --workflow ci.yml --branch "$GITHUB_REF_NAME" \
+              --commit "$GITHUB_SHA" --event "$event" --status success --limit 1 \
+              --json conclusion,event,headSha,headBranch); then
+              echo "::error::Could not query $event runs of ci.yml."
+              exit 1
+            fi
+
+            match=$(jq --arg sha "$GITHUB_SHA" --arg branch "$GITHUB_REF_NAME" --arg event "$event" \
+              'any(.[]; .headSha == $sha and .headBranch == $branch and .event == $event and .conclusion == "success")' \
+              <<< "$runs")
+            if [ "$match" = true ]; then
+              exit 0
+            fi
+          done
+
+          echo '::error::The selected branch and commit need a successful manual or push run of ci.yml.'
+          exit 1
 
   # Migrations run FIRST and gate all deploys: if they fail, web + worker never ship.
   # NOTE: PROD_DATABASE_URL must be a DIRECT connection (not PgBouncer/pooler) —
@@ -120,23 +133,45 @@ jobs:
     environment: production
     permissions:
       contents: read
-      packages: write
+      id-token: write
+    env:
+      GAR_HOST: us-docker.pkg.dev
+      GCP_PROJECT_ID: devorbit-prod
+      GAR_REPOSITORY: devorbit-registry
+      GCP_AUTH_METHOD: >-
+        ${{ (secrets.GCP_WORKLOAD_IDENTITY_PROVIDER != '' && secrets.GCP_SERVICE_ACCOUNT != '' && 'wif')
+        || (secrets.GCP_SA_KEY != '' && 'key') || '' }}
     steps:
+      - name: Require Google Cloud credentials
+        if: env.GCP_AUTH_METHOD == ''
+        run: |
+          echo '::error::Configure Google Cloud WIF or a service account key in the production environment.'
+          exit 1
+
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
 
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        if: env.GCP_AUTH_METHOD == 'wif'
+        uses: google-github-actions/auth@v2
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          project_id: ${{ env.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
 
-      - name: Extract repository owner (lowercase)
-        id: repo
-        run: echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+      - name: Authenticate to Google Cloud (Service Account Key Fallback)
+        if: env.GCP_AUTH_METHOD == 'key'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker authentication for Artifact Registry
+        run: gcloud auth configure-docker "$GAR_HOST" --quiet
 
       - name: Build and push worker image
         uses: docker/build-push-action@v6
@@ -145,8 +180,8 @@ jobs:
           file: apps/api/Dockerfile.worker
           push: true
           tags: |
-            ghcr.io/${{ steps.repo.outputs.owner }}/temporal-worker:${{ github.sha }}
-            ghcr.io/${{ steps.repo.outputs.owner }}/temporal-worker:latest
+            ${{ env.GAR_HOST }}/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/temporal-worker:${{ github.sha }}
+            ${{ env.GAR_HOST }}/${{ env.GCP_PROJECT_ID }}/${{ env.GAR_REPOSITORY }}/temporal-worker:latest
 
   # Task 152: deployment verification gate. Curls every /health endpoint after
   # ship; any non-200 fails the job and marks the deploy unverified.
