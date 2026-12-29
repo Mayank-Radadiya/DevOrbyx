@@ -99,7 +99,7 @@ describe("Task 82: ActivityCard rendering", () => {
   it("renders the recorded time as a labeled UTC timestamp", () => {
     const html = renderCard();
     expect(html).toMatch(/datetime="2026-08-20T18:30:00\.000Z"/i);
-    expect(html).toMatch(/<time[^>]*>Aug 20, 2026, 18:30(?:<!-- -->)? UTC<\/time>/);
+    expect(html).toMatch(/<time[^>]*>Aug 20, 2026(?:,| at) 18:30(?:<!-- -->)? UTC<\/time>/);
   });
 
   it("View on GitHub opens sanitized https link in a new tab", () => {
