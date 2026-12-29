@@ -46,7 +46,10 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
     await expect(page.getByRole("heading", { name: /Issues/i })).toBeVisible({ timeout: 15000 });
     const issueRow = page.getByRole("row", { name: /Fix authentication timeout bug/ });
     await expect(issueRow).toBeVisible();
-    await expect(issueRow.getByText("bug", { exact: true })).toBeVisible();
+    const bugBadges = issueRow.getByText("bug", { exact: true });
+    await expect(bugBadges).toHaveCount(2);
+    await expect(bugBadges.nth(0)).toBeVisible();
+    await expect(bugBadges.nth(1)).toBeVisible();
   });
 
   test("launches Start Run Wizard and fills run details", async ({ page }) => {
