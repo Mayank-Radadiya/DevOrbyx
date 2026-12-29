@@ -20,7 +20,7 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-import { formatAuditTimestamp } from "@/lib/date-utils";
+import { formatSettingsTimestamp } from "@/components/settings/settings-timestamp";
 import { handleApiError } from "@/lib/utils/error-handler";
 import {
   AUDIT_CATEGORIES,
@@ -151,7 +151,7 @@ export function AuditLogsTable({
       ) : visibleLogs.length === 0 ? (
         <EmptyState
           heading="h3"
-          className="rounded-xl border border-border bg-background"
+          className="rounded-xl border border-hairline bg-background"
           title="No audit events to show."
           description={
             category === "all"
@@ -174,7 +174,7 @@ export function AuditLogsTable({
             {visibleLogs.map((log) => (
               <TableRow key={log.id}>
                 <TableCell className="whitespace-nowrap text-muted-foreground text-xs tabular-nums">
-                  {formatAuditTimestamp(log.createdAt)}
+                  {formatSettingsTimestamp(log.createdAt)}
                 </TableCell>
                 <TableCell>
                   {log.actor ? (
@@ -237,7 +237,7 @@ export function AuditLogsTable({
 
       <nav
         aria-label="Audit log pagination"
-        className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3"
+        className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-3"
       >
         <span role="status" className="text-sm tabular-nums text-muted-foreground">
           Page {page}

@@ -14,7 +14,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { formatAuditTimestamp } from "@/lib/date-utils";
+import { formatSettingsTimestamp } from "@/components/settings/settings-timestamp";
 import { handleApiError } from "@/lib/utils/error-handler";
 import type { SerializedSafeWebhook, WebhookDeliveryEntry } from "@/lib/validations/webhook";
 
@@ -117,7 +117,7 @@ export function DeliveryLogsContent({
                       {delivery.eventType}
                     </Badge>
                     <span className="whitespace-nowrap text-muted-foreground text-xs tabular-nums">
-                      {formatAuditTimestamp(delivery.createdAt)}
+                      {formatSettingsTimestamp(delivery.createdAt)}
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-2">

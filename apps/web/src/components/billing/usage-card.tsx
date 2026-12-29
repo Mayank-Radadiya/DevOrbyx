@@ -1,5 +1,6 @@
 "use client";
 
+import { formatSettingsTimestamp } from "@/components/settings/settings-timestamp";
 import { useState } from "react";
 import { toastManager } from "@/components/ui/toast";
 import { Spinner } from "@/components/ui/spinner";
@@ -143,14 +144,10 @@ export function UsageCard({
     }
   };
 
-  const resetLabel = resetDate.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
+  const resetLabel = formatSettingsTimestamp(resetDate, "date");
 
   return (
-    <Card>
+    <Card variant="outline">
       <CardHeader>
         <CardTitle role="heading" aria-level={2}>
           Usage

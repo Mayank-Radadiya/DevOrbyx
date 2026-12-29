@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ExternalLink, CheckCircle2, AlertTriangle, GitFork } from "lucide-react";
 import type { OrgRole } from "@/db";
@@ -29,6 +30,7 @@ export interface GitHubIntegrationCardProps {
   githubInstallationId: string | null | undefined;
   currentUserRole: OrgRole;
   githubAppSlug?: string;
+  installAction?: ReactNode;
 }
 
 /**
@@ -45,12 +47,13 @@ export function GitHubIntegrationCard({
   githubInstallationId,
   currentUserRole,
   githubAppSlug = process.env.NEXT_PUBLIC_GITHUB_APP_SLUG,
+  installAction,
 }: GitHubIntegrationCardProps) {
   const isConnected = Boolean(githubInstallationId && githubInstallationId.trim().length > 0);
   const canInstall = currentUserRole === "owner";
 
   return (
-    <Card className="border-border" data-slot="github-integration-card">
+    <Card variant="outline" className="min-w-0" data-slot="github-integration-card">
       <CardHeader className="pb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -75,10 +78,10 @@ export function GitHubIntegrationCard({
       </CardHeader>
       <CardContent>
         {isConnected ? (
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-lg border border-border bg-background p-4">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-(--radius-control) bg-surface p-4">
             <div className="space-y-1">
               <p className="text-sm font-medium text-foreground">GitHub App is active and linked</p>
-              <p className="text-xs text-muted-foreground font-mono">
+              <p className="text-caption text-text-muted font-mono wrap-anywhere">
                 {`Installation ID: ${githubInstallationId}`}
               </p>
             </div>
@@ -88,8 +91,8 @@ export function GitHubIntegrationCard({
             </Button>
           </div>
         ) : canInstall ? (
-          <div className="flex flex-col gap-4 rounded-lg border border-border bg-background p-4">
-            {!githubAppSlug ? (
+          <div className="flex flex-col gap-4 rounded-(--radius-control) bg-surface p-4">
+            {!githubAppSlug && !installAction ? (
               <div className="space-y-3">
                 <p className="text-sm text-destructive flex items-center gap-1.5 font-medium">
                   <AlertTriangle className="size-4 shrink-0" />
@@ -111,7 +114,7 @@ export function GitHubIntegrationCard({
                     You will be redirected to GitHub to select repositories for this organization.
                   </p>
                 </div>
-                <Button
+                {installAction ?? <Button
                   render={
                     <a
                       href={githubInstallStartPath(orgId)}
@@ -123,12 +126,12 @@ export function GitHubIntegrationCard({
                   <GitHubIcon className="size-4 mr-2" />
                   Connect GitHub
                   <ExternalLink className="size-3.5 ml-1.5 opacity-70" />
-                </Button>
+                </Button>}
               </div>
             )}
           </div>
         ) : (
-          <div className="rounded-lg border border-border bg-background p-4 text-sm text-muted-foreground">
+          <div className="rounded-(--radius-control) bg-surface p-4 text-sm text-muted-foreground">
             GitHub is not connected. Contact an org owner.
           </div>
         )}

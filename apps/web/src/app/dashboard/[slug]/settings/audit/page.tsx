@@ -1,12 +1,14 @@
+import { WorkspaceSettingsFrame } from "@/components/settings/workspace-settings-frame";
 import type { Metadata } from "next";
 import { redirect, notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, orgs, orgMemberships, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
+import { defaultAuditExportRange } from "@/components/audit/export-range";
 import { AuditExportView } from "@/components/audit/audit-export-view";
 
-import { AuditSettingsPanel, AuditSettingsScreen } from "@/components/audit/settings-screen";
+import { AuditSettingsPanel } from "@/components/audit/settings-screen";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +22,7 @@ interface AuditExportPageProps {
 export async function generateMetadata({ params }: AuditExportPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Audit Export | ${slug} | DevOrbyx`,
+    title: `Audit Export | ${slug}`,
     description: `Preview and export the audit ledger for ${slug} on DevOrbyx.`,
   };
 }
@@ -68,14 +70,10 @@ export default async function AuditExportPage({ params }: AuditExportPageProps) 
   }
 
   return (
-    <AuditSettingsScreen
-      title="Audit Log Export"
-      description="Export the audit ledger for a selected date range as CSV or JSON."
-      settingsHref={`/dashboard/${org.slug}/settings`}
-    >
+    <WorkspaceSettingsFrame org={org} path="audit" role={currentUserRole}>
       <AuditSettingsPanel title="Export controls">
-        <AuditExportView orgId={org.id} />
+        <AuditExportView orgId={org.id} initialRange={defaultAuditExportRange()} />
       </AuditSettingsPanel>
-    </AuditSettingsScreen>
+    </WorkspaceSettingsFrame>
   );
 }

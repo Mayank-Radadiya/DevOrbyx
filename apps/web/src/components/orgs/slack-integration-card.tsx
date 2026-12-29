@@ -109,7 +109,7 @@ export function SlackIntegrationCard({
   }
 
   return (
-    <Card className="border-border" data-slot="slack-integration-card">
+    <Card variant="outline" className="border-border" data-slot="slack-integration-card">
       <CardHeader className="pb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">

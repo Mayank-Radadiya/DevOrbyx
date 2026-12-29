@@ -5,7 +5,7 @@ import { db, orgs, orgMemberships, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
 import { getOrgFootprint } from "@/lib/footprint";
-import { BillingSettingsFrame } from "@/components/settings/billing-settings-frame";
+import { WorkspaceSettingsFrame } from "@/components/settings/workspace-settings-frame";
 import { DataRetentionPanel } from "@/components/settings/data-retention-panel";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ interface DataSettingsPageProps {
 /** Names the workspace data retention route. */
 export async function generateMetadata({ params }: DataSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
-  return { title: `Data & Retention | ${slug} | DevOrbyx` };
+  return { title: `Data & Retention | ${slug}` };
 }
 
 /** Shows the organization's data footprint and role-gated purge control. */
@@ -56,17 +56,13 @@ export default async function DataSettingsPage({ params }: DataSettingsPageProps
   const footprint = await getOrgFootprint(org.id);
 
   return (
-    <BillingSettingsFrame
-      title="Data & Retention"
-      description="Review your organization’s data footprint and retention policy on DevOrbyx."
-      breadcrumb={{ org, current: "Data & Retention" }}
-    >
+    <WorkspaceSettingsFrame org={org} path="data" role={currentUserRole}>
       <DataRetentionPanel
         orgId={org.id}
         orgSlug={org.slug}
         currentUserRole={currentUserRole}
         initialFootprint={footprint}
       />
-    </BillingSettingsFrame>
+    </WorkspaceSettingsFrame>
   );
 }

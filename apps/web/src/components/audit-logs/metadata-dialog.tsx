@@ -9,7 +9,7 @@ import {
   DialogDescription,
   DialogPanel,
 } from "@/components/ui/dialog";
-import { formatAuditTimestamp } from "@/lib/date-utils";
+import { formatSettingsTimestamp } from "@/components/settings/settings-timestamp";
 import { formatActionLabel, hasMetadata, type AuditLogEntry } from "@/lib/audit-logs";
 
 interface AuditLogMetadataDialogProps {
@@ -29,7 +29,7 @@ export function AuditLogMetadataDialog({ log, open, onOpenChange }: AuditLogMeta
           <DialogTitle>{log ? formatActionLabel(log.action) : "Event Details"}</DialogTitle>
           <DialogDescription>
             {log
-              ? `${log.targetType}${log.targetId ? `: ${log.targetId}` : ""} · ${formatAuditTimestamp(log.createdAt)}`
+              ? `${log.targetType}${log.targetId ? `: ${log.targetId}` : ""} · ${formatSettingsTimestamp(log.createdAt)}`
               : "Immutable audit event details."}
           </DialogDescription>
         </DialogHeader>

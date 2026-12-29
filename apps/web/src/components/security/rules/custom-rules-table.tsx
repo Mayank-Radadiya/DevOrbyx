@@ -46,17 +46,24 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toastManager } from "@/components/ui/toast";
-import {
-  deleteCustomRule,
-  toggleCustomRuleActive,
-} from "@/app/dashboard/[slug]/settings/security/rules/actions";
-import { RuleBuilderDialog } from "./rule-builder-dialog";
+import type { deleteCustomRule, toggleCustomRuleActive } from "@/app/dashboard/[slug]/settings/security/rules/actions";
+import { RuleBuilderDialog, type RuleBuilderDialogProps } from "./rule-builder-dialog";
 import type { CustomRule, CustomRuleSeverity } from "@/db";
+
+export interface CustomRuleActions extends Required<Pick<RuleBuilderDialogProps, "createAction" | "updateAction">> {
+  deleteAction: OmitWorkspace<typeof deleteCustomRule>;
+  toggleAction: OmitWorkspace<typeof toggleCustomRuleActive>;
+}
+
+type OmitWorkspace<T> = T extends (slug: string, ...args: infer Args) => infer Result
+  ? (...args: Args) => Result
+  : never;
 
 export interface CustomRulesTableProps {
   initialRules: CustomRule[];
   orgSlug: string;
   canManage: boolean;
+  actions?: CustomRuleActions;
 }
 
 export function RuleSeverityBadge({ severity }: { severity: CustomRuleSeverity | string }) {
@@ -93,7 +100,8 @@ export function RuleSeverityBadge({ severity }: { severity: CustomRuleSeverity |
   }
 }
 
-export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRulesTableProps) {
+/** Displays workspace rules and applies authorized changes through route-bound handlers. */
+export function CustomRulesTable({ initialRules, canManage, actions }: CustomRulesTableProps) {
   const [rules, setRules] = useState<CustomRule[]>(initialRules);
   const [searchQuery, setSearchQuery] = useState("");
   const [severityFilter, setSeverityFilter] = useState("all");
@@ -146,8 +154,8 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
 
     startTransition(async () => {
       try {
-        const res = await toggleCustomRuleActive(orgSlug, ruleId, nextActive);
-        if (res.ok) {
+        const res = await actions?.toggleAction(ruleId, nextActive);
+        if (res?.ok) {
           toastManager.add({
             title: "Rule Updated",
             description: `Rule is now ${nextActive ? "active" : "deactivated"}.`,
@@ -160,7 +168,7 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
           );
           toastManager.add({
             title: "Update Failed",
-            description: res.error || "Could not toggle rule active state.",
+            description: res?.error || "Could not toggle rule active state.",
             type: "error",
           });
         }
@@ -186,8 +194,8 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
 
     startTransition(async () => {
       try {
-        const res = await deleteCustomRule(orgSlug, target.id);
-        if (res.ok) {
+        const res = await actions?.deleteAction(target.id);
+        if (res?.ok) {
           setRules((prev) => prev.filter((r) => r.id !== target.id));
           toastManager.add({
             title: "Rule Deleted",
@@ -197,7 +205,7 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
         } else {
           toastManager.add({
             title: "Delete Failed",
-            description: res.error || "Could not delete rule.",
+            description: res?.error || "Could not delete rule.",
             type: "error",
           });
         }
@@ -244,9 +252,9 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
               type="button"
               onClick={() => setStatusFilter("all")}
               aria-pressed={statusFilter === "all"}
-              className={`rounded-md px-3 py-1.5 font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-colors duration-(--duration-press) motion-reduce:transition-none ${
+              className={`min-h-(--target) rounded-md px-3 py-1.5 font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-colors duration-(--duration-press) motion-reduce:transition-none ${
                 statusFilter === "all"
-                  ? "bg-primary text-primary-foreground font-semibold"
+                  ? "bg-primary text-primary-foreground font-semibold forced-colors:outline-2 forced-colors:outline-[Highlight]"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -256,9 +264,9 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
               type="button"
               onClick={() => setStatusFilter("active")}
               aria-pressed={statusFilter === "active"}
-              className={`rounded-md px-3 py-1.5 font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-colors duration-(--duration-press) motion-reduce:transition-none ${
+              className={`min-h-(--target) rounded-md px-3 py-1.5 font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-colors duration-(--duration-press) motion-reduce:transition-none ${
                 statusFilter === "active"
-                  ? "bg-primary text-primary-foreground font-semibold"
+                  ? "bg-primary text-primary-foreground font-semibold forced-colors:outline-2 forced-colors:outline-[Highlight]"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -268,9 +276,9 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
               type="button"
               onClick={() => setStatusFilter("inactive")}
               aria-pressed={statusFilter === "inactive"}
-              className={`rounded-md px-3 py-1.5 font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-colors duration-(--duration-press) motion-reduce:transition-none ${
+              className={`min-h-(--target) rounded-md px-3 py-1.5 font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-colors duration-(--duration-press) motion-reduce:transition-none ${
                 statusFilter === "inactive"
-                  ? "bg-primary text-primary-foreground font-semibold"
+                  ? "bg-primary text-primary-foreground font-semibold forced-colors:outline-2 forced-colors:outline-[Highlight]"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
@@ -358,7 +366,7 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
           }
         />
       ) : (
-        <div className="min-w-0 rounded-(--radius-panel) border border-border bg-surface">
+        <div className="min-w-0 rounded-(--radius-panel) border border-hairline bg-bg">
           <Table
             aria-label="Custom security rules"
             className="min-w-[40rem] table-fixed"
@@ -422,7 +430,7 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
                         disabled={!canManage || togglingId === rule.id}
                         data-testid={`toggle-rule-${rule.id}`}
                       />
-                      <span className="text-[10px] text-muted-foreground">
+                      <span className="text-meta text-muted-foreground">
                         {rule.isActive ? "Active" : "Disabled"}
                       </span>
                     </div>
@@ -435,7 +443,7 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="size-7"
+                          className="min-h-(--target) min-w-(--target)"
                           onClick={() => handleOpenEdit(rule)}
                           title="Edit Rule"
                           aria-label={`Edit ${rule.name}`}
@@ -446,7 +454,7 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="size-7 text-destructive hover:text-destructive hover:bg-destructive/10"
+                          className="min-h-(--target) min-w-(--target) text-destructive hover:text-destructive hover:bg-destructive/10"
                           onClick={() => setDeleteTarget(rule)}
                           title="Delete Rule"
                           aria-label={`Delete ${rule.name}`}
@@ -468,7 +476,8 @@ export function CustomRulesTable({ initialRules, orgSlug, canManage }: CustomRul
       <RuleBuilderDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        orgSlug={orgSlug}
+        createAction={actions?.createAction}
+        updateAction={actions?.updateAction}
         ruleToEdit={ruleToEdit}
         onSuccess={handleSaveSuccess}
       />

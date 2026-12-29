@@ -1,8 +1,7 @@
+import { WorkspaceSettingsFrame } from "@/components/settings/workspace-settings-frame";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { ChevronLeft } from "lucide-react";
 import { db, orgMemberships, orgs, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
@@ -21,7 +20,7 @@ interface ApiKeysSettingsPageProps {
 export async function generateMetadata({ params }: ApiKeysSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `API Keys | ${slug} | DevOrbyx`,
+    title: `API Keys | ${slug}`,
     description: `Manage organization API keys for the public REST API of ${slug} on DevOrbyx.`,
   };
 }
@@ -83,22 +82,8 @@ export default async function ApiKeysSettingsPage({ params }: ApiKeysSettingsPag
   }));
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
-      <header className="space-y-3">
-        <Link
-          href={`/dashboard/${org.slug}/settings`}
-          className="inline-flex items-center gap-1 rounded-md text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-        >
-          <ChevronLeft aria-hidden="true" className="size-4" />
-          Back to Organization Settings
-        </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">Developer API Keys</h1>
-        <p className="max-w-prose text-sm text-muted-foreground wrap-anywhere">
-          Manage scoped credentials that let scripts and CI/CD pipelines access the DevOrbyx public
-          REST API for {org.name}.
-        </p>
-      </header>
-      <ApiKeysManager orgId={org.id} initialKeys={initialKeys} />
-    </div>
+    <WorkspaceSettingsFrame org={org} path="developer/api-keys" role={currentUserRole}>
+      <ApiKeysManager orgId={org.id} initialKeys={initialKeys} initialTime={Date.now()} />
+    </WorkspaceSettingsFrame>
   );
 }

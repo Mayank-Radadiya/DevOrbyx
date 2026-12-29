@@ -1,5 +1,6 @@
 "use client";
 
+import { formatSettingsTimestamp } from "@/components/settings/settings-timestamp";
 import { useState } from "react";
 import {
   Key,
@@ -36,6 +37,7 @@ export interface ScimConfigProps {
   baseUrl: string;
 }
 
+/** Manages SCIM provisioning credentials and their one-time reveal. */
 export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: ScimConfigProps) {
   const [token, setToken] = useState<ScimTokenMetadata | null>(initialToken);
   const [generateDialogOpen, setGenerateDialogOpen] = useState(false);
@@ -108,10 +110,10 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
         description: "New SCIM Bearer token created successfully.",
         type: "success",
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       toastManager.add({
         title: "Generation Error",
-        description: err.message || "Failed to generate token",
+        description: err instanceof Error && err.message ? err.message : "Failed to generate token",
         type: "error",
       });
       setGenerateDialogOpen(false);
@@ -140,10 +142,10 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
         description: "SCIM Bearer token revoked. Directory sync is now disabled.",
         type: "success",
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       toastManager.add({
         title: "Revocation Error",
-        description: err.message || "Failed to revoke token",
+        description: err instanceof Error && err.message ? err.message : "Failed to revoke token",
         type: "error",
       });
     } finally {
@@ -159,7 +161,7 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
   return (
     <div className="space-y-6" data-testid="scim-config-container">
       {/* SCIM Base URL Endpoint Card */}
-      <Card>
+      <Card variant="outline">
         <CardHeader className="pb-4">
           <div className="flex items-center gap-2">
             <Building className="size-5 text-primary" />
@@ -208,7 +210,7 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
       </Card>
 
       {/* SCIM API Bearer Token Card */}
-      <Card>
+      <Card variant="outline">
         <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border pb-5">
           <div>
             <CardTitle>
@@ -282,11 +284,7 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
                     <span>
                       Created:{" "}
                       <strong className="font-medium text-foreground">
-                        {new Date(token.createdAt).toLocaleDateString("en-US", {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                        })}
+                        {formatSettingsTimestamp(token.createdAt, "date")}
                       </strong>
                     </span>
                     <span>•</span>
@@ -294,11 +292,7 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
                       Last Used:{" "}
                       {token.lastUsedAt ? (
                         <strong className="font-medium text-foreground">
-                          {new Date(token.lastUsedAt).toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                          })}
+                          {formatSettingsTimestamp(token.lastUsedAt, "date")}
                         </strong>
                       ) : (
                         <span className="italic text-muted-foreground">Never</span>
@@ -325,7 +319,7 @@ export function ScimConfig({ orgId, orgSlug: _orgSlug, initialToken, baseUrl }: 
       </Card>
 
       {/* Identity Provider Configuration Guide */}
-      <Card>
+      <Card variant="outline">
         <CardHeader className="pb-4">
           <CardTitle className="text-lg font-semibold">
             <h2>Identity Provider Setup Guide</h2>

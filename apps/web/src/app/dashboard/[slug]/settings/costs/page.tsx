@@ -4,12 +4,8 @@ import { and, eq, gte, sql } from "drizzle-orm";
 import { db, agentEventLogs, budgetCaps, issues, orgs, orgMemberships, repos, runs } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
-import { BillingSettingsFrame } from "@/components/settings/billing-settings-frame";
-import { BudgetSpendProgress } from "@/components/settings/budget-spend-progress";
-import { CostBreakdown } from "./cost-breakdown";
-import { CostSeriesChart } from "@/components/settings/cost-series-chart";
+import { CostsSettingsView } from "@/components/settings/costs-settings-view";
+import { WorkspaceSettingsFrame } from "@/components/settings/workspace-settings-frame";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +15,7 @@ interface CostsSettingsPageProps {
 
 export async function generateMetadata({ params }: CostsSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
-  return { title: `Costs | ${slug} | DevOrbyx` };
+  return { title: `Costs | ${slug}` };
 }
 
 /** Shows recorded LLM spend and cap usage to authorized workspace members. */
@@ -111,119 +107,25 @@ export default async function CostsSettingsPage({ params }: CostsSettingsPagePro
       .where(eq(budgetCaps.orgId, org.id)),
   ]);
 
-  const grandTotal = spendByRepo.reduce((acc, r) => acc + Number(r.totalSpend), 0);
+  const grandTotal = spendByRepo.reduce((acc, row) => acc + Number(row.totalSpend), 0);
 
   return (
-    <BillingSettingsFrame
-      title="LLM spend"
-      description="Review month-to-date LLM costs and daily spend for the last 30 days."
-      breadcrumb={{ org, current: "Costs" }}
-    >
-      <Card>
-        <CardHeader>
-          <CardTitle role="heading" aria-level={2}>
-            Spend this month
-          </CardTitle>
-          <CardDescription>Sum of recorded cost deltas since the 1st</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <p className="text-display font-semibold tracking-tight tabular-nums wrap-anywhere">
-            ${grandTotal.toFixed(4)}
-          </p>
-        </CardContent>
-      </Card>
-
-      <Card className="min-w-0">
-        <CardHeader>
-          <CardTitle role="heading" aria-level={2}>
-            Daily spend over the last 30 days
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="px-4 sm:px-6">
-          {dailySeries.length === 0 ? (
-            <EmptyState
-              title="No recorded spend yet."
-              description="Costs appear here once LLM calls are recorded."
-              heading="h3"
-            />
-          ) : (
-            <CostSeriesChart
-              data={dailySeries.map((d) => ({ day: d.day, total: Number(d.total) }))}
-            />
-          )}
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <CostBreakdown
-          id="repository-spend"
-          title="Spend by repository"
-          nameHeading="Repository"
-          rows={spendByRepo.map((row) => ({
-            id: row.repoId ?? "unknown",
-            name: row.repoName ?? "Unassigned",
-            spend: Number(row.totalSpend),
-          }))}
-        />
-        <CostBreakdown
-          id="run-spend"
-          title="Top runs by spend"
-          nameHeading="Run"
-          rows={spendByRun.map((row) => ({
-            id: row.runId ?? row.totalSpend,
-            name: row.issueTitle ?? row.repoName ?? row.runId,
-            spend: Number(row.runCost ?? row.totalSpend),
-          }))}
-        />
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle role="heading" aria-level={2}>
-            Budget caps
-          </CardTitle>
-          <CardDescription>Recorded spending against each cap</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {caps.length === 0 ? (
-            <EmptyState title="No budget caps configured." heading="h3" />
-          ) : (
-            <ul className="divide-y divide-border">
-              {caps.map((c) => {
-                const cap = Number(c.capAmount);
-                const spent = Number(c.currentSpend);
-                const pct = Math.min((spent / cap) * 100, 100);
-                const scope = c.repoName
-                  ? `repo · ${c.repoName}`
-                  : c.issueNumber
-                    ? `issue #${c.issueNumber}`
-                    : "organization";
-                const label = `${scope} · ${c.capType}`;
-                return (
-                  <li key={c.id} className="space-y-2 py-3 first:pt-0 last:pb-0">
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm tabular-nums">
-                      <span className="min-w-0 font-medium wrap-anywhere">{label}</span>
-                      <span
-                        className={
-                          pct >= 80 ? "font-semibold text-danger" : "text-muted-foreground"
-                        }
-                      >
-                        ${spent.toFixed(4)} / ${cap.toFixed(2)}
-                      </span>
-                    </div>
-                    <BudgetSpendProgress
-                      label={`Spend for ${label}`}
-                      spent={spent}
-                      cap={cap}
-                      percent={pct}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-    </BillingSettingsFrame>
+    <WorkspaceSettingsFrame org={org} path="costs" role={membership.role}>
+      <CostsSettingsView
+        grandTotal={grandTotal}
+        repositories={spendByRepo.map((row) => ({
+          id: row.repoId ?? "unknown",
+          name: row.repoName ?? "Unassigned",
+          spend: Number(row.totalSpend),
+        }))}
+        runs={spendByRun.map((row) => ({
+          id: row.runId ?? row.totalSpend,
+          name: row.issueTitle ?? row.repoName ?? row.runId,
+          spend: Number(row.runCost ?? row.totalSpend),
+        }))}
+        dailySeries={dailySeries.map((row) => ({ day: row.day, total: Number(row.total) }))}
+        caps={caps}
+      />
+    </WorkspaceSettingsFrame>
   );
 }

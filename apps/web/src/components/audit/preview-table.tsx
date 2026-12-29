@@ -9,7 +9,7 @@ import {
   AuditSettingsTable,
   AuditSettingsTableSkeleton,
 } from "./settings-table";
-import { formatAuditTimestamp } from "@/lib/date-utils";
+import { formatSettingsTimestamp } from "@/components/settings/settings-timestamp";
 import { buildAuditLedgerPreviewUrl, type AuditLedgerEntry } from "@/lib/audit-logs";
 import { handleApiError } from "@/lib/utils/error-handler";
 
@@ -82,7 +82,7 @@ export function AuditPreviewTable({
       ) : !rows?.length ? (
         <EmptyState
           heading="h3"
-          className="rounded-xl border border-border bg-background"
+          className="rounded-xl border border-hairline bg-background"
           title="No audit records found for this date range"
           description="Select a different date range to preview its entries."
         />
@@ -126,7 +126,7 @@ export function AuditPreviewTable({
                 </TableCell>
                 <TableCell className="text-muted-foreground text-xs">{entry.outcome}</TableCell>
                 <TableCell className="whitespace-nowrap text-muted-foreground text-xs tabular-nums">
-                  {formatAuditTimestamp(entry.created_at)}
+                  {formatSettingsTimestamp(entry.created_at)}
                 </TableCell>
               </TableRow>
             ))}

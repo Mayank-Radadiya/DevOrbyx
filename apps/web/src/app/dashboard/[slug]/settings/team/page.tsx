@@ -1,16 +1,16 @@
+import { TeamSettingsSections } from "@/components/settings/team-settings-sections";
+import { WorkspaceSettingsFrame } from "@/components/settings/workspace-settings-frame";
 import type React from "react";
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { ChevronLeft } from "lucide-react";
 import { db, orgs, orgMemberships, users, orgInvites, type OrgRole } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
 import type { MemberWithUser } from "@/lib/validations/org";
+import { formatExpiry } from "@/lib/date-utils";
 import type { PendingInvite } from "@/lib/validations/invite";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { MembersTable } from "@/components/orgs/members-table";
 import { PendingInvitesList } from "@/components/team/pending-invites-list";
@@ -27,7 +27,7 @@ interface TeamSettingsPageProps {
 export async function generateMetadata({ params }: TeamSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Team & Members | ${slug} | DevOrbyx`,
+    title: `Team & Members | ${slug}`,
     description: `Manage team members, roles, and access permissions for ${slug} on DevOrbyx.`,
   };
 }
@@ -129,6 +129,9 @@ export async function PendingInvitesSection({
       orgId={orgId}
       currentUserRole={currentUserRole}
       initialInvites={pendingInvites}
+      initialExpiryLabels={Object.fromEntries(
+        pendingInvites.map((invite) => [invite.id, formatExpiry(invite.expiresAt)])
+      )}
     />
   );
 }
@@ -198,61 +201,25 @@ export default async function TeamSettingsPage({ params }: TeamSettingsPageProps
   const canManageInvites = hasRequiredRole(currentUserRole, "maintainer");
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
-      <header className="space-y-3 border-b border-border pb-6">
-        <Button
-          variant="outline"
-          size="sm"
-          render={<Link href={`/dashboard/${org.slug}/settings`} />}
-        >
-          <ChevronLeft aria-hidden="true" />
-          Organization settings
-        </Button>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[2rem]">
-          Team settings
-        </h1>
-        <p className="max-w-prose wrap-anywhere text-sm text-muted-foreground">
-          Manage members, roles, and invitations for {org.name}.
-        </p>
-      </header>
+    <WorkspaceSettingsFrame org={org} path="team" role={currentUserRole}>
 
-      <section aria-labelledby="active-members-heading" className="min-w-0 space-y-4">
-        <div className="space-y-1">
-          <h2 id="active-members-heading" className="text-xl font-semibold">
-            Active Members
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            View who has access to this workspace and which role they hold.
-          </p>
-        </div>
-        <Suspense fallback={<TeamTableLoading />}>
-          <TeamMembersSection
-            orgId={org.id}
-            orgSlug={org.slug}
-            currentUserId={session.user.id}
-            currentUserRole={currentUserRole}
-          />
-        </Suspense>
-      </section>
-
-      {canManageInvites && (
-        <section
-          aria-labelledby="pending-invitations-heading"
-          className="min-w-0 space-y-4 border-t border-border pt-6"
-        >
-          <div className="space-y-1">
-            <h2 id="pending-invitations-heading" className="text-xl font-semibold">
-              Pending Invitations
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Review email invitations and their expiration dates.
-            </p>
-          </div>
+      <TeamSettingsSections
+        members={(
+          <Suspense fallback={<TeamTableLoading />}>
+            <TeamMembersSection
+              orgId={org.id}
+              orgSlug={org.slug}
+              currentUserId={session.user.id}
+              currentUserRole={currentUserRole}
+            />
+          </Suspense>
+        )}
+        invites={canManageInvites && (
           <Suspense fallback={<TeamTableLoading invites />}>
             <PendingInvitesSection orgId={org.id} currentUserRole={currentUserRole} />
           </Suspense>
-        </section>
-      )}
-    </div>
+        )}
+      />
+    </WorkspaceSettingsFrame>
   );
 }
