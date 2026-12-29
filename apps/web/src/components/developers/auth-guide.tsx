@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Key, Copy, Check, ShieldCheck, Terminal, ExternalLink, Lock, Info } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { ArrowUpRight, Check, Copy, Info } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { publicFocus } from "@/components/marketing/public-footer";
 import { cn } from "@/lib/utils";
 
 type SnippetLanguage = "curl" | "javascript" | "python";
@@ -72,6 +72,7 @@ print("Audit events:", audit_logs["logs"])`,
   },
 };
 
+/** Explains token authentication and provides copyable request examples. */
 export function AuthGuide() {
   const [activeLang, setActiveLang] = useState<SnippetLanguage>("curl");
   const [copied, setCopied] = useState(false);
@@ -92,163 +93,103 @@ export function AuthGuide() {
   };
 
   return (
-    <section
-      id="authentication"
-      data-testid="auth-guide-section"
-      className="rounded-2xl border border-border/80 bg-card p-6 sm:p-8 shadow-xs space-y-6"
-    >
-      {/* Header & Token Generation CTA */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between border-b border-border/60 pb-6">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-primary/10 text-primary border border-primary/20">
-              <Lock className="size-4" />
-            </span>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-              Authentication
-            </h2>
-            <Badge
-              variant="outline"
-              className="text-xs font-mono font-normal border-primary/30 bg-primary/5 text-primary"
-            >
-              Bearer &lt;TOKEN&gt;
-            </Badge>
-          </div>
-          <p className="text-sm text-muted-foreground max-w-2xl">
-            All programmatic requests to DevOrbyx REST APIs authenticate via Personal Access Tokens
-            (PATs). Pass your secret token in the standard HTTP{" "}
-            <code className="text-xs bg-muted px-1.5 py-0.5 rounded font-mono text-foreground">
-              Authorization
-            </code>{" "}
-            header.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Link
-            href="/settings/tokens"
-            data-testid="generate-pat-link"
-            className={buttonVariants({
-              variant: "default",
-              size: "sm",
-              className:
-                "gap-2 shadow-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90",
-            })}
-          >
-            <Key className="size-4" />
-            <span>Generate Personal Access Token</span>
-            <ExternalLink className="size-3.5 opacity-70" />
-          </Link>
-        </div>
+    <section id="authentication" data-testid="auth-guide-section" aria-labelledby="authentication-heading" className="min-w-0 scroll-mt-20 space-y-4">
+      <div className="space-y-1">
+        <h2 id="authentication-heading" className="text-section font-medium tracking-tight">Authentication</h2>
+        <p className="max-w-prose text-ui text-text-muted">
+          Authenticate each request with a Personal Access Token in the HTTP
+          {" "}<code className="font-mono text-text" translate="no">Authorization</code>{" "}header.
+        </p>
       </div>
 
-      {/* Info Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Token Format */}
-        <div className="rounded-xl border border-border/60 bg-background/60 p-4 space-y-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-            <Key className="size-4 text-primary" />
-            <span>Token Format</span>
-          </div>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            Tokens always begin with the{" "}
-            <code className="font-mono text-primary font-semibold">do_pat_</code> prefix followed by
-            64 hexadecimal characters.
-          </p>
-        </div>
-
-        {/* Authorization Header */}
-        <div className="rounded-xl border border-border/60 bg-background/60 p-4 space-y-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-            <Terminal className="size-4 text-chart-2" />
-            <span>HTTP Header</span>
-          </div>
-          <p className="text-xs text-muted-foreground leading-relaxed font-mono">
-            Authorization: Bearer do_pat_...
-          </p>
-        </div>
-
-        {/* RBAC Inheritance */}
-        <div className="rounded-xl border border-border/60 bg-background/60 p-4 space-y-2">
-          <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
-            <ShieldCheck className="size-4 text-chart-1" />
-            <span>Permissions</span>
-          </div>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            Tokens strictly inherit your Role-Based Access Control (RBAC) permissions across each
-            organization.
-          </p>
-        </div>
-      </div>
-
-      {/* Code Snippet Box */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          {/* Language Switcher Tabs */}
-          <div className="flex items-center gap-1 bg-muted/70 p-1 rounded-lg border border-border/60">
-            {(["curl", "javascript", "python"] as const).map((lang) => (
-              <button
-                key={lang}
-                type="button"
-                data-testid={`lang-tab-${lang}`}
-                onClick={() => setActiveLang(lang)}
-                className={cn(
-                  "px-3 py-1 text-xs font-medium rounded-md transition-all",
-                  activeLang === lang
-                    ? "bg-background text-foreground shadow-xs font-semibold"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {SNIPPETS[lang].label}
-              </button>
-            ))}
-          </div>
-
-          {/* Copy Button */}
+      <div className="grid min-w-0 rounded-xl border border-hairline bg-panel lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="min-w-0 space-y-4 p-4 sm:p-6">
+          <dl className="divide-y divide-hairline">
+            <div className="space-y-1 pb-3">
+              <dt className="text-ui font-medium">Token format</dt>
+              <dd className="text-caption text-text-muted">
+                Tokens begin with <code className="font-mono text-text" translate="no">do_pat_</code>{" "}
+                followed by 64 hexadecimal characters.
+              </dd>
+            </div>
+            <div className="space-y-1 py-3">
+              <dt className="text-ui font-medium">HTTP header</dt>
+              <dd className="font-mono text-caption text-text-muted wrap-anywhere" translate="no">
+                Authorization: Bearer &lt;TOKEN&gt;
+              </dd>
+            </div>
+            <div className="space-y-1 pt-3">
+              <dt className="text-ui font-medium">Permissions</dt>
+              <dd className="text-caption text-text-muted">
+                The token inherits your role-based permissions in each organization.
+              </dd>
+            </div>
+          </dl>
           <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="copy-snippet-button"
-            onClick={handleCopy}
-            className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground border-border/70"
+            data-testid="generate-pat-link"
+            className="min-h-(--target) max-w-full whitespace-normal"
+            render={<Link href="/settings/tokens" />}
           >
-            {copied ? (
-              <>
-                <Check className="size-3.5 text-success" />
-                <span className="text-success font-medium">Copied!</span>
-              </>
-            ) : (
-              <>
-                <Copy className="size-3.5" />
-                <span>Copy Code</span>
-              </>
-            )}
+            Generate Personal Access Token
+            <ArrowUpRight aria-hidden="true" className="size-4" />
           </Button>
         </div>
 
-        {/* Code Content Box */}
-        <div className="relative rounded-xl border border-border/80 bg-neutral-950 p-4 font-mono text-xs text-neutral-100 overflow-x-auto shadow-inner">
-          <pre className="leading-relaxed whitespace-pre-wrap">{currentCode}</pre>
+        <div className="flex min-w-0 flex-col rounded-b-xl border-t border-hairline bg-surface lg:rounded-s-none lg:rounded-e-xl lg:border-s lg:border-t-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline p-3">
+            <div role="group" aria-label="Request example language" className="flex flex-wrap gap-1 rounded-lg bg-segmented-track">
+              {(["curl", "javascript", "python"] as const).map((lang) => (
+                <button
+                  key={lang}
+                  type="button"
+                  data-testid={`lang-tab-${lang}`}
+                  aria-pressed={activeLang === lang}
+                  onClick={() => setActiveLang(lang)}
+                  className={cn(
+                    "min-h-(--target) scroll-mt-16 rounded-lg px-2 text-caption font-medium hover:bg-surface-hover hover:text-text",
+                    publicFocus,
+                    activeLang === lang
+                      ? "bg-surface-raised text-text underline decoration-2 underline-offset-4 shadow-[var(--shadow-card)]"
+                      : "text-text-muted"
+                  )}
+                >
+                  {SNIPPETS[lang].label}
+                </button>
+              ))}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="copy-snippet-button"
+              onClick={handleCopy}
+              className="min-h-(--target) scroll-mt-16"
+            >
+              {copied ? <Check className="size-4 text-success" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+              <span aria-live="polite">{copied ? "Copied!" : "Copy Code"}</span>
+            </Button>
+          </div>
+          <pre
+            tabIndex={0}
+            aria-label="Request example"
+            className={cn("min-w-0 flex-1 overflow-x-auto p-4 font-mono text-caption text-text sm:p-6", publicFocus)}
+            translate="no"
+          >
+            <code>{currentCode}</code>
+          </pre>
         </div>
       </div>
 
-      {/* Security Tip */}
-      <div className="flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-4 text-xs text-amber-200/90">
-        <Info className="size-4 text-amber-400 shrink-0 mt-0.5" />
-        <div className="space-y-1">
-          <span className="font-semibold text-amber-400">Security Best Practice</span>
-          <p className="text-muted-foreground text-xs leading-relaxed">
-            Never commit raw Personal Access Tokens into public version control. Store tokens
-            securely in environment variables (e.g.{" "}
-            <code className="font-mono text-foreground">DEVORBIT_PAT</code>) or your secret manager.
-            If a token is compromised, revoke it immediately under{" "}
-            <Link href="/settings/tokens" className="underline text-foreground hover:text-primary">
-              Personal Settings &gt; Access Tokens
-            </Link>
-            .
-          </p>
-        </div>
+      <div className="flex items-start gap-2 text-caption text-text-muted">
+        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <p className="max-w-prose">
+          Store tokens in an environment variable such as <code className="font-mono text-text" translate="no">DEVORBIT_PAT</code>{" "}
+          or a secret manager. If a token is exposed, revoke it in{" "}
+          <Link href="/settings/tokens" className={cn("rounded-md text-primary underline underline-offset-4", publicFocus)}>
+            Personal Settings &gt; Access Tokens
+          </Link>
+          .
+        </p>
       </div>
     </section>
   );
