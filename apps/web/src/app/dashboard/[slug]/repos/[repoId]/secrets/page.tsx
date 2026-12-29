@@ -1,12 +1,10 @@
+import { PageHeader } from "@/components/redesign/page-header";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, desc, eq } from "drizzle-orm";
-import { Building2, ChevronRight, KeyRound } from "lucide-react";
 import { db, leakedSecrets, orgs, orgMemberships, repos } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { hasRequiredRole } from "@/lib/rbac";
-import { Badge } from "@/components/ui/badge";
 import { SecretsTable } from "./secrets-table";
 
 export const dynamic = "force-dynamic";
@@ -103,48 +101,12 @@ export default async function RepoSecretsPage({ params }: RepoSecretsPageProps) 
   }));
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8" data-testid="secrets-page">
-      <div className="mx-auto max-w-6xl space-y-6">
-        {/* Breadcrumb Header */}
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
-            <Link
-              href={`/dashboard/${org.slug}`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <Link
-              href={`/dashboard/${org.slug}/repos/${repo.id}/runs`}
-              className="font-mono hover:text-foreground transition-colors"
-            >
-              {repo.fullName}
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <KeyRound className="size-4 text-primary" />
-              <span>Leaked Secrets</span>
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-bold tracking-tight text-foreground">
-                <span>Leaked Secrets</span>
-                <Badge variant="secondary" className="font-mono text-xs font-normal">
-                  {repo.fullName}
-                </Badge>
-              </h1>
-              <p className="max-w-2xl text-muted-foreground text-sm">
-                Credentials detected in pushed commits by automated scanning. For your safety, the
-                secret values themselves are never displayed or stored — revoke affected keys at the
-                provider immediately.
-              </p>
-            </div>
-          </div>
-        </div>
+    <div className="min-w-0 px-4 py-6 sm:px-8" data-testid="secrets-page">
+      <div className="mx-auto min-w-0 max-w-6xl space-y-5">
+        <PageHeader
+          title="Leaked Secrets"
+          description="Credentials detected in pushed commits. Revoke affected credentials at their provider."
+        />
 
         <SecretsTable
           orgId={org.id}

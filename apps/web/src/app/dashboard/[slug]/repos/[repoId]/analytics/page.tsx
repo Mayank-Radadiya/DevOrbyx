@@ -1,8 +1,7 @@
+import { PageHeader } from "@/components/redesign/page-header";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { BarChart3, Building2, ChevronRight } from "lucide-react";
 import { db, orgs, orgMemberships, repos } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
@@ -67,44 +66,13 @@ export default async function RepoAnalyticsPage({ params }: RepoAnalyticsPagePro
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
-            <Link
-              href={`/dashboard/${org.slug}`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <Link
-              href={`/dashboard/${org.slug}/repos/${repo.id}`}
-              className="font-mono hover:text-foreground transition-colors"
-            >
-              {repo.fullName}
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <BarChart3 className="size-4" />
-              <span>Analytics</span>
-            </span>
-          </div>
-
-          <div>
-            <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-bold tracking-tight text-foreground">
-              <span>Repository Analytics</span>
-              <Badge variant="secondary" className="font-mono text-xs font-normal">
-                {repo.fullName}
-              </Badge>
-              {!repo.isActive && <Badge variant="destructive">Inactive</Badge>}
-            </h1>
-            <p className="max-w-2xl text-muted-foreground text-sm">
-              AI approval rates, review volume, and security health over time.
-            </p>
-          </div>
-        </div>
+    <div className="min-w-0 px-4 py-6 sm:px-8">
+      <div className="mx-auto min-w-0 max-w-6xl space-y-5">
+        <PageHeader
+          title="Repository Analytics"
+          description="AI approval rates, review volume, and security health over time."
+          action={!repo.isActive ? <Badge variant="destructive">Inactive</Badge> : undefined}
+        />
 
         <AnalyticsView orgId={org.id} repoId={repo.id} />
       </div>

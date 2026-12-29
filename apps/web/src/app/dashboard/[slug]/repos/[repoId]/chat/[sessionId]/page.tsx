@@ -102,11 +102,11 @@ export default async function ChatSessionViewPage({ params }: ChatSessionPagePro
   }));
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-3 p-4 sm:p-6">
+    <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col gap-3 px-4 py-6 sm:px-6">
       <Link
         href={`/dashboard/${org.slug}/repos/${repoId}/chat`}
         aria-label="Back to chats"
-        className="inline-flex w-fit items-center gap-2 rounded-md py-1 text-sm text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="inline-flex w-fit items-center gap-2 min-h-[var(--target)] rounded-md text-ui text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       >
         <ArrowLeft aria-hidden="true" className="size-4" />
         All chats

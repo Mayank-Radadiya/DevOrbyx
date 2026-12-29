@@ -27,9 +27,11 @@ export function NewChatButton({
   className,
 }: NewChatButtonProps) {
   const router = useRouter();
+  const [error, setError] = useState(false);
   const [pending, setPending] = useState(false);
 
   const createSession = async () => {
+    setError(false);
     setPending(true);
     try {
       const res = await fetch(`/api/orgs/${orgId}/repos/${repoId}/chat/sessions`, {
@@ -39,26 +41,37 @@ export function NewChatButton({
       const { session } = (await res.json()) as { session: { id: string } };
       router.push(`/dashboard/${slug}/repos/${repoId}/chat/${session.id}`);
     } catch {
+      setError(true);
       setPending(false);
     }
   };
 
   return (
-    <Button
-      type="button"
-      variant={variant}
-      size={size}
-      className={className}
-      onClick={() => void createSession()}
-      disabled={pending}
-      aria-label="Start new chat"
-    >
-      {pending ? (
-        <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
-      ) : (
-        <Plus className="size-3.5" aria-hidden="true" />
+    <div className="grid justify-items-start gap-1">
+      <Button
+        type="button"
+        variant={variant}
+        size={size}
+        className={className}
+        onClick={() => void createSession()}
+        disabled={pending}
+        aria-label="Start new chat"
+      >
+        {pending ? (
+          <Loader2
+            className="size-3.5 animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        ) : (
+          <Plus className="size-3.5" aria-hidden="true" />
+        )}
+        <span>{pending ? "Starting…" : "New chat"}</span>
+      </Button>
+      {error && (
+        <p role="alert" className="text-caption text-danger">
+          Couldn’t start chat. Try again.
+        </p>
       )}
-      <span>{pending ? "Starting…" : "New chat"}</span>
-    </Button>
+    </div>
   );
 }

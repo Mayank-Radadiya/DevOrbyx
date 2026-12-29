@@ -72,9 +72,9 @@ export function TestingConfigView({
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Testing commands</CardTitle>
+    <Card variant="outline">
+      <CardHeader className="p-4">
+        <CardTitle className="text-section leading-tight">Testing commands</CardTitle>
         <CardDescription>
           Enter the commands to run linting and tests (e.g., `npm run lint`, `npm test`). Executed
           inside the run sandbox before a PR is opened.
@@ -112,7 +112,11 @@ export function TestingConfigView({
           </div>
         </div>
         <Button onClick={() => void save()} disabled={!canEdit || saving}>
-          {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
+          {saving ? (
+            <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+          ) : (
+            <Save className="size-4" />
+          )}
           <span>Save</span>
         </Button>
       </CardContent>

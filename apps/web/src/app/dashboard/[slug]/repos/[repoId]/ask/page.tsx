@@ -1,8 +1,8 @@
+import { PageHeader } from "@/components/redesign/page-header";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { Building2, BrainCircuit, ChevronRight } from "lucide-react";
 import { db, orgs, orgMemberships, repos } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
@@ -68,39 +68,23 @@ export default async function RepoAskPage({ params }: RepoAskPageProps) {
   }
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
-            <Link
-              href={`/dashboard/${org.slug}`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <span className="font-mono">{repo.fullName}</span>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <BrainCircuit className="size-4" />
-              <span>Ask</span>
-            </span>
-          </div>
-
-          <div>
-            <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-bold tracking-tight text-foreground">
-              <span>Ask Project Brain</span>
-              <Badge variant="secondary" className="font-mono text-xs font-normal">
-                {repo.fullName}
-              </Badge>
+    <div className="min-w-0 px-4 py-6 sm:px-8">
+      <div className="mx-auto min-w-0 max-w-4xl space-y-5">
+        <PageHeader
+          title="Ask Project Brain"
+          description="Ask a one-off question about this repository’s indexed code."
+          action={
+            <div className="flex flex-wrap items-center gap-3">
               {!repo.isActive && <Badge variant="destructive">Inactive</Badge>}
-            </h1>
-            <p className="max-w-2xl text-muted-foreground text-sm">
-              Conversational answers grounded in this repository's indexed codebase context.
-            </p>
-          </div>
-        </div>
+              <Link
+                href={`/dashboard/${slug}/repos/${repoId}/chat`}
+                className="inline-flex min-h-[var(--target)] items-center rounded-md text-ui text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+              >
+                Open saved chats
+              </Link>
+            </div>
+          }
+        />
 
         <RepoAskView
           orgId={org.id}

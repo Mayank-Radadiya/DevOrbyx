@@ -1,13 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { ArrowLeft, Building2, ChevronRight, ListTodo } from "lucide-react";
 import { db, issues, orgs, orgMemberships, repos } from "@/db";
 import { getServerSession } from "@/lib/auth";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { GeneratePlanButton } from "@/components/issues/generate-plan-button";
+import { IssueDetailView } from "@/components/issues/issue-detail-view";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +22,7 @@ export async function generateMetadata({ params }: IssueDetailPageProps): Promis
 
 const DECIDER_FREE_ROLES = new Set(["owner", "maintainer", "contributor"]);
 
+/** Loads the issue and its role-gated planning action. */
 export default async function IssueDetailPage({ params }: IssueDetailPageProps) {
   const { slug, repoId, issueId } = await params;
   const session = await getServerSession();
@@ -62,87 +59,13 @@ export default async function IssueDetailPage({ params }: IssueDetailPageProps) 
     DECIDER_FREE_ROLES.has(membership.role) && repo.fullName !== null && issue.state === "open";
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-        <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
-          <Link
-            href={`/dashboard/${org.slug}`}
-            className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-          >
-            <Building2 className="size-4" />
-            <span>{org.name}</span>
-          </Link>
-          <ChevronRight className="size-3.5 text-muted-foreground/60" />
-          <Link
-            href={`/dashboard/${slug}/repos/${repoId}/issues`}
-            className="flex items-center gap-1.5 font-mono hover:text-foreground transition-colors"
-          >
-            <ArrowLeft className="size-3.5" />
-            <span>{repo.fullName}</span>
-          </Link>
-          <ChevronRight className="size-3.5 text-muted-foreground/60" />
-          <span className="flex items-center gap-1.5 font-medium text-foreground">
-            <ListTodo className="size-4" />
-            <span>#{issue.githubIssueNumber}</span>
-          </span>
-        </div>
-
-        <h1
-          className="text-2xl font-bold tracking-tight text-foreground"
-          data-testid="issue-detail-title"
-        >
-          {issue.title}
-        </h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={issue.state === "open" ? "secondary" : "outline"}>{issue.state}</Badge>
-          {(issue.labels ?? []).map((label: string) => (
-            <Badge key={label} variant="outline" className="font-mono text-xs">
-              {label}
-            </Badge>
-          ))}
-          {issue.authorGithubUsername ? (
-            <span className="text-sm text-muted-foreground">by {issue.authorGithubUsername}</span>
-          ) : null}
-        </div>
-      </div>
-
-      {canStartRun ? (
-        <GeneratePlanButton
-          orgId={org.id}
-          slug={slug}
-          repoId={repoId}
-          issueId={issue.id}
-          title={issue.title}
-          body={issue.body ?? ""}
-        />
-      ) : null}
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Description</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <pre
-            className="whitespace-pre-wrap font-sans text-sm text-foreground"
-            data-testid="issue-detail-body"
-          >
-            {issue.body || "(no description)"}
-          </pre>
-        </CardContent>
-      </Card>
-
-      {issue.aiTriage ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">AI triage</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg bg-muted p-3 font-mono text-xs">
-              {JSON.stringify(issue.aiTriage, null, 2)}
-            </pre>
-          </CardContent>
-        </Card>
-      ) : null}
-    </div>
+    <IssueDetailView
+      issue={issue}
+      orgId={org.id}
+      slug={slug}
+      repoId={repoId}
+      hasNamedRepo={repo.fullName !== null}
+      canStartRun={canStartRun}
+    />
   );
 }

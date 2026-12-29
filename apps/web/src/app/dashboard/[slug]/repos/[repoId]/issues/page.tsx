@@ -1,8 +1,8 @@
+import { PageHeader } from "@/components/redesign/page-header";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, count, desc, eq } from "drizzle-orm";
-import { Building2, ChevronRight, ListTodo } from "lucide-react";
 import { db, issues, orgs, orgMemberships, repos } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
@@ -104,45 +104,19 @@ export default async function RepoIssuesPage({ params, searchParams }: RepoIssue
   }));
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-6xl space-y-6">
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
-            <Link
-              href={`/dashboard/${org.slug}`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <span className="font-mono">{repo.fullName}</span>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <ListTodo className="size-4" />
-              <span>Issues</span>
-            </span>
-          </div>
-
-          <div>
-            <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-bold tracking-tight text-foreground">
-              <span>Issues</span>
-              <Badge variant="secondary" className="font-mono text-xs font-normal">
-                {repo.fullName}
-              </Badge>
-              {!repo.isActive && <Badge variant="destructive">Inactive</Badge>}
-            </h1>
-            <p className="max-w-2xl text-muted-foreground text-sm">
-              GitHub issues with AI triage classification and priority.
-            </p>
-          </div>
-        </div>
+    <div className="min-w-0 px-4 py-6 sm:px-8">
+      <div className="mx-auto min-w-0 max-w-6xl space-y-5">
+        <PageHeader
+          title="Issues"
+          description="GitHub issues with AI triage classification and priority."
+          action={!repo.isActive ? <Badge variant="destructive">Inactive</Badge> : undefined}
+        />
 
         <RepoIssuesView issues={issueRows} orgId={org.id} orgSlug={org.slug} repoId={repo.id} />
 
         {totalPages > 1 ? (
           <div
-            className="flex items-center justify-between border-t border-border/60 pt-4"
+            className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4"
             data-testid="issues-pagination"
           >
             <p className="text-sm text-muted-foreground">
@@ -152,7 +126,7 @@ export default async function RepoIssuesPage({ params, searchParams }: RepoIssue
               {safePage > 1 ? (
                 <Link
                   href={`/dashboard/${slug}/repos/${repoId}/issues?page=${safePage - 1}`}
-                  className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-accent"
+                  className="inline-flex min-h-[var(--target)] items-center rounded-md border border-hairline px-3 text-ui hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                   Previous
                 </Link>
@@ -160,7 +134,7 @@ export default async function RepoIssuesPage({ params, searchParams }: RepoIssue
               {safePage < totalPages ? (
                 <Link
                   href={`/dashboard/${slug}/repos/${repoId}/issues?page=${safePage + 1}`}
-                  className="rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-accent"
+                  className="inline-flex min-h-[var(--target)] items-center rounded-md border border-hairline px-3 text-ui hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                   Next
                 </Link>

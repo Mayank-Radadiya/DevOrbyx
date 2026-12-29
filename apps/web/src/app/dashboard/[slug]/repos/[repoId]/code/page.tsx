@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, orgMemberships, orgs, repos } from "@/db";
 import { getServerSession } from "@/lib/auth";
-import { InteractiveViewer } from "@/components/code-viewer/interactive-viewer";
+import { RepoCodeView } from "@/components/code-viewer/repo-code-view";
 import { getInstallationOctokit } from "@/lib/github";
 
 export const dynamic = "force-dynamic";
@@ -91,10 +91,14 @@ export default async function CodePage({ params, searchParams }: CodePageProps) 
       }
       const octokit = getInstallationOctokit(org.githubInstallationId);
       const fileRes = await octokit.repos.getContent({ owner, repo: name, path: file, ref });
-      if ("content" in fileRes.data && fileRes.data.content) {
+      if ("content" in fileRes.data && fileRes.data.encoding === "base64") {
         const decoded = Buffer.from(fileRes.data.content, "base64").toString("utf-8");
-        truncated = decoded.length > MAX_FILE_CHARS;
-        code = truncated ? decoded.slice(0, MAX_FILE_CHARS) : decoded;
+        if (decoded.includes("\u0000")) {
+          loadError = `"${file}" is a binary file and cannot be previewed.`;
+        } else {
+          truncated = decoded.length > MAX_FILE_CHARS;
+          code = truncated ? decoded.slice(0, MAX_FILE_CHARS) : decoded;
+        }
       } else {
         loadError = `"${file}" is a directory or binary file and cannot be previewed.`;
       }
@@ -106,51 +110,13 @@ export default async function CodePage({ params, searchParams }: CodePageProps) 
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 px-4 py-6 sm:px-8">
-      <form method="get" className="flex flex-wrap items-end gap-2">
-        <label className="grid gap-1 text-xs text-muted-foreground">
-          File path
-          <input
-            name="file"
-            defaultValue={file}
-            placeholder="src/auth/mfa.ts"
-            className="w-64 rounded-lg border border-border bg-card px-3 py-1.5 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          />
-        </label>
-        <label className="grid gap-1 text-xs text-muted-foreground">
-          Ref
-          <input
-            name="ref"
-            defaultValue={ref}
-            className="w-32 rounded-lg border border-border bg-card px-3 py-1.5 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          />
-        </label>
-        <button
-          type="submit"
-          className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground"
-        >
-          Load
-        </button>
-      </form>
-
-      {loadError ? (
-        <p role="alert" className="text-sm text-muted-foreground">
-          {loadError}
-        </p>
-      ) : code !== null ? (
-        <>
-          {truncated ? (
-            <p className="text-xs text-muted-foreground">
-              Showing the first {MAX_FILE_CHARS.toLocaleString()} characters of {file}.
-            </p>
-          ) : null}
-          <InteractiveViewer repoId={repo.id} file={file} code={code} />
-        </>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          Enter a file path above, then click any line number to see why that code exists.
-        </p>
-      )}
-    </div>
+    <RepoCodeView
+      repoId={repo.id}
+      file={file}
+      refName={ref}
+      code={code}
+      loadError={loadError}
+      truncated={truncated}
+    />
   );
 }

@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
-import { BrainCircuit, ChevronRight } from "lucide-react";
 import { db, orgs, orgMemberships, repos } from "@/db";
 import { getServerSession } from "@/lib/auth";
-import { EmptyState } from "@/components/ui/empty-state";
 import { NewChatButton } from "@/components/repos/new-chat-button";
+import { ChatWelcomeView } from "@/components/chat/chat-welcome-view";
 
 export const dynamic = "force-dynamic";
 
@@ -73,35 +71,16 @@ export default async function RepoChatPage({ params }: RepoChatPageProps) {
   }
 
   return (
-    <div className="mx-auto flex min-h-[min(36rem,70dvh)] w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
-      <header className="space-y-2">
-        <nav
-          aria-label="Repository"
-          className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"
-        >
-          <Link
-            href={`/dashboard/${org.slug}`}
-            className="min-w-0 shrink-0 max-w-1/2 truncate rounded-md hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            {org.name}
-          </Link>
-          <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
-          <span className="min-w-0 wrap-anywhere">{repo.fullName}</span>
-        </nav>
-        <h1 className="text-2xl font-semibold tracking-tight">Project Brain</h1>
-      </header>
-
-      <div className="flex flex-1 flex-col items-center justify-center rounded-[var(--radius-panel)] border border-border bg-surface px-4 py-8">
-        <div className="flex size-12 items-center justify-center rounded-[var(--radius-panel)] border border-border bg-background text-muted-foreground">
-          <BrainCircuit aria-hidden="true" className="size-6" />
-        </div>
-        <EmptyState
-          className="max-w-md px-0 pt-4 pb-0"
-          title="Start a conversation"
-          description="Ask about this repository’s indexed code or pick up a previous conversation from chat history."
-          action={<NewChatButton orgId={org.id} slug={slug} repoId={repo.id} size="default" />}
-        />
-      </div>
-    </div>
+    <ChatWelcomeView
+      slug={slug}
+      repoId={repo.id}
+      header={
+        <header className="space-y-1 border-b border-hairline pb-4">
+          <h1 className="text-display font-medium tracking-display text-text">Project Brain</h1>
+          <p className="text-ui text-text-muted">Saved conversations about this repository.</p>
+        </header>
+      }
+      action={<NewChatButton orgId={org.id} slug={slug} repoId={repo.id} size="default" />}
+    />
   );
 }

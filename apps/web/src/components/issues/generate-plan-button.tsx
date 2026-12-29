@@ -47,13 +47,17 @@ export function GeneratePlanButton({
   };
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <Button onClick={() => void start()} disabled={busy} data-testid="generate-plan-button">
-        {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+        {busy ? (
+          <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
+        ) : (
+          <Sparkles className="size-4" />
+        )}
         Generate plan
       </Button>
       {error ? (
-        <p className="text-sm text-destructive" data-testid="generate-plan-error">
+        <p role="alert" className="text-ui text-danger" data-testid="generate-plan-error">
           {error}
         </p>
       ) : null}

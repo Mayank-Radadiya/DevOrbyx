@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { useChat } from "ai/react";
-import { AlertCircle, BrainCircuit, SendHorizontal, Square, RefreshCw } from "lucide-react";
+import { AlertCircle, SendHorizontal, Square, RefreshCw } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -96,14 +96,11 @@ export function RepoChatView({
     (/403|forbidden/i.test(error?.message ?? "") || /role/i.test(error?.message ?? ""));
 
   return (
-    <div className="flex h-[max(30rem,calc(100dvh-10rem))] min-w-0 flex-col rounded-[var(--radius-panel)] border border-border bg-background">
-      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3 sm:px-6">
+    <div className="flex h-[max(30rem,calc(100dvh-10rem))] min-w-0 flex-col rounded-[var(--radius-panel)] border border-hairline bg-panel">
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-hairline px-4 py-3 sm:px-6">
         <div className="flex min-w-0 items-start gap-3">
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-[var(--radius-control)] bg-surface text-muted-foreground">
-            <BrainCircuit aria-hidden="true" className="size-5" />
-          </div>
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight">Project Brain</h1>
+            <h1 className="text-display font-medium tracking-display">Project Brain</h1>
             <p className="wrap-anywhere text-sm text-muted-foreground">{repoFullName}</p>
           </div>
         </div>
@@ -140,7 +137,7 @@ export function RepoChatView({
             <EmptyState
               className="my-auto"
               title="Welcome to the Project Brain"
-              description={`Ask about ${repoFullName}. Answers draw on indexed code and include sources when available.`}
+              description="Ask about the indexed code. Your messages are saved in this conversation."
               action={
                 <div className="grid w-full max-w-lg gap-2 @sm:grid-cols-2">
                   {SUGGESTED_QUERIES.map((query) => (
@@ -219,7 +216,7 @@ export function RepoChatView({
             stickToBottomRef.current = true;
           });
         }}
-        className="rounded-b-[var(--radius-panel)] border-t border-border bg-surface px-4 py-3 sm:px-6"
+        className="rounded-b-[var(--radius-panel)] border-t border-hairline bg-surface px-4 py-3 sm:px-6"
       >
         <div className="mx-auto flex max-w-3xl items-end gap-2">
           <label htmlFor={composerId} className="sr-only">
@@ -239,7 +236,7 @@ export function RepoChatView({
                 if (canSubmit) handleSubmit(event as unknown as React.FormEvent);
               }
             }}
-            placeholder={`Ask anything about ${repoFullName}...`}
+            placeholder="Message Project Brain…"
             rows={1}
             disabled={isLoading}
             className="min-w-0 flex-1 rounded-[var(--radius-control)] [&>textarea]:min-h-11 [&>textarea]:max-h-40 [&>textarea]:resize-none [&>textarea]:py-2.5"
