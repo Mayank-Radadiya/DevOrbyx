@@ -80,9 +80,9 @@ export interface WorkspaceNavGroup {
   items: NavItem[];
 }
 
-/** Targets overview until the approvals section has its own anchor. */
+/** Links to the approvals queue on the workspace overview. */
 export function workspaceApprovalsHref(orgSlug: string): string {
-  return `/dashboard/${orgSlug}`;
+  return `/dashboard/${orgSlug}#approvals`;
 }
 
 /** Groups workspace routes and shows policy shortcuts for verified roles. */

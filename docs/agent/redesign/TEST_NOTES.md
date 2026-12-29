@@ -60,3 +60,27 @@ The desktop and mobile Approvals links temporarily open the workspace overview, 
 - `explore.test.tsx` requires `bg-text` and `text-bg` on the Search submit button itself.
 - `org-overview-ui.test.tsx` requires the same tokens on the empty workspace’s Connect a repository action, which renders a link through the default Button. The href, focus and sole-action assertions still apply.
 - The two remaining matches from `rg -n 'bg-primary|text-primary-foreground' apps/web/tests/` are in `usage-card-ui.test.ts`. Both cover the accent fill of the billing progress indicator.
+
+## Wave 1 · PRs #133–#137
+
+Unit test paths are relative to `apps/web/tests/`. E2E paths are relative to the repository root.
+
+| PR | Test | Updated coverage |
+| --- | --- | --- |
+| #133 | `hero-backdrop.test.ts` | The four scenarios and seven stages of the synthetic Run Track replace the on-page beam assertions. |
+| #133 | `landing-page-seo.test.ts` | Removes the unused Instrument Serif mock and asserts the absolute pricing title. Social preview coverage still checks the share image. |
+| #133 | `pricing-page.test.tsx` | Checks native billing radios, the checked state, focus indicator and live price announcement. |
+| #134 | `org-overview-ui.test.tsx` | Checks that confirmed policy stops display their status and link to the corresponding runs. |
+| #134 | `tests/e2e/dashboard-overview.spec.ts` | Checks keyboard selection in the approvals queue and focus on review, run, cost and recent activity links. |
+| #134 | `repo-connect-ui.test.ts` | Checks the semantic success tint and text tokens on the Ready badge. |
+| #135 | `status-page.test.ts` | Expects the unbranded child title for composition with the root metadata template. |
+| #136 | `tests/e2e/runs.spec.ts` | Scopes issue badges to their row, status checks to the review status, and live events and snapshots to their panels. |
+| #136 | `run-review-ui.test.tsx` | Checks verdict tokens, immediate removal of approval controls on a live transition, and recovery after a failed or stale regenerated plan refresh. |
+| #137 | `dependencies.test.ts` | Expects the dependency page title before the root brand template is applied. |
+| Existing | `analytics-ui.test.ts` | The merged Wave 1 diff leaves this test unchanged. Rerun its metric parsing, aggregation and rendering contracts alongside the new repository analytics fixture. |
+
+### Runtime checks for Phase 5
+
+Run `bun apps/web/scripts/ui-audit.ts --wave 1 --out run_artifacts/ui-audit-wave1` in the reviewer environment. It selects 25 screens and 136 state/role variants. Check light and dark layouts at 375, 768, 1280 and 1440px, including zoom, long names, large values, local overflow, hydration, and layout stability as fonts and data arrive. Exercise loading, empty, error, populated, success and restricted states where registered. Verify keyboard order, skip links, focus visibility and return, labels, touch targets and rendered contrast. Inspect both motion modes, playback controls, spend limits and every Run Track stop.
+
+Verify desktop and mobile Approvals navigation and direct visits to the hash with and without queued approvals. Check sidebar and post-disconnect navigation to the repository inventory, and the production preview 404. Preview reads are synthetic. Live authentication, role enforcement, GitHub operations, writes, status and Swagger data, live run events and analytics responses require product verification. Runtime, browser and test checks remain pending for this integration.

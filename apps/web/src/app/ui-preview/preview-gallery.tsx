@@ -38,8 +38,11 @@ function FixtureLinks({ params }: { params: URLSearchParams }) {
 export async function PreviewGallery({ params }: { params: URLSearchParams }) {
   const selection = resolvePreview(params);
   const selected = selection && selection !== "index" ? selection : null;
-  const config = previewRuntimeConfig(selected);
-  const View = selected ? (await selected.screen.load()).default : null;
+  const fixture = selected ? await selected.screen.load(selected.variant) : null;
+  const config = previewRuntimeConfig(selected && fixture?.reads ? {
+    ...selected, variant: { ...selected.variant, reads: fixture.reads },
+  } : selected);
+  const View = fixture?.default;
 
   return (
     <>
