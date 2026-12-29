@@ -11,24 +11,28 @@ import GuardrailsLoading from "../src/app/dashboard/[slug]/settings/guardrails/l
 
 describe("Remaining settings route states", () => {
   it.each([
-    ["Data &amp; Retention", DataLoading, DataError],
-    ["GitHub App Integration", GitHubLoading, GitHubError],
-    ["Custom AI Guardrails", GuardrailsLoading, GuardrailsError],
-  ] as const)("%s keeps its heading in the loading and error states", (title, Loading, Error) => {
-    const loading = renderToString(createElement(Loading));
-    const error = renderToString(createElement(Error, { retry: () => undefined }));
-    for (const html of [loading, error]) {
-      expect(html).not.toMatch(/<main[ >]/);
-      expect(html.match(/<h1[ >]/g)).toHaveLength(1);
-      expect(html).toContain(`>${title}</h1>`);
+    ["Data &amp; Retention", "Data &amp; retention", DataLoading, DataError],
+    ["GitHub App Integration", "GitHub App integration", GitHubLoading, GitHubError],
+    ["Custom AI Guardrails", "AI guardrails", GuardrailsLoading, GuardrailsError],
+  ] as const)(
+    "%s keeps a single heading in the loading and error states",
+    (title, errorTitle, Loading, Error) => {
+      const loading = renderToString(createElement(Loading));
+      const error = renderToString(createElement(Error, { retry: () => undefined }));
+      for (const html of [loading, error]) {
+        expect(html).not.toMatch(/<main[ >]/);
+        expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+      }
+      expect(loading).toContain(`>${title}</h1>`);
+      expect(error).toContain(`>${errorTitle}</h1>`);
+      expect(loading).toContain('role="status"');
+      expect(loading).toContain('data-slot="skeleton"');
+      expect(loading).toContain("[&amp;_[data-slot=skeleton]]:animate-none");
+      expect(error).toContain('role="alert"');
+      expect(error).toContain(">Try again</button>");
+      expect(error).toContain("focus-visible:ring-ring");
     }
-    expect(loading).toContain('role="status"');
-    expect(loading).toContain('data-slot="skeleton"');
-    expect(loading).toContain("motion-reduce:animate-none");
-    expect(error).toContain('role="alert"');
-    expect(error).toContain(">Retry</button>");
-    expect(error).toContain("focus-visible:ring-ring");
-  });
+  );
 });
 
 function luminance(hex: string) {

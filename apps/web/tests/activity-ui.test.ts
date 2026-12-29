@@ -143,9 +143,10 @@ describe("Activity route presentation", () => {
     const html = renderToString(React.createElement(ActivityLoading));
     expect(html.match(/<h1[ >]/g)).toHaveLength(1);
     expect(page + html).not.toMatch(/<main[ >]/);
-    expect(html).toContain('role="status"');
-    expect(html).toContain('aria-label="Loading activity"');
-    expect(html).toContain("motion-reduce:animate-none");
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+    expect(html).toContain('role="status" class="sr-only">Loading activity</p>');
+    expect(html).toContain("[&amp;_[data-slot=skeleton]]:animate-none");
+    expect(html).not.toContain("animate-shimmer");
   });
 
   it("uses the semantic danger badge, tabular figures and shared focus ring", () => {
@@ -237,9 +238,7 @@ describe("Activity feed interactions", () => {
     spies.push(request);
 
     await renderFeed();
-    expect(host.querySelector('[role="status"]')?.getAttribute("aria-label")).toBe(
-      "Loading activity"
-    );
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("Loading activity");
 
     await React.act(async () => pending.resolve(new Response(null, { status: 503 })));
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Unable to load activity");

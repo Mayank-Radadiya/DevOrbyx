@@ -6,15 +6,7 @@ import { ErrorState } from "@/components/errors/error-state";
 import "./globals.css";
 
 /** Replaces the root document when its layout cannot render. */
-export default function GlobalError({
-  error,
-  reset,
-  retry,
-}: {
-  error: Error & { digest?: string };
-  reset?: () => void;
-  retry?: () => void;
-}) {
+export default function GlobalError({ error }: { error: Error }) {
   useEffect(() => {
     try {
       Sentry.captureException(error);
@@ -35,7 +27,7 @@ export default function GlobalError({
             standalone
             title="DevOrbyx could not load"
             description="Try again or return to the dashboard."
-            onRetry={reset ?? retry ?? (() => window.location.reload())}
+            onRetry={() => window.location.reload()}
           />
         </main>
       </body>

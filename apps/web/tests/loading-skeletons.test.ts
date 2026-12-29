@@ -49,25 +49,32 @@ describe("Task 86: Suspense boundaries & loading skeletons", () => {
   });
 
   describe("Activity feed skeleton", () => {
-    it("renders six rows with avatar circle, title and summary bars", () => {
+    it("announces the six static ledger rows once", () => {
       const html = render(React.createElement(ActivitySkeleton));
-      expect(html).toContain('aria-label="Loading activity"');
-      // Avatar circles
-      expect((html.match(/rounded-full/g) ?? []).length).toBe(6);
-      expect((html.match(/data-slot="skeleton"/g) ?? []).length).toBe(18);
+      expect(html.match(/role="status"/g)).toHaveLength(1);
+      expect(html).toContain('role="status" class="sr-only">Loading activity</p>');
+      expect(html).toContain('aria-hidden="true"');
+      expect(html).toContain("[&amp;_[data-slot=skeleton]]:animate-none");
+      expect(html).not.toContain("animate-shimmer");
+      expect(html.match(/size-8 shrink-0/g)).toHaveLength(6);
+      expect(html.match(/data-slot="skeleton"/g)).toHaveLength(36);
     });
 
     it("supports a custom row count", () => {
       const html = render(React.createElement(ActivitySkeleton, { rows: 2 }));
-      expect((html.match(/rounded-full/g) ?? []).length).toBe(2);
+      expect(html.match(/size-8 shrink-0/g)).toHaveLength(2);
+      expect(html.match(/data-slot="skeleton"/g)).toHaveLength(12);
     });
   });
 
   describe("Activity route loading.tsx", () => {
-    it("renders header bars plus the activity stack", () => {
+    it("reserves the activity header, filters, and ledger at the loaded width", () => {
       const html = render(React.createElement(ActivityLoading));
-      expect(html).toContain("max-w-5xl");
-      expect(html).toContain('aria-label="Loading activity"');
+      expect(html).toContain("max-w-6xl");
+      expect(html).toContain("sm:grid-cols-[minmax(0,16rem)_minmax(0,12rem)]");
+      expect(html).toContain('role="status" class="sr-only">Loading activity</p>');
+      expect(html).toContain("[&amp;_[data-slot=skeleton]]:animate-none");
+      expect(html).not.toContain("animate-shimmer");
     });
   });
 
@@ -76,6 +83,9 @@ describe("Task 86: Suspense boundaries & loading skeletons", () => {
       const html = render(React.createElement(TableSkeleton, { columns: 5 }));
       expect(html).toContain("<table");
       expect(html).toContain("<th");
+      expect(html).toContain('role="status" class="sr-only">Loading table</p>');
+      expect(html).toContain('aria-hidden="true"');
+      expect(html).toContain("[&amp;_[data-slot=skeleton]]:animate-none");
       expect((html.match(/<tr/g) ?? []).length).toBe(6); // header + 5 body rows
       // 5 header cells + 5 rows x 5 columns of body cells
       expect((html.match(/data-slot="skeleton"/g) ?? []).length).toBe(30);

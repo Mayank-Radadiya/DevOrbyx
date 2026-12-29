@@ -258,24 +258,39 @@ describe("Key settings presentation", () => {
   });
 
   const settingsRoutes = [
-    ["Developer API Keys", OrgKeysPage, OrgKeysLoading, OrgKeysError, "maintainer"],
-    ["Provider keys", ProviderKeysPage, ProviderKeysLoading, ProviderKeysError, "owner"],
+    [
+      "Developer API Keys",
+      "Organization API keys",
+      OrgKeysPage,
+      OrgKeysLoading,
+      OrgKeysError,
+      "maintainer",
+    ],
+    [
+      "Provider keys",
+      "Provider keys",
+      ProviderKeysPage,
+      ProviderKeysLoading,
+      ProviderKeysError,
+      "owner",
+    ],
   ] as const;
 
   it.each(settingsRoutes)(
     "renders one %s heading without a nested main in all page states",
-    async (title, Page, Loading, Error, role) => {
+    async (title, errorTitle, Page, Loading, Error, role) => {
       const loading = renderToStaticMarkup(<Loading />);
       const error = renderToStaticMarkup(<Error retry={() => {}} />);
       for (const html of [loading, error]) {
         expect(html.match(/<h1\b/g)).toHaveLength(1);
-        expect(html).toContain(title);
         expect(html).not.toContain("<main");
       }
+      expect(loading).toContain(`>${title}</h1>`);
+      expect(error).toContain(`>${errorTitle}</h1>`);
       expect(loading).toContain('role="status"');
-      expect(loading).toContain("motion-reduce:animate-none");
+      expect(loading).toContain("[&amp;_[data-slot=skeleton]]:animate-none");
       expect(error).toContain('role="alert"');
-      expect(error).toContain("Retry");
+      expect(error).toContain(">Try again</button>");
 
       type SettingsQuery = {
         from: () => SettingsQuery;

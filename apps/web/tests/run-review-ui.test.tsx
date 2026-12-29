@@ -192,16 +192,22 @@ test("renders live activity loading and empty states as the backfill completes",
 
 test("renders the route skeleton and safe retry alert under the inherited main", async () => {
   await mount(<RunReviewLoading />);
-  expect(get("[role=status]").getAttribute("aria-label")).toBe("Loading run details");
-  expect(get("[data-slot=skeleton]").classList.contains("motion-reduce:animate-none")).toBe(true);
+  expect(get("[role=status]").textContent).toBe("Loading run details");
+  const skeleton = get("[data-slot=skeleton]");
+  expect(
+    skeleton
+      .closest('[aria-hidden="true"]')
+      ?.classList.contains("[&_[data-slot=skeleton]]:animate-none")
+  ).toBe(true);
+  expect(host.querySelectorAll("[data-slot=skeleton].rounded-full")).toHaveLength(7);
   expect(host.querySelector("main")).toBeNull();
 
   const retry = mock(() => {});
   await mount(<RunReviewError retry={retry} />);
   expect(Array.from(host.querySelectorAll("h1"), (heading) => heading.textContent)).toEqual([
-    "Run Review",
+    "Run review",
   ]);
-  expect(get("[role=alert]").textContent).toContain("Run details could not be loaded");
+  expect(get("[role=alert]").textContent).toContain("The run details could not be loaded.");
   expect(host.querySelector("main")).toBeNull();
   const button = get("button");
   expect(button.textContent).toBe("Try again");

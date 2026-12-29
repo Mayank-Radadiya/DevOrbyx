@@ -591,23 +591,24 @@ describe("Security settings rendering", () => {
   });
 
   it.each([
-    ["IP Allowlisting", SecurityLoading, SecurityError],
-    ["Custom Policy Engine &amp; Rules", RulesLoading, RulesError],
-    ["Single Sign-On (SAML / OIDC)", SsoLoading, SsoError],
-    ["SCIM 2.0 Directory Sync", ScimLoading, ScimError],
+    ["IP Allowlisting", "IP allowlisting", SecurityLoading, SecurityError],
+    ["Custom Policy Engine &amp; Rules", "Custom policy rules", RulesLoading, RulesError],
+    ["Single Sign-On (SAML / OIDC)", "Single sign-on", SsoLoading, SsoError],
+    ["SCIM 2.0 Directory Sync", "SCIM directory sync", ScimLoading, ScimError],
   ] as const)(
     "renders loading and recoverable error states for %s",
-    (title, Loading, ErrorState) => {
+    (title, errorTitle, Loading, ErrorState) => {
       const loading = renderToString(React.createElement(Loading));
       expect(loading).toContain('role="status"');
       expect(loading).toContain('data-slot="skeleton"');
-      expect(loading).toContain("motion-reduce:animate-none");
+      expect(loading).toContain("[&amp;_[data-slot=skeleton]]:animate-none");
 
       const error = renderToString(React.createElement(ErrorState, { retry: () => {} }));
       expect(error).toContain('role="alert"');
-      expect(error).toContain(">Retry<");
+      expect(error).toContain(">Try again</button>");
+      expect(loading).toContain(`>${title}</h1>`);
+      expect(error).toContain(`>${errorTitle}</h1>`);
       for (const html of [loading, error]) {
-        expect(html).toContain(title);
         expect(html.match(/<h1\b/g)).toHaveLength(1);
         expect(html).not.toMatch(/<main\b/);
       }

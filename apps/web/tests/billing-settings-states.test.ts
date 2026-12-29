@@ -11,24 +11,28 @@ import CostsLoading from "../src/app/dashboard/[slug]/settings/costs/loading";
 
 describe("Billing settings route states", () => {
   it.each([
-    ["Billing &amp; Subscription", BillingLoading, BillingError],
-    ["Budget caps", BudgetsLoading, BudgetsError],
-    ["LLM spend", CostsLoading, CostsError],
-  ] as const)("%s keeps its heading in the loading and error states", (title, Loading, Error) => {
-    const loading = renderToString(createElement(Loading));
-    const error = renderToString(createElement(Error, { retry: () => undefined }));
-    for (const html of [loading, error]) {
-      expect(html).not.toMatch(/<main[ >]/);
-      expect(html.match(/<h1[ >]/g)).toHaveLength(1);
-      expect(html).toContain(`>${title}</h1>`);
+    ["Billing &amp; Subscription", "Billing &amp; subscription", BillingLoading, BillingError],
+    ["Budget caps", "Budget caps", BudgetsLoading, BudgetsError],
+    ["LLM spend", "LLM spend", CostsLoading, CostsError],
+  ] as const)(
+    "%s keeps a single heading in the loading and error states",
+    (title, errorTitle, Loading, Error) => {
+      const loading = renderToString(createElement(Loading));
+      const error = renderToString(createElement(Error, { retry: () => undefined }));
+      for (const html of [loading, error]) {
+        expect(html).not.toMatch(/<main[ >]/);
+        expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+      }
+      expect(loading).toContain(`>${title}</h1>`);
+      expect(error).toContain(`>${errorTitle}</h1>`);
+      expect(loading).toContain('role="status"');
+      expect(loading).toContain('data-slot="skeleton"');
+      expect(loading).toContain("[&amp;_[data-slot=skeleton]]:animate-none");
+      expect(error).toContain('role="alert"');
+      expect(error).toContain(">Try again</button>");
+      expect(error).toContain("focus-visible:ring-ring");
     }
-    expect(loading).toContain('role="status"');
-    expect(loading).toContain('data-slot="skeleton"');
-    expect(loading).toContain("motion-reduce:animate-none");
-    expect(error).toContain('role="alert"');
-    expect(error).toContain(">Retry</button>");
-    expect(error).toContain("focus-visible:ring-ring");
-  });
+  );
 });
 
 function luminance(hex: string) {
