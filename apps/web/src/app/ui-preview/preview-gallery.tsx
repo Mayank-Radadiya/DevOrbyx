@@ -1,6 +1,6 @@
 import { previewScreens, resolvePreview } from "@/lib/ui-preview/manifest";
 import { previewHref, previewPath } from "@/lib/ui-preview/preview-url";
-import { previewBootstrap } from "@/lib/ui-preview/preview-runtime";
+import { previewBootstrap, previewRuntimeConfig } from "@/lib/ui-preview/preview-runtime";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/redesign/page-header";
 import { PreviewReady } from "./preview-ready";
@@ -38,11 +38,13 @@ function FixtureLinks({ params }: { params: URLSearchParams }) {
 export async function PreviewGallery({ params }: { params: URLSearchParams }) {
   const selection = resolvePreview(params);
   const selected = selection && selection !== "index" ? selection : null;
+  const config = previewRuntimeConfig(selected);
   const View = selected ? (await selected.screen.load()).default : null;
 
   return (
     <>
-      <script dangerouslySetInnerHTML={{ __html: previewBootstrap(selected) }} />
+      <script dangerouslySetInnerHTML={{ __html: previewBootstrap(config) }} />
+      <PreviewReady key={params.toString()} config={config} />
       <a
         href="#preview-fixture"
         className="sr-only focus-visible:not-sr-only focus-visible:fixed focus-visible:start-4 focus-visible:top-2 focus-visible:z-60 focus-visible:rounded-md focus-visible:bg-primary focus-visible:p-3 focus-visible:text-primary-foreground"
@@ -71,7 +73,6 @@ export async function PreviewGallery({ params }: { params: URLSearchParams }) {
           </div>
         )}
       </div>
-      <PreviewReady />
     </>
   );
 }
