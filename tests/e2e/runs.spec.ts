@@ -87,7 +87,9 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
     await page.goto(`/dashboard/billing-org/repos/${REPO_ID}/runs/${RUN_AWAITING_ID}`);
 
     // Status badge is Awaiting approval
-    await expect(page.getByText("Awaiting approval")).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.getByTestId("run-review-status").filter({ hasText: /^Awaiting approval$/ })
+    ).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("model: gpt-4o").first()).toBeVisible();
 
     // Pre-flight cost estimate
@@ -146,12 +148,16 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
     ]);
     expect(tokenResponse.status()).toBe(200);
 
-    await expect(page.getByText("Executing")).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.getByTestId("run-review-status").filter({ hasText: /^Executing$/ })
+    ).toBeVisible({ timeout: 15000 });
 
-    // Live Activity Feed tab
-    await expect(page.getByText("Cloning repository into sandbox")).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText("Applying patch to src/auth/session.ts")).toBeVisible();
-    await expect(page.getByText("Running vitest test suite")).toBeVisible();
+    const activity = page.getByRole("tabpanel", { name: "Live Activity" });
+    await expect(activity.getByText("Cloning repository into sandbox")).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(activity.getByText("Applying patch to src/auth/session.ts")).toBeVisible();
+    await expect(activity.getByText("Running vitest test suite")).toBeVisible();
 
     // Task 136: Verify dynamic SSE delivery — wait for live connection, publish a real-time event via Redis, and assert DOM update
     await expect(page.getByTestId("live-activity-indicator")).toHaveClass(/bg-emerald-500/, {
@@ -170,7 +176,7 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
       cost_delta: 0.0005,
     };
     await publishRedisEvent(`run:${RUN_ACTIVE_ID}:events`, JSON.stringify(liveEvent));
-    await expect(page.getByText(dynamicSummary)).toBeVisible({ timeout: 15000 });
+    await expect(activity.getByText(dynamicSummary)).toBeVisible({ timeout: 15000 });
 
     // Switch to Snapshots tab
     const snapshotsTab = page.getByRole("tab", { name: /Snapshots/i });
@@ -182,16 +188,19 @@ test.describe.serial("AI Run Lifecycle & Dashboard Review (Task 136)", () => {
     await expect(step1Button).toBeVisible();
     await step1Button.click();
 
-    // Verify snapshot step 1 details
-    await expect(page.getByText("system prompt")).toBeVisible();
-    await expect(page.getByText("You are an autonomous AI coding agent.")).toBeVisible();
-    await expect(page.getByText("src/auth/session.ts")).toBeVisible();
+    // Verify snapshot step 1 details within the selected panel.
+    const snapshots = page.getByRole("tabpanel", { name: "Context Snapshots" });
+    await expect(snapshots.getByText("system prompt")).toBeVisible();
+    await expect(snapshots.getByText("You are an autonomous AI coding agent.")).toBeVisible();
+    await expect(snapshots.getByText("src/auth/session.ts")).toBeVisible();
   });
 
   test("renders completed run status and GitHub PR link", async ({ page }) => {
     await page.goto(`/dashboard/billing-org/repos/${REPO_ID}/runs/${RUN_COMPLETED_ID}`);
 
-    await expect(page.getByText("Completed")).toBeVisible({ timeout: 15000 });
+    await expect(
+      page.getByTestId("run-review-status").filter({ hasText: /^Completed$/ })
+    ).toBeVisible({ timeout: 15000 });
 
     const prLink = page.getByTestId("run-pr-link");
     await expect(prLink).toBeVisible();

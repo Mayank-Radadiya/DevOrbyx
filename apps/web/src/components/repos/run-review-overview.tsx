@@ -1,115 +1,91 @@
-import type { CostEstimate } from "@/lib/cost-estimator";
 import { X } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { getRunStatusMeta } from "@/lib/runs/status-meta";
+import { SpendCapMeter } from "@/components/redesign/spend-cap-meter";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import type { RunDetail } from "./run-review-types";
+import type { RunDetail, RunReviewViewProps } from "./run-review-types";
 
-/** Shows run metadata, cost details and initial plan rejection notices. */
-export function RunReviewOverview({
+/** Shows run estimates and actual cost beside the existing workspace cap. */
+export function RunReviewSpend({
   run,
-  autoRejected,
   costEstimate,
   remainingBudget,
+  monthlySpend,
+}: Pick<RunReviewViewProps, "costEstimate" | "remainingBudget" | "monthlySpend"> & {
+  run: RunDetail;
+}) {
+  const hasEstimate = costEstimate && costEstimate.totalMaxUsd > 0;
+  const overEstimate =
+    hasEstimate && remainingBudget != null && costEstimate.totalMaxUsd > remainingBudget;
+  return (
+    <section
+      aria-label="Cost"
+      className="grid min-w-0 gap-3 rounded-xl border border-hairline bg-panel p-4"
+    >
+      <h2 className="text-section font-medium tracking-tight">Cost</h2>
+      <dl className="grid gap-2 text-caption tabular-nums wrap-anywhere">
+        {hasEstimate && (
+          <div data-testid="run-cost-estimate">
+            <div className="flex flex-wrap justify-between gap-x-2">
+              <dt className="text-text-muted">Estimated cost:</dt>
+              <dd>
+                ${costEstimate.totalMinUsd.toFixed(2)} – ${costEstimate.totalMaxUsd.toFixed(2)}
+              </dd>
+            </div>
+            <dd className="text-text-muted">Model {costEstimate.model}</dd>
+          </div>
+        )}
+        <div className="flex flex-wrap justify-between gap-x-2">
+          <dt className="text-text-muted">Run spend</dt>
+          <dd data-testid="run-total-cost">
+            {run.totalCost == null ? "Unavailable" : `$${Number(run.totalCost).toFixed(4)}`}
+          </dd>
+        </div>
+        {!monthlySpend && remainingBudget != null && (
+          <div className="flex flex-wrap justify-between gap-x-2">
+            <dt className="text-text-muted">Remaining budget</dt>
+            <dd data-testid="run-remaining-budget">${remainingBudget.toFixed(2)}</dd>
+          </div>
+        )}
+      </dl>
+      {monthlySpend && (
+        <SpendCapMeter
+          className="border-t border-hairline pt-3"
+          label="Workspace monthly cap"
+          {...monthlySpend}
+        />
+      )}
+      {overEstimate && (
+        <p className="text-caption text-danger">Estimate exceeds remaining budget.</p>
+      )}
+    </section>
+  );
+}
+
+/** Keeps rejection reasons visible for manual and automatic rejections. */
+export function RunReviewRejection({
+  run,
+  autoRejected,
 }: {
   run: RunDetail;
   autoRejected: boolean;
-  costEstimate: CostEstimate | null;
-  remainingBudget: number | null;
 }) {
-  const { label, variant } = getRunStatusMeta(run.status);
-  const statusVariant =
-    run.status === "completed"
-      ? "success"
-      : run.status === "awaiting_approval"
-        ? "warning"
-        : variant;
-
+  const violations = run.plan?.gateAViolations ?? [];
   return (
     <>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 wrap-anywhere">
-        <Badge variant={statusVariant} className="h-auto max-w-full py-0.5 whitespace-normal">
-          {label}
-        </Badge>
-        {run.modelName && (
-          <span className="min-w-0 font-mono text-xs text-muted-foreground">
-            model: {run.modelName}
-          </span>
-        )}
-        {run.branchName && (
-          <span className="min-w-0 font-mono text-xs text-muted-foreground">
-            branch: {run.branchName}
-          </span>
-        )}
-        {run.prUrl && (
-          <a
-            href={run.prUrl}
-            target="_blank"
-            rel="noreferrer"
-            data-testid="run-pr-link"
-            className="rounded-md font-mono text-xs text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            PR#{run.prNumber ?? "?"} ↗
-          </a>
-        )}
-        {run.previewUrl && (
-          <a
-            href={run.previewUrl}
-            target="_blank"
-            rel="noreferrer"
-            data-testid="run-preview-link"
-            className="rounded-md font-mono text-xs text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          >
-            Preview: [click to test] ↗
-          </a>
-        )}
-      </div>
-
-      {costEstimate && costEstimate.totalMaxUsd > 0 && (
-        <div
-          data-testid="run-cost-estimate"
-          className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border bg-surface px-4 py-3 text-xs wrap-anywhere text-muted-foreground tabular-nums"
-        >
-          <span className="font-medium text-foreground">
-            Estimated cost: ${costEstimate.totalMinUsd.toFixed(2)} – $
-            {costEstimate.totalMaxUsd.toFixed(2)}
-          </span>
-          <span className="font-mono">model: {costEstimate.model}</span>
-          {run.totalCost && Number(run.totalCost) > 0 && (
-            <span data-testid="run-total-cost">
-              spent so far: ${Number(run.totalCost).toFixed(4)}
-            </span>
-          )}
-          {remainingBudget != null && (
-            <span
-              data-testid="run-remaining-budget"
-              className={
-                costEstimate.totalMaxUsd > remainingBudget ? "font-semibold text-danger" : undefined
-              }
-            >
-              remaining budget: ${remainingBudget.toFixed(2)}
-              {costEstimate.totalMaxUsd > remainingBudget && " — estimate exceeds remaining budget"}
-            </span>
-          )}
-        </div>
-      )}
-
       {run.status === "rejected" && run.rejectionReason && (
         <Alert variant="destructive">
-          <X className="size-4" />
+          <X aria-hidden="true" className="size-4" />
           <AlertTitle>Plan rejected</AlertTitle>
           <AlertDescription className="wrap-anywhere">{run.rejectionReason}</AlertDescription>
         </Alert>
       )}
-
-      {autoRejected && (run.plan?.gateAViolations?.length ?? 0) > 0 && (
+      {autoRejected && violations.length > 0 && (
         <Alert variant="destructive">
-          <X className="size-4" />
+          <X aria-hidden="true" className="size-4" />
           <AlertTitle>Auto-rejected by Gate A</AlertTitle>
           <AlertDescription className="wrap-anywhere">
-            <ul className="list-disc pl-4">
-              {run.plan!.gateAViolations!.map((v, i) => (
-                <li key={i}>{v.message}</li>
+            <ul className="list-disc ps-4">
+              {violations.map((violation, index) => (
+                <li key={index}>{violation.message}</li>
               ))}
             </ul>
           </AlertDescription>
