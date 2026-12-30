@@ -1,5 +1,4 @@
 import type { ComponentProps, ReactNode } from "react";
-import type { CostBreakdown } from "@/app/dashboard/[slug]/settings/costs/cost-breakdown";
 import { IpAllowlistManager } from "@/app/dashboard/[slug]/settings/security/ip-allowlist-manager";
 import { AuditExportView } from "@/components/audit/audit-export-view";
 import { defaultAuditExportRange } from "@/components/audit/export-range";
@@ -30,7 +29,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WebhookList } from "@/components/webhooks/webhook-list";
-import { buildAuditLedgerPreviewUrl } from "@/lib/audit-logs";
+import {
+  buildAuditLedgerPreviewUrl,
+  buildAuditLogsRequestUrl,
+  type AuditLogEntry,
+} from "@/lib/audit-logs";
 import { PLAN_LIMITS } from "@/lib/billing/plans";
 import {
   largeSpend,
@@ -64,7 +67,10 @@ const range = defaultAuditExportRange(fixedDate);
 const repoId = "preview-repo";
 const fullName = "orchard-lab/orchard-hooks";
 
-function rows<T>({ state, empty }: Context, makeRow: (index: number) => T): T[] {
+function rows<T>(
+  { state, empty }: Pick<Context, "state" | "empty">,
+  makeRow: (index: number) => T
+): T[] {
   return Array.from({ length: empty ? 0 : state === "stress" ? 200 : 2 }, (_, index) =>
     makeRow(index)
   );
@@ -153,30 +159,42 @@ function Team(context: Context) {
 
 function Costs(context: Context) {
   const { state, empty } = context;
-  const total = empty ? 0 : state === "stress" ? largeSpend : 39.1234;
-  const repositories: ComponentProps<typeof CostBreakdown>["rows"] = rows(context, (i) => ({
-    id: `cost-repo-${i}`,
-    name: state === "stress" && !i ? longRepo : `orchard-lab/service-${i + 1}`,
-    spend: total / (i + 1),
+  const unitsPerDollar = 10_000;
+  const dailySpendUnits = Array<number>(empty ? 0 : 10).fill(0);
+  const spendEvents = rows(context, (i) => ({
+    repoName: state === "stress" && !i ? longRepo : `orchard-lab/service-${i + 1}`,
+    runName: `Review #${i + 100}`,
+    dayIndex: (i * 7) % 10,
   }));
+  // Allocate in ten-thousandths of a dollar so the rendered totals reconcile exactly.
+  const targetUnits = Math.round((state === "stress" ? largeSpend : 39.1234) * unitsPerDollar);
+  const eventCount = Math.max(1, spendEvents.length);
+  const unitsPerEvent = Math.floor(targetUnits / eventCount);
+  const remainder = targetUnits % eventCount;
+  const costs = spendEvents.map(({ repoName, runName, dayIndex }, i) => {
+    const units = unitsPerEvent + (i < remainder ? 1 : 0);
+    dailySpendUnits[dayIndex] += units;
+    return { repoName, runName, spend: units / unitsPerDollar };
+  });
+  const total = dailySpendUnits.reduce((sum, units) => sum + units, 0) / unitsPerDollar;
   return (
     <div data-preview-chart-count={empty ? undefined : 1}>
       <CostsSettingsView
         grandTotal={total}
-        repositories={repositories}
-        runs={rows(context, (i) => ({
-          id: `run-${i}`,
-          name: `Review #${i + 100}`,
-          spend: total / (i + 6),
+        repositories={costs.map(({ repoName, spend }, i) => ({
+          id: `cost-repo-${i}`,
+          name: repoName,
+          spend,
         }))}
-        dailySeries={
-          empty
-            ? []
-            : Array.from({ length: 10 }, (_, i) => ({
-                day: `2026-06-${String(i + 1).padStart(2, "0")}`,
-                total: i * 1.6,
-              }))
-        }
+        runs={costs.map(({ runName, spend }, i) => ({
+          id: `run-${i}`,
+          name: runName,
+          spend,
+        }))}
+        dailySeries={dailySpendUnits.map((units, i) => ({
+          day: `2026-06-${String(i + 1).padStart(2, "0")}`,
+          total: units / unitsPerDollar,
+        }))}
         caps={
           empty
             ? []
@@ -332,7 +350,7 @@ function screen(
     wave: 2,
     variants,
     load: async (variant) => ({
-      reads: reads(variant.state),
+      reads: reads(variant.state, path),
       default: ({ state, role }) => {
         const workspaceRole: Frame["role"] =
           role === "owner" || role === "maintainer" ? role : "viewer";
@@ -407,10 +425,30 @@ function screen(
   };
 }
 
-function reads(state: string): Variant["reads"] {
+function auditLogRows(state: string): AuditLogEntry[] {
+  return rows({ state, empty: state === "empty" }, (i) => ({
+    id: `audit-${i}`,
+    actorId: userId,
+    action: "guardrail.updated",
+    targetType: "guardrail",
+    targetId: `guardrail-${i}`,
+    metadata: { field: "severity" },
+    createdAt: previewClock,
+    actor: { id: userId, githubUsername: "mina-patel", email: "mina@example.invalid" },
+  }));
+}
+
+function reads(state: string, path: Frame["path"]): Variant["reads"] {
   const failed = { status: 503, body: {} };
   const empty = state === "empty";
+  const auditLogs = path === "audit-logs" ? auditLogRows(state) : null;
   return {
+    // Keep the full stress dataset on one preview page, including after Strict Mode refetches it.
+    ...(auditLogs && {
+      [buildAuditLogsRequestUrl(orgId, 1)]: {
+        body: { logs: auditLogs, pagination: { total: auditLogs.length, hasMore: false } },
+      },
+    }),
     [`${orgApi}/slack/channels`]: {
       body: { success: true, data: { channels: [{ id: "approvals", name: "approvals" }] } },
     },
@@ -612,16 +650,7 @@ export const wave2a2PreviewScreens: readonly Screen[] = [
           orgId={orgId}
           orgSlug={orgSlug}
           canExport={context.role === "owner"}
-          initialLogs={rows(context, (i) => ({
-            id: `audit-${i}`,
-            actorId: userId,
-            action: "guardrail.updated",
-            targetType: "guardrail",
-            targetId: `guardrail-${i}`,
-            metadata: { field: "severity" },
-            createdAt: previewClock,
-            actor: { id: userId, githubUsername: "mina-patel", email: "mina@example.invalid" },
-          }))}
+          initialLogs={auditLogRows(context.state)}
         />
       </AuditSettingsPanel>
     ),

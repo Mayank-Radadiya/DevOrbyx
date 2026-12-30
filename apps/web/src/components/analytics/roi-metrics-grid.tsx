@@ -1,6 +1,4 @@
-import { Button } from "@/components/ui/button";
-import { Tooltip } from "@/components/ui/tooltip";
-import { Info } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { MetricStrip } from "./metric-strip";
 
 interface RoiMetricsGridProps {
@@ -23,14 +21,16 @@ export function RoiMetricsGrid({ totalHoursSaved, avgCostPerPr, mergedCount }: R
           label: "Estimated Dev Hours Saved",
           value: `${totalHoursSaved} Hours Saved`,
           detail: (
-            <div className="flex flex-wrap items-center gap-1">
-              <span>Sum of per-PR savings vs difficulty baselines</span>
-              <Tooltip content={ROI_METHODOLOGY_TEXT} className="max-w-52 whitespace-normal">
-                <Button size="icon-xs" variant="ghost" aria-label="ROI methodology">
-                  <Info aria-hidden="true" className="size-3.5" />
-                </Button>
-              </Tooltip>
-            </div>
+            <details className="group/roi-methodology">
+              <summary className="flex min-h-(--target) w-fit cursor-pointer list-none touch-manipulation items-center gap-1.5 rounded-md px-2 font-medium hover:bg-surface-hover hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                ROI methodology
+                <ChevronDown
+                  aria-hidden="true"
+                  className="size-4 group-open/roi-methodology:rotate-180"
+                />
+              </summary>
+              <p className="mt-1 max-w-prose text-pretty leading-relaxed">{ROI_METHODOLOGY_TEXT}</p>
+            </details>
           ),
         },
         {

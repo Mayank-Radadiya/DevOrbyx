@@ -1,6 +1,6 @@
 import { Table, type TableProps } from "@/components/ui/table";
 
-interface AdminTableProps extends Omit<TableProps, "render" | "aria-label"> {
+interface AdminTableProps extends Omit<TableProps, "render" | "containerProps" | "aria-label"> {
   label: string;
 }
 
@@ -10,14 +10,13 @@ export function AdminTable({ label, ...props }: AdminTableProps) {
     <Table
       {...props}
       aria-label={label}
-      render={
-        <div
-          role="region"
-          aria-label={label}
-          tabIndex={0}
-          className="max-w-full rounded-lg focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-        />
-      }
+      containerProps={{
+        role: "region",
+        "aria-label": label,
+        tabIndex: 0,
+        className:
+          "max-w-full rounded-lg focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+      }}
     />
   );
 }
