@@ -330,8 +330,12 @@ function Invite({ state }: Variant) {
   );
 }
 
-const decisionRun = { id: "run-1840", title: "Adjust hook timeout", repoName };
-const decisionRunHref = `${workspace}/repos/${repoId}/runs/${decisionRun.id}`;
+const decisionRun = {
+  id: "preview-decision-run",
+  title: "Retry transient webhook failures",
+  repoName: "orchard-lab/api",
+  planSummary: "Use exponential backoff after a temporary webhook failure.",
+};
 
 function Approve({ state }: Variant) {
   return (
@@ -339,7 +343,6 @@ function Approve({ state }: Variant) {
       <ApprovalClient
         token={previewToken}
         autoSubmit={false}
-        runHref={decisionRunHref}
         initialRunDetails={state === "empty" ? undefined : decisionRun}
         initialState={{
           status:
@@ -361,12 +364,7 @@ function Reject({ state }: Variant) {
     <SetupFrame>
       <RejectionClient
         token={previewToken}
-        runHref={decisionRunHref}
-        initialRunDetails={
-          state === "empty"
-            ? undefined
-            : { ...decisionRun, planSummary: "Apply exponential backoff to webhook retries." }
-        }
+        initialRunDetails={state === "empty" ? undefined : decisionRun}
         initialState={{
           status:
             state === "success"

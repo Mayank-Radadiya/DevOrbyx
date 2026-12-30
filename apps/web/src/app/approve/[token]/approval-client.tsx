@@ -151,24 +151,14 @@ export function ApprovalClient({
             </CardDescription>
           </CardHeader>
           <CardFooter className="border-t border-hairline pt-4">
-            {targetRunId ? (
-              <Button
-                render={<Link href={`/runs/${targetRunId}`} />}
-                variant="outline"
-                className="min-h-(--target) w-full"
-              >
-                <span>View Current Status</span>
-                <ArrowRight className="size-4 ml-2" />
-              </Button>
-            ) : (
-              <Button
-                render={<Link href="/" />}
-                variant="outline"
-                className="min-h-(--target) w-full"
-              >
-                <span>Return to Home</span>
-              </Button>
-            )}
+            <Button
+              render={<Link href={runHref || "/dashboard"} />}
+              variant="outline"
+              className="min-h-(--target) w-full"
+            >
+              <span>{runHref ? "View Current Status" : "Go to Dashboard"}</span>
+              {runHref && <ArrowRight aria-hidden="true" className="size-4 ml-2" />}
+            </Button>
           </CardFooter>
         </>
       )}

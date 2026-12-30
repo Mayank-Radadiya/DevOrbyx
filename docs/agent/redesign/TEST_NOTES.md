@@ -148,7 +148,7 @@ Unit test paths are relative to `apps/web/tests/`. E2E paths are relative to the
 
 ### Runtime checks for Phase 5
 
-Run `bun apps/web/scripts/ui-audit.ts --wave 2 --out /tmp/ui-audit-w2` in the reviewer environment. It selects 44 screens and 212 state/role variants. Review the design checklist across both themes and all four widths, including zoom, long names, large values, empty states, keyboard order, focus return, touch targets, contrast and motion. The audit’s reduced-motion captures cover the static states. Exercise normal motion and interactive recovery separately.
+Run `bun apps/web/scripts/ui-audit.ts --wave 2 --out /tmp/ui-audit-w2` in the reviewer environment. It selects 44 screens and 213 state/role variants. Review the design checklist across both themes and all four widths, including zoom, long names, large values, empty states, keyboard order, focus return, touch targets, contrast and motion. The audit’s reduced-motion captures cover the static states. Exercise normal motion and interactive recovery separately.
 
 Use targeted product-route checks for #148. Trigger the root `global-error.tsx` and confirm the standalone document and full reload. Exercise root and workspace not-found navigation, nested route errors and their reset behavior, and actual route loading at dashboard, repository, settings, token and admin boundaries touched by #148. Check that loading reserves the final layout and announces progress once, and that recovery keeps exception details out of the UI. The gallery provides synthetic loading and error scenarios.
 
@@ -158,6 +158,6 @@ The gallery includes network denied, the rate-limit countdown and ready-to-retry
 
 | Test                                | Updated coverage                                                                                                                                                       |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `approval-landing.test.ts`          | A successful decision with only a run ID links to `/dashboard`.                                                                                                        |
+| `approval-landing.test.ts`          | A successful or already-processed approval with only a run ID links to `/dashboard`. An already-processed approval with a trusted run URL links to the review.         |
 | `too-many-requests-ui.test.ts`      | The route renders Try Again Now and omits the progress bar for `retryAfter=0`.                                                                                         |
 | `tests/e2e/public-recovery.spec.ts` | Checks the final 404 and decision page titles. Checks the rejection actions and focus clearance at 375, 768, 1280 and 1440px and attaches a screenshot at 768px in CI. |
