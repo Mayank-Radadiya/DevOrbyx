@@ -3,7 +3,7 @@ import { redirect, notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, orgs, orgMemberships } from "@/db";
 import { getServerSession } from "@/lib/auth";
-import { BillingSettingsFrame } from "@/components/settings/billing-settings-frame";
+import { WorkspaceSettingsFrame } from "@/components/settings/workspace-settings-frame";
 import { BudgetCapsManager } from "@/components/settings/budget-caps-manager";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ interface BudgetsSettingsPageProps {
 
 export async function generateMetadata({ params }: BudgetsSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
-  return { title: `Budgets | ${slug} | DevOrbyx` };
+  return { title: `Budgets | ${slug}` };
 }
 
 /** Shows the budget cap controls to workspace owners. */
@@ -45,12 +45,8 @@ export default async function BudgetsSettingsPage({ params }: BudgetsSettingsPag
   }
 
   return (
-    <BillingSettingsFrame
-      title="Budget caps"
-      description="Owner-only. Limit LLM spend per issue, repository, or organization."
-      breadcrumb={{ org, current: "Budgets" }}
-    >
+    <WorkspaceSettingsFrame org={org} path="budgets" role={"owner"}>
       <BudgetCapsManager orgId={org.id} />
-    </BillingSettingsFrame>
+    </WorkspaceSettingsFrame>
   );
 }

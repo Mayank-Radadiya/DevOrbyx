@@ -76,7 +76,7 @@ export function ActiveReposTable({
 
   return (
     <table aria-label="Active repositories" className="w-full table-fixed text-left text-sm">
-      <thead className="border-b border-border bg-surface text-caption text-muted-foreground">
+      <thead className="border-b border-hairline bg-surface text-caption text-muted-foreground">
         <tr>
           <th scope="col" className="py-2 ps-4 pe-2 font-medium sm:ps-6">
             Repository
@@ -94,14 +94,14 @@ export function ActiveReposTable({
           )}
         </tr>
       </thead>
-      <tbody className="divide-y divide-border">
+      <tbody className="divide-y divide-hairline">
         {repos.map((repo) => {
           const repoSlug = repo.fullName.split("/")[1] || repo.fullName;
           const isReady = repo.ingestionStatus === "ready";
           return (
             <tr
               key={repo.id}
-              className="hover:bg-surface"
+              className="hover:bg-surface-hover"
               data-testid={`active-repo-row-${repo.id}`}
             >
               <td className="py-3 ps-4 pe-2 sm:ps-6">
@@ -138,6 +138,7 @@ export function ActiveReposTable({
                   <Button
                     variant="destructive-outline"
                     size="icon"
+                    className="min-h-(--target) min-w-(--target)"
                     onClick={() => onDisconnect(repo)}
                     title="Disconnect repository"
                     aria-label={`Disconnect ${repo.fullName}`}

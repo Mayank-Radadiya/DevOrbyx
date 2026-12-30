@@ -23,6 +23,7 @@ export function DialogClose(props: DialogPrimitive.Close.Props): React.ReactElem
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
+/** Dims the page behind the modal. */
 export function DialogBackdrop({
   className,
   ...props
@@ -30,7 +31,7 @@ export function DialogBackdrop({
   return (
     <DialogPrimitive.Backdrop
       className={cn(
-        "fixed inset-0 z-50 bg-black/32 backdrop-blur-sm transition-opacity duration-(--duration-dialog) ease-(--ease-enter) data-ending-style:ease-(--ease-exit) data-ending-style:opacity-0 data-starting-style:opacity-0",
+        "fixed inset-0 z-50 bg-scrim transition-opacity duration-(--duration-dialog) ease-(--ease-enter) data-ending-style:ease-(--ease-exit) data-ending-style:opacity-0 data-starting-style:opacity-0",
         className
       )}
       data-slot="dialog-backdrop"
@@ -55,6 +56,7 @@ export function DialogViewport({
   );
 }
 
+/** Renders the modal in its portal with managed focus. */
 export function DialogPopup({
   className,
   children,
@@ -77,7 +79,7 @@ export function DialogPopup({
       >
         <DialogPrimitive.Popup
           className={cn(
-            "relative row-start-2 flex max-h-full min-h-0 w-full min-w-0 max-w-lg origin-center flex-col rounded-2xl border bg-popover not-dark:bg-clip-padding text-popover-foreground opacity-[calc(1-var(--nested-dialogs))] shadow-floating outline-none transition-[scale,opacity,translate] duration-(--duration-dialog) ease-(--ease-enter) data-ending-style:ease-(--ease-exit) will-change-transform data-ending-style:opacity-0 data-starting-style:opacity-0 sm:scale-[calc(1-0.1*var(--nested-dialogs))] sm:data-ending-style:scale-98 sm:data-starting-style:scale-98",
+            "relative row-start-2 flex max-h-full min-h-0 w-full min-w-0 max-w-lg origin-center flex-col rounded-2xl border border-hairline bg-panel text-popover-foreground opacity-[calc(1-var(--nested-dialogs))] shadow-[var(--shadow-float)] outline-none transition-[scale,opacity,translate] duration-(--duration-dialog) ease-(--ease-enter) data-ending-style:ease-(--ease-exit) will-change-transform data-ending-style:opacity-0 data-starting-style:opacity-0 sm:scale-[calc(1-0.1*var(--nested-dialogs))] sm:data-ending-style:scale-98 sm:data-starting-style:scale-98",
             bottomStickOnMobile &&
               "max-sm:max-w-none max-sm:origin-bottom max-sm:rounded-none max-sm:border-x-0 max-sm:border-t max-sm:border-b-0 max-sm:data-ending-style:translate-y-4 max-sm:data-starting-style:translate-y-4",
             className
@@ -122,6 +124,7 @@ export function DialogHeader({
   });
 }
 
+/** Groups actions at the end of the modal. */
 export function DialogFooter({
   className,
   variant = "default",
@@ -133,7 +136,7 @@ export function DialogFooter({
   const defaultProps = {
     className: cn(
       "flex flex-col-reverse gap-2 px-6 sm:flex-row sm:justify-end sm:rounded-b-[calc(var(--radius-2xl)-1px)]",
-      variant === "default" && "border-t bg-muted/72 py-4",
+      variant === "default" && "border-t border-hairline bg-surface py-4",
       variant === "bare" &&
         "in-[[data-slot=dialog-popup]:has([data-slot=dialog-panel])]:pt-3 pt-4 pb-6",
       className
@@ -148,13 +151,14 @@ export function DialogFooter({
   });
 }
 
+/** Names the modal for assistive technology. */
 export function DialogTitle({
   className,
   ...props
 }: DialogPrimitive.Title.Props): React.ReactElement {
   return (
     <DialogPrimitive.Title
-      className={cn("font-heading font-semibold text-xl leading-none", className)}
+      className={cn("font-heading font-medium text-section leading-none", className)}
       data-slot="dialog-title"
       {...props}
     />

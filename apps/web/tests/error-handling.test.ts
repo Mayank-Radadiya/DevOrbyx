@@ -108,15 +108,14 @@ describe("Task 87: ErrorState rendering", () => {
     expect(html).not.toContain("digest");
   });
 
-  it("renders digest as an opaque correlation ID only", () => {
-    const html = renderToString(
-      React.createElement(ErrorState, {
-        digest: "abc123",
-        onRetry: () => {},
-      })
-    );
-    expect(html).toContain("abc123");
-    expect(html).toContain("Error ID");
+  it("keeps exception messages and correlation IDs out of recovery markup", () => {
+    const error = Object.assign(new Error("Private boundary failure"), { digest: "abc123" });
+    const props = { error, digest: error.digest, onRetry: () => {} };
+    const html = renderToString(React.createElement(ErrorState, props));
+    expect(html).toContain("This page could not be loaded. Try again or return to the dashboard.");
+    expect(html).not.toContain(error.message);
+    expect(html).not.toContain(error.digest);
+    expect(html).not.toContain("Error ID");
   });
 });
 

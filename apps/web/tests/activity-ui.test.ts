@@ -22,7 +22,7 @@ const baseAction: AiActionEntry = {
   githubUrl: "https://github.com/acme/widgets/pull/142",
   summary: "Logic looks sound; suggested extracting the retry helper.",
   status: "approved",
-  createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(), // 2h ago
+  createdAt: "2026-08-20T18:30:00.000Z",
 };
 
 function renderCard(overrides: Partial<AiActionEntry> = {}): string {
@@ -96,8 +96,10 @@ describe("Task 82: ActivityCard rendering", () => {
     expect(html).toContain("suggested extracting the retry helper");
   });
 
-  it("Relative Time Test: renders '2h ago' via the shared date helper", () => {
-    expect(renderCard()).toContain("2h ago");
+  it("renders the recorded time as a labeled UTC timestamp", () => {
+    const html = renderCard();
+    expect(html).toMatch(/datetime="2026-08-20T18:30:00\.000Z"/i);
+    expect(html).toMatch(/<time[^>]*>Aug 20, 2026(?:,| at) 18:30(?:<!-- -->)? UTC<\/time>/);
   });
 
   it("View on GitHub opens sanitized https link in a new tab", () => {
@@ -139,17 +141,17 @@ describe("Activity route presentation", () => {
       new URL("../src/app/dashboard/[slug]/activity/page.tsx", import.meta.url)
     ).text();
     const html = renderToString(React.createElement(ActivityLoading));
-    expect(page.match(/<h1[ >]/g)).toHaveLength(1);
     expect(html.match(/<h1[ >]/g)).toHaveLength(1);
     expect(page + html).not.toMatch(/<main[ >]/);
-    expect(html).toContain('role="status"');
-    expect(html).toContain('aria-label="Loading activity"');
-    expect(html).toContain("motion-reduce:animate-none");
+    expect(html.match(/role="status"/g)).toHaveLength(1);
+    expect(html).toContain('role="status" class="sr-only">Loading activity</p>');
+    expect(html).toContain("[&amp;_[data-slot=skeleton]]:animate-none");
+    expect(html).not.toContain("animate-shimmer");
   });
 
   it("uses the semantic danger badge, tabular figures and shared focus ring", () => {
     const html = renderCard({ status: "changes_requested" });
-    expect(html).toContain("bg-surface text-danger");
+    expect(html).toContain("bg-tint-danger text-danger");
     expect(html).toContain("tabular-nums");
     expect(html).toContain("focus-visible:ring-ring");
     expect(html).not.toMatch(/text-muted-foreground\/|#[\da-f]{6}\b/i);
@@ -207,10 +209,11 @@ describe("Activity feed interactions", () => {
   });
 
   async function renderFeed() {
-    const { ActivityFeed } = await import("../src/components/activity/activity-feed");
+    const { ActivityView } = await import("../src/components/activity/activity-view");
     await React.act(async () =>
       root.render(
-        React.createElement(ActivityFeed, {
+        React.createElement(ActivityView, {
+          organization: "Acme",
           orgId: "org-1",
           orgSlug: "acme",
           repos: [{ id: baseAction.repoId, fullName: "acme/widgets" }],
@@ -235,9 +238,7 @@ describe("Activity feed interactions", () => {
     spies.push(request);
 
     await renderFeed();
-    expect(host.querySelector('[role="status"]')?.getAttribute("aria-label")).toBe(
-      "Loading activity"
-    );
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("Loading activity");
 
     await React.act(async () => pending.resolve(new Response(null, { status: 503 })));
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Unable to load activity");
@@ -257,6 +258,9 @@ describe("Activity feed interactions", () => {
     spies.push(request);
 
     await renderFeed();
+    expect(host.querySelectorAll("h1")).toHaveLength(1);
+    expect(host.querySelector("h1")?.textContent).toBe("AI activity feed");
+    expect(host.querySelector("main")).toBeNull();
     expect(host.querySelector('ul[aria-label="Recent AI actions"] > li')).toBeTruthy();
     expect(host.querySelector('nav[aria-label="Activity pagination"]')?.textContent).toContain(
       "Page 1 · 41 total"

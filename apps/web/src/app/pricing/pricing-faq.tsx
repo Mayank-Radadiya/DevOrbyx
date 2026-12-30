@@ -24,18 +24,21 @@ const questions = [
 /** Displays answers about billing, code privacy, quotas, and the GitHub App. */
 export function PricingFaq() {
   return (
-    <section aria-labelledby="pricing-faq-title" className="grid items-start gap-6 lg:grid-cols-3">
+    <section
+      aria-labelledby="pricing-faq-title"
+      className="grid items-start gap-6 border-t border-hairline pt-8 lg:grid-cols-3 lg:gap-8 lg:pt-12"
+    >
       <h2
         id="pricing-faq-title"
-        className="font-heading text-2xl font-semibold tracking-tight sm:text-display lg:max-w-xs"
+        className="text-title font-medium tracking-tight text-balance sm:text-display sm:tracking-display lg:max-w-xs"
       >
         Frequently Asked Questions
       </h2>
-      <div className="divide-y divide-border border-y border-border lg:col-span-2">
+      <div className="divide-y divide-hairline border-y border-hairline lg:col-span-2">
         {questions.map(({ question, answer }) => (
           <div key={question} className="space-y-2 py-4">
-            <h3 className="text-base font-semibold">{question}</h3>
-            <p className="max-w-[65ch] text-sm leading-relaxed text-muted-foreground">{answer}</p>
+            <h3 className="text-body font-medium">{question}</h3>
+            <p className="max-w-[65ch] text-ui text-text-muted">{answer}</p>
           </div>
         ))}
       </div>

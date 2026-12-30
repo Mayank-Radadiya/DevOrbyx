@@ -107,8 +107,12 @@ test("renders the branded workspace overview, metrics and original destinations"
   expect(host.querySelectorAll("h1")).toHaveLength(1);
   expect(get("h1[data-testid=overview-org-name]").textContent).toBe("Acme Workspace");
   expect(Array.from(host.querySelectorAll("h2"), (heading) => heading.textContent)).toEqual([
+    "Approvals waiting",
+    "Runs in progress",
+    "Spend against cap",
+    "Blocked actions",
+    "Recent activity",
     "Activated repositories",
-    "Recent runs",
     "Most active repositories",
   ]);
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
@@ -147,6 +151,41 @@ test("renders the branded workspace overview, metrics and original destinations"
   );
 });
 
+test("shows confirmed policy stops from status alone with a link to each run", async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({})).mockResolvedValueOnce(Response.json({}));
+  const recentRuns = [
+    { id: "rollback", status: "paused_rogue_agent_rollback" },
+    { id: "budget", status: "paused_budget_exceeded" },
+    { id: "rejected", status: "auto_rejected" },
+    { id: "cancelled", status: "cancelled" },
+    { id: "failed", status: "test_failed" },
+  ].map(({ id, status }) => ({ ...run, id, status, createdAt: run.createdAt.toISOString() }));
+
+  await act(async () =>
+    root.render(
+      <OrgOverviewView orgId="org-1" slug="acme" activatedRepos={[repo]} recentRuns={recentRuns} />
+    )
+  );
+
+  const rows = Array.from(get("#blocked").querySelectorAll("li"));
+  expect(rows.map((row) => row.querySelector("[data-slot=badge]")?.textContent)).toEqual([
+    "Rogue agent — rolled back",
+    "Paused — budget exceeded",
+    "Auto-rejected",
+  ]);
+  expect(rows.map((row) => row.querySelector("a")?.textContent?.trim())).toEqual([
+    "Open run",
+    "Open run",
+    "Open run",
+  ]);
+  expect(rows.map((row) => row.querySelector("a")?.getAttribute("href"))).toEqual([
+    "/dashboard/acme/repos/repo-1/runs/rollback",
+    "/dashboard/acme/repos/repo-1/runs/budget",
+    "/dashboard/acme/repos/repo-1/runs/rejected",
+  ]);
+  expect(get("#blocked").querySelector("li p")).toBeNull();
+});
+
 test("replaces the metrics placeholder with an alert and keeps repository links usable", async () => {
   const summary = Promise.withResolvers<Response>();
   fetchMock
@@ -179,7 +218,7 @@ test("offers exactly one keyboard-focusable action in an empty workspace", async
   const action = get("[data-slot=empty-state] a");
   expect(action.textContent).toBe("Connect a repository");
   expect(action.getAttribute("href")).toBe("/dashboard/acme/repos/connect");
-  for (const token of ["bg-primary", "text-primary-foreground", "focus-visible:ring-ring"]) {
+  for (const token of ["bg-text", "text-bg", "focus-visible:ring-ring"]) {
     expect(action.classList.contains(token)).toBe(true);
   }
   action.focus();

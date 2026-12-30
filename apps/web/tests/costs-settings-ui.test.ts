@@ -76,7 +76,7 @@ it("renders labeled cost tables, the lazy chart and a capped budget meter", asyn
   expect(html).toContain('aria-labelledby="repository-spend"');
   expect(html).toContain('aria-labelledby="run-spend"');
   expect(html).toContain('data-testid="cost-series"');
-  expect(html).toContain('aria-label="Spend for repo · acme/project · per_repo_monthly"');
+  expect(html).toContain('aria-label="Spend for repo · acme/project · Per repo / monthly"');
   expect(html).toContain('aria-valuetext="12.5 USD spent of 15 USD"');
   expect(html).toContain("tabular-nums");
 });

@@ -24,16 +24,16 @@ export function RoiTrendChart({ trend }: RoiTrendChartProps) {
   const hasData = trend.some((p) => p.hoursSaved > 0);
   const latest = trend.at(-1);
   return (
-    <Card className="min-w-0 bg-surface">
+    <Card variant="outline" className="min-w-0">
       <CardHeader className="gap-2 px-4 pb-2 pt-4 sm:px-6">
-        <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+        <CardTitle role="heading" aria-level={2} className="text-section leading-snug">
           Hours saved — trend over time
         </CardTitle>
-        <CardDescription className="text-xs">
+        <CardDescription className="text-caption">
           Summed per-PR hours saved per week (UTC Monday buckets)
         </CardDescription>
       </CardHeader>
-      <CardContent className="px-4 pt-4 sm:px-6 [&_[data-slot=skeleton]]:bg-border">
+      <CardContent className="px-4 pt-4 sm:px-6">
         {!hasData || !latest ? (
           <EmptyState
             heading="h3"
@@ -48,7 +48,7 @@ export function RoiTrendChart({ trend }: RoiTrendChartProps) {
             <div className="h-48 w-full min-w-0">
               <Plot trend={trend} />
             </div>
-            <figcaption className="mt-2 text-xs tabular-nums text-muted-foreground">
+            <figcaption className="mt-2 text-caption tabular-nums text-text-muted">
               <>
                 Week of {latest.week} · {latest.hoursSaved} hours saved across {latest.count} PRs
               </>

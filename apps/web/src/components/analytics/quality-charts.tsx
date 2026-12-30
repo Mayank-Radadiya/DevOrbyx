@@ -34,18 +34,18 @@ export function QualityCharts({ scatter = [], isLoading = false }: QualityCharts
 
   return (
     <div className="space-y-6" data-testid="quality-charts">
-      <Card className="min-w-0 bg-surface" data-testid="chart-size-vs-review">
+      <Card variant="outline" className="min-w-0" data-testid="chart-size-vs-review">
         <CardHeader className="gap-2 px-4 pb-2 pt-4 sm:px-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-2">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-background text-primary">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-primary">
                 <GitPullRequest className="size-4" />
               </div>
               <div>
-                <CardTitle role="heading" aria-level={2} className="text-base leading-snug">
+                <CardTitle role="heading" aria-level={2} className="text-section leading-snug">
                   PR Size vs Review Time
                 </CardTitle>
-                <CardDescription className="text-xs">
+                <CardDescription className="text-caption">
                   Each point represents a reviewed pull request.
                 </CardDescription>
               </div>
@@ -62,7 +62,7 @@ export function QualityCharts({ scatter = [], isLoading = false }: QualityCharts
             </div>
           </div>
         </CardHeader>
-        <CardContent className="px-4 pt-4 sm:px-6 [&_[data-slot=skeleton]]:bg-border">
+        <CardContent className="px-4 pt-4 sm:px-6">
           {isLoading ? (
             <div className="h-70 pb-6">
               <ChartLoading />
@@ -78,13 +78,13 @@ export function QualityCharts({ scatter = [], isLoading = false }: QualityCharts
               <div className="h-64 w-full min-w-0">
                 <QualityChartPlot scatter={scatter} />
               </div>
-              <figcaption className="mt-2 text-xs tabular-nums text-muted-foreground">
+              <figcaption className="mt-2 text-caption tabular-nums text-text-muted">
                 {scatter.length} reviewed PRs shown, including{" "}
                 {scatter.filter((point) => point.isRevert).length} reverts.
                 {outlierCount > 0 && (
                   <p className="mt-1">
                     {outlierCount} PR{outlierCount === 1 ? "" : "s"} over{" "}
-                    {OUTLIER_PR_SIZE_THRESHOLD_LINES.toLocaleString()} lines shown for context but
+                    {OUTLIER_PR_SIZE_THRESHOLD_LINES.toLocaleString("en-US")} lines shown for context but
                     excluded from the size average.
                   </p>
                 )}

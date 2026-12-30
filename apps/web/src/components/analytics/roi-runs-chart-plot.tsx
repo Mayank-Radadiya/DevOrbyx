@@ -37,8 +37,8 @@ export function RoiRunsChartPlot({ trend }: { trend: RoiTrendPoint[] }) {
           labelStyle={{ color: "var(--text-muted)" }}
         />
         <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Bar dataKey="completed" name="Completed" fill="var(--success)" radius={[3, 3, 0, 0]} />
-        <Bar
+        <Bar isAnimationActive={false} dataKey="completed" name="Completed" fill="var(--success)" radius={[3, 3, 0, 0]} />
+        <Bar isAnimationActive={false}
           dataKey="failed"
           name="Failed"
           fill="var(--danger)"

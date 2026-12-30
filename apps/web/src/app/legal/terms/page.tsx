@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, Shield, FileText, CheckCircle2, AlertCircle } from "lucide-react";
-import { ThemeToggle } from "@/components/motion/theme-toggle";
+import { Shield, FileText, CheckCircle2, AlertCircle } from "lucide-react";
+import { PublicHeader } from "@/components/marketing/public-header";
+import { PublicFooter } from "@/components/marketing/public-footer";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -21,53 +22,20 @@ const SECTIONS = [
   { id: "contact", title: "9. Contact & Governance" },
 ];
 
+/** Presents the published document inside the shared public navigation. */
 export default function TermsOfServicePage() {
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/20 selection:text-primary">
-      {/* Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
-            <Link
-              href="/"
-              className="group inline-flex items-center gap-2 rounded-lg border border-border/80 bg-card/60 px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:border-border hover:bg-card hover:text-foreground"
-            >
-              <ArrowLeft className="size-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" />
-              <span>Back to Home</span>
-            </Link>
-            <div className="hidden sm:flex items-center gap-2 text-xs text-muted-foreground font-mono">
-              <span>/</span>
-              <span>Legal</span>
-              <span>/</span>
-              <span className="text-foreground font-medium">Terms of Service</span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href="/legal/privacy"
-              className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors px-2 py-1"
-            >
-              Privacy Policy
-            </Link>
-            <ThemeToggle
-              className="flex size-8 items-center justify-center rounded-lg border border-border/80 bg-card/60 text-muted-foreground hover:text-foreground transition-colors"
-              iconClassName="size-3.5"
-            />
-          </div>
-        </div>
-      </header>
-
-      {/* Main Container */}
-      <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:py-16">
-        <article className="space-y-10">
+    <div className="min-h-svh bg-bg text-text">
+      <PublicHeader />
+      <div className="mx-auto box-content max-w-[75ch] px-4 py-12 sm:px-6 lg:py-16">
+        <article className="space-y-8">
           {/* Document Header */}
-          <header className="space-y-4 border-b border-border pb-8">
-            <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+          <header className="space-y-4 border-b border-hairline pb-8">
+            <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-tint-accent px-3 py-1 text-xs font-medium text-primary">
               <FileText className="size-3.5" />
               <span>Compliance &amp; Governance</span>
             </div>
-            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground font-sans">
+            <h1 className="text-display font-medium tracking-display text-text">
               Terms of Service
             </h1>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -88,11 +56,9 @@ export default function TermsOfServicePage() {
           {/* Quick Jump Table of Contents */}
           <nav
             aria-label="Table of Contents"
-            className="rounded-xl border border-border/80 bg-muted/30 p-5"
+            className="rounded-xl border border-hairline bg-surface p-5"
           >
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-              Table of Contents
-            </h2>
+            <h2 className="mb-3 text-section font-medium text-text">Table of Contents</h2>
             <ul className="grid gap-1.5 sm:grid-cols-2 text-xs">
               {SECTIONS.map((sec) => (
                 <li key={sec.id}>
@@ -100,7 +66,7 @@ export default function TermsOfServicePage() {
                     href={`#${sec.id}`}
                     className="text-muted-foreground hover:text-primary transition-colors flex items-center gap-1.5 py-0.5"
                   >
-                    <span className="size-1 rounded-full bg-primary/60" />
+                    <span className="size-1 rounded-full bg-primary" />
                     <span>{sec.title}</span>
                   </a>
                 </li>
@@ -109,7 +75,7 @@ export default function TermsOfServicePage() {
           </nav>
 
           {/* Key Summary Callout */}
-          <div className="rounded-xl border border-border bg-card p-5 space-y-2">
+          <div className="rounded-xl border border-hairline bg-panel p-5 space-y-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
               <Shield className="size-4 text-primary" />
               <span>Summary of Key Principles</span>
@@ -122,10 +88,10 @@ export default function TermsOfServicePage() {
           </div>
 
           {/* Sections Content */}
-          <div className="space-y-10 text-sm leading-relaxed text-foreground/90">
+          <div className="space-y-8 text-body text-text">
             {/* Section 1 */}
-            <section id="acceptance" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="acceptance" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 1. Acceptance of Terms
               </h2>
               <p>
@@ -141,8 +107,8 @@ export default function TermsOfServicePage() {
             </section>
 
             {/* Section 2 */}
-            <section id="accounts" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="accounts" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 2. User Accounts &amp; Organization Access
               </h2>
               <p>
@@ -165,8 +131,8 @@ export default function TermsOfServicePage() {
             </section>
 
             {/* Section 3 */}
-            <section id="intellectual-property" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="intellectual-property" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 3. Intellectual Property &amp; AI Generation
               </h2>
               <p>
@@ -184,8 +150,8 @@ export default function TermsOfServicePage() {
             </section>
 
             {/* Section 4 */}
-            <section id="acceptable-use" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="acceptable-use" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 4. Acceptable Use Policy &amp; Guardrails
               </h2>
               <p>When utilizing DevOrbyx, you agree not to:</p>
@@ -208,8 +174,8 @@ export default function TermsOfServicePage() {
             </section>
 
             {/* Section 5 */}
-            <section id="billing" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="billing" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 5. Subscriptions, Usage Limits &amp; Billing
               </h2>
               <p>
@@ -224,13 +190,13 @@ export default function TermsOfServicePage() {
             </section>
 
             {/* Section 6 */}
-            <section id="liability" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="liability" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 6. Warranty Disclaimer &amp; Limitation of Liability
               </h2>
-              <div className="rounded-lg border border-border/80 bg-muted/40 p-4 text-xs text-muted-foreground space-y-2">
+              <div className="rounded-lg border border-hairline bg-surface p-4 text-xs text-muted-foreground space-y-2">
                 <div className="flex items-center gap-1.5 font-semibold text-foreground">
-                  <AlertCircle className="size-3.5 text-amber-500" />
+                  <AlertCircle className="size-3.5 text-warning" />
                   <span>AS-IS Disclaimer</span>
                 </div>
                 <p>
@@ -243,8 +209,8 @@ export default function TermsOfServicePage() {
             </section>
 
             {/* Section 7 */}
-            <section id="termination" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="termination" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 7. Account Termination &amp; Suspension
               </h2>
               <p>
@@ -256,8 +222,8 @@ export default function TermsOfServicePage() {
             </section>
 
             {/* Section 8 */}
-            <section id="modifications" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="modifications" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 8. Changes to Terms
               </h2>
               <p>
@@ -268,15 +234,15 @@ export default function TermsOfServicePage() {
             </section>
 
             {/* Section 9 */}
-            <section id="contact" className="space-y-3 scroll-mt-20">
-              <h2 className="text-lg font-semibold tracking-tight text-foreground border-b border-border/50 pb-1.5">
+            <section id="contact" className="space-y-3 scroll-mt-24">
+              <h2 className="text-section font-medium tracking-tight text-text border-b border-hairline pb-1.5">
                 9. Contact &amp; Governance
               </h2>
               <p className="text-muted-foreground">
                 For questions regarding these Terms or legal compliance inquiries, please contact
                 our governance team at:
               </p>
-              <div className="rounded-lg border border-border bg-card p-4 font-mono text-xs text-foreground">
+              <div className="rounded-lg border border-hairline bg-panel p-4 font-mono text-xs text-foreground">
                 DevOrbyx Governance &amp; Legal
                 <br />
                 Email: compliance@devorbit.internal
@@ -286,26 +252,22 @@ export default function TermsOfServicePage() {
             </section>
           </div>
 
-          {/* Footer Navigation */}
-          <footer className="border-t border-border pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
+          {/* Related policy */}
+          <div className="border-t border-hairline pt-8 flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="size-4 text-emerald-500" />
+              <CheckCircle2 className="size-4 text-success" />
               <span>DevOrbyx Legal &amp; Compliance Standards Verified</span>
             </div>
-            <div className="flex items-center gap-4">
-              <Link
-                href="/legal/privacy"
-                className="hover:text-foreground transition-colors underline"
-              >
-                Privacy Policy
-              </Link>
-              <Link href="/status" className="hover:text-foreground transition-colors underline">
-                System Status
-              </Link>
-            </div>
-          </footer>
+            <Link
+              href="/legal/privacy"
+              className="rounded-sm text-primary underline underline-offset-4"
+            >
+              Privacy Policy
+            </Link>
+          </div>
         </article>
-      </main>
+      </div>
+      <PublicFooter />
     </div>
   );
 }

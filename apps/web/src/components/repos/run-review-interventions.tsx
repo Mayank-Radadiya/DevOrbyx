@@ -23,12 +23,14 @@ export function RunReviewInterventions({
   run,
   canAnswer,
   canDecide,
+  canRerun,
   actions,
 }: {
   status: string;
   run: RunDetail;
   canAnswer: boolean;
   canDecide: boolean;
+  canRerun: boolean;
   actions: InterventionActions;
 }) {
   const {
@@ -156,8 +158,12 @@ git merge origin/main  # resolve conflicts, then git push`}
         <Alert variant="destructive">
           <AlertTitle>Gate B blocked these changes</AlertTitle>
           <AlertDescription>
-            The diff violated repo guardrails and was rolled back automatically. Use “Rerun from
-            issue” with a narrowed scope, or adjust guardrails before retrying.
+            The diff violated repo guardrails and was rolled back automatically.{" "}
+            {canRerun
+              ? "Use “Rerun from issue” with a narrowed scope, or adjust guardrails before retrying."
+              : canDecide
+                ? "Review the guardrails before retrying."
+                : "Ask a maintainer or owner to narrow the scope or adjust guardrails before retrying."}
           </AlertDescription>
         </Alert>
       )}

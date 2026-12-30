@@ -35,17 +35,14 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { toastManager } from "@/components/ui/toast";
-import {
-  createCustomRule,
-  updateCustomRule,
-  type CustomRuleInput,
-} from "@/app/dashboard/[slug]/settings/security/rules/actions";
+import type { ActionResult, CustomRuleInput } from "@/app/dashboard/[slug]/settings/security/rules/actions";
 import type { CustomRule, CustomRuleSeverity } from "@/db";
 
 export interface RuleBuilderDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  orgSlug: string;
+  createAction?: (input: CustomRuleInput) => Promise<ActionResult<CustomRule>>;
+  updateAction?: (ruleId: string, input: CustomRuleInput) => Promise<ActionResult<CustomRule>>;
   ruleToEdit?: CustomRule | null;
   onSuccess?: (rule: CustomRule) => void;
 }
@@ -65,10 +62,12 @@ interface SandboxResult {
   count?: number;
 }
 
+/** Edits a rule through the handlers supplied by the workspace route. */
 export function RuleBuilderDialog({
   open,
   onOpenChange,
-  orgSlug,
+  createAction,
+  updateAction,
   ruleToEdit,
   onSuccess,
 }: RuleBuilderDialogProps) {
@@ -195,14 +194,11 @@ export function RuleBuilderDialog({
 
     startTransition(async () => {
       try {
-        let res;
-        if (isEditing && ruleToEdit) {
-          res = await updateCustomRule(orgSlug, ruleToEdit.id, payload);
-        } else {
-          res = await createCustomRule(orgSlug, payload);
-        }
+        const res = ruleToEdit
+          ? await updateAction?.(ruleToEdit.id, payload)
+          : await createAction?.(payload);
 
-        if (res.ok && res.data) {
+        if (res?.ok && res.data) {
           toastManager.add({
             title: isEditing ? "Rule Updated" : "Rule Created",
             description: `Custom security rule "${payload.name}" has been saved.`,
@@ -213,7 +209,7 @@ export function RuleBuilderDialog({
         } else {
           toastManager.add({
             title: "Save Failed",
-            description: res.error || "Could not save custom rule.",
+            description: res?.error || "Could not save custom rule.",
             type: "error",
           });
         }

@@ -21,6 +21,7 @@ interface IpAllowlistManagerProps {
   initialRules: IpAllowlistRule[];
 }
 
+/** Shows trusted networks, with the existing add and remove controls. */
 export function IpAllowlistManager({ orgId, initialRules }: IpAllowlistManagerProps) {
   const [rules, setRules] = useState<IpAllowlistRule[]>(initialRules);
   const [cidrBlock, setCidrBlock] = useState("");
@@ -107,10 +108,10 @@ export function IpAllowlistManager({ orgId, initialRules }: IpAllowlistManagerPr
   }
 
   return (
-    <Card>
+    <Card variant="outline" className="min-w-0">
       <CardHeader className="pb-4">
         <div className="flex items-center gap-2">
-          <Network className="text-primary size-5" />
+          <Network aria-hidden="true" className="text-primary size-5" />
           <CardTitle className="text-lg font-semibold">
             <h2>Allowed Networks</h2>
           </CardTitle>
@@ -123,7 +124,7 @@ export function IpAllowlistManager({ orgId, initialRules }: IpAllowlistManagerPr
       <CardContent className="space-y-5">
         <form
           onSubmit={handleAdd}
-          className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end"
+          className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] xl:items-end"
         >
           <div className="space-y-1.5">
             <Label htmlFor="cidr-block">CIDR block</Label>
@@ -158,12 +159,12 @@ export function IpAllowlistManager({ orgId, initialRules }: IpAllowlistManagerPr
         {rules.length === 0 ? (
           <EmptyState
             heading="h3"
-            className="rounded-(--radius-panel) border border-dashed border-border bg-background"
+            className="rounded-(--radius-panel) border border-dashed border-hairline bg-background"
             title="No allowed networks yet"
             description="Add a CIDR block above. The first rule must include your current IP address to retain access to this organization."
           />
         ) : (
-          <ul className="divide-y divide-border rounded-lg border border-border">
+          <ul className="divide-y divide-hairline rounded-lg border border-hairline">
             {rules.map((rule) => (
               <li key={rule.id} className="flex items-center justify-between gap-3 p-3">
                 <div className="min-w-0 space-y-0.5">
@@ -182,7 +183,7 @@ export function IpAllowlistManager({ orgId, initialRules }: IpAllowlistManagerPr
                   {deletingId === rule.id ? (
                     <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
                   ) : (
-                    <Trash2 className="size-4 text-destructive" />
+                    <Trash2 aria-hidden="true" className="size-4 text-destructive" />
                   )}
                 </Button>
               </li>

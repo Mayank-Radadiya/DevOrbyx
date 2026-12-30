@@ -1,6 +1,6 @@
 import { Skeleton } from "@/components/ui/skeleton";
-
-export const repositoryGrid = "grid grid-cols-1 gap-4 md:grid-cols-2";
+import { cn } from "@/lib/utils";
+import { exploreGridLayout, exploreSearchLayout } from "./explore-view";
 
 const skeletonMotion = "motion-reduce:animate-none";
 
@@ -10,21 +10,21 @@ export function ExploreResultsSkeleton() {
     <div role="status">
       <span className="sr-only">Loading repositories…</span>
       <div aria-hidden="true" className="space-y-6">
-        <div className="grid gap-4 rounded-xl border border-border bg-surface p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,15rem)_auto] sm:items-end">
+        <div className={exploreSearchLayout}>
           {[0, 1].map((field) => (
             <div key={field} className="space-y-2">
-              <Skeleton className={`h-5 w-24 bg-background ${skeletonMotion}`} />
-              <Skeleton className={`h-10 w-full bg-background sm:h-9 ${skeletonMotion}`} />
+              <Skeleton className={cn("h-5 w-24 bg-bg", skeletonMotion)} />
+              <Skeleton className={cn("h-(--target) w-full bg-bg", skeletonMotion)} />
             </div>
           ))}
-          <Skeleton className={`h-10 bg-background sm:h-9 sm:w-20 ${skeletonMotion}`} />
+          <Skeleton className={cn("h-(--target) bg-bg sm:w-20", skeletonMotion)} />
         </div>
-        <div className={repositoryGrid}>
+        <div className={exploreGridLayout}>
           {[0, 1, 2, 3].map((row) => (
-            <div key={row} className="min-h-28 space-y-2 rounded-xl border border-border px-4 py-4">
-              <Skeleton className={`h-5 w-1/2 ${skeletonMotion}`} />
-              <Skeleton className={`h-5 w-2/3 ${skeletonMotion}`} />
-              <Skeleton className={`h-4 w-1/3 ${skeletonMotion}`} />
+            <div key={row} className="min-h-28 space-y-2 bg-bg p-4">
+              <Skeleton className={cn("h-5 w-1/2", skeletonMotion)} />
+              <Skeleton className={cn("h-4 w-2/3", skeletonMotion)} />
+              <Skeleton className={cn("h-4 w-1/3", skeletonMotion)} />
             </div>
           ))}
         </div>
@@ -38,14 +38,14 @@ export function ExploreIssuesSkeleton() {
   return (
     <div role="status">
       <span className="sr-only">Loading issues…</span>
-      <div aria-hidden="true" className="divide-y divide-border rounded-xl border border-border">
+      <div aria-hidden="true" className="divide-y divide-hairline rounded-xl border border-hairline">
         {[0, 1, 2].map((row) => (
-          <div key={row} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-            <div className="flex-1 space-y-2">
-              <Skeleton className={`h-5 w-2/3 ${skeletonMotion}`} />
-              <Skeleton className={`h-5 w-20 ${skeletonMotion}`} />
+          <div key={row} className="grid min-w-0 gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+            <div className="space-y-2">
+              <Skeleton className={cn("h-5 w-2/3", skeletonMotion)} />
+              <Skeleton className={cn("h-5 w-20", skeletonMotion)} />
             </div>
-            <Skeleton className={`h-9 w-20 sm:h-8 ${skeletonMotion}`} />
+            <Skeleton className={cn("h-(--target) w-20", skeletonMotion)} />
           </div>
         ))}
       </div>

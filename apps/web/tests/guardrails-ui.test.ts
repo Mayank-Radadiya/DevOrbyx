@@ -101,7 +101,7 @@ describe("Task 61: Custom Guardrails UI Management Page", () => {
         params: Promise.resolve({ slug: "acme-corp" }),
       });
 
-      expect(metadata.title).toBe("Custom Guardrails | acme-corp | DevOrbyx");
+      expect(metadata.title).toBe("Custom Guardrails | acme-corp");
       expect(metadata.description).toContain("acme-corp");
     });
 
@@ -308,7 +308,7 @@ describe("Task 61: Custom Guardrails UI Management Page", () => {
       expect(htmlWarning).toContain("Enforce Conventional Commits");
       expect(htmlWarning).toContain("Global (All Repos)");
       expect(htmlWarning).toContain("Warning");
-      expect(htmlWarning).toContain("border-warning bg-surface text-warning");
+      expect(htmlWarning).toContain("bg-tint-warning text-warning");
       expect(htmlWarning).toContain('role="switch"');
       expect(htmlWarning).toContain(
         'aria-label="Toggle active state for Enforce Conventional Commits"'

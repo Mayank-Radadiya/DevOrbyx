@@ -109,7 +109,7 @@ describe("Code Quality Dashboard UI Suite", () => {
         params: Promise.resolve({ slug: "acme-corp" }),
       });
 
-      expect(meta.title).toBe("Code Quality | acme-corp | DevOrbyx");
+      expect(meta.title).toBe("Code Quality | acme-corp");
     });
   });
 });

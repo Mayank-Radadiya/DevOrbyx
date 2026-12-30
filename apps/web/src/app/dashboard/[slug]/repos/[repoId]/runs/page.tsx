@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { Building2, ChevronRight, Play } from "lucide-react";
 import { db, issues, orgs, orgMemberships, repos, runStatusEnum, runs, users } from "@/db";
 import { getServerSession } from "@/lib/auth";
-import { Badge } from "@/components/ui/badge";
 import { RunsListView, type RunListItem } from "@/components/repos/runs-list-view";
-import { StartRunWizard } from "@/components/runs/start-run-wizard";
+import { RunsListHeader } from "@/components/repos/runs-list-header";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +21,7 @@ interface RepoRunsPageProps {
 export async function generateMetadata({ params }: RepoRunsPageProps): Promise<Metadata> {
   const { slug, repoId } = await params;
   return {
-    title: `Agent Runs | ${slug} | DevOrbyx`,
+    title: `Agent Runs | ${slug}`,
     description: `AI agent runs for repository ${repoId}.`,
   };
 }
@@ -126,65 +123,18 @@ export default async function RepoRunsPage({ params, searchParams }: RepoRunsPag
   const canStart = role === "owner" || role === "maintainer" || role === "contributor";
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8">
-      <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2 text-muted-foreground text-sm">
-            <Link
-              href={`/dashboard/${org.slug}`}
-              className="flex items-center gap-1.5 hover:text-foreground transition-colors"
-            >
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <Link
-              href={`/dashboard/${org.slug}/repos/${repo.id}`}
-              className="font-mono hover:text-foreground transition-colors"
-            >
-              {repo.fullName}
-            </Link>
-            <ChevronRight className="size-3.5 text-muted-foreground/60" />
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <Play className="size-4" />
-              <span>Runs</span>
-            </span>
-          </div>
-
-          <div>
-            <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-bold tracking-tight text-foreground">
-              <span>Agent Runs</span>
-              <Badge variant="secondary" className="font-mono text-xs font-normal">
-                {repo.fullName}
-              </Badge>
-              {!repo.isActive && <Badge variant="destructive">Inactive</Badge>}
-            </h1>
-            <p className="max-w-2xl text-muted-foreground text-sm">
-              Autonomous agent executions with plan review and approval gates.
-            </p>
-          </div>
-        </div>
-
-        {canStart && repo.isActive && (
-          <div className="flex justify-end">
-            <StartRunWizard orgId={org.id} slug={org.slug} repoId={repo.id} />
-          </div>
-        )}
-
-        <RunsListView
-          orgId={org.id}
-          repoId={repo.id}
-          orgSlug={org.slug}
-          initialRuns={runRows}
-          canStart={canStart && repo.isActive}
-          statuses={validStatuses}
-          activeStatus={statusFilter}
-          page={page}
-          totalPages={totalPages}
-          total={total}
-          basePath={`/dashboard/${org.slug}/repos/${repo.id}/runs`}
-        />
-      </div>
+    <div className="mx-auto grid w-full min-w-0 max-w-6xl gap-5 px-4 py-6 sm:px-8">
+      <RunsListHeader org={org} repo={repo} canStart={canStart && repo.isActive} />
+      <RunsListView
+        initialRuns={runRows}
+        asOf={new Date().toISOString()}
+        statuses={validStatuses}
+        activeStatus={statusFilter}
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        basePath={`/dashboard/${org.slug}/repos/${repo.id}/runs`}
+      />
     </div>
   );
 }

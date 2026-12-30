@@ -42,6 +42,32 @@ export function RepoConnectView({
     githubAppSlug,
     pollingIntervalMs,
   });
+  return (
+    <RepoConnectScreen
+      orgId={orgId}
+      orgSlug={orgSlug}
+      orgName={orgName}
+      githubInstallationId={githubInstallationId}
+      currentUserRole={currentUserRole}
+      pollingIntervalMs={pollingIntervalMs}
+      githubAppSlug={githubAppSlug}
+      data={data}
+    />
+  );
+}
+
+/** Renders installation and repository state with the existing connection controls. */
+export function RepoConnectScreen({
+  orgId,
+  orgSlug,
+  orgName,
+  githubInstallationId,
+  currentUserRole,
+  pollingIntervalMs = 5000,
+  githubAppSlug,
+  data,
+}: RepoConnectViewProps & { data: ReturnType<typeof useRepoConnect> }) {
+  const canManage = currentUserRole === "owner" || currentUserRole === "maintainer";
   const {
     activeRepos,
     currentInstallationId,
@@ -73,24 +99,36 @@ export function RepoConnectView({
 
   return (
     <div
-      className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 text-foreground sm:px-6 sm:py-8"
+      className="mx-auto w-full min-w-0 max-w-6xl space-y-6 px-4 py-6 text-text md:px-6 xl:px-8 xl:py-8"
       data-testid="repo-connect-container"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-3">
         <nav aria-label="Breadcrumb" className="min-w-0 text-caption text-muted-foreground">
-          <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <ol className="flex min-w-0 items-center gap-2">
             <li className="min-w-0">
               <Link
                 href={`/dashboard/${orgSlug}`}
-                className="rounded-sm wrap-anywhere underline-offset-4 hover:text-foreground hover:underline"
+                className="block truncate rounded-sm underline-offset-4 hover:text-foreground hover:underline"
+                title={orgName}
               >
                 {orgName}
               </Link>
             </li>
-            <li aria-hidden="true">/</li>
-            <li>Repositories</li>
-            <li aria-hidden="true">/</li>
-            <li aria-current="page" className="font-medium text-foreground">
+            <li aria-hidden="true" className="shrink-0">
+              /
+            </li>
+            <li className="shrink-0">
+              <Link
+                href={`/dashboard/${orgSlug}/repos`}
+                className="underline-offset-4 hover:underline"
+              >
+                Repositories
+              </Link>
+            </li>
+            <li aria-hidden="true" className="shrink-0">
+              /
+            </li>
+            <li aria-current="page" className="shrink-0 font-medium text-foreground">
               Connect
             </li>
           </ol>
@@ -105,17 +143,20 @@ export function RepoConnectView({
             <span className="font-medium text-foreground">Live</span>
             <span aria-hidden="true">·</span>
             <time dateTime={lastSyncedAt.toISOString()} suppressHydrationWarning>
-              {lastSyncedAt.toLocaleTimeString([], {
+              {lastSyncedAt.toLocaleTimeString("en-GB", {
                 hour: "2-digit",
                 minute: "2-digit",
                 second: "2-digit",
-              })}
+                timeZone: "UTC",
+              })}{" "}
+              UTC
             </time>
           </div>
 
           <Button
-            variant="outline"
+            variant="ghost"
             size="icon"
+            className="min-h-(--target) min-w-(--target)"
             onClick={() => {
               void refreshAll(false);
             }}
@@ -130,7 +171,11 @@ export function RepoConnectView({
           </Button>
 
           <ThemeToggle
-            className={buttonVariants({ variant: "outline", size: "icon" })}
+            className={buttonVariants({
+              variant: "ghost",
+              size: "icon",
+              className: "min-h-(--target) min-w-(--target)",
+            })}
             iconClassName="size-4"
             start="top-right"
             variant="circle-blur"

@@ -154,11 +154,11 @@ export function CreateOrgForm() {
           >
             <div
               role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-red-500/25 bg-red-50 p-3.5 text-xs text-red-700 dark:border-red-500/20 dark:bg-red-950/40 dark:text-red-300"
+              className="flex items-start gap-2.5 rounded-xl border border-hairline bg-tint-danger p-3.5 text-xs text-danger"
             >
-              <AlertCircle className="mt-0.5 size-4 shrink-0 text-red-500 dark:text-red-400" />
+              <AlertCircle className="mt-0.5 size-4 shrink-0 text-danger" />
               <div className="flex-1">
-                <div className="font-medium text-red-900 dark:text-red-200">Provisioning Alert</div>
+                <div className="font-medium text-danger">Provisioning Alert</div>
                 <p className="mt-0.5 leading-relaxed opacity-90">{serverError}</p>
               </div>
             </div>
@@ -170,13 +170,13 @@ export function CreateOrgForm() {
       <div className="space-y-2">
         <label
           htmlFor="org-name"
-          className="flex items-center justify-between font-sans text-xs font-medium text-zinc-700 dark:text-zinc-300"
+          className="flex items-center justify-between font-sans text-xs font-medium text-text"
         >
           <span className="flex items-center gap-1.5">
-            <Building2 className="size-3.5 text-zinc-400 dark:text-zinc-500" />
+            <Building2 className="size-3.5 text-text-muted" />
             Organization Name
           </span>
-          <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono">
+          <span className="text-[10px] text-text-muted font-mono">
             {nameValue?.length || 0}/255
           </span>
         </label>
@@ -194,11 +194,11 @@ export function CreateOrgForm() {
           })}
         />
         {errors.name ? (
-          <p id="org-name-error" className="text-xs font-medium text-red-500 dark:text-red-400">
+          <p id="org-name-error" className="text-xs font-medium text-danger">
             {errors.name.message}
           </p>
         ) : (
-          <p id="org-name-desc" className="text-[11px] text-zinc-500 dark:text-zinc-500">
+          <p id="org-name-desc" className="text-[11px] text-text-muted">
             The display name of your organization or engineering team.
           </p>
         )}
@@ -208,21 +208,21 @@ export function CreateOrgForm() {
       <div className="space-y-2">
         <label
           htmlFor="org-slug"
-          className="flex items-center justify-between font-sans text-xs font-medium text-zinc-700 dark:text-zinc-300"
+          className="flex items-center justify-between font-sans text-xs font-medium text-text"
         >
           <span className="flex items-center gap-1.5">
-            <Globe className="size-3.5 text-zinc-400 dark:text-zinc-500" />
+            <Globe className="size-3.5 text-text-muted" />
             Workspace URL Slug
           </span>
           {isSlugValid && (
-            <span className="flex items-center gap-1 font-mono text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
+            <span className="flex items-center gap-1 font-mono text-[10px] text-success font-medium">
               <Check className="size-3" />
               Available
             </span>
           )}
         </label>
-        <div className="flex items-center overflow-hidden rounded-xl border border-zinc-200/80 bg-zinc-50/70 shadow-2xs backdrop-blur-md transition-all duration-200 focus-within:border-blue-500/80 focus-within:bg-white focus-within:ring-3 focus-within:ring-blue-500/15 dark:border-white/10 dark:bg-white/4 dark:focus-within:border-blue-400/80 dark:focus-within:bg-white/6 dark:focus-within:ring-blue-400/15">
-          <span className="hidden select-none border-r border-zinc-200/80 bg-zinc-100/70 px-3 py-2.5 font-mono text-xs text-zinc-500 sm:inline-block dark:border-white/10 dark:bg-white/3 dark:text-zinc-400">
+        <div className="flex items-center overflow-hidden rounded-lg border border-border-control bg-bg focus-within:border-hairline focus-within:bg-bg focus-within:ring-2 focus-within:ring-primary focus-within:ring-offset-2 focus-within:ring-offset-bg">
+          <span className="hidden border-r border-hairline bg-surface px-3 py-2.5 font-mono text-xs text-text-muted sm:inline-block">
             devorbit.com/dashboard/
           </span>
           <Input
@@ -236,16 +236,16 @@ export function CreateOrgForm() {
             value={slugValue || ""}
             aria-invalid={Boolean(errors.slug)}
             aria-describedby={errors.slug ? "org-slug-error" : "org-slug-desc"}
-            className="min-w-0 flex-1 border-0 bg-transparent font-mono text-sm shadow-none dark:bg-transparent"
+            className="min-w-0 flex-1 border-0 bg-transparent font-mono text-sm dark:bg-transparent"
             onChange={handleSlugChange}
           />
         </div>
         {errors.slug ? (
-          <p id="org-slug-error" className="text-xs font-medium text-red-500 dark:text-red-400">
+          <p id="org-slug-error" className="text-xs font-medium text-danger">
             {errors.slug.message}
           </p>
         ) : (
-          <p id="org-slug-desc" className="text-[11px] text-zinc-500 dark:text-zinc-500">
+          <p id="org-slug-desc" className="text-[11px] text-text-muted">
             Used in your workspace URL. Only lowercase letters, numbers, and hyphens.
           </p>
         )}
@@ -257,12 +257,12 @@ export function CreateOrgForm() {
           type="submit"
           size="xl"
           disabled={isSubmitting}
-          className="group h-12 w-full justify-between gap-0 rounded-xl bg-zinc-900 px-4 font-semibold text-white hover:bg-zinc-800 active:scale-[0.985] sm:h-12 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+          className="h-11 w-full justify-between gap-2 px-4 sm:h-11"
         >
           {/* Left Slot: Action Glyph & Label */}
           <div className="flex items-center gap-2.5">
-            <Sparkles className="size-4 shrink-0 text-blue-400 dark:text-blue-600" />
-            <span className="font-sans font-medium text-white dark:text-zinc-950">
+            <Sparkles className="size-4 shrink-0" aria-hidden="true" />
+            <span className="font-medium">
               {isSubmitting ? "Provisioning Workspace…" : "Create Organization"}
             </span>
           </div>
@@ -270,34 +270,23 @@ export function CreateOrgForm() {
           {/* Right Slot: Individual tactile keyboard keycaps or status spinner */}
           <div className="flex items-center justify-end">
             {isSubmitting ? (
-              <Loader2 className="size-4 animate-spin text-zinc-300 dark:text-zinc-700" />
+              <Loader2 className="size-4 motion-safe:animate-spin" aria-hidden="true" />
             ) : (
               <div className="flex items-center gap-2">
                 {/* Fixed Distinct Hardware-style Keycaps */}
                 <div className="hidden sm:flex items-center gap-1">
-                  <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-zinc-700 bg-zinc-800/90 px-1.5 font-mono text-[10px] font-semibold text-zinc-300 shadow-[inset_0_-1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.3)] dark:border-zinc-300/80 dark:bg-zinc-200 dark:text-zinc-800 dark:shadow-[inset_0_-1px_0_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.05)]">
+                  <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-hairline bg-surface px-1.5 font-mono text-[10px] font-semibold text-text-muted">
                     {isMac ? "⌘" : "Ctrl"}
                   </kbd>
-                  <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-zinc-700 bg-zinc-800/90 px-1.5 font-mono text-[10px] font-semibold text-zinc-300 shadow-[inset_0_-1px_0_rgba(255,255,255,0.08),0_1px_2px_rgba(0,0,0,0.3)] dark:border-zinc-300/80 dark:bg-zinc-200 dark:text-zinc-800 dark:shadow-[inset_0_-1px_0_rgba(0,0,0,0.1),0_1px_2px_rgba(0,0,0,0.05)]">
+                  <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded-[5px] border border-hairline bg-surface px-1.5 font-mono text-[10px] font-semibold text-text-muted">
                     ↵
                   </kbd>
                 </div>
-                <ArrowRight className="size-4 shrink-0 text-zinc-400 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-white dark:text-zinc-500 dark:group-hover:text-zinc-950" />
+                <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
               </div>
             )}
           </div>
         </Button>
-      </div>
-
-      {/* Multi-Agent Swarm Intelligence Status Strip */}
-      <div className="flex items-center justify-center gap-2 rounded-xl border border-zinc-200/60 bg-zinc-100/60 px-3 py-2 text-center dark:border-white/5 dark:bg-white/2">
-        <span className="relative flex size-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
-          <span className="relative inline-flex size-2 rounded-full bg-emerald-500" />
-        </span>
-        <span className="font-mono text-[11px] text-zinc-600 tracking-tight dark:text-zinc-400">
-          Autonomous Multi-Agent Mesh · Workspace Ready
-        </span>
       </div>
     </form>
   );

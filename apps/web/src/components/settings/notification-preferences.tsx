@@ -237,7 +237,7 @@ export function NotificationPreferences({
         <CardHeader className="pb-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <span className="flex size-9 items-center justify-center rounded-lg bg-tint-accent text-primary">
                 <Palette className="size-4.5" />
               </span>
               <div>
@@ -251,7 +251,7 @@ export function NotificationPreferences({
             </div>
             <Badge
               variant="outline"
-              className="text-xs font-normal text-muted-foreground border-border/80"
+              className="text-xs font-normal text-muted-foreground border-hairline"
             >
               Real-time Sync
             </Badge>
@@ -259,7 +259,7 @@ export function NotificationPreferences({
         </CardHeader>
 
         <CardContent className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-border/60 bg-muted/20 p-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-hairline bg-surface p-4">
             <div className="space-y-1 max-w-md">
               <Label htmlFor="theme-select" className="text-sm font-medium text-foreground">
                 Interface Theme
@@ -281,8 +281,8 @@ export function NotificationPreferences({
               >
                 <SelectTrigger data-testid="theme-select-trigger" className="w-full">
                   <div className="flex items-center gap-2">
-                    {preferences.theme === "light" && <Sun className="size-4 text-amber-500" />}
-                    {preferences.theme === "dark" && <Moon className="size-4 text-blue-400" />}
+                    {preferences.theme === "light" && <Sun className="size-4 text-warning" />}
+                    {preferences.theme === "dark" && <Moon className="size-4 text-primary" />}
                     {preferences.theme === "system" && (
                       <Monitor className="size-4 text-muted-foreground" />
                     )}
@@ -292,13 +292,13 @@ export function NotificationPreferences({
                 <SelectContent className="w-full">
                   <SelectItem value="light">
                     <div className="flex items-center gap-2 py-0.5">
-                      <Sun className="size-4 text-amber-500" />
+                      <Sun className="size-4 text-warning" />
                       <span>Light</span>
                     </div>
                   </SelectItem>
                   <SelectItem value="dark">
                     <div className="flex items-center gap-2 py-0.5">
-                      <Moon className="size-4 text-blue-400" />
+                      <Moon className="size-4 text-primary" />
                       <span>Dark</span>
                     </div>
                   </SelectItem>
@@ -320,7 +320,7 @@ export function NotificationPreferences({
         <CardHeader className="pb-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <span className="flex size-9 items-center justify-center rounded-lg bg-tint-accent text-primary">
                 <Bell className="size-4.5" />
               </span>
               <div>
@@ -343,7 +343,7 @@ export function NotificationPreferences({
         <CardContent className="space-y-6">
           {/* Global Toggles Container */}
           <div className="space-y-4">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground pb-1 border-b border-border/40">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground pb-1 border-b border-hairline">
               <Volume2 className="size-3.5" />
               <span>Global Channels</span>
             </div>
@@ -351,10 +351,10 @@ export function NotificationPreferences({
             {/* 1. Global: Enable In-App Notifications (Master Toggle) */}
             <div
               className={cn(
-                "flex items-start sm:items-center justify-between gap-4 rounded-xl border p-4 transition-all duration-200",
+                "flex items-start sm:items-center justify-between gap-4 rounded-xl border p-4",
                 preferences.enableInAppNotifications
-                  ? "border-border/80 bg-card shadow-xs"
-                  : "border-border/50 bg-muted/20"
+                  ? "border-hairline bg-panel"
+                  : "border-hairline bg-surface"
               )}
               data-testid="in-app-notifications-row"
             >
@@ -395,10 +395,10 @@ export function NotificationPreferences({
             {/* 2. Global: Enable Email Notifications */}
             <div
               className={cn(
-                "flex items-start sm:items-center justify-between gap-4 rounded-xl border p-4 transition-all duration-200",
+                "flex items-start sm:items-center justify-between gap-4 rounded-xl border p-4",
                 preferences.enableEmailNotifications
-                  ? "border-border/80 bg-card shadow-xs"
-                  : "border-border/50 bg-muted/20"
+                  ? "border-hairline bg-panel"
+                  : "border-hairline bg-surface"
               )}
               data-testid="email-notifications-row"
             >
@@ -412,7 +412,7 @@ export function NotificationPreferences({
                   </Label>
                   <Badge
                     variant="outline"
-                    className="text-[10px] py-0 font-normal text-muted-foreground border-border/80"
+                    className="text-[10px] py-0 font-normal text-muted-foreground border-hairline"
                   >
                     <Mail className="size-2.5 mr-1" />
                     Digest Alerts
@@ -443,14 +443,14 @@ export function NotificationPreferences({
 
           {/* Event-Specific Toggles (Dependent on Master Toggle) */}
           <div className="space-y-4 pt-2">
-            <div className="flex items-center justify-between pb-1 border-b border-border/40">
+            <div className="flex items-center justify-between pb-1 border-b border-hairline">
               <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 <Sparkles className="size-3.5 text-primary" />
                 <span>Event-Specific AI Triggers</span>
               </div>
               {areInAppSubTogglesDisabled && (
                 <span
-                  className="text-[11px] text-amber-500 flex items-center gap-1 font-medium"
+                  className="text-[11px] text-warning flex items-center gap-1 font-medium"
                   data-testid="dependent-disabled-notice"
                 >
                   <AlertCircle className="size-3" />
@@ -471,10 +471,10 @@ export function NotificationPreferences({
               {/* 3. Event-Specific: Notify on AI PR Reviews */}
               <div
                 className={cn(
-                  "flex items-start sm:items-center justify-between gap-4 rounded-xl border p-4 transition-all duration-200",
+                  "flex items-start sm:items-center justify-between gap-4 rounded-xl border p-4",
                   preferences.notifyOnAiPrReviews && !areInAppSubTogglesDisabled
-                    ? "border-border/80 bg-card shadow-xs"
-                    : "border-border/40 bg-muted/10"
+                    ? "border-hairline bg-panel"
+                    : "border-hairline bg-surface"
                 )}
                 data-testid="ai-pr-reviews-row"
               >
@@ -493,7 +493,7 @@ export function NotificationPreferences({
                     </Label>
                     <Badge
                       variant="outline"
-                      className="gap-1 text-[10px] py-0 font-normal border-border/80"
+                      className="gap-1 text-[10px] py-0 font-normal border-hairline"
                     >
                       <GitPullRequest className="size-2.5 text-primary" />
                       <span>Code Reviews</span>
@@ -525,10 +525,10 @@ export function NotificationPreferences({
               {/* 4. Event-Specific: Notify on AI Issue Triage */}
               <div
                 className={cn(
-                  "flex items-start sm:items-center justify-between gap-4 rounded-xl border p-4 transition-all duration-200",
+                  "flex items-start sm:items-center justify-between gap-4 rounded-xl border p-4",
                   preferences.notifyOnAiIssueTriage && !areInAppSubTogglesDisabled
-                    ? "border-border/80 bg-card shadow-xs"
-                    : "border-border/40 bg-muted/10"
+                    ? "border-hairline bg-panel"
+                    : "border-hairline bg-surface"
                 )}
                 data-testid="ai-issue-triage-row"
               >
@@ -547,7 +547,7 @@ export function NotificationPreferences({
                     </Label>
                     <Badge
                       variant="outline"
-                      className="gap-1 text-[10px] py-0 font-normal border-border/80"
+                      className="gap-1 text-[10px] py-0 font-normal border-hairline"
                     >
                       <Bot className="size-2.5 text-primary" />
                       <span>Issue Triage</span>
@@ -581,7 +581,7 @@ export function NotificationPreferences({
           </div>
         </CardContent>
 
-        <CardFooter className="flex items-center justify-between border-t border-border/50 pt-4">
+        <CardFooter className="flex items-center justify-between border-t border-hairline pt-4">
           <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <CheckCircle2 className="size-3.5 text-muted-foreground/80" />
             <span>Toggles save automatically with instant rollback protection.</span>
@@ -597,7 +597,7 @@ export function NotificationPreferences({
           >
             {isSaving ? (
               <>
-                <Loader2 className="size-3.5 animate-spin" />
+                <Loader2 className="size-3.5 motion-safe:animate-spin" />
                 <span>Saving...</span>
               </>
             ) : (

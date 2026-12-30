@@ -1,5 +1,7 @@
 "use client";
 
+import { useHydrated } from "@/lib/hooks/use-hydrated";
+import { formatSettingsTimestamp } from "@/components/settings/settings-timestamp";
 import { useRef, useState } from "react";
 import { AlertTriangle, KeyRound, Plus, Trash2 } from "lucide-react";
 import {
@@ -23,7 +25,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { OrgApiKeyResponse } from "@/lib/validations/api-key";
-import { formatDate, isKeyExpired } from "./api-key-format";
+import { isKeyExpired } from "./api-key-format";
 import { GenerateApiKeyDialog } from "./generate-api-key-dialog";
 import { useApiKeys } from "./use-api-keys";
 
@@ -33,10 +35,12 @@ export { generateApiKeyFormSchema, type GenerateApiKeyFormData } from "./api-key
 export interface ApiKeysManagerProps {
   orgId: string;
   initialKeys?: OrgApiKeyResponse[];
+  initialTime?: number;
 }
 
 /** Lists organization API keys and provides generation and revocation controls. */
-export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps) {
+export function ApiKeysManager({ orgId, initialKeys = [], initialTime }: ApiKeysManagerProps) {
+  const hydrated = useHydrated();
   const { keys, keyToRevoke, setKeyToRevoke, handleKeyCreated, handleRevoke } = useApiKeys(
     orgId,
     initialKeys
@@ -54,7 +58,7 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-2">
-          <h2 id="org-api-keys" className="text-xl font-semibold">
+          <h2 id="org-api-keys" className="text-section font-medium tracking-tight">
             Organization API Keys
           </h2>
           <p className="text-sm text-muted-foreground wrap-anywhere">
@@ -78,7 +82,7 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
           heading="h3"
           title="No organization API keys"
           description="Generate a scoped key to connect CI/CD pipelines and automation to the DevOrbyx public API."
-          className="rounded-[var(--radius-panel)] border border-border bg-surface"
+          className="rounded-[var(--radius-panel)] border border-hairline bg-surface"
           data-testid="empty-api-key-state"
         />
       ) : (
@@ -86,17 +90,16 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
           aria-label="Organization API key metadata"
           className="min-w-[42rem] [&_td]:leading-5"
           data-testid="api-keys-table"
-          render={
-            <div
-              role="region"
-              aria-label="Organization API keys table"
-              tabIndex={0}
-              className="rounded-[var(--radius-panel)] border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            />
-          }
+          containerProps={{
+            role: "region",
+            "aria-label": "Organization API keys table",
+            tabIndex: 0,
+            className:
+              "rounded-[var(--radius-panel)] border border-hairline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          }}
         >
           <TableHeader>
-            <TableRow className="border-border bg-surface">
+            <TableRow className="border-hairline bg-surface">
               <TableHead scope="col" className="text-xs">
                 Name
               </TableHead>
@@ -119,16 +122,16 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
           </TableHeader>
           <TableBody data-testid="api-keys-table-body">
             {keys.map((key) => {
-              const expired = isKeyExpired(key.expiresAt);
+              const expired = isKeyExpired(key.expiresAt, hydrated ? undefined : initialTime);
 
               return (
                 <TableRow
                   key={key.id}
                   data-testid={`api-key-row-${key.id}`}
-                  className={cn("border-border", expired && "bg-surface")}
+                  className={cn("border-hairline", expired && "bg-surface")}
                 >
                   {/* Name */}
-                  <TableCell className="py-3.5 font-medium text-foreground">
+                  <TableCell className="min-w-40 py-3.5 font-medium text-foreground">
                     <div className="flex items-center gap-2">
                       <KeyRound
                         aria-hidden="true"
@@ -143,7 +146,7 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
                   {/* Prefix */}
                   <TableCell className="py-3.5">
                     <code
-                      className="select-all rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-xs tabular-nums text-muted-foreground"
+                      className="select-all rounded-md border border-hairline bg-surface px-2 py-0.5 font-mono text-xs tabular-nums text-muted-foreground"
                       data-testid={`api-key-prefix-${key.id}`}
                     >
                       {key.prefix}…
@@ -167,13 +170,13 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
 
                   {/* Created */}
                   <TableCell className="py-3.5 tabular-nums text-xs text-muted-foreground">
-                    {formatDate(key.createdAt)}
+                    {formatSettingsTimestamp(key.createdAt, "date")}
                   </TableCell>
 
                   {/* Last Used */}
                   <TableCell className="py-3.5 tabular-nums text-xs">
                     {key.lastUsedAt ? (
-                      <span className="text-muted-foreground">{formatDate(key.lastUsedAt)}</span>
+                      <span className="text-muted-foreground">{formatSettingsTimestamp(key.lastUsedAt, "date")}</span>
                     ) : (
                       <span className="text-muted-foreground">Never used</span>
                     )}
@@ -192,7 +195,7 @@ export function ApiKeysManager({ orgId, initialKeys = [] }: ApiKeysManagerProps)
                         </Badge>
                       ) : (
                         <span className="text-xs text-muted-foreground">
-                          {key.expiresAt ? `Exp. ${formatDate(key.expiresAt)}` : "Never expires"}
+                          {key.expiresAt ? `Exp. ${formatSettingsTimestamp(key.expiresAt, "date")}` : "Never expires"}
                         </span>
                       )}
                       <Button

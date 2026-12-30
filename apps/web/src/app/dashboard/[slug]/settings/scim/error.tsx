@@ -2,7 +2,7 @@
 
 import { SecuritySettingsError } from "@/components/settings/security-settings-error";
 
-/** Lets the user retry loading settings. */
+/** Shows a retry action when this settings route fails to load. */
 export default function Error({ retry }: { retry: () => void }) {
-  return <SecuritySettingsError title="SCIM 2.0 Directory Sync" retry={retry} />;
+  return <SecuritySettingsError title="SCIM directory sync" retry={retry} />;
 }

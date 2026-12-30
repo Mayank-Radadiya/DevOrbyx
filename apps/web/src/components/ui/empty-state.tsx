@@ -26,7 +26,7 @@ export function EmptyState({
       )}
       {...props}
     >
-      <Heading className="text-base font-semibold text-foreground">{title}</Heading>
+      <Heading className="text-body font-medium text-text">{title}</Heading>
       {description && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
       {action && <div className="mt-2">{action}</div>}
     </div>

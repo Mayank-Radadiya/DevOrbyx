@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { and, asc, desc, eq } from "drizzle-orm";
-import { Shield, Building2, SlidersHorizontal, ShieldAlert } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import {
   db,
   orgs,
@@ -23,8 +23,7 @@ import {
   type SecurityGuardrailOption,
   type SecurityRepoOption,
 } from "@/lib/security";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/redesign/page-header";
 import { Button } from "@/components/ui/button";
 import { TableSkeleton } from "@/components/settings/table-skeleton";
 import { SecurityStatsCards } from "@/components/security/stats-cards";
@@ -46,14 +45,16 @@ interface SecurityPageProps {
   }>;
 }
 
+/** Names the workspace security report in page metadata. */
 export async function generateMetadata({ params }: SecurityPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Security Insights | ${slug} | DevOrbyx`,
+    title: `Security Insights | ${slug}`,
     description: `Real-time security insights, policy violation trends, and guardrail observability for ${slug} on DevOrbyx.`,
   };
 }
 
+/** Loads workspace policy posture and the violation ledger after checking membership. */
 export default async function SecurityInsightsPage({ params, searchParams }: SecurityPageProps) {
   const { slug } = await params;
   const _rawSearchParams = searchParams ? await searchParams : {};
@@ -187,86 +188,43 @@ export default async function SecurityInsightsPage({ params, searchParams }: Sec
   const stats = computeSecurityStats(initialLogs);
 
   return (
-    <div className="min-h-screen bg-background p-4 sm:p-8" data-testid="security-dashboard-page">
-      <div className="mx-auto max-w-6xl space-y-6">
-        {/* Page Header */}
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
-          <div className="flex flex-wrap items-center gap-2.5 text-muted-foreground text-sm">
-            <span className="flex items-center gap-1.5 hover:text-foreground transition-colors">
-              <Building2 className="size-4" />
-              <span>{org.name}</span>
-            </span>
-            <span aria-hidden="true">/</span>
-            <span className="flex items-center gap-1.5 font-medium text-foreground">
-              <Shield className="size-4" />
-              <span>Security</span>
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-foreground flex items-center gap-2">
-                <span>Security Insights</span>
-                <Badge variant="secondary" className="font-mono text-xs font-normal">
-                  {org.slug}
-                </Badge>
-              </h1>
-              <p className="text-muted-foreground text-sm">
-                Real-time visibility into guardrail violations, policy compliance trends, and
-                repository noise.
-              </p>
-            </div>
-
-            {canManageGuardrails && (
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  render={<Link href={`/dashboard/${org.slug}/settings/guardrails`} />}
-                  className="text-xs"
-                  data-testid="manage-guardrails-link"
-                >
-                  <SlidersHorizontal className="size-3.5 mr-1.5" />
-                  Manage Guardrails
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Overview Statistics Cards */}
-        <SecurityStatsCards stats={stats} />
-
-        {/* Violations Data Table Card */}
-        <Card className="border-border/80 shadow-xs">
-          <CardHeader className="pb-4">
-            <div className="flex items-center justify-between">
-              <div className="space-y-1">
-                <CardTitle className="text-lg font-semibold flex items-center gap-2">
-                  <ShieldAlert className="size-5 text-primary" />
-                  <span>Guardrail Violations Log</span>
-                </CardTitle>
-                <CardDescription>
-                  Detailed audit of policy violations detected by Project Brain across automated
-                  pull request reviews.
-                </CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <Suspense fallback={<TableSkeleton columns={6} />}>
-              <ViolationTable
-                orgId={org.id}
-                orgSlug={org.slug}
-                repos={repoOptions}
-                guardrails={guardrailOptions}
-                initialLogs={initialLogs.slice(0, 20)}
-                initialTotal={initialLogs.length}
-              />
-            </Suspense>
-          </CardContent>
-        </Card>
+    <div className="mx-auto w-full min-w-0 max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8" data-testid="security-dashboard-page">
+      <div className="min-w-0 space-y-2">
+        <p className="min-w-0 truncate text-caption text-text-muted" title={org.name}>{org.name}</p>
+        <PageHeader
+          title="Security Insights"
+          description="Track guardrail violations and investigate the rules and repositories involved."
+          action={canManageGuardrails && (
+            <Button
+              variant="outline"
+              render={<Link href={`/dashboard/${org.slug}/settings/guardrails`} />}
+              data-testid="manage-guardrails-link"
+            >
+              <SlidersHorizontal className="size-4" aria-hidden="true" />
+              Manage Guardrails
+            </Button>
+          )}
+        />
       </div>
+
+      <SecurityStatsCards stats={stats} />
+
+      <section className="min-w-0 space-y-4" aria-labelledby="violation-log-title">
+        <h2 id="violation-log-title" className="text-section font-medium tracking-tight text-text">
+          Guardrail Violations Log
+        </h2>
+        <Suspense fallback={<TableSkeleton columns={6} />}>
+          <ViolationTable
+            orgId={org.id}
+            orgSlug={org.slug}
+            canManageGuardrails={canManageGuardrails}
+            repos={repoOptions}
+            guardrails={guardrailOptions}
+            initialLogs={initialLogs.slice(0, 20)}
+            initialTotal={initialLogs.length}
+          />
+        </Suspense>
+      </section>
     </div>
   );
 }

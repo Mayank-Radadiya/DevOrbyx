@@ -1,16 +1,7 @@
 "use client";
 
 import React from "react";
-import {
-  Sparkles,
-  GitPullRequest,
-  Bot,
-  ArrowRight,
-  ShieldCheck,
-  Cpu,
-  Layers,
-  Terminal,
-} from "lucide-react";
+import { GitPullRequest, Bot, ArrowRight, ShieldCheck, Cpu, Layers, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useOnboarding } from "./onboarding-context";
@@ -52,75 +43,55 @@ export function StepWelcome() {
   return (
     <div className="space-y-8" data-testid="onboarding-step-1">
       {/* Hero Header Card */}
-      <div className="relative overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/90 p-6 sm:p-10 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.06)] backdrop-blur-2xl transition-all duration-300 dark:border-white/10 dark:bg-[#0a0b10]/95 dark:shadow-[0_24px_80px_-15px_rgba(0,0,0,0.9)]">
-        {/* Ambient Top Glow */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-24 left-1/2 size-72 -translate-x-1/2 rounded-full bg-blue-500/10 blur-3xl dark:bg-blue-500/20"
-        />
-
-        <div className="relative z-10 max-w-3xl mx-auto text-center space-y-4">
-          <div className="inline-flex items-center gap-2 rounded-full border border-blue-500/30 bg-blue-500/10 px-3.5 py-1 text-xs font-semibold text-blue-600 dark:text-blue-400 shadow-xs">
-            <Sparkles className="size-3.5" />
-            <span>DevOrbyx Workspace Onboarding</span>
-          </div>
-
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 leading-tight">
-            Welcome to{" "}
-            <span className="text-transparent bg-clip-text bg-linear-to-r from-blue-600 via-indigo-500 to-cyan-500 dark:from-blue-400 dark:via-indigo-300 dark:to-cyan-300">
-              DevOrbyx
-            </span>
+      <div className="relative overflow-hidden rounded-xl border border-hairline bg-panel p-4 sm:p-8 ">
+        <div className="max-w-prose space-y-3">
+          <h1 className="text-display font-medium tracking-display text-text">
+            Welcome to DevOrbyx
           </h1>
 
-          <p className="text-sm sm:text-base text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl mx-auto">
-            Your high-craft AI development companion. DevOrbyx turns raw codebases into an
-            intelligent, living Project Brain that continuously reviews pull requests, triages
-            issues, and answers deep architectural questions.
+          <p className="text-sm sm:text-base text-text-muted leading-relaxed max-w-2xl mx-auto">
+            Connect a repository to review pull requests, triage issues, and ask questions about
+            your codebase.
           </p>
 
-          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 pt-2">
             <Badge
               variant="outline"
-              className="font-mono text-xs gap-1.5 px-3 py-1 bg-zinc-50 dark:bg-white/5"
+              className="min-w-0 max-w-full gap-1.5 bg-surface px-2 py-1 text-caption"
             >
-              <Terminal className="size-3 text-blue-500" />
-              <span>Workspace: {org.name}</span>
+              <Terminal className="size-3 text-primary" />
+              <span className="min-w-0 truncate" title={org.name}>
+                Workspace: {org.name}
+              </span>
             </Badge>
             <Badge
               variant="outline"
-              className="font-mono text-xs gap-1.5 px-3 py-1 bg-zinc-50 dark:bg-white/5"
+              className="min-w-0 max-w-full gap-1.5 bg-surface px-2 py-1 text-caption"
             >
-              <Cpu className="size-3 text-emerald-500" />
-              <span>Slug: {org.slug}</span>
+              <Cpu className="size-3 text-success" />
+              <span className="min-w-0 truncate font-mono">Slug: {org.slug}</span>
             </Badge>
           </div>
         </div>
 
         {/* Feature Grid */}
-        <div className="relative z-10 mt-10 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="mt-6 divide-y divide-hairline border-y border-hairline">
           {CAPABILITIES.map((cap) => {
             const Icon = cap.icon;
             return (
-              <div
-                key={cap.title}
-                className="group relative rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-5 transition-all duration-200 hover:border-zinc-300 hover:bg-white dark:border-white/8 dark:bg-white/3 dark:hover:border-white/15 dark:hover:bg-white/6"
-              >
+              <div key={cap.title} className="py-4">
                 <div className="flex items-start gap-3.5">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-zinc-200/80 bg-white text-blue-600 shadow-xs dark:border-white/10 dark:bg-white/5 dark:text-blue-400 group-hover:scale-105 transition-transform">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-hairline bg-bg text-primary transition-transform">
                     <Icon className="size-5" />
                   </div>
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                        {cap.title}
-                      </h3>
-                      <span className="rounded-md bg-zinc-200/60 px-1.5 py-0.5 font-mono text-[9px] font-medium text-zinc-600 dark:bg-white/10 dark:text-zinc-400">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-semibold text-text">{cap.title}</h3>
+                      <span className="rounded-md bg-surface px-1.5 py-0.5 text-meta text-text-muted">
                         {cap.tag}
                       </span>
                     </div>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                      {cap.description}
-                    </p>
+                    <p className="text-xs text-text-muted leading-relaxed">{cap.description}</p>
                   </div>
                 </div>
               </div>
@@ -129,12 +100,12 @@ export function StepWelcome() {
         </div>
 
         {/* Action Bar */}
-        <div className="relative z-10 mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-zinc-200/60 dark:border-white/8">
+        <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-hairline">
           <button
             type="button"
             onClick={skipOnboarding}
             disabled={isCompleting}
-            className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
+            className="text-xs font-medium text-text-muted hover:text-text transition-colors"
             data-testid="skip-onboarding-btn"
           >
             Skip Onboarding
@@ -143,7 +114,7 @@ export function StepWelcome() {
           <Button
             size="lg"
             onClick={nextStep}
-            className="w-full sm:w-auto gap-2 bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white font-semibold text-xs h-11 px-6 shadow-md transition-all active:scale-[0.98]"
+            className="w-full sm:w-auto gap-2 font-semibold text-xs h-11 px-6"
             data-testid="get-started-btn"
           >
             <span>Get Started</span>

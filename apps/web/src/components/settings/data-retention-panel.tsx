@@ -89,21 +89,21 @@ export function DataRetentionPanel({
   return (
     <div className="space-y-6">
       <section aria-labelledby="data-footprint" className="space-y-3">
-        <h2 id="data-footprint" className="text-xl font-semibold">
+        <h2 id="data-footprint" className="text-section font-medium tracking-tight">
           Data footprint
         </h2>
         <p className="max-w-prose text-sm text-muted-foreground">{DATA_RETENTION_POLICY_TEXT}.</p>
-        <dl className="grid gap-x-8 gap-y-4 rounded-(--radius-panel) border border-border bg-surface p-4 sm:grid-cols-2">
+        <dl className="grid gap-x-8 gap-y-4 rounded-(--radius-panel) border border-hairline bg-panel p-4 sm:grid-cols-2">
           <div className="min-w-0">
             <dt className="text-sm text-muted-foreground">Repositories indexed</dt>
-            <dd className="text-xl font-semibold tabular-nums">
+            <dd className="text-section font-medium tracking-tight tabular-nums wrap-anywhere">
               {initialFootprint.repoCount} {initialFootprint.repoCount === 1 ? "repo" : "repos"}{" "}
               indexed
             </dd>
           </div>
           <div className="min-w-0">
             <dt className="text-sm text-muted-foreground">Approximate storage used</dt>
-            <dd className="text-xl font-semibold tabular-nums">
+            <dd className="text-section font-medium tracking-tight tabular-nums wrap-anywhere">
               {initialFootprint.storageMB} MB used
             </dd>
           </div>
@@ -119,9 +119,9 @@ export function DataRetentionPanel({
         {isOwner && (
           <section
             aria-labelledby="data-danger-zone"
-            className="space-y-3 border-t border-border pt-6"
+            className="min-w-0 space-y-3 rounded-(--radius-panel) border border-hairline bg-tint-danger p-4 sm:p-6"
           >
-            <h2 id="data-danger-zone" className="text-xl font-semibold text-danger">
+            <h2 id="data-danger-zone" className="text-section font-medium tracking-tight text-danger">
               Danger zone
             </h2>
             <p className="max-w-prose text-sm text-muted-foreground">
@@ -163,7 +163,7 @@ export function DataRetentionPanel({
               </Alert>
             )}
           </div>
-          <AlertDialogFooter className="border-border">
+          <AlertDialogFooter className="border-hairline">
             <AlertDialogCancel render={<Button variant="outline" disabled={isDeleting} />}>
               Cancel
             </AlertDialogCancel>

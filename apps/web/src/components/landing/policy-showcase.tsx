@@ -28,22 +28,15 @@ const YAML_CONTENT = [
 export function PolicyShowcase() {
   return (
     <section className="bg-bg py-12 lg:py-16">
-      <div className="mx-auto max-w-7xl px-6 lg:px-12">
+      <div className="mx-auto max-w-[79rem] px-4 sm:px-6 xl:px-8">
         <SectionHeader
-          eyebrow="Configuration"
-          title={
-            <>
-              Configure once.{" "}
-              <span className="font-serif font-normal text-text-muted italic">
-                Enforce everywhere.
-              </span>
-            </>
-          }
+          title="See which rules fired"
+          lede="Simulate a policy event and inspect the feed alongside the example rules."
         />
         <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <PolicyTerminal />
-          <Card>
-            <div className="border-b border-border px-4 py-3 font-mono text-caption text-text-muted">
+          <Card variant="outline" className="min-w-0 bg-panel">
+            <div className="border-b border-hairline px-4 py-3 font-mono text-caption text-text-muted">
               .devorbyx.yml
             </div>
             <pre className="px-4 py-3 font-mono text-caption leading-relaxed whitespace-pre-wrap wrap-anywhere">

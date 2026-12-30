@@ -29,6 +29,7 @@ export function PopoverPositioner({
   );
 }
 
+/** Renders the floating popover surface. */
 export function PopoverPopup({
   className,
   children,
@@ -37,7 +38,7 @@ export function PopoverPopup({
   return (
     <PopoverPrimitive.Popup
       className={cn(
-        "z-50 w-72 rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-floating outline-none",
+        "z-50 w-72 rounded-xl border border-hairline bg-surface-raised p-4 text-popover-foreground shadow-[var(--shadow-float)] outline-none",
         "transition-[scale,opacity] duration-(--duration-menu) ease-(--ease-enter) data-ending-style:ease-(--ease-exit) data-ending-style:opacity-0 data-ending-style:scale-95 data-starting-style:opacity-0 data-starting-style:scale-95",
         className
       )}

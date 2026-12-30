@@ -92,8 +92,32 @@ describe("Task 178: Instant-Submit Approval & Rejection Flows", () => {
     expect(html).toContain("Run Approved!");
     expect(html).toContain("Optimize database query");
     expect(html).toContain("acme/backend");
-    expect(html).toContain(`/runs/${RUN_ID}`);
+    expect(html).toContain('href="/dashboard"');
+    expect(html).toContain("Go to Dashboard");
+    expect(html).not.toContain(`/runs/${RUN_ID}`);
   });
+
+  const reviewHref = `/dashboard/acme/repos/${REPO_ID}/runs/${RUN_ID}`;
+  it.each([
+    { label: "Go to Dashboard", runHref: undefined, expectedHref: "/dashboard" },
+    { label: "View Current Status", runHref: reviewHref, expectedHref: reviewHref },
+  ])(
+    "renders $label when the approval was already processed",
+    ({ label, runHref, expectedHref }) => {
+      const html = renderToString(
+        React.createElement(ApprovalClient, {
+          token: "mock-token",
+          initialState: { status: "already_processed", runId: RUN_ID },
+          runHref,
+        })
+      );
+
+      expect(html).toContain("Already Processed");
+      expect(html).toContain(label);
+      expect(html).toContain(`href="${expectedHref}"`);
+      expect(html).not.toContain('href="/runs/');
+    }
+  );
 
   it("renders expired or invalid state cleanly", () => {
     const html = renderToString(

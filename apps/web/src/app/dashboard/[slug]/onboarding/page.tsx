@@ -19,7 +19,7 @@ interface OnboardingPageProps {
 export async function generateMetadata({ params }: OnboardingPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Getting Started | ${slug} | DevOrbyx`,
+    title: `Getting Started | ${slug}`,
     description: `Guided onboarding and repository setup for ${slug} on DevOrbyx.`,
   };
 }

@@ -111,17 +111,17 @@ export function StepInvite({ org, onBack }: StepInviteProps) {
     <div className="space-y-6" data-testid="step-invite">
       <div>
         <h2 className="text-lg font-semibold">Invite your team</h2>
-        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+        <p className="mt-1 text-sm text-text-muted">
           Optional — add teammates now as contributors, or skip and invite them later from settings.
         </p>
       </div>
 
       {done ? (
         <div className="space-y-4 text-center" data-testid="step-invite-success">
-          <div className="mx-auto flex size-12 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+          <div className="mx-auto flex size-12 items-center justify-center rounded-xl border border-hairline bg-tint-success text-success">
             <PartyPopper className="size-6" />
           </div>
-          <p className="text-sm text-zinc-600 dark:text-zinc-300">
+          <p className="text-sm text-text-muted">
             Invited {sent.length} teammate{sent.length === 1 ? "" : "s"}. You&apos;re all set!
           </p>
           <Button onClick={handleFinishOnboarding} data-testid="step-invite-launch-btn">
@@ -133,9 +133,9 @@ export function StepInvite({ org, onBack }: StepInviteProps) {
           <div className="space-y-2">
             <label
               htmlFor="wizard-invite-emails"
-              className="flex items-center gap-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300"
+              className="flex items-center gap-1.5 text-xs font-medium text-text"
             >
-              <MailPlus className="size-3.5 text-zinc-400" />
+              <MailPlus className="size-3.5 text-text-muted" />
               Email addresses
             </label>
             <Textarea
@@ -147,18 +147,16 @@ export function StepInvite({ org, onBack }: StepInviteProps) {
               rows={4}
               data-testid="step-invite-emails-input"
             />
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-[11px] text-text-muted">
               Separate multiple addresses with commas or new lines.
             </p>
             {errors.length > 0 && (
-              <p className="text-xs font-medium text-red-500" data-testid="step-invite-error">
+              <p className="text-xs font-medium text-danger" data-testid="step-invite-error">
                 Could not invite: {errors.join(", ")}
               </p>
             )}
             {sent.length > 0 && (
-              <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                Invited: {sent.join(", ")}
-              </p>
+              <p className="text-xs font-medium text-success">Invited: {sent.join(", ")}</p>
             )}
           </div>
 
@@ -185,7 +183,7 @@ export function StepInvite({ org, onBack }: StepInviteProps) {
               <Button onClick={handleSend} disabled={sending} data-testid="step-invite-send-btn">
                 {sending ? (
                   <>
-                    <Loader2 className="size-4 animate-spin" />
+                    <Loader2 className="size-4 motion-safe:animate-spin" />
                     Sending…
                   </>
                 ) : (

@@ -12,7 +12,7 @@ import {
 } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import type { GuardrailWithRepo } from "@/lib/validations/guardrail";
-import { BillingSettingsFrame } from "@/components/settings/billing-settings-frame";
+import { WorkspaceSettingsFrame } from "@/components/settings/workspace-settings-frame";
 import { GuardrailsManagementView } from "@/components/guardrails/guardrails-management-view";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ interface GuardrailsSettingsPageProps {
 export async function generateMetadata({ params }: GuardrailsSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Custom Guardrails | ${slug} | DevOrbyx`,
+    title: `Custom Guardrails | ${slug}`,
     description: `Manage rules, compliance standards, and AI review guardrails for ${slug} on DevOrbyx.`,
   };
 }
@@ -127,11 +127,7 @@ export default async function GuardrailsSettingsPage({ params }: GuardrailsSetti
   }));
 
   return (
-    <BillingSettingsFrame
-      title="Custom AI Guardrails"
-      description="Set rules and compliance standards for AI pull request reviews and issue triage."
-      breadcrumb={{ org, current: "Custom Guardrails" }}
-    >
+    <WorkspaceSettingsFrame org={org} path="guardrails" role={currentUserRole}>
       <GuardrailsManagementView
         orgId={org.id}
         orgSlug={org.slug}
@@ -139,6 +135,6 @@ export default async function GuardrailsSettingsPage({ params }: GuardrailsSetti
         initialGuardrails={initialGuardrails}
         repos={orgRepos}
       />
-    </BillingSettingsFrame>
+    </WorkspaceSettingsFrame>
   );
 }

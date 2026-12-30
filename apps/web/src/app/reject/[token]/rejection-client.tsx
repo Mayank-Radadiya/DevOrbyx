@@ -3,17 +3,10 @@
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, CheckCircle2, Loader2, XCircle, ArrowRight, Home } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  CardFooter,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { rejectRunAction, type RejectionActionState } from "./actions";
+import type { RejectionActionState } from "./actions";
 
 export interface RejectionClientProps {
   token: string;
@@ -24,7 +17,9 @@ export interface RejectionClientProps {
     planSummary?: string;
   };
   initialState?: RejectionActionState;
-  /** Custom action handler used for testing */
+  /** Run destination supplied by a caller that already has the review context. */
+  runHref?: string;
+  /** The live route supplies the decision action. */
   actionHandler?: (
     token: string,
     reason?: string,
@@ -33,43 +28,42 @@ export interface RejectionClientProps {
   ) => Promise<RejectionActionState>;
 }
 
+/** Confirms the rejection and displays the result and its navigation action. */
 export function RejectionClient({
   token,
   initialRunDetails,
   initialState = { status: "idle" },
-  actionHandler = rejectRunAction,
+  runHref,
+  actionHandler,
 }: RejectionClientProps) {
   const [reason, setReason] = useState("");
 
   const boundAction = async (prevState: RejectionActionState, formData?: FormData) => {
+    if (!actionHandler) return prevState;
     const inputReason = (formData?.get("reason") as string | undefined) ?? reason;
     return await actionHandler(token, inputReason, prevState, formData);
   };
 
   const [state, formAction, isPending] = useActionState(boundAction, initialState);
 
-  const targetRunId = state.runId || initialRunDetails?.id;
   const targetTitle = state.runTitle || initialRunDetails?.title;
   const targetRepo = state.repoName || initialRunDetails?.repoName;
   const targetSummary = initialRunDetails?.planSummary;
 
   return (
-    <Card className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/95 p-2 sm:p-6 shadow-2xl backdrop-blur-2xl dark:border-white/10 dark:bg-[#0a0b10]/95">
-      {/* Top Hairline accent */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-linear-to-r from-red-500 via-amber-500 to-rose-600" />
-
+    <Card variant="outline" className="w-full min-w-0 bg-panel">
       {/* STATE 1: Confirmation Screen (idle) */}
       {!isPending && state.status === "idle" && (
         <form action={formAction}>
           <input type="hidden" name="token" value={token} />
-          <CardHeader className="text-center pt-8 pb-4">
-            <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50/80 shadow-sm dark:border-amber-900/50 dark:bg-amber-950/40">
-              <AlertTriangle className="size-8 text-amber-600 dark:text-amber-400" />
+          <CardHeader className="gap-2 pb-4">
+            <div className="mb-2 flex size-10 items-center justify-center rounded-lg border border-hairline bg-tint-warning">
+              <AlertTriangle aria-hidden="true" className="size-5 text-warning" />
             </div>
-            <CardTitle className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+            <h1 className="text-title font-medium tracking-tight text-text wrap-anywhere">
               Reject AI Work Plan?
-            </CardTitle>
-            <CardDescription className="text-sm text-zinc-500 dark:text-zinc-400 mt-2">
+            </h1>
+            <CardDescription className="text-ui text-text-muted wrap-anywhere">
               Rejecting this plan halts autonomous execution. Since this cannot be easily undone,
               please confirm your decision.
             </CardDescription>
@@ -77,24 +71,19 @@ export function RejectionClient({
 
           <CardContent className="space-y-4 py-2">
             {targetTitle && (
-              <div className="rounded-2xl border border-zinc-200/80 bg-zinc-50/80 p-4 text-sm dark:border-white/8 dark:bg-white/3">
+              <div className="rounded-lg border border-hairline bg-surface p-4 text-ui wrap-anywhere">
                 {targetRepo && (
-                  <div className="text-xs text-zinc-500 font-mono mb-1">{targetRepo}</div>
+                  <div className="text-xs text-text-muted font-mono mb-1">{targetRepo}</div>
                 )}
-                <div className="font-semibold text-zinc-900 dark:text-zinc-100">{targetTitle}</div>
+                <div className="font-semibold text-text">{targetTitle}</div>
                 {targetSummary && (
-                  <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-2 line-clamp-3">
-                    {targetSummary}
-                  </p>
+                  <p className="text-caption text-text-muted mt-2">{targetSummary}</p>
                 )}
               </div>
             )}
 
             <div className="space-y-2">
-              <label
-                htmlFor="reason"
-                className="block text-xs font-medium text-zinc-700 dark:text-zinc-300"
-              >
+              <label htmlFor="reason" className="block text-xs font-medium text-text">
                 Rejection Reason / Steering Feedback (Optional):
               </label>
               <textarea
@@ -104,16 +93,17 @@ export function RejectionClient({
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="e.g. Scope is too broad, please split into two issues or preserve existing cache..."
-                className="w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 placeholder:text-zinc-400 focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500 dark:border-white/10 dark:bg-[#12141c] dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                className="w-full rounded-lg border border-border-control bg-bg px-3 py-2 text-body text-text placeholder:text-text-muted sm:text-ui"
               />
             </div>
           </CardContent>
 
-          <CardFooter className="pt-4 flex flex-col gap-2 sm:flex-row">
+          <CardFooter className="flex-col items-stretch gap-2 border-t border-hairline pt-4 sm:flex-row sm:flex-wrap">
             <Button
               type="submit"
+              disabled={!actionHandler}
               variant="destructive"
-              className="w-full h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold"
+              className="min-h-(--target) sm:grow"
             >
               Confirm Rejection
             </Button>
@@ -121,7 +111,7 @@ export function RejectionClient({
               type="button"
               variant="outline"
               render={<Link href="/dashboard" />}
-              className="w-full h-11 rounded-xl"
+              className="min-h-(--target) sm:grow"
             >
               Cancel
             </Button>
@@ -132,14 +122,14 @@ export function RejectionClient({
       {/* STATE 2: Pending Execution */}
       {isPending && (
         <>
-          <CardHeader className="text-center pt-8 pb-4">
-            <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-2xl border border-red-200 bg-red-50/80 shadow-sm dark:border-red-900/50 dark:bg-red-950/40">
-              <Loader2 className="size-8 text-red-600 dark:text-red-400 animate-spin" />
+          <CardHeader className="gap-2 pb-4">
+            <div className="mb-2 flex size-10 items-center justify-center rounded-lg border border-hairline bg-tint-danger">
+              <Loader2 aria-hidden="true" className="size-5 text-danger motion-safe:animate-spin" />
             </div>
-            <CardTitle className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+            <h1 className="text-title font-medium tracking-tight text-text wrap-anywhere">
               Rejecting AI Run
-            </CardTitle>
-            <CardDescription className="text-sm text-zinc-500 dark:text-zinc-400 mt-2">
+            </h1>
+            <CardDescription className="text-ui text-text-muted wrap-anywhere">
               Consuming token and signaling Temporal workflow...
             </CardDescription>
           </CardHeader>
@@ -149,38 +139,33 @@ export function RejectionClient({
       {/* STATE 3: Success (Rejected) */}
       {!isPending && state.status === "success" && (
         <>
-          <CardHeader className="text-center pt-8 pb-4">
-            <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-2xl border border-zinc-200 bg-zinc-100 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-              <CheckCircle2 className="size-8 text-zinc-700 dark:text-zinc-300" />
+          <CardHeader className="gap-2 pb-4">
+            <div className="mb-2 flex size-10 items-center justify-center rounded-lg border border-hairline bg-surface">
+              <CheckCircle2 aria-hidden="true" className="size-5 text-text" />
             </div>
-            <CardTitle className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+            <h1 className="text-title font-medium tracking-tight text-text wrap-anywhere">
               Plan Rejected
-            </CardTitle>
-            <CardDescription className="text-sm text-zinc-600 dark:text-zinc-300 mt-2">
+            </h1>
+            <CardDescription className="text-ui text-text-muted wrap-anywhere">
               {state.message || "The run plan was rejected and the workflow has been halted."}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 py-2">
             {state.reason && (
-              <div className="rounded-2xl border border-zinc-200/80 bg-zinc-50/80 p-4 text-xs dark:border-white/8 dark:bg-white/3">
-                <span className="font-semibold text-zinc-700 dark:text-zinc-300">
-                  Recorded reason:
-                </span>{" "}
-                <span className="text-zinc-900 dark:text-zinc-100">{state.reason}</span>
+              <div className="rounded-lg border border-hairline bg-surface p-4 text-ui wrap-anywhere">
+                <span className="font-semibold text-text">Recorded reason:</span>{" "}
+                <span className="text-text">{state.reason}</span>
               </div>
             )}
           </CardContent>
-          <CardFooter className="pt-4 flex flex-col gap-2 sm:flex-row">
-            {targetRunId ? (
-              <Button
-                render={<Link href={`/runs/${targetRunId}`} />}
-                className="w-full h-11 rounded-xl"
-              >
+          <CardFooter className="flex flex-wrap gap-2 border-t border-hairline pt-4 sm:flex-nowrap">
+            {runHref ? (
+              <Button render={<Link href={runHref} />} className="min-h-(--target) w-full">
                 <span>View Run in Dashboard</span>
                 <ArrowRight className="size-4 ml-2" />
               </Button>
             ) : (
-              <Button render={<Link href="/dashboard" />} className="w-full h-11 rounded-xl">
+              <Button render={<Link href="/dashboard" />} className="min-h-(--target) w-full">
                 <span>Go to Dashboard</span>
                 <Home className="size-4 ml-2" />
               </Button>
@@ -192,22 +177,22 @@ export function RejectionClient({
       {/* STATE 4: Already Processed */}
       {!isPending && state.status === "already_processed" && (
         <>
-          <CardHeader className="text-center pt-8 pb-4">
-            <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-2xl border border-amber-200 bg-amber-50/80 shadow-sm dark:border-amber-900/50 dark:bg-amber-950/40">
-              <AlertTriangle className="size-8 text-amber-600 dark:text-amber-400" />
+          <CardHeader className="gap-2 pb-4">
+            <div className="mb-2 flex size-10 items-center justify-center rounded-lg border border-hairline bg-tint-warning">
+              <AlertTriangle aria-hidden="true" className="size-5 text-warning" />
             </div>
-            <CardTitle className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+            <h1 className="text-title font-medium tracking-tight text-text wrap-anywhere">
               Already Processed
-            </CardTitle>
-            <CardDescription className="text-sm text-zinc-500 dark:text-zinc-400 mt-2">
+            </h1>
+            <CardDescription className="text-ui text-text-muted wrap-anywhere">
               {state.message || "This run is no longer waiting for approval."}
             </CardDescription>
           </CardHeader>
-          <CardFooter className="pt-4">
+          <CardFooter className="border-t border-hairline pt-4">
             <Button
               render={<Link href="/dashboard" />}
               variant="outline"
-              className="w-full h-11 rounded-xl"
+              className="min-h-(--target) w-full"
             >
               <span>Go to Dashboard</span>
             </Button>
@@ -218,14 +203,14 @@ export function RejectionClient({
       {/* STATE 5: Expired / Error */}
       {!isPending && (state.status === "expired" || state.status === "error") && (
         <>
-          <CardHeader className="text-center pt-8 pb-4">
-            <div className="mx-auto mb-4 flex size-16 items-center justify-center rounded-2xl border border-red-200 bg-red-50/80 shadow-sm dark:border-red-900/50 dark:bg-red-950/40">
-              <XCircle className="size-8 text-red-600 dark:text-red-400" />
+          <CardHeader className="gap-2 pb-4">
+            <div className="mb-2 flex size-10 items-center justify-center rounded-lg border border-hairline bg-tint-danger">
+              <XCircle aria-hidden="true" className="size-5 text-danger" />
             </div>
-            <CardTitle className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+            <h1 className="text-title font-medium tracking-tight text-text wrap-anywhere">
               {state.status === "expired" ? "Expired or Invalid Token" : "Rejection Error"}
-            </CardTitle>
-            <CardDescription className="text-sm text-zinc-500 dark:text-zinc-400 mt-2">
+            </h1>
+            <CardDescription className="text-ui text-text-muted wrap-anywhere">
               {state.status === "expired"
                 ? "This single-use magic link is expired, invalid, or has already been consumed."
                 : state.message || "An unexpected error occurred while processing this rejection."}
@@ -239,8 +224,8 @@ export function RejectionClient({
               </AlertDescription>
             </Alert>
           </CardContent>
-          <CardFooter className="pt-4">
-            <Button render={<Link href="/dashboard" />} className="w-full h-11 rounded-xl">
+          <CardFooter className="border-t border-hairline pt-4">
+            <Button render={<Link href="/dashboard" />} className="min-h-(--target) w-full">
               <span>Go to Dashboard</span>
               <ArrowRight className="size-4 ml-2" />
             </Button>

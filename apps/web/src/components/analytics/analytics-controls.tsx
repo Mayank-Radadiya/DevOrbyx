@@ -26,17 +26,18 @@ export function AnalyticsControls({
   children,
 }: AnalyticsControlsProps) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-4">
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <Calendar aria-hidden="true" className="size-4 shrink-0" />
         {context}
       </p>
       <div className="flex flex-wrap items-center gap-2" data-testid="time-range-selector">
-        <div role="group" aria-label="Date range" className="flex flex-wrap gap-2 tabular-nums">
+        <div role="group" aria-label="Date range" className="flex flex-wrap gap-1 rounded-lg bg-segmented-track p-1 tabular-nums">
           {ranges.map((range) => (
             <Button
               key={range}
-              variant={days === range ? "default" : "outline"}
+              variant="ghost"
+              className="min-h-(--target) aria-pressed:border-primary aria-pressed:bg-surface-raised aria-pressed:text-primary forced-colors:aria-pressed:border-[Highlight]"
               size="sm"
               onClick={() => onRangeChange(range)}
               disabled={busy}
@@ -51,6 +52,7 @@ export function AnalyticsControls({
         <Button
           variant="ghost"
           size="icon"
+          className="min-h-(--target) min-w-(--target)"
           onClick={() => onRangeChange(days)}
           disabled={busy}
           title={refreshLabel}

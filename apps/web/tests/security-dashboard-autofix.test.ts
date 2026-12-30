@@ -25,16 +25,31 @@ const baseViolation: GuardrailViolationLog = {
 };
 
 describe("Task 115: Security Insights Fix with AI Integration", () => {
-  it("renders Fix with AI button when no remediation task exists for that violation", () => {
+  it("lets a maintainer start remediation when no task exists for the violation", () => {
     const html = renderToString(
       React.createElement(ViolationDetailContent, {
         violation: baseViolation,
         orgSlug: "acme-corp",
+        canManageGuardrails: true,
       })
     );
 
     expect(html).toContain("Fix with AI");
     expect(html).toContain('data-testid="fix-with-ai-btn-viol-123"');
+  });
+
+  it("shows the violation evidence without a remediation action for a viewer", () => {
+    const html = renderToString(
+      React.createElement(ViolationDetailContent, {
+        violation: baseViolation,
+        orgSlug: "acme-corp",
+        canManageGuardrails: false,
+      })
+    );
+
+    expect(html).toContain("Zero Direct DB Mutations");
+    expect(html).toContain("View Pull Request on GitHub");
+    expect(html).not.toContain('data-testid="fix-with-ai-btn-viol-123"');
   });
 
   it("renders In Progress banner with link to dashboard when remediation task is generating", () => {
@@ -51,6 +66,7 @@ describe("Task 115: Security Insights Fix with AI Integration", () => {
       React.createElement(ViolationDetailContent, {
         violation: violationWithTask,
         orgSlug: "acme-corp",
+        canManageGuardrails: false,
       })
     );
 
@@ -74,6 +90,7 @@ describe("Task 115: Security Insights Fix with AI Integration", () => {
       React.createElement(ViolationDetailContent, {
         violation: violationWithCommittedTask,
         orgSlug: "acme-corp",
+        canManageGuardrails: false,
       })
     );
 

@@ -6,6 +6,7 @@ import { useTheme } from "next-themes";
 import {
   Building2,
   GitBranch,
+  MessageSquare,
   Settings,
   Users,
   CreditCard,
@@ -93,6 +94,7 @@ export interface CommandMenuContentProps {
   showWorkspaceEmpty?: boolean;
   activeOrgSlug?: string;
   onSelect?: () => void;
+  purpose?: "navigate" | "ask";
 }
 
 // cmdk handles Enter at its root. Keep Enter native on close and retry buttons.
@@ -113,6 +115,7 @@ export function CommandMenuContent({
   showWorkspaceEmpty = false,
   activeOrgSlug: explicitActiveOrgSlug,
   onSelect,
+  purpose = "navigate",
 }: CommandMenuContentProps) {
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [search, setSearch] = React.useState("");
@@ -154,6 +157,8 @@ export function CommandMenuContent({
     return matching.length > 0 ? matching : repos;
   }, [repos, extractedOrgSlug]);
 
+  const isAsk = purpose === "ask";
+  const askRepos = repos.filter((repo) => repo.orgSlug === extractedOrgSlug && repo.isActive);
   const currentThemeLabel = (resolvedTheme || theme || "dark").toLowerCase();
 
   return (
@@ -163,7 +168,7 @@ export function CommandMenuContent({
           ref={inputRef}
           value={search}
           onValueChange={setSearch}
-          placeholder="Type a command or search..."
+          placeholder={isAsk ? "Search repositories…" : "Type a command or search..."}
           data-testid="command-menu-input"
           className={showClose ? "pe-12" : undefined}
         />
@@ -199,7 +204,7 @@ export function CommandMenuContent({
           </Alert>
         </div>
       )}
-      {showWorkspaceEmpty && !isLoading && !error && !search.trim() && (
+      {!isAsk && showWorkspaceEmpty && !isLoading && !error && !search.trim() && (
         <p role="status" className="px-4 pt-3 text-sm text-muted-foreground">
           No workspaces or repositories yet.
         </p>
@@ -208,7 +213,9 @@ export function CommandMenuContent({
         data-testid="command-menu-list"
         className="min-h-0 flex-1 max-h-none overscroll-contain"
       >
-        {!isLoading && <CommandEmpty>No results found.</CommandEmpty>}
+        {!isLoading && (
+          <CommandEmpty>{isAsk && !askRepos.length ? "No active repositories in this workspace." : "No results found."}</CommandEmpty>
+        )}
 
         {isLoading && (
           <CommandLoading className="px-2 pb-2 pt-3 text-start">
@@ -220,8 +227,23 @@ export function CommandMenuContent({
           </CommandLoading>
         )}
 
+        {isAsk && askRepos.length > 0 && (
+          <CommandGroup heading="Repositories">
+            {askRepos.map((repo) => (
+              <CommandItem
+                key={repo.id}
+                value={repo.fullName}
+                onSelect={() => runCommand(() => router.push(`/dashboard/${extractedOrgSlug}/repos/${repo.id}/ask`))}
+              >
+                <MessageSquare aria-hidden="true" className="size-4 text-muted-foreground" />
+                <span className="truncate">{repo.fullName}</span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
+
         {/* Group 1: Active Repositories */}
-        {activeOrgRepos.length > 0 && (
+        {!isAsk && activeOrgRepos.length > 0 && (
           <CommandGroup heading="Repositories" data-testid="command-group-repos">
             {activeOrgRepos.map((repo) => {
               const targetOrgSlug = repo.orgSlug || extractedOrgSlug || "default";
@@ -262,10 +284,10 @@ export function CommandMenuContent({
           </CommandGroup>
         )}
 
-        {activeOrgRepos.length > 0 && <CommandSeparator />}
+        {!isAsk && activeOrgRepos.length > 0 && <CommandSeparator />}
 
         {/* Group 2: Organizations */}
-        {orgs.length > 0 && (
+        {!isAsk && orgs.length > 0 && (
           <CommandGroup heading="Organizations" data-testid="command-group-orgs">
             {orgs.map((org) => {
               const orgUrl = `/dashboard/${org.slug}`;
@@ -293,57 +315,61 @@ export function CommandMenuContent({
           </CommandGroup>
         )}
 
-        {orgs.length > 0 && <CommandSeparator />}
+        {!isAsk && orgs.length > 0 && <CommandSeparator />}
 
         {/* Group 3: Settings Pages */}
-        <CommandGroup heading="Settings" data-testid="command-group-settings">
-          {settingsCommands.map(({ label, value, icon: Icon, slug, hint, testId }) => (
-            <CommandItem
-              key={testId}
-              value={value}
-              onSelect={() =>
-                runCommand(() =>
-                  router.push(
-                    extractedOrgSlug
-                      ? `/dashboard/${extractedOrgSlug}/settings${slug}`
-                      : "/dashboard"
+        {!isAsk && (
+          <CommandGroup heading="Settings" data-testid="command-group-settings">
+            {settingsCommands.map(({ label, value, icon: Icon, slug, hint, testId }) => (
+              <CommandItem
+                key={testId}
+                value={value}
+                onSelect={() =>
+                  runCommand(() =>
+                    router.push(
+                      extractedOrgSlug
+                        ? `/dashboard/${extractedOrgSlug}/settings${slug}`
+                        : "/dashboard"
+                    )
                   )
-                )
-              }
-              data-testid={`command-item-${testId}`}
-            >
-              <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
-              <span>{label}</span>
-              <CommandShortcut className="hidden font-sans tracking-normal sm:inline">
-                {hint}
-              </CommandShortcut>
-            </CommandItem>
-          ))}
-        </CommandGroup>
+                }
+                data-testid={`command-item-${testId}`}
+              >
+                <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+                <span>{label}</span>
+                <CommandShortcut className="hidden font-sans tracking-normal sm:inline">
+                  {hint}
+                </CommandShortcut>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        )}
 
-        <CommandSeparator />
+        {!isAsk && <CommandSeparator />}
 
         {/* Group 4: Quick Actions */}
-        <CommandGroup heading="Actions" data-testid="command-group-actions">
-          <CommandItem
-            value="toggle theme switch dark light mode appearance"
-            onSelect={() => runCommand(handleToggleTheme)}
-            data-testid="command-item-toggle-theme"
-          >
-            {currentThemeLabel === "dark" ? (
-              <Sun className="size-4 text-muted-foreground" />
-            ) : (
-              <Moon className="size-4 text-muted-foreground" />
-            )}
-            <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
-              <span>Toggle Theme</span>
-              <span className="text-xs text-muted-foreground capitalize">{currentThemeLabel}</span>
-            </div>
-            <CommandShortcut className="hidden font-sans tracking-normal sm:inline">
-              Theme
-            </CommandShortcut>
-          </CommandItem>
-        </CommandGroup>
+        {!isAsk && (
+          <CommandGroup heading="Actions" data-testid="command-group-actions">
+            <CommandItem
+              value="toggle theme switch dark light mode appearance"
+              onSelect={() => runCommand(handleToggleTheme)}
+              data-testid="command-item-toggle-theme"
+            >
+              {currentThemeLabel === "dark" ? (
+                <Sun className="size-4 text-muted-foreground" />
+              ) : (
+                <Moon className="size-4 text-muted-foreground" />
+              )}
+              <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                <span>Toggle Theme</span>
+                <span className="text-xs text-muted-foreground capitalize">{currentThemeLabel}</span>
+              </div>
+              <CommandShortcut className="hidden font-sans tracking-normal sm:inline">
+                Theme
+              </CommandShortcut>
+            </CommandItem>
+          </CommandGroup>
+        )}
       </CommandList>
     </>
   );

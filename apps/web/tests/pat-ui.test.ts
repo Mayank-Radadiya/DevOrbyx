@@ -99,7 +99,7 @@ describe("Task 99: Personal Access Tokens (PAT) UI Suite", () => {
 
     it("generates correct metadata for the Personal Access Tokens page", async () => {
       const meta = await generateMetadata();
-      expect(meta.title).toBe("Personal Access Tokens | DevOrbyx");
+      expect(meta.title).toBe("Personal Access Tokens");
       expect(meta.description).toContain("personal access tokens");
     });
 
@@ -197,7 +197,7 @@ describe("Task 99: Personal Access Tokens (PAT) UI Suite", () => {
       expect(html).toContain("Never");
     });
 
-    it("The Visual Polish Expired State: dims row and displays red 'Expired' Badge when token is past expiry", () => {
+    it("marks the expired row and displays an Expired badge when the token is past expiry", () => {
       const html = renderToString(
         React.createElement(TokenList, {
           initialTokens: [mockExpiredToken],
@@ -206,7 +206,11 @@ describe("Task 99: Personal Access Tokens (PAT) UI Suite", () => {
 
       expect(html).toContain("Temporary Deploy Token");
       expect(html).toContain("Expired");
-      expect(html).toContain("opacity-60");
+      expect(html).toMatch(
+        new RegExp(
+          `<tr(?=[^>]*data-testid="token-row-${mockExpiredToken.id}")(?=[^>]*class="[^"]*\\bbg-surface\\b)`
+        )
+      );
     });
 
     it("renders empty state with call-to-action when token list is empty", () => {

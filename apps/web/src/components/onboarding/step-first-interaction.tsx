@@ -55,18 +55,18 @@ export function StepFirstInteraction() {
 
   return (
     <div className="space-y-6" data-testid="onboarding-step-3">
-      <div className="relative overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/90 p-6 sm:p-8 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.06)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#0a0b10]/95 dark:shadow-[0_24px_80px_-15px_rgba(0,0,0,0.9)]">
+      <div className="relative overflow-hidden rounded-xl border border-hairline bg-panel p-4 sm:p-8">
         {/* Header */}
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <div className="flex size-8 items-center justify-center rounded-lg border border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400">
+            <div className="flex size-8 items-center justify-center rounded-lg border border-hairline bg-tint-accent text-primary">
               <Bot className="size-4" />
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+            <h1 className="text-display font-medium tracking-display text-text">
               Meet Your Project Brain
-            </h2>
+            </h1>
           </div>
-          <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
+          <p className="text-xs sm:text-sm text-text-muted">
             DevOrbyx grounds LLM reasoning directly into your repository AST symbols, dependencies,
             and file structures.
           </p>
@@ -74,12 +74,12 @@ export function StepFirstInteraction() {
 
         {/* Selected Repo Pill / Switcher */}
         {currentRepo ? (
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-zinc-50/80 p-3.5 dark:border-white/8 dark:bg-white/3">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-surface p-3.5">
             <div className="flex items-center gap-2.5 min-w-0">
-              <FileCode2 className="size-4 shrink-0 text-blue-500" />
+              <FileCode2 className="size-4 shrink-0 text-primary" />
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs text-zinc-500">Active Codebase:</span>
-                <span className="font-semibold text-xs text-zinc-900 dark:text-zinc-100 truncate">
+                <span className="text-xs text-text-muted">Active Codebase:</span>
+                <span className="font-semibold text-xs text-text truncate">
                   {currentRepo.fullName}
                 </span>
                 <Badge variant="outline" className="font-mono text-[10px] px-2 py-0.5">
@@ -92,7 +92,7 @@ export function StepFirstInteraction() {
               <Link
                 href={`/dashboard/${org.slug}/repos/${currentRepo.id}/chat`}
                 target="_blank"
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:text-primary"
               >
                 <span>Open Live Repo Chat</span>
                 <ExternalLink className="size-3" />
@@ -100,7 +100,7 @@ export function StepFirstInteraction() {
             </div>
           </div>
         ) : (
-          <div className="mt-4 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-3.5 text-xs text-amber-700 dark:text-amber-400">
+          <div className="mt-4 rounded-xl border border-hairline bg-tint-warning p-3.5 text-xs text-warning">
             No active repository selected yet. You can explore the sample queries below or go back
             to activate a repository.
           </div>
@@ -109,10 +109,8 @@ export function StepFirstInteraction() {
         {/* Interactive Query Demonstration */}
         <div className="mt-6 space-y-4">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-mono">
-              Select a Sample Query
-            </span>
-            <span className="text-[11px] text-zinc-400 font-mono">Interactive Preview</span>
+            <span className="text-caption font-medium text-text-muted">Select a Sample Query</span>
+            <span className="text-[11px] text-text-muted font-mono">Interactive Preview</span>
           </div>
 
           {/* Quick Prompts Carousel / Pills */}
@@ -127,24 +125,23 @@ export function StepFirstInteraction() {
                     setActivePromptIndex(idx);
                   }}
                   className={cn(
-                    "flex flex-col items-start p-3.5 rounded-xl border text-left transition-all duration-150 cursor-pointer",
+                    "flex flex-col items-start p-3.5 rounded-xl border text-left cursor-pointer",
                     isSelected
-                      ? "border-blue-500/60 bg-blue-500/10 dark:bg-blue-500/15 shadow-xs"
-                      : "border-zinc-200/80 bg-zinc-50/60 hover:bg-white hover:border-zinc-300 dark:border-white/8 dark:bg-white/3 dark:hover:bg-white/6"
+                      ? "border-primary bg-tint-accent forced-colors:border-[Highlight]"
+                      : "border-hairline bg-surface hover:bg-surface-hover hover:border-hairline"
                   )}
+                  aria-pressed={isSelected}
                   data-testid={`sample-prompt-${item.id}`}
                 >
                   <span
                     className={cn(
                       "text-xs font-semibold leading-tight",
-                      isSelected
-                        ? "text-blue-600 dark:text-blue-400"
-                        : "text-zinc-800 dark:text-zinc-200"
+                      isSelected ? "text-primary" : "text-text"
                     )}
                   >
                     {item.title}
                   </span>
-                  <span className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-relaxed">
+                  <span className="mt-1 text-[11px] text-text-muted line-clamp-2 leading-relaxed">
                     {item.prompt}
                   </span>
                 </button>
@@ -153,36 +150,36 @@ export function StepFirstInteraction() {
           </div>
 
           {/* Interactive Response Console Box */}
-          <div className="relative rounded-2xl border border-zinc-200/80 bg-zinc-950 p-4 sm:p-5 text-zinc-100 shadow-inner font-mono text-xs overflow-hidden dark:border-white/10">
+          <div className="relative rounded-xl border border-hairline bg-evidence-surface p-4 sm:p-5 text-text-muted font-mono text-xs overflow-hidden">
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-3 mb-3">
+            <div className="flex items-center justify-between border-b border-hairline pb-3 mb-3">
               <div className="flex items-center gap-2">
-                <span className="flex size-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span className="text-[11px] font-semibold text-zinc-300">
+                <span className="flex size-2 rounded-full bg-success" />
+                <span className="text-[11px] font-semibold text-text-muted">
                   Project Brain Neural Core
                 </span>
               </div>
-              <span className="text-[10px] text-zinc-500">AST Indexed • Grounded</span>
+              <span className="text-[10px] text-text-muted">AST Indexed • Grounded</span>
             </div>
 
             {/* Prompt */}
-            <div className="space-y-1 mb-3 text-zinc-400">
-              <div className="flex items-center gap-1.5 text-blue-400 text-[11px]">
+            <div className="space-y-1 mb-3 text-text-muted">
+              <div className="flex items-center gap-1.5 text-primary text-[11px]">
                 <Send className="size-3" />
                 <span>User Query:</span>
               </div>
-              <p className="text-zinc-200 pl-4 border-l-2 border-blue-500/40">
+              <p className="text-text-muted pl-4 border-l-2 border-hairline">
                 &ldquo;{selectedSample.prompt}&rdquo;
               </p>
             </div>
 
             {/* Output */}
-            <div className="space-y-2 pt-2 border-t border-zinc-800/80">
-              <div className="flex items-center gap-1.5 text-emerald-400 text-[11px]">
+            <div className="space-y-2 pt-2 border-t border-hairline">
+              <div className="flex items-center gap-1.5 text-success text-[11px]">
                 <Sparkles className="size-3" />
                 <span>DevOrbyx Intelligence:</span>
               </div>
-              <div className="text-[11px] leading-relaxed text-zinc-300 whitespace-pre-line pl-4 border-l-2 border-emerald-500/40">
+              <div className="text-[11px] leading-relaxed text-text-muted whitespace-pre-line pl-4 border-l-2 border-hairline">
                 {selectedSample.previewResponse}
               </div>
             </div>
@@ -190,16 +187,16 @@ export function StepFirstInteraction() {
         </div>
 
         {/* PR Review Highlight Card */}
-        <div className="mt-6 rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4 dark:border-white/8 dark:bg-white/3">
+        <div className="mt-6 rounded-xl border border-hairline bg-surface p-4">
           <div className="flex items-start gap-3">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-purple-500/30 bg-purple-500/10 text-purple-600 dark:text-purple-400">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline bg-tint-accent text-primary">
               <GitPullRequest className="size-4" />
             </div>
             <div className="space-y-0.5">
-              <h4 className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+              <h4 className="text-xs font-semibold text-text">
                 Automated Pull Request Reviews Enabled
               </h4>
-              <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-relaxed">
+              <p className="text-[11px] text-text-muted leading-relaxed">
                 Whenever anyone on your team opens a PR on an active repository, DevOrbyx
                 automatically analyzes the diff, checks architectural blast radius, and posts
                 structured review findings.
@@ -209,7 +206,7 @@ export function StepFirstInteraction() {
         </div>
 
         {/* Action Footer */}
-        <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-zinc-200/60 dark:border-white/8">
+        <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-hairline">
           <div className="flex items-center gap-3">
             <Button
               variant="outline"
@@ -225,7 +222,7 @@ export function StepFirstInteraction() {
               type="button"
               onClick={skipOnboarding}
               disabled={isCompleting}
-              className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
+              className="text-xs font-medium text-text-muted hover:text-text transition-colors"
               data-testid="skip-onboarding-step3-btn"
             >
               Skip Onboarding
@@ -235,7 +232,7 @@ export function StepFirstInteraction() {
           <Button
             size="lg"
             onClick={nextStep}
-            className="w-full sm:w-auto gap-2 bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white font-semibold text-xs h-11 px-6 shadow-md transition-all active:scale-[0.98]"
+            className="w-full sm:w-auto gap-2 font-semibold text-xs h-11 px-6"
             data-testid="continue-to-step4-btn"
           >
             <span>Next: Complete Setup</span>

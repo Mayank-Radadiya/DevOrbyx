@@ -1,3 +1,4 @@
+import { WorkspaceSettingsFrame } from "@/components/settings/workspace-settings-frame";
 import type { Metadata } from "next";
 import { redirect, notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
@@ -13,7 +14,7 @@ interface KeysSettingsPageProps {
 
 export async function generateMetadata({ params }: KeysSettingsPageProps): Promise<Metadata> {
   const { slug } = await params;
-  return { title: `Provider keys | ${slug} | DevOrbyx` };
+  return { title: `Provider keys | ${slug}` };
 }
 
 /** Displays the organization’s provider keys settings for its owner. */
@@ -44,19 +45,9 @@ export default async function KeysSettingsPage({ params }: KeysSettingsPageProps
   }
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-5xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
-      <header className="space-y-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Provider keys</h1>
-        <p className="max-w-prose text-sm text-muted-foreground">
-          Use your own Anthropic or OpenAI API keys for this organization’s LLM calls. DevOrbyx
-          stores the keys in Vault.
-        </p>
-        <p className="inline-block rounded-md bg-surface px-2 py-1 text-xs font-medium text-warning">
-          Owner-only settings
-        </p>
-      </header>
+    <WorkspaceSettingsFrame org={org} path="keys" role={"owner"}>
 
       <ByokKeysManager orgId={org.id} />
-    </div>
+    </WorkspaceSettingsFrame>
   );
 }

@@ -84,7 +84,7 @@ export function RepoDangerZone({ orgId, slug, repoId, canManage }: RepoDangerZon
 
   if (!canManage) {
     return (
-      <Card data-testid="danger-zone">
+      <Card variant="outline" data-testid="danger-zone">
         <CardContent className="pt-6 text-muted-foreground text-sm">
           Maintainer access required to change these settings.
         </CardContent>
@@ -94,19 +94,19 @@ export function RepoDangerZone({ orgId, slug, repoId, canManage }: RepoDangerZon
 
   return (
     <div className="space-y-4" data-testid="danger-zone">
-      <p className="flex items-center gap-2 font-medium text-destructive text-sm">
+      <p className="flex items-center gap-2 rounded-md bg-tint-danger p-3 text-ui text-danger">
         <AlertTriangle className="size-4" />
         Irreversible or disruptive actions — proceed with care.
       </p>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Blast-radius limits</CardTitle>
+      <Card variant="outline">
+        <CardHeader className="p-4">
+          <CardTitle className="text-section leading-tight">Blast-radius limits</CardTitle>
           <CardDescription>
             Removes the max files / lines guardrail so future plans have no size cap.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-4 pb-4">
           <Button
             variant="outline"
             onClick={clearBlastRadius}
@@ -114,7 +114,7 @@ export function RepoDangerZone({ orgId, slug, repoId, canManage }: RepoDangerZon
             data-testid="clear-blast-radius-button"
           >
             {busy === "blast-radius" ? (
-              <Loader2 className="size-4 animate-spin" />
+              <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
             ) : (
               <ShieldOff className="size-4" />
             )}
@@ -123,14 +123,14 @@ export function RepoDangerZone({ orgId, slug, repoId, canManage }: RepoDangerZon
         </CardContent>
       </Card>
 
-      <Card className="border-destructive/40">
-        <CardHeader>
-          <CardTitle className="text-base">Disconnect repository</CardTitle>
+      <Card variant="outline">
+        <CardHeader className="p-4">
+          <CardTitle className="text-section leading-tight">Disconnect repository</CardTitle>
           <CardDescription>
             Deactivates the repo: agents stop processing new issues and PRs.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-4 pb-4">
           <Button
             variant="destructive"
             onClick={disconnectRepo}
@@ -138,7 +138,7 @@ export function RepoDangerZone({ orgId, slug, repoId, canManage }: RepoDangerZon
             data-testid="disconnect-repo-button"
           >
             {busy === "disconnect" ? (
-              <Loader2 className="size-4 animate-spin" />
+              <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
             ) : (
               <Unplug className="size-4" />
             )}

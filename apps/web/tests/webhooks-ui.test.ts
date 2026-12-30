@@ -150,8 +150,8 @@ describe("DeliveryLogsContent UI", () => {
     expect(html).toContain("pr_review.completed");
     expect(html).toContain(">200<");
     expect(html).toContain(">500<");
-    expect(html).toContain("bg-surface text-success");
-    expect(html).toContain("bg-surface text-danger");
+    expect(html).toContain("bg-tint-success text-success");
+    expect(html).toContain("bg-tint-danger text-danger");
     expect(html).toContain("tabular-nums");
   });
 

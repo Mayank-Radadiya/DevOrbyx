@@ -35,14 +35,21 @@ const PLANS = [
 /** Shows the landing plan summary and links to each plan's existing next step. */
 export function PricingSection() {
   return (
-    <section id="pricing" className="scroll-mt-28 border-y border-border bg-surface py-12 lg:py-16">
-      <div className="mx-auto max-w-7xl px-6 lg:px-12">
-        <SectionHeader align="center" title="Pay for what ships, not seats." />
+    <section
+      id="pricing"
+      className="scroll-mt-20 border-y border-hairline bg-surface py-12 lg:py-16"
+    >
+      <div className="mx-auto max-w-[79rem] px-4 sm:px-6 xl:px-8">
+        <SectionHeader title="Find a plan for your team" />
         <div className="mt-8 grid gap-4 md:grid-cols-3">
           {PLANS.map((plan) => (
-            <Card key={plan.name} className="flex min-w-0 flex-col bg-bg p-6 lg:p-8">
+            <Card
+              key={plan.name}
+              variant={plan.recommended ? "default" : "outline"}
+              className="flex min-w-0 flex-col p-5 lg:p-6"
+            >
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <h3 className="text-xl font-medium">{plan.name}</h3>
+                <h3 className="text-section font-medium tracking-tight">{plan.name}</h3>
                 {plan.recommended && (
                   <Badge variant="secondary" className="px-2">
                     Recommended
@@ -50,7 +57,9 @@ export function PricingSection() {
                 )}
               </div>
               <div className="mt-4 flex flex-wrap items-baseline gap-x-2">
-                <span className="text-display font-medium tabular-nums">{plan.price}</span>
+                <span className="text-display font-medium tracking-display tabular-nums">
+                  {plan.price}
+                </span>
                 {plan.interval && (
                   <span className="text-caption text-text-muted">{plan.interval}</span>
                 )}

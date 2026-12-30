@@ -1,20 +1,15 @@
 "use client";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { BillingSettingsFrame } from "./billing-settings-frame";
+import { ErrorState } from "@/components/errors/error-state";
 
-/** Explains a route load failure and exposes the workspace retry action. */
+/** Offers recovery within the workspace when a billing settings route fails. */
 export function BillingSettingsError({ title, retry }: { title: string; retry: () => void }) {
   return (
-    <BillingSettingsFrame title={title}>
-      <Alert variant="destructive">
-        <h2 className="font-semibold">Could not load this page</h2>
-        <AlertDescription>Try loading these settings again.</AlertDescription>
-        <Button variant="outline" size="sm" className="mt-3" onClick={retry}>
-          Retry
-        </Button>
-      </Alert>
-    </BillingSettingsFrame>
+    <ErrorState
+      title={title}
+      description="These settings could not be loaded."
+      onRetry={retry}
+      returnToDashboard={false}
+    />
   );
 }

@@ -38,6 +38,16 @@ describe("Task 93: 'Too Many Requests' 429 Error UI Page", () => {
     expect(html).toContain("High-frequency API requests or rapid page refreshes");
   });
 
+  it("renders the completed cooldown on the server for retryAfter=0", async () => {
+    const pageJsx = await TooManyRequestsPage({
+      searchParams: Promise.resolve({ retryAfter: "0" }),
+    });
+    const html = renderToString(pageJsx);
+
+    expect(html).toContain("Try Again Now");
+    expect(html).not.toContain('role="progressbar"');
+  });
+
   it("renders completed cooldown state when initialRetryAfter is 0", () => {
     const html = renderToString(React.createElement(TooManyRequestsView, { initialRetryAfter: 0 }));
 

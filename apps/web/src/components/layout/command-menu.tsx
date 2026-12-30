@@ -29,9 +29,9 @@ export const OPEN_COMMAND_MENU_EVENT = "devorbit:open-command-menu";
 /**
  * Programmatically triggers the global command palette to open.
  */
-export function openCommandMenu(): void {
+export function openCommandMenu(purpose: "navigate" | "ask" = "navigate"): void {
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent(OPEN_COMMAND_MENU_EVENT));
+    window.dispatchEvent(new CustomEvent(OPEN_COMMAND_MENU_EVENT, { detail: purpose }));
   }
 }
 
@@ -83,15 +83,15 @@ export function CommandMenuTrigger({
       aria-label="Open command palette"
       aria-haspopup="dialog"
       aria-keyshortcuts="Meta+K Control+K"
-      onClick={onClick ?? openCommandMenu}
-      className={cn("size-9 gap-2 px-0 sm:w-48 sm:justify-start sm:px-3 lg:w-64", className)}
+      onClick={onClick ?? (() => openCommandMenu())}
+      className={cn("size-(--target) gap-2 rounded-lg bg-surface px-0 text-text-muted sm:w-36 sm:justify-start sm:px-3 lg:w-52", className)}
     >
       <Search aria-hidden="true" className="size-4" />
-      <span className="hidden text-sm sm:inline">Search...</span>
+      <span className="hidden text-caption sm:inline">Search...</span>
       <kbd
         data-testid="command-menu-shortcut"
         aria-hidden="true"
-        className="ms-auto hidden rounded-md bg-surface px-1.5 py-0.5 text-xs text-muted-foreground sm:inline"
+        className="ms-auto hidden rounded-sm border border-hairline bg-bg px-1.5 text-meta text-text-muted sm:inline"
       >
         {shortcutLabel}
       </kbd>
@@ -110,6 +110,7 @@ export function CommandMenu({
   initialRepos,
   activeOrgSlug,
 }: CommandMenuProps) {
+  const [purpose, setPurpose] = React.useState<"navigate" | "ask">("navigate");
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState<boolean>(defaultOpen);
 
   const isControlled = controlledOpen !== undefined;
@@ -136,7 +137,10 @@ export function CommandMenu({
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        if (!e.repeat) setOpen(!isOpen);
+        if (!e.repeat) {
+          if (!isOpen) setPurpose("navigate");
+          setOpen(!isOpen);
+        }
       }
     };
 
@@ -146,7 +150,10 @@ export function CommandMenu({
 
   // Listen for custom event trigger
   React.useEffect(() => {
-    const handleOpenEvent = () => setOpen(true);
+    const handleOpenEvent = (event: Event) => {
+      setPurpose(event instanceof CustomEvent && event.detail === "ask" ? "ask" : "navigate");
+      setOpen(true);
+    };
     window.addEventListener(OPEN_COMMAND_MENU_EVENT, handleOpenEvent);
     return () => window.removeEventListener(OPEN_COMMAND_MENU_EVENT, handleOpenEvent);
   }, [setOpen]);
@@ -156,10 +163,12 @@ export function CommandMenu({
       open={isOpen}
       onOpenChange={setOpen}
       className="h-[min(28rem,calc(100dvh-3rem))] border-border motion-reduce:transition-none"
-      title="Quick Navigation & Commands"
-      description="Search organizations, repositories, settings, or trigger actions."
+      title={purpose === "ask" ? "Choose a repository to ask" : "Quick Navigation & Commands"}
+      description={purpose === "ask" ? "Search active repositories in this workspace." : "Search organizations, repositories, settings, or trigger actions."}
     >
       <CommandMenuContent
+        key={purpose}
+        purpose={purpose}
         orgs={orgs}
         repos={repos}
         isLoading={isLoading}

@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Repo } from "@/db";
 import type { AvailableRepo } from "@/lib/validations/repo";
-import { toastManager } from "@/components/ui/toast";
 import { isInstallationUnavailable, normalizeInstallationId } from "./repo-connect-installation";
+
+import { useRepoConnectActions } from "./repo-connect-actions";
+import { fetchConnectedRepos } from "./repo-connect-repositories";
 
 type RepositoryTab = "active" | "available";
 
@@ -29,14 +31,12 @@ export function useRepoConnect({
     Boolean(currentInstallationId && canManage)
   );
   const [isLoadingActive, setIsLoadingActive] = useState<boolean>(Boolean(currentInstallationId));
+  const [activeError, setActiveError] = useState(false);
   const [availableError, setAvailableError] = useState<string | null>(null);
   const [isAppNotConnected, setIsAppNotConnected] = useState<boolean>(!currentInstallationId);
 
   const [activeTab, setActiveTab] = useState<RepositoryTab>("active");
   const [hasAutoSwitchedTab, setHasAutoSwitchedTab] = useState<boolean>(false);
-  const [activatingRepoId, setActivatingRepoId] = useState<number | string | null>(null);
-  const [deactivatingRepo, setDeactivatingRepo] = useState<Repo | null>(null);
-  const [isDeactivating, setIsDeactivating] = useState<boolean>(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<Date>(new Date());
   const [isConnecting, setIsConnecting] = useState<boolean>(false);
 
@@ -97,12 +97,9 @@ export function useRepoConnect({
     async (isSilent = false) => {
       if (!isSilent) setIsLoadingActive(true);
       try {
-        const res = await fetch(`/api/orgs/${orgId}/repos`, {
-          method: "GET",
-          headers: { "Content-Type": "application/json" },
-        });
-        if (res.ok) {
-          const data: Repo[] = await res.json();
+        const data = await fetchConnectedRepos(orgId);
+        setActiveError(data === null);
+        if (data) {
           setActiveRepos(data);
           setLastSyncedAt(new Date());
           if (data.length > 0) {
@@ -111,6 +108,7 @@ export function useRepoConnect({
           }
         }
       } catch (err) {
+        setActiveError(true);
         console.error("Failed to fetch active repositories:", err);
       } finally {
         if (!isSilent) setIsLoadingActive(false);
@@ -232,87 +230,7 @@ export function useRepoConnect({
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
-  const handleActivateRepo = async (repo: AvailableRepo) => {
-    if (!canManage) return;
-    try {
-      setActivatingRepoId(repo.github_repo_id);
-      const res = await fetch(`/api/orgs/${orgId}/repos`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          github_repo_id: repo.github_repo_id,
-          full_name: repo.full_name,
-          default_branch: repo.default_branch,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        toastManager.add({
-          title: "Activation Failed",
-          description: data.error || "Could not activate repository.",
-          type: "error",
-        });
-        return;
-      }
-
-      const activatedRecord: Repo = data;
-      setActiveRepos((prev) => {
-        const withoutCurrent = prev.filter(
-          (r) => String(r.githubRepoId) !== String(repo.github_repo_id)
-        );
-        return [activatedRecord, ...withoutCurrent];
-      });
-
-      toastManager.add({
-        title: "Repository Activated",
-        description: `${repo.full_name} is now queued for indexing.`,
-        type: "success",
-      });
-
-      fetchActiveRepos(true);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "An unexpected error occurred.";
-      toastManager.add({ title: "Activation Failed", description: message, type: "error" });
-    } finally {
-      setActivatingRepoId(null);
-    }
-  };
-
-  const handleDeactivateRepo = async () => {
-    if (!deactivatingRepo || !canManage) return;
-    try {
-      setIsDeactivating(true);
-      const res = await fetch(`/api/orgs/${orgId}/repos/${deactivatingRepo.id}`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        toastManager.add({
-          title: "Disconnection Failed",
-          description: data.error || "Could not disconnect repository.",
-          type: "error",
-        });
-        return;
-      }
-
-      setActiveRepos((prev) => prev.filter((r) => r.id !== deactivatingRepo.id));
-      toastManager.add({
-        title: "Repository Disconnected",
-        description: `${deactivatingRepo.fullName} was deactivated successfully.`,
-        type: "success",
-      });
-      setDeactivatingRepo(null);
-      fetchActiveRepos(true);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "An unexpected error occurred.";
-      toastManager.add({ title: "Disconnection Failed", description: message, type: "error" });
-    } finally {
-      setIsDeactivating(false);
-    }
-  };
+  const actions = useRepoConnectActions({ orgId, canManage, setActiveRepos, fetchActiveRepos });
 
   const handleConnectClick = () => {
     if (githubAppSlug) {
@@ -332,16 +250,13 @@ export function useRepoConnect({
     isLoadingActive,
     isLoadingAvailable,
     availableError,
+    activeError,
+    fetchActiveRepos,
     activeTab,
     setActiveTab,
     lastSyncedAt,
     refreshAll,
     fetchAvailableRepos,
-    activatingRepoId,
-    handleActivateRepo,
-    deactivatingRepo,
-    setDeactivatingRepo,
-    isDeactivating,
-    handleDeactivateRepo,
+    ...actions,
   };
 }

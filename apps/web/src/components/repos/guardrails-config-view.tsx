@@ -31,7 +31,7 @@ interface GuardrailsConfigViewProps {
 }
 
 /**
- * Task 74 — repo-scope No-Go Zones + Blast Radius config.
+ * Task 74 — repo-scope No-go zones + Blast Radius config.
  * Distinct feature from the org-level Custom Guardrails (PR-review rules).
  */
 export function GuardrailsConfigView({
@@ -195,11 +195,11 @@ export function GuardrailsConfigView({
 
   return (
     <div className="space-y-6">
-      <Card>
-        <CardHeader>
+      <Card variant="outline">
+        <CardHeader className="p-4">
           <CardTitle className="flex items-center gap-2">
             <ShieldAlert className="size-4" />
-            <span>No-Go Zones</span>
+            <span>No-go zones</span>
             <Badge variant="secondary" className="font-mono text-xs font-normal">
               {zones.length}
             </Badge>
@@ -209,17 +209,20 @@ export function GuardrailsConfigView({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {zones.length > 0 && (
-            <ul className="space-y-2">
+          {zones.length === 0 ? (
+            <p className="text-ui text-text-muted">No repository paths are excluded.</p>
+          ) : (
+            <ul className="divide-y divide-hairline border-y border-hairline">
               {zones.map((zone) => (
-                <li
-                  key={zone.id}
-                  className="flex items-center justify-between rounded-lg border border-border/60 p-3"
-                >
+                <li key={zone.id} className="flex items-center justify-between gap-2 py-2">
                   <div className="min-w-0">
-                    <p className="truncate font-mono text-sm text-foreground">{zone.filePattern}</p>
+                    <p className="wrap-anywhere font-mono text-sm text-foreground">
+                      {zone.filePattern}
+                    </p>
                     {zone.reason && (
-                      <p className="text-muted-foreground truncate text-xs">{zone.reason}</p>
+                      <p className="text-muted-foreground wrap-anywhere text-caption">
+                        {zone.reason}
+                      </p>
                     )}
                   </div>
                   <Button
@@ -230,7 +233,7 @@ export function GuardrailsConfigView({
                     aria-label={`Delete ${zone.filePattern}`}
                   >
                     {busy === zone.id ? (
-                      <Loader2 className="size-4 animate-spin" />
+                      <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
                     ) : (
                       <Trash2 className="size-4" />
                     )}
@@ -243,6 +246,7 @@ export function GuardrailsConfigView({
           {canEdit && (
             <div className="flex flex-col gap-2 sm:flex-row">
               <Input
+                aria-label="File pattern"
                 value={pattern}
                 onChange={(e) => setPattern(e.target.value)}
                 placeholder="e.g. infra/migrations/**"
@@ -250,6 +254,7 @@ export function GuardrailsConfigView({
                 disabled={busy !== null}
               />
               <Input
+                aria-label="Reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Reason (optional)"
@@ -258,7 +263,7 @@ export function GuardrailsConfigView({
               />
               <Button onClick={() => void addZone()} disabled={busy !== null || !pattern.trim()}>
                 {busy === "add" ? (
-                  <Loader2 className="size-4 animate-spin" />
+                  <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
                 ) : (
                   <Plus className="size-4" />
                 )}
@@ -269,9 +274,9 @@ export function GuardrailsConfigView({
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Blast Radius Limits</CardTitle>
+      <Card variant="outline">
+        <CardHeader className="p-4">
+          <CardTitle>Blast radius limits</CardTitle>
           <CardDescription>
             Cap how many files and lines a plan may touch. Leave blank for no limit.
           </CardDescription>
@@ -281,6 +286,7 @@ export function GuardrailsConfigView({
             <Input
               type="number"
               min={1}
+              aria-label="Maximum files changed"
               value={maxFiles}
               onChange={(e) => setMaxFiles(e.target.value)}
               placeholder="Max files changed"
@@ -289,6 +295,7 @@ export function GuardrailsConfigView({
             <Input
               type="number"
               min={1}
+              aria-label="Maximum lines changed"
               value={maxLines}
               onChange={(e) => setMaxLines(e.target.value)}
               placeholder="Max lines changed"
@@ -296,7 +303,7 @@ export function GuardrailsConfigView({
             />
             <Button onClick={() => void saveBlastRadius()} disabled={!canEdit || busy !== null}>
               {busy === "blast" ? (
-                <Loader2 className="size-4 animate-spin" />
+                <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
               ) : (
                 <Plus className="size-4" />
               )}

@@ -131,30 +131,30 @@ export function StepActivateRepo() {
   return (
     <div className="space-y-6" data-testid="onboarding-step-2">
       {/* Header card */}
-      <div className="relative overflow-hidden rounded-3xl border border-zinc-200/80 bg-white/90 p-6 sm:p-8 shadow-[0_20px_50px_-15px_rgba(0,0,0,0.06)] backdrop-blur-2xl dark:border-white/10 dark:bg-[#0a0b10]/95 dark:shadow-[0_24px_80px_-15px_rgba(0,0,0,0.9)]">
+      <div className="relative overflow-hidden rounded-xl border border-hairline bg-panel p-4 sm:p-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-display font-medium tracking-display text-text">
                 Activate Your Repository
-              </h2>
+              </h1>
               {hasActiveRepos && (
                 <Badge
                   variant="outline"
-                  className="gap-1 border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-mono text-[10px]"
+                  className="gap-1 border-hairline bg-tint-success text-success font-mono text-[10px]"
                 >
                   <CheckCircle2 className="size-3" />
                   <span>{activeRepos.length} Connected</span>
                 </Badge>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
+            <p className="text-xs sm:text-sm text-text-muted">
               Select one or more repositories for AST indexing, automated PR reviews, and AI
               assistance.
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
@@ -165,7 +165,7 @@ export function StepActivateRepo() {
               <RefreshCw
                 className={cn(
                   "size-3.5",
-                  (isLoadingActive || isLoadingAvailable) && "animate-spin text-blue-500"
+                  (isLoadingActive || isLoadingAvailable) && "motion-safe:animate-spin text-primary"
                 )}
               />
               <span>Refresh</span>
@@ -176,7 +176,7 @@ export function StepActivateRepo() {
                 href={connectGitHubUrl}
                 target={githubAppSlug ? "_blank" : "_self"}
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-800 transition-colors hover:bg-zinc-200 dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:bg-white/10"
+                className="inline-flex min-h-(--target) items-center gap-1.5 rounded-lg border border-hairline bg-surface px-3 py-1.5 text-xs font-semibold text-text transition-colors hover:bg-surface-hover"
               >
                 <GitHubIcon className="size-3.5" />
                 <span>Configure GitHub App</span>
@@ -189,16 +189,17 @@ export function StepActivateRepo() {
         {/* Search Bar */}
         <div className="mt-6">
           <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-zinc-400" />
+            <Search className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-text-muted" />
             <Input
               ref={searchInputRef}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Filter repositories"
               placeholder="Filter repositories by name or branch... (Press '/' to focus)"
-              className="pl-10 pr-12 text-xs sm:text-sm h-10 rounded-xl bg-zinc-50/80 dark:bg-white/4 border-zinc-200 dark:border-white/10"
+              className="pl-10 pr-12 text-xs sm:text-sm min-h-(--target) bg-bg border-border-control"
               data-testid="onboarding-repo-search-input"
             />
-            <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded border border-zinc-200 bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400 dark:border-white/10 dark:bg-white/5 dark:text-zinc-500">
+            <kbd className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded border border-hairline bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-muted">
               /
             </kbd>
           </div>
@@ -207,17 +208,15 @@ export function StepActivateRepo() {
         {/* GitHub Not Connected or Error State */}
         {isAppNotConnected ? (
           <div
-            className="mt-6 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-6 text-center space-y-3 dark:bg-amber-500/10"
+            className="mt-6 rounded-xl border border-hairline bg-tint-warning p-6 text-center space-y-3"
             data-testid="github-not-connected-banner"
           >
-            <div className="mx-auto flex size-12 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400">
+            <div className="mx-auto flex size-12 items-center justify-center rounded-xl border border-hairline bg-tint-warning text-warning">
               <ShieldAlert className="size-6" />
             </div>
             <div className="space-y-1 max-w-md mx-auto">
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                GitHub App Not Connected
-              </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              <h3 className="text-sm font-semibold text-text">GitHub App Not Connected</h3>
+              <p className="text-xs text-text-muted">
                 Connect your organization to the DevOrbyx GitHub App to grant read access to your
                 repositories for AST indexing and PR reviews.
               </p>
@@ -227,7 +226,7 @@ export function StepActivateRepo() {
                 href={connectGitHubUrl}
                 target={githubAppSlug ? "_blank" : "_self"}
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                className="inline-flex items-center gap-2 rounded-xl bg-surface px-4 py-2 text-xs font-semibold text-text hover:bg-surface-hover"
                 data-testid="reconnect-github-btn"
               >
                 <GitHubIcon className="size-4" />
@@ -242,18 +241,16 @@ export function StepActivateRepo() {
           </div>
         ) : availableError ? (
           <div
-            className="mt-6 rounded-2xl border border-rose-500/30 bg-rose-500/5 p-6 text-center space-y-3 dark:bg-rose-500/10"
+            className="mt-6 rounded-xl border border-hairline bg-tint-danger p-6 text-center space-y-3"
             data-testid="github-error-banner"
           >
-            <div className="mx-auto flex size-12 items-center justify-center rounded-2xl border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-400">
+            <div className="mx-auto flex size-12 items-center justify-center rounded-xl border border-hairline bg-tint-danger text-danger">
               <AlertCircle className="size-6" />
             </div>
             <div className="space-y-1 max-w-md mx-auto">
-              <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                Repository Access Error
-              </h3>
-              <p className="text-xs text-rose-600 dark:text-rose-400">{availableError}</p>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              <h3 className="text-sm font-semibold text-text">Repository Access Error</h3>
+              <p className="text-xs text-danger">{availableError}</p>
+              <p className="text-xs text-text-muted">
                 If the GitHub installation token has expired or permissions changed, reconnect the
                 GitHub App.
               </p>
@@ -263,7 +260,7 @@ export function StepActivateRepo() {
                 href={connectGitHubUrl}
                 target={githubAppSlug ? "_blank" : "_self"}
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                className="inline-flex items-center gap-2 rounded-xl bg-surface px-4 py-2 text-xs font-semibold text-text hover:bg-surface-hover"
                 data-testid="reconnect-github-app-error-btn"
               >
                 <RefreshCw className="size-3.5" />
@@ -285,28 +282,26 @@ export function StepActivateRepo() {
           {filteredActive.length > 0 && (
             <div className="space-y-3" data-testid="active-repos-section">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-mono">
+                <span className="text-xs font-semibold uppercase tracking-wider text-text-muted font-mono">
                   Active Repositories ({filteredActive.length})
                 </span>
-                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-mono">
-                  Ready for AI interaction
-                </span>
+                <span className="text-[11px] text-success font-mono">Ready for AI interaction</span>
               </div>
 
               <div className="grid grid-cols-1 gap-2.5">
                 {filteredActive.map((repo) => (
                   <div
                     key={repo.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-4 transition-all duration-150 hover:border-emerald-500/50 dark:bg-emerald-500/8"
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-hairline bg-tint-success p-4 duration-150 hover:border-hairline"
                     data-testid={`active-repo-card-${repo.id}`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/40 bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">
+                      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-hairline bg-tint-success text-success">
                         <Check className="size-4 stroke-[3]" />
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate">
+                          <span className="font-semibold text-sm text-text truncate">
                             {repo.fullName}
                           </span>
                           <Badge
@@ -317,7 +312,7 @@ export function StepActivateRepo() {
                             <span>{repo.defaultBranch}</span>
                           </Badge>
                         </div>
-                        <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                        <span className="text-[11px] text-text-muted font-mono">
                           ID: {repo.githubRepoId}
                         </span>
                       </div>
@@ -335,20 +330,20 @@ export function StepActivateRepo() {
           {/* Available to Activate Section */}
           {!isAppNotConnected && !availableError && (
             <div className="space-y-3" data-testid="available-repos-section">
-              <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 font-mono">
+              <span className="text-xs font-semibold uppercase tracking-wider text-text-muted font-mono">
                 Available Repositories ({filteredAvailable.length})
               </span>
 
               {isLoadingAvailable ? (
-                <div className="flex flex-col items-center justify-center p-8 text-center space-y-2 border border-dashed rounded-2xl border-zinc-200 dark:border-white/10">
-                  <Loader2 className="size-6 animate-spin text-blue-500" />
-                  <p className="text-xs text-zinc-500">
+                <div className="flex flex-col items-center justify-center p-8 text-center space-y-2 border border-dashed rounded-xl border-hairline">
+                  <Loader2 className="size-6 motion-safe:animate-spin text-primary" />
+                  <p className="text-xs text-text-muted">
                     Loading accessible repositories from GitHub...
                   </p>
                 </div>
               ) : filteredAvailable.length === 0 ? (
-                <div className="p-6 text-center border border-dashed rounded-2xl border-zinc-200 dark:border-white/10">
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                <div className="p-6 text-center border border-dashed rounded-xl border-hairline">
+                  <p className="text-xs text-text-muted">
                     {searchQuery
                       ? "No repositories match your search filter."
                       : "All accessible repositories are already activated."}
@@ -361,16 +356,16 @@ export function StepActivateRepo() {
                     return (
                       <div
                         key={repo.github_repo_id}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4 transition-all duration-150 hover:border-zinc-300 hover:bg-white dark:border-white/8 dark:bg-white/3 dark:hover:border-white/15 dark:hover:bg-white/6"
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-hairline bg-surface p-4 duration-150 hover:border-hairline hover:bg-surface-hover"
                         data-testid={`available-repo-card-${repo.github_repo_id}`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-zinc-200/80 bg-white text-zinc-700 shadow-xs dark:border-white/10 dark:bg-white/5 dark:text-zinc-300">
+                          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-hairline bg-bg text-text">
                             <FolderGit2 className="size-4" />
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate">
+                              <span className="font-semibold text-sm text-text truncate">
                                 {repo.full_name}
                               </span>
                               <Badge
@@ -381,7 +376,7 @@ export function StepActivateRepo() {
                                 <span>{repo.default_branch || "main"}</span>
                               </Badge>
                             </div>
-                            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono">
+                            <span className="text-[11px] text-text-muted font-mono">
                               ID: {repo.github_repo_id}
                             </span>
                           </div>
@@ -392,12 +387,12 @@ export function StepActivateRepo() {
                             size="sm"
                             onClick={() => activateRepo(repo)}
                             disabled={!canManage || isActivating}
-                            className="gap-1.5 text-xs font-semibold h-8 rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white"
+                            className="gap-1.5 text-xs font-semibold h-8 rounded-lg"
                             data-testid={`activate-repo-btn-${repo.github_repo_id}`}
                           >
                             {isActivating ? (
                               <>
-                                <Loader2 className="size-3.5 animate-spin" />
+                                <Loader2 className="size-3.5 motion-safe:animate-spin" />
                                 <span>Activating...</span>
                               </>
                             ) : (
@@ -418,7 +413,7 @@ export function StepActivateRepo() {
         </div>
 
         {/* Action Footer */}
-        <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-zinc-200/60 dark:border-white/8">
+        <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 border-t border-hairline">
           <div className="flex items-center gap-3">
             <Button
               variant="outline"
@@ -434,7 +429,7 @@ export function StepActivateRepo() {
               type="button"
               onClick={skipOnboarding}
               disabled={isCompleting}
-              className="text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors"
+              className="text-xs font-medium text-text-muted hover:text-text transition-colors"
               data-testid="skip-onboarding-step2-btn"
             >
               Skip Onboarding
@@ -444,7 +439,7 @@ export function StepActivateRepo() {
           <Button
             size="lg"
             onClick={nextStep}
-            className="w-full sm:w-auto gap-2 bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-white font-semibold text-xs h-11 px-6 shadow-md transition-all active:scale-[0.98]"
+            className="w-full sm:w-auto gap-2 font-semibold text-xs h-11 px-6"
             data-testid="continue-to-step3-btn"
           >
             <span>{hasActiveRepos ? "Continue to AI Interaction" : "Next Step"}</span>

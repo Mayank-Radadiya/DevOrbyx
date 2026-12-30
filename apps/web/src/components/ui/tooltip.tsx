@@ -207,15 +207,16 @@ export function Tooltip({
 
   const variants = useMemo(() => (reduce ? REDUCED_VARIANTS : buildVariants(side)), [reduce, side]);
 
-  if (!resolvedTriggerElement) return children ? <>{children}</> : null;
-
-  const trigger = cloneElement(resolvedTriggerElement, {
-    onMouseEnter: show,
-    onMouseLeave: hide,
-    onFocus: show,
-    onBlur: hide,
-    "aria-describedby": id,
-  });
+  // A trigger passed by a Server Component can be opaque until the client resolves it.
+  const trigger = resolvedTriggerElement
+    ? cloneElement(resolvedTriggerElement, {
+        onMouseEnter: show,
+        onMouseLeave: hide,
+        onFocus: show,
+        onBlur: hide,
+        ...(open && coords ? { "aria-describedby": id } : {}),
+      })
+    : children;
 
   return (
     <>
@@ -244,7 +245,7 @@ export function Tooltip({
                     exit="exit"
                     style={{ transformOrigin: transformOrigin[side] }}
                     className={cn(
-                      "block whitespace-nowrap rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground shadow-floating",
+                      "block whitespace-nowrap rounded-lg border border-hairline bg-surface-raised px-2.5 py-1 text-xs font-medium text-foreground shadow-[var(--shadow-float)]",
                       className
                     )}
                   >

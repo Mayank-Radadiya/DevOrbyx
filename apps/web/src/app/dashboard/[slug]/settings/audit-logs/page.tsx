@@ -1,3 +1,4 @@
+import { WorkspaceSettingsFrame } from "@/components/settings/workspace-settings-frame";
 import type React from "react";
 import { Suspense } from "react";
 import type { Metadata } from "next";
@@ -10,7 +11,7 @@ import { AUDIT_LOG_PAGE_SIZE, type AuditLogEntry } from "@/lib/audit-logs";
 import { AuditLogsTable } from "@/components/audit-logs/audit-table";
 import { AuditSettingsTableSkeleton, AUDIT_LOG_COLUMNS } from "@/components/audit/settings-table";
 
-import { AuditSettingsPanel, AuditSettingsScreen } from "@/components/audit/settings-screen";
+import { AuditSettingsPanel } from "@/components/audit/settings-screen";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ interface AuditLogsPageProps {
 export async function generateMetadata({ params }: AuditLogsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Audit Logs | ${slug} | DevOrbyx`,
+    title: `Audit Logs | ${slug}`,
     description: `Review the immutable audit trail of actions taken in ${slug} on DevOrbyx.`,
   };
 }
@@ -143,11 +144,7 @@ export default async function AuditLogsSettingsPage({ params }: AuditLogsPagePro
   }
 
   return (
-    <AuditSettingsScreen
-      title="Organization Audit Logs"
-      description="Review the security-relevant actions recorded for the organization."
-      settingsHref={`/dashboard/${org.slug}/settings`}
-    >
+    <WorkspaceSettingsFrame org={org} path="audit-logs" role={currentUserRole}>
       <AuditSettingsPanel title="Activity Trail">
         <Suspense
           fallback={
@@ -165,6 +162,6 @@ export default async function AuditLogsSettingsPage({ params }: AuditLogsPagePro
           />
         </Suspense>
       </AuditSettingsPanel>
-    </AuditSettingsScreen>
+    </WorkspaceSettingsFrame>
   );
 }

@@ -400,7 +400,7 @@ describe("Task 69: Team Members & Invitations UI", () => {
     expect(html).not.toMatch(/<main[ >]/);
     expect(html).toContain('role="alert"');
     expect(html).toContain("Team settings could not be loaded.");
-    expect(html).toContain("Retry");
+    expect(html).toContain(">Try again</button>");
   });
 
   it("renders both loading placeholders while team data is pending", async () => {
@@ -423,9 +423,12 @@ describe("Task 69: Team Members & Invitations UI", () => {
     const html = renderToString(
       await OrgTeamPage({ params: Promise.resolve({ slug: "acme-corp" }) })
     );
-    expect(html).toContain("Loading active members");
-    expect(html).toContain("Loading pending invitations");
-    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('role="status"><span class="sr-only">Loading active members</span>');
+    expect(html).toContain(
+      'role="status"><span class="sr-only">Loading pending invitations</span>'
+    );
+    expect(html.match(/data-slot="table-container"/g)).toHaveLength(2);
+    expect(html).toContain("[&amp;_[data-slot=skeleton]]:animate-none");
     expect(html).toContain("motion-reduce:animate-none");
   });
 
@@ -434,7 +437,7 @@ describe("Task 69: Team Members & Invitations UI", () => {
       const metadata = await generateMetadata({
         params: Promise.resolve({ slug: "acme-corp" }),
       });
-      expect(metadata.title).toBe("Team & Members | acme-corp | DevOrbyx");
+      expect(metadata.title).toBe("Team & Members | acme-corp");
     });
 
     it("redirects unauthenticated callers to /sign-in with callbackUrl", async () => {

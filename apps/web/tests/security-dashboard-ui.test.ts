@@ -115,7 +115,7 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
         params: Promise.resolve({ slug: "acme-corp" }),
       });
 
-      expect(metadata.title).toBe("Security Insights | acme-corp | DevOrbyx");
+      expect(metadata.title).toBe("Security Insights | acme-corp");
       expect(metadata.description).toContain("acme-corp");
     });
 
@@ -304,7 +304,7 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
       const html = renderToString(pageComponent);
 
       expect(html).toContain("Security Insights");
-      expect(html).toContain("acme-corp");
+      expect(html).toContain("Acme Corp");
       expect(html).toContain("Total Violations (Last 30 Days)");
       expect(html).toContain("Critical Violations");
       expect(html).toContain("Top 3 Noisiest Repositories");
@@ -435,6 +435,7 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
         React.createElement(ViolationTable, {
           orgId: testOrgId,
           orgSlug: "acme-corp",
+          canManageGuardrails: false,
           repos: mockRepos,
           guardrails: mockGuardrails,
           initialLogs: mockViolations,
@@ -455,11 +456,12 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
       expect(html).toContain("View Details");
     });
 
-    it("renders celebratory empty state when organization has 0 violations", () => {
+    it("reports no recorded violations when the workspace has none", () => {
       const html = renderToString(
         React.createElement(ViolationTable, {
           orgId: testOrgId,
           orgSlug: "acme-corp",
+          canManageGuardrails: false,
           repos: mockRepos,
           guardrails: mockGuardrails,
           initialLogs: [],
@@ -467,7 +469,7 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
         })
       );
 
-      expect(html).toContain("Congratulations, your code is secure!");
+      expect(html).toContain("No guardrail violations recorded");
       expect(html).toContain("No guardrail violations have been detected");
     });
 
@@ -497,6 +499,7 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
         React.createElement(ViolationTable, {
           orgId: testOrgId,
           orgSlug: "acme-corp",
+          canManageGuardrails: false,
           repos: mockRepos,
           guardrails: mockGuardrails,
           initialLogs: [],
@@ -539,6 +542,7 @@ describe("Task 95: Security Guardrail Observability UI Management Suite", () => 
       const html = renderToString(
         React.createElement(ViolationDetailContent, {
           violation: mockViolations[0],
+          canManageGuardrails: false,
         })
       );
 
@@ -587,23 +591,24 @@ describe("Security settings rendering", () => {
   });
 
   it.each([
-    ["IP Allowlisting", SecurityLoading, SecurityError],
-    ["Custom Policy Engine &amp; Rules", RulesLoading, RulesError],
-    ["Single Sign-On (SAML / OIDC)", SsoLoading, SsoError],
-    ["SCIM 2.0 Directory Sync", ScimLoading, ScimError],
+    ["IP Allowlisting", "IP allowlisting", SecurityLoading, SecurityError],
+    ["Custom Policy Engine &amp; Rules", "Custom policy rules", RulesLoading, RulesError],
+    ["Single Sign-On (SAML / OIDC)", "Single sign-on", SsoLoading, SsoError],
+    ["SCIM 2.0 Directory Sync", "SCIM directory sync", ScimLoading, ScimError],
   ] as const)(
     "renders loading and recoverable error states for %s",
-    (title, Loading, ErrorState) => {
+    (title, errorTitle, Loading, ErrorState) => {
       const loading = renderToString(React.createElement(Loading));
       expect(loading).toContain('role="status"');
       expect(loading).toContain('data-slot="skeleton"');
-      expect(loading).toContain("motion-reduce:animate-none");
+      expect(loading).toContain("[&amp;_[data-slot=skeleton]]:animate-none");
 
       const error = renderToString(React.createElement(ErrorState, { retry: () => {} }));
       expect(error).toContain('role="alert"');
-      expect(error).toContain(">Retry<");
+      expect(error).toContain(">Try again</button>");
+      expect(loading).toContain(`>${title}</h1>`);
+      expect(error).toContain(`>${errorTitle}</h1>`);
       for (const html of [loading, error]) {
-        expect(html).toContain(title);
         expect(html.match(/<h1\b/g)).toHaveLength(1);
         expect(html).not.toMatch(/<main\b/);
       }

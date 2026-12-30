@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="white">
+  <meta name="robots" content="noindex">
+  <title>Run 1840 Review | DevOrbyx</title>
+  <link rel="icon" href="../prototypes/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="../prototypes/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="common.css">
+  <link rel="stylesheet" href="track.css">
+  <link rel="stylesheet" href="workspace.css">
+  <link rel="stylesheet" href="review.css">
+  <script defer src="fixtures.js"></script>
+  <script defer src="components.js"></script>
+  <script defer src="evidence.js"></script>
+  <script defer src="run-track.js"></script>
+  <script defer src="review.js"></script>
+</head>
+<body class="workspace">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="app-header review-header">
+    <nav class="crumb" aria-label="Breadcrumb">
+      <a class="brand" href="landing.html"><span class="mark" aria-hidden="true"></span>DevOrbyx</a>
+      <span class="crumb-separator" data-icon="chevron"></span>
+      <a href="overview.html">Orchard Lab</a>
+      <span class="crumb-separator" data-icon="chevron"></span>
+      <strong>Run review</strong>
+    </nav>
+    <button class="control icon-button theme" type="button" aria-label="Dark theme" aria-pressed="false">
+      <span class="moon" data-icon="moon"></span><span class="sun" data-icon="sun"></span>
+    </button>
+  </header>
+  <main id="main" class="workspace-main review" tabindex="-1">
+    <a class="control back-link" href="overview.html#blocked"><span data-icon="back"></span>Back to overview</a>
+    <header class="workspace-heading review-heading">
+      <p class="fixture">Synthetic preview · One workspace</p>
+      <div class="review-title"><h1>Adjust hook timeout</h1><span class="pill" data-tone="blocked">Blocked at Gate 2</span></div>
+      <p class="review-meta muted"></p>
+    </header>
+    <noscript><p>Enable JavaScript to inspect the run evidence and decision.</p></noscript>
+    <div class="review-grid">
+      <section class="panel run-inspector" aria-labelledby="track-title">
+        <div class="inspector-heading"><h2 id="track-title">Run Track</h2><span class="caption muted">15 December 2026 · UTC</span></div>
+        <ol id="review-track" class="track" aria-label="Run stages" role="list"></ol>
+      </section>
+      <div class="review-aside">
+        <section class="panel scope-panel" aria-labelledby="scope-title">
+          <div class="aside-heading"><h2 id="scope-title">Scope check</h2><code translate="no">drift-04</code></div>
+          <p class="muted">Gate 2 blocks a PR when an observed change touches a file outside the approved list.</p>
+          <dl class="scope-fields"></dl>
+          <p class="approved-by muted"></p>
+        </section>
+        <section class="panel decision" aria-labelledby="decision-title">
+          <div class="aside-heading"><h2 id="decision-title">Decision</h2><span class="pill decision-role"></span></div>
+          <div class="decision-body"></div>
+          <p class="decision-status caption" role="status"></p>
+        </section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

@@ -12,9 +12,9 @@ export function formatDate(date: Date | string | null | undefined): string {
 }
 
 /** Returns whether a known expiry date is in the past. */
-export function isKeyExpired(expiresAt: Date | string | null | undefined): boolean {
+export function isKeyExpired(expiresAt: Date | string | null | undefined, now = Date.now()): boolean {
   if (!expiresAt) return false;
   const d = typeof expiresAt === "string" ? new Date(expiresAt) : expiresAt;
   if (isNaN(d.getTime())) return false;
-  return d.getTime() < Date.now();
+  return d.getTime() < now;
 }

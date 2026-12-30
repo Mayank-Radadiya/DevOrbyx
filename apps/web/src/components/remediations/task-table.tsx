@@ -44,7 +44,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { toastManager } from "@/components/ui/toast";
-import { formatAuditTimestamp } from "@/lib/date-utils";
 import type { RemediationTaskItem } from "@/lib/validations/remediation";
 
 export interface RemediationTaskTableProps {
@@ -59,6 +58,22 @@ export interface RemediationTaskTableProps {
 
 const TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes threshold for stale workflows
 
+const taskDateTime = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+  timeZone: "UTC",
+});
+
+function formatTaskTimestamp(timestamp: string): string {
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? "" : `${taskDateTime.format(date)} UTC`;
+}
+
 /**
  * Evaluates whether a task has been stuck in generating/pending for >15 minutes.
  */
@@ -71,6 +86,7 @@ export function isTaskTimedOut(task: RemediationTaskItem): boolean {
   return Date.now() - createdTime > TIMEOUT_MS;
 }
 
+/** Lists remediation tasks and presents retry controls to authorized viewers. */
 export function RemediationTaskTable({
   orgId,
   repoId,
@@ -178,15 +194,15 @@ export function RemediationTaskTable({
     return true;
   });
 
-  const renderStatusBadge = (task: RemediationTaskItem) => {
+  const renderStatusBadge = (task: RemediationTaskItem, includeTestId = true) => {
     const timedOut = isTaskTimedOut(task);
 
     if (timedOut) {
       return (
         <Badge
           variant="outline"
-          className="border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 font-semibold text-xs inline-flex items-center gap-1"
-          data-testid={`badge-status-${task.id}`}
+          className="border-hairline bg-tint-warning text-warning font-semibold text-xs inline-flex items-center gap-1"
+          data-testid={includeTestId ? `badge-status-${task.id}` : undefined}
         >
           <Clock className="size-3" />
           <span>Timed Out</span>
@@ -199,10 +215,10 @@ export function RemediationTaskTable({
         return (
           <Badge
             variant="outline"
-            className="border-blue-500/40 bg-blue-500/10 text-blue-600 dark:text-blue-400 font-semibold text-xs inline-flex items-center gap-1.5 animate-pulse"
-            data-testid={`badge-status-${task.id}`}
+            className="border-hairline bg-tint-accent text-primary font-semibold text-xs inline-flex items-center gap-1.5 animate-pulse motion-reduce:animate-none"
+            data-testid={includeTestId ? `badge-status-${task.id}` : undefined}
           >
-            <Loader2 className="size-3 animate-spin text-blue-600 dark:text-blue-400" />
+            <Loader2 className="size-3 animate-spin motion-reduce:animate-none text-primary" />
             <span>Generating...</span>
           </Badge>
         );
@@ -211,7 +227,7 @@ export function RemediationTaskTable({
           <Badge
             variant="secondary"
             className="bg-muted text-muted-foreground font-semibold text-xs inline-flex items-center gap-1"
-            data-testid={`badge-status-${task.id}`}
+            data-testid={includeTestId ? `badge-status-${task.id}` : undefined}
           >
             <Clock className="size-3" />
             <span>Pending</span>
@@ -221,8 +237,8 @@ export function RemediationTaskTable({
         return (
           <Badge
             variant="outline"
-            className="border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold text-xs inline-flex items-center gap-1"
-            data-testid={`badge-status-${task.id}`}
+            className="border-hairline bg-tint-success text-success font-semibold text-xs inline-flex items-center gap-1"
+            data-testid={includeTestId ? `badge-status-${task.id}` : undefined}
           >
             <CheckCircle2 className="size-3" />
             <span>Committed</span>
@@ -233,7 +249,7 @@ export function RemediationTaskTable({
           <Badge
             variant="destructive"
             className="font-semibold text-xs inline-flex items-center gap-1"
-            data-testid={`badge-status-${task.id}`}
+            data-testid={includeTestId ? `badge-status-${task.id}` : undefined}
           >
             <AlertCircle className="size-3" />
             <span>Failed</span>
@@ -241,7 +257,11 @@ export function RemediationTaskTable({
         );
       default:
         return (
-          <Badge variant="secondary" className="text-xs" data-testid={`badge-status-${task.id}`}>
+          <Badge
+            variant="secondary"
+            className="text-xs"
+            data-testid={includeTestId ? `badge-status-${task.id}` : undefined}
+          >
             {task.status}
           </Badge>
         );
@@ -261,6 +281,7 @@ export function RemediationTaskTable({
               <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
               <Input
                 placeholder="Search file or rule..."
+                aria-label="Search remediation tasks"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-8 text-xs h-9"
@@ -319,8 +340,8 @@ export function RemediationTaskTable({
 
           <div className="flex items-center gap-2">
             {hasActiveTasks && (
-              <span className="flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400 font-medium">
-                <Loader2 className="size-3 animate-spin" />
+              <span className="flex items-center gap-1.5 text-xs text-primary font-medium">
+                <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
                 Live Polling Active
               </span>
             )}
@@ -332,22 +353,24 @@ export function RemediationTaskTable({
               className="h-9 text-xs"
               data-testid="refresh-tasks-btn"
             >
-              <RotateCcw className={`size-3.5 mr-1.5 ${isRefreshing ? "animate-spin" : ""}`} />
+              <RotateCcw
+                className={`size-3.5 mr-1.5 ${isRefreshing ? "animate-spin motion-reduce:animate-none" : ""}`}
+              />
               Refresh
             </Button>
           </div>
         </div>
 
         {/* Remediations Table */}
-        <div className="rounded-lg border border-border/80 overflow-hidden bg-card shadow-xs">
-          <Table data-testid="remediations-table">
-            <TableHeader className="bg-muted/40">
+        <div className="min-w-0 rounded-xl border border-hairline bg-panel">
+          <Table className="table-fixed" data-testid="remediations-table">
+            <TableHeader className="bg-surface">
               <TableRow>
-                <TableHead className="w-[170px] text-xs font-semibold">Date/Time</TableHead>
-                <TableHead className="w-[200px] text-xs font-semibold">Violation Rule</TableHead>
-                <TableHead className="text-xs font-semibold">Target File</TableHead>
-                <TableHead className="w-[130px] text-xs font-semibold">Status</TableHead>
-                <TableHead className="w-[180px] text-right text-xs font-semibold">
+                <TableHead className="hidden w-36 lg:table-cell">Date/Time</TableHead>
+                <TableHead className="whitespace-normal lg:w-48">Violation Rule</TableHead>
+                <TableHead className="hidden lg:table-cell">Target File</TableHead>
+                <TableHead className="hidden w-28 sm:table-cell">Status</TableHead>
+                <TableHead className="w-28 whitespace-normal text-right lg:w-40">
                   Result / Action
                 </TableHead>
               </TableRow>
@@ -355,7 +378,7 @@ export function RemediationTaskTable({
             <TableBody>
               {filteredTasks.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={5} className="py-12 text-center">
+                  <TableCell colSpan={5} className="whitespace-normal px-3 py-8 text-center">
                     {hasFilters ? (
                       <div
                         className="flex flex-col items-center justify-center gap-2 text-muted-foreground"
@@ -374,8 +397,8 @@ export function RemediationTaskTable({
                         className="flex flex-col items-center justify-center gap-3 py-6 text-center"
                         data-testid="empty-remediations-state"
                       >
-                        <div className="flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary ring-8 ring-primary/5">
-                          <Sparkles className="size-7" />
+                        <div className="flex size-8 items-center justify-center rounded-md bg-surface text-text-muted">
+                          <Sparkles aria-hidden="true" className="size-4" />
                         </div>
                         <div className="space-y-1 max-w-md mx-auto">
                           <h3 className="text-lg font-bold tracking-tight text-foreground">
@@ -404,6 +427,7 @@ export function RemediationTaskTable({
                 filteredTasks.map((task) => {
                   const timedOut = isTaskTimedOut(task);
                   const isRetrying = retryingTaskId === task.id;
+                  const timestamp = formatTaskTimestamp(task.createdAt);
 
                   return (
                     <TableRow
@@ -412,12 +436,12 @@ export function RemediationTaskTable({
                       data-testid={`remediation-row-${task.id}`}
                     >
                       {/* Date/Time */}
-                      <TableCell className="font-mono text-xs text-muted-foreground whitespace-nowrap">
-                        {formatAuditTimestamp(task.createdAt)}
+                      <TableCell className="hidden whitespace-normal text-caption tabular-nums text-text-muted lg:table-cell">
+                        <time dateTime={task.createdAt}>{timestamp}</time>
                       </TableCell>
 
                       {/* Violation Rule */}
-                      <TableCell className="text-xs font-medium text-foreground">
+                      <TableCell className="whitespace-normal wrap-anywhere text-ui leading-normal text-text">
                         <div className="flex flex-col gap-0.5">
                           <span
                             className="font-semibold"
@@ -425,6 +449,18 @@ export function RemediationTaskTable({
                           >
                             {task.violation?.guardrailName || "Guardrail Rule"}
                           </span>
+                          <time
+                            dateTime={task.createdAt}
+                            className="text-caption tabular-nums text-text-muted lg:hidden"
+                          >
+                            {timestamp}
+                          </time>
+                          {task.violation?.filePath && (
+                            <code className="text-caption wrap-anywhere text-text-muted lg:hidden">
+                              {task.violation.filePath}
+                            </code>
+                          )}
+                          <div className="sm:hidden">{renderStatusBadge(task, false)}</div>
                           {task.violation?.pullRequestNumber && (
                             <span className="text-[11px] text-muted-foreground font-mono">
                               PR #{task.violation.pullRequestNumber}
@@ -434,11 +470,11 @@ export function RemediationTaskTable({
                       </TableCell>
 
                       {/* Target File */}
-                      <TableCell className="text-xs font-mono text-muted-foreground">
-                        <div className="flex items-center gap-1.5 max-w-sm truncate">
+                      <TableCell className="hidden whitespace-normal text-caption font-mono text-text-muted lg:table-cell">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           <FileCode2 className="size-3.5 shrink-0 text-muted-foreground" />
                           <span
-                            className="truncate text-foreground font-mono"
+                            className="wrap-anywhere text-text font-mono"
                             title={task.violation?.filePath || ""}
                           >
                             {task.violation?.filePath || "—"}
@@ -447,7 +483,9 @@ export function RemediationTaskTable({
                       </TableCell>
 
                       {/* Status Badge */}
-                      <TableCell>{renderStatusBadge(task)}</TableCell>
+                      <TableCell className="hidden sm:table-cell">
+                        {renderStatusBadge(task)}
+                      </TableCell>
 
                       {/* Result / Action Button */}
                       <TableCell className="text-right">
@@ -460,7 +498,7 @@ export function RemediationTaskTable({
                               render={
                                 <a href={task.prUrl} target="_blank" rel="noopener noreferrer" />
                               }
-                              className="h-8 text-xs font-medium text-primary hover:text-primary hover:bg-primary/10"
+                              className="min-h-[var(--target)] text-caption font-medium text-primary hover:text-primary hover:bg-primary/10"
                               data-testid={`view-pr-btn-${task.id}`}
                             >
                               <GitPullRequest className="size-3.5 mr-1.5" />
@@ -471,7 +509,7 @@ export function RemediationTaskTable({
 
                           {/* Failed -> Error Tooltip / Info Icon */}
                           {task.status === "failed" && (
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center justify-end gap-1.5">
                               {task.errorMessage && (
                                 <Tooltip>
                                   <TooltipTrigger asChild>
@@ -479,7 +517,7 @@ export function RemediationTaskTable({
                                       variant="ghost"
                                       size="sm"
                                       onClick={() => setSelectedErrorTask(task)}
-                                      className="h-8 size-8 p-0 text-destructive hover:bg-destructive/10"
+                                      className="size-[var(--target)] p-0 text-destructive hover:bg-destructive/10"
                                       data-testid={`error-info-btn-${task.id}`}
                                       aria-label="View error message"
                                     >
@@ -501,11 +539,11 @@ export function RemediationTaskTable({
                                   size="sm"
                                   onClick={() => void handleRetry(task.id)}
                                   disabled={isRetrying}
-                                  className="h-8 text-xs"
+                                  className="min-h-[var(--target)] text-caption"
                                   data-testid={`retry-btn-${task.id}`}
                                 >
                                   {isRetrying ? (
-                                    <Loader2 className="size-3.5 mr-1 animate-spin" />
+                                    <Loader2 className="size-3.5 mr-1 animate-spin motion-reduce:animate-none" />
                                   ) : (
                                     <RotateCcw className="size-3.5 mr-1" />
                                   )}
@@ -522,11 +560,11 @@ export function RemediationTaskTable({
                               size="sm"
                               onClick={() => void handleRetry(task.id)}
                               disabled={isRetrying}
-                              className="h-8 text-xs border-amber-500/40 text-amber-600 hover:bg-amber-500/10"
+                              className="min-h-[var(--target)] text-caption border-hairline text-warning hover:bg-tint-warning"
                               data-testid={`retry-btn-${task.id}`}
                             >
                               {isRetrying ? (
-                                <Loader2 className="size-3.5 mr-1 animate-spin" />
+                                <Loader2 className="size-3.5 mr-1 animate-spin motion-reduce:animate-none" />
                               ) : (
                                 <RotateCcw className="size-3.5 mr-1" />
                               )}
@@ -537,8 +575,8 @@ export function RemediationTaskTable({
                           {/* Generating or Pending in progress */}
                           {(task.status === "generating" || task.status === "pending") &&
                             !timedOut && (
-                              <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-                                <Loader2 className="size-3 animate-spin text-blue-500" />
+                              <span className="flex items-center gap-1.5 whitespace-normal text-caption text-muted-foreground">
+                                <Loader2 className="size-3 animate-spin motion-reduce:animate-none text-primary" />
                                 Agent working...
                               </span>
                             )}

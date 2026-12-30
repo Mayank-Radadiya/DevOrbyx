@@ -279,7 +279,8 @@ describe("Task 80: Organization Audit Logs UI", () => {
     expect(html.match(/<h1[ >]/g)).toHaveLength(1);
     expect(html).not.toMatch(/<main[ >]/);
     expect(html).toContain('role="alert"');
-    expect(html).toContain("Retry");
+    expect(html).toContain(">Audit logs</h1>");
+    expect(html).toContain(">Try again</button>");
   });
 
   describe("Server-Side Audit Logs Page (/dashboard/[slug]/settings/audit-logs/page.tsx)", () => {
@@ -287,7 +288,7 @@ describe("Task 80: Organization Audit Logs UI", () => {
       const metadata = await generateMetadata({
         params: Promise.resolve({ slug: "acme-corp" }),
       });
-      expect(metadata.title).toBe("Audit Logs | acme-corp | DevOrbyx");
+      expect(metadata.title).toBe("Audit Logs | acme-corp");
     });
 
     it("redirects unauthenticated callers to /sign-in with callbackUrl", async () => {

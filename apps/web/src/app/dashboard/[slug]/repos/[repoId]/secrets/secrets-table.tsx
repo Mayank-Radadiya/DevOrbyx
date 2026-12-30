@@ -1,9 +1,18 @@
 "use client";
 
 import React, { useState, useTransition } from "react";
-import { FileWarning, ShieldCheck, ShieldX } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
+import { Alert } from "@/components/ui/alert";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { FindingActions } from "@/components/dependencies/finding-actions";
 
 export interface LeakedSecretItem {
   id: string;
@@ -22,12 +31,11 @@ interface SecretsTableProps {
   canTriage: boolean;
 }
 
-const STATUS_VARIANT: Record<LeakedSecretItem["status"], "destructive" | "secondary" | "outline"> =
-  {
-    open: "destructive",
-    resolved: "secondary",
-    false_positive: "outline",
-  };
+const STATUS = {
+  open: { label: "Open", variant: "error" },
+  resolved: { label: "Resolved", variant: "success" },
+  false_positive: { label: "False positive", variant: "outline" },
+} as const;
 
 /**
  * Task 130 — Leaked-secret findings table.
@@ -64,10 +72,10 @@ export function SecretsTable({ orgId, repoId, initialSecrets, canTriage }: Secre
   if (secrets.length === 0) {
     return (
       <div
-        className="flex flex-col items-center gap-3 rounded-xl border border-dashed p-10 text-center"
+        className="flex flex-col items-center gap-3 rounded-xl border border-hairline bg-panel px-4 py-8 text-center"
         data-testid="secrets-empty"
       >
-        <ShieldCheck className="size-8 text-muted-foreground/50" />
+        <ShieldCheck aria-hidden="true" className="size-5 text-success" />
         <p className="text-muted-foreground text-sm">
           No leaked secrets detected in pushed commits.
         </p>
@@ -76,80 +84,70 @@ export function SecretsTable({ orgId, repoId, initialSecrets, canTriage }: Secre
   }
 
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 space-y-3">
       {error && (
-        <p role="alert" className="text-destructive text-sm" data-testid="secrets-error">
+        <Alert variant="destructive" data-testid="secrets-error">
           {error}
-        </p>
+        </Alert>
       )}
       <div
-        className="overflow-hidden rounded-xl border border-border/60"
+        className="min-w-0 rounded-xl border border-hairline bg-panel"
         data-testid="secrets-table"
       >
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border/60 bg-muted/40 text-left text-muted-foreground">
-              <th className="px-4 py-2.5 font-medium">Type</th>
-              <th className="px-4 py-2.5 font-medium">Location</th>
-              <th className="px-4 py-2.5 font-medium">Commit</th>
-              <th className="px-4 py-2.5 font-medium">Status</th>
-              {canTriage && <th className="px-4 py-2.5 text-right font-medium">Actions</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {secrets.map((secret) => (
-              <tr key={secret.id} className="border-b border-border/40 last:border-0">
-                <td className="px-4 py-3">
-                  <Badge variant={STATUS_VARIANT[secret.status]} className="font-mono text-xs">
-                    <FileWarning className="mr-1 size-3" />
-                    {secret.secretType}
-                  </Badge>
-                </td>
-                <td
-                  className="max-w-xs truncate px-4 py-3 font-mono text-xs"
-                  title={secret.filePath}
-                >
-                  {secret.filePath}
-                  <span className="text-muted-foreground">:{secret.lineNumber}</span>
-                </td>
-                <td className="px-4 py-3 font-mono text-xs">{secret.commitSha.slice(0, 7)}</td>
-                <td className="px-4 py-3 capitalize">{secret.status.replace("_", "-")}</td>
-                {canTriage && (
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        data-testid={`resolve-${secret.id}`}
-                        disabled={secret.status === "resolved"}
-                        onClick={() => updateStatus(secret.id, "resolved")}
-                        className={cn(
-                          "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
-                          "hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
-                        )}
-                      >
-                        <ShieldCheck className="size-3.5" />
-                        Resolved
-                      </button>
-                      <button
-                        type="button"
-                        data-testid={`false-positive-${secret.id}`}
-                        disabled={secret.status === "false_positive"}
-                        onClick={() => updateStatus(secret.id, "false_positive")}
-                        className={cn(
-                          "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
-                          "hover:bg-accent disabled:pointer-events-none disabled:opacity-40"
-                        )}
-                      >
-                        <ShieldX className="size-3.5" />
-                        False Positive
-                      </button>
-                    </div>
-                  </td>
-                )}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <Table aria-label="Secret findings" className="table-fixed">
+          <TableHeader className="bg-surface">
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="whitespace-normal">Finding / location</TableHead>
+              <TableHead className="hidden w-24 sm:table-cell">Commit</TableHead>
+              <TableHead className="w-28">Status</TableHead>
+              {canTriage && (
+                <TableHead className="w-14">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              )}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {secrets.map((secret) => {
+              const commit = secret.commitSha.slice(0, 7);
+              const status = STATUS[secret.status];
+              return (
+                <TableRow key={secret.id}>
+                  <TableCell className="whitespace-normal wrap-anywhere leading-normal">
+                    <p className="font-medium">{secret.secretType}</p>
+                    <code className="text-caption text-text-muted">
+                      {secret.filePath}:{secret.lineNumber}
+                    </code>
+                    <p className="font-mono text-caption text-text-muted sm:hidden">{commit}</p>
+                  </TableCell>
+                  <TableCell className="hidden font-mono text-caption text-text-muted sm:table-cell">
+                    {commit}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant={status.variant}>{status.label}</Badge>
+                  </TableCell>
+                  {canTriage && (
+                    <TableCell className="text-right">
+                      <FindingActions
+                        label={`Actions for ${secret.secretType} at ${secret.filePath}:${secret.lineNumber}`}
+                        status={secret.status}
+                        actions={[
+                          { value: "resolved", label: "Resolved", testId: `resolve-${secret.id}` },
+                          {
+                            value: "false_positive",
+                            label: "False positive",
+                            testId: `false-positive-${secret.id}`,
+                          },
+                        ]}
+                        onChange={(nextStatus) => void updateStatus(secret.id, nextStatus)}
+                      />
+                    </TableCell>
+                  )}
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       </div>
     </div>
   );

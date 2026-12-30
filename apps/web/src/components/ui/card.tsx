@@ -6,14 +6,15 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type React from "react";
 import { cn } from "@/lib/utils";
 
-export const cardVariants = cva("rounded-xl border border-border bg-card text-card-foreground", {
+/** Styles shared card surfaces. */
+export const cardVariants = cva("rounded-xl border border-hairline text-text", {
   defaultVariants: {
     variant: "default",
   },
   variants: {
     variant: {
-      default: "",
-      outline: "bg-transparent",
+      default: "bg-surface-raised shadow-[var(--shadow-card)]",
+      outline: "bg-bg",
       ghost: "border-transparent bg-transparent",
     },
   },
@@ -24,6 +25,7 @@ export type CardProps = React.ComponentProps<"div"> &
     render?: useRender.ComponentProps<"div">["render"];
   };
 
+/** Renders the card surface with a selectable visual variant. */
 export function Card({ className, variant, render, ...props }: CardProps): React.ReactElement {
   const defaultProps = {
     className: cn(cardVariants({ variant }), className),
@@ -49,13 +51,14 @@ export function CardHeader({
   );
 }
 
+/** Labels the card content. */
 export function CardTitle({
   className,
   ...props
 }: React.ComponentProps<"div">): React.ReactElement {
   return (
     <div
-      className={cn("font-semibold leading-none tracking-tight", className)}
+      className={cn("font-medium leading-none tracking-tight", className)}
       data-slot="card-title"
       {...props}
     />

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useChat } from "ai/react";
+import { useChat, type Message } from "ai/react";
 import {
   AlertCircle,
   BrainCircuit,
@@ -41,11 +41,13 @@ export function RepoAskView({
   repoId,
   repoFullName,
   userRole,
+  initialMessages,
 }: {
   orgId: string;
   repoId: string;
   repoFullName: string;
   userRole?: string;
+  initialMessages?: Message[];
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
@@ -54,6 +56,7 @@ export function RepoAskView({
   const isViewer = userRole === "viewer";
 
   const { messages, input, handleInputChange, handleSubmit, isLoading, error, data } = useChat({
+    initialMessages,
     api: `/api/orgs/${orgId}/repos/${repoId}/chat`,
   });
 
@@ -74,12 +77,11 @@ export function RepoAskView({
       isViewer);
 
   return (
-    <div className="flex h-[calc(100vh-16rem)] min-h-120 flex-col rounded-lg border border-border/60 bg-background shadow-xs">
-      <div className="flex items-center justify-between border-b border-border/60 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <BrainCircuit className="size-4 text-primary" />
-          <span className="font-medium text-sm">Project Brain</span>
-          <span className="font-mono text-muted-foreground text-xs">{repoFullName}</span>
+    <div className="flex h-[max(26rem,calc(100dvh-16rem))] min-w-0 flex-col rounded-[var(--radius-panel)] border border-hairline bg-panel">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
+        <div className="min-w-0">
+          <span className="font-medium text-ui">One-off question</span>
+          <p className="wrap-anywhere font-mono text-caption text-text-muted">{repoFullName}</p>
         </div>
         {userRole && (
           <Badge variant={isViewer ? "outline" : "secondary"} className="text-xs">
@@ -89,30 +91,32 @@ export function RepoAskView({
       </div>
 
       {isViewer && (
-        <div className="flex items-center gap-2 border-b border-warning/20 bg-warning/10 px-4 py-2.5 text-warning text-xs">
+        <div className="flex items-center gap-2 border-b border-hairline bg-tint-warning px-4 py-2.5 text-warning text-xs">
           <Lock className="size-3.5 shrink-0" />
           <span>
-            <strong>Read-only (Viewer role):</strong> You can review chat history, but Contributor
-            or higher permissions are required to submit questions.
+            <strong>Viewer access</strong> · Contributors, maintainers, and owners can submit
+            questions.
           </span>
         </div>
       )}
 
-      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+      <div
+        role="log"
+        aria-label="Questions and answers"
+        className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto p-4"
+      >
         {messages.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-muted-foreground text-sm">
-            <BrainCircuit className="size-8 opacity-40" />
             <p className="font-medium">Ask anything about this codebase.</p>
             <p className="max-w-sm text-xs">
-              DevOrbyx Project Brain searches indexed code chunks, definitions, and docs to provide
-              accurate, grounded answers.
+              Ask where a function is defined or how a part of the repository works.
             </p>
           </div>
         )}
 
         {messages.map((message) => (
           <div key={message.id} className="space-y-1">
-            <div className="flex items-center gap-1.5 font-medium text-muted-foreground text-xs uppercase tracking-wide">
+            <div className="flex items-center gap-1.5 font-medium text-muted-foreground text-caption">
               {message.role === "user" ? (
                 <>
                   <User className="size-3.5" /> You
@@ -125,10 +129,10 @@ export function RepoAskView({
             </div>
             <div
               className={cn(
-                "max-w-[85%] rounded-md px-3.5 py-2.5 whitespace-pre-wrap text-sm leading-relaxed",
+                "max-w-[85%] rounded-md px-3.5 py-2.5 whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed",
                 message.role === "user"
-                  ? "ml-auto bg-primary text-primary-foreground"
-                  : "bg-muted/50 text-foreground border border-border/40"
+                  ? "ml-auto border border-hairline bg-surface text-text"
+                  : "bg-panel text-text"
               )}
             >
               {message.content || (isLoading ? <Spinner className="size-4" /> : null)}
@@ -137,7 +141,10 @@ export function RepoAskView({
         ))}
 
         {error && (
-          <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/8 p-3 text-destructive text-sm">
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-md border border-hairline bg-tint-danger p-3 text-danger text-ui"
+          >
             <AlertCircle className="mt-0.5 size-4 shrink-0" />
             <div>
               <p className="font-medium">
@@ -154,11 +161,12 @@ export function RepoAskView({
       </div>
 
       {hasSources && !isLoading && (
-        <div className="border-t border-border/60 bg-muted/20">
+        <div className="border-t border-hairline bg-surface">
           <button
             type="button"
             onClick={() => setSourcesOpen(!sourcesOpen)}
-            className="flex w-full items-center justify-between px-4 py-2 text-left hover:bg-muted/40 transition-colors"
+            aria-expanded={sourcesOpen}
+            className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-2 text-left hover:bg-surface-hover focus-visible:inset-ring-2 focus-visible:inset-ring-ring"
           >
             <div className="flex items-center gap-2">
               {sourcesOpen ? (
@@ -166,7 +174,7 @@ export function RepoAskView({
               ) : (
                 <ChevronRight className="size-3.5 text-muted-foreground" />
               )}
-              <span className="font-medium text-muted-foreground text-xs uppercase tracking-wide">
+              <span className="font-medium text-muted-foreground text-caption">
                 Context sources for last answer
               </span>
               <Badge variant="outline" className="font-mono text-[10px] px-1.5 py-0">
@@ -185,7 +193,7 @@ export function RepoAskView({
                 ? sources.map((src, idx) => (
                     <div
                       key={`${src.filePath}-${src.startLine}-${idx}`}
-                      className="rounded-md border border-border/60 bg-background/80 p-2.5 text-xs"
+                      className="rounded-md border border-hairline bg-background/80 p-2.5 text-xs"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1">
                         <a
@@ -280,7 +288,7 @@ export function RepoAskView({
             if (textareaRef.current) textareaRef.current.style.height = "auto";
           });
         }}
-        className="flex items-end gap-2 border-t border-border/60 p-3"
+        className="flex items-end gap-2 border-t border-hairline p-3"
       >
         <Textarea
           ref={textareaRef}
@@ -301,7 +309,7 @@ export function RepoAskView({
           }
           rows={1}
           disabled={isLoading || isViewer}
-          className="max-h-32 min-h-9 resize-none"
+          className="min-w-0 flex-1 [&>textarea]:min-h-11 [&>textarea]:max-h-32 [&>textarea]:resize-none"
         />
         <Button
           type="submit"

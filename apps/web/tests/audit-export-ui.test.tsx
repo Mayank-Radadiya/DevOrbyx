@@ -168,7 +168,8 @@ it("renders a route failure with one heading, an alert, and a retry control", ()
   expect(html.match(/<h1[ >]/g)).toHaveLength(1);
   expect(html).not.toMatch(/<main[ >]/);
   expect(html).toContain('role="alert"');
-  expect(html).toContain("Retry");
+  expect(html).toContain(">Audit export</h1>");
+  expect(html).toContain(">Try again</button>");
 });
 
 it("keeps the preview in the loading state until the request settles and renders error, empty and populated results", async () => {

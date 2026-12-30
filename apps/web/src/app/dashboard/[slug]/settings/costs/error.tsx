@@ -2,7 +2,7 @@
 
 import { BillingSettingsError } from "@/components/settings/billing-settings-error";
 
-/** Shows the costs route error in the workspace shell. */
+/** Shows a retry action when this settings route fails to load. */
 export default function Error({ retry }: { retry: () => void }) {
   return <BillingSettingsError title="LLM spend" retry={retry} />;
 }

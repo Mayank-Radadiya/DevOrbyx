@@ -22,7 +22,7 @@ interface AnalyticsPageProps {
 export async function generateMetadata({ params }: AnalyticsPageProps): Promise<Metadata> {
   const { slug } = await params;
   return {
-    title: `Analytics | ${slug} | DevOrbyx`,
+    title: `Analytics | ${slug}`,
     description: `Organization-wide AI throughput, approval rates, and security health analytics across ${slug} on DevOrbyx.`,
   };
 }
@@ -212,6 +212,16 @@ export default async function OrgAnalyticsPage({ params }: AnalyticsPageProps) {
         description="Review AI pull request activity, approvals, and security findings across your repositories."
       />
 
+      {/* Interactive Dashboard View */}
+      <AnalyticsDashboardView
+        orgId={org.id}
+        orgSlug={org.slug}
+        initialSummary={initialSummary}
+        initialTimeSeries={initialTimeSeries}
+        initialMostActive={initialMostActive}
+        initialMostViolations={initialMostViolations}
+      />
+
       {/* Token Tracker (visible only to Organization Owners) */}
       {currentUserRole === "owner" && (
         <TokenTracker
@@ -222,16 +232,6 @@ export default async function OrgAnalyticsPage({ params }: AnalyticsPageProps) {
           maxBudget={budgetForPlan(org.plan)}
         />
       )}
-
-      {/* Interactive Dashboard View */}
-      <AnalyticsDashboardView
-        orgId={org.id}
-        orgSlug={org.slug}
-        initialSummary={initialSummary}
-        initialTimeSeries={initialTimeSeries}
-        initialMostActive={initialMostActive}
-        initialMostViolations={initialMostViolations}
-      />
     </>
   );
 }

@@ -3,12 +3,18 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
+import { SegmentedControl } from "@/components/redesign/segmented-control";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 type BillingInterval = "monthly" | "yearly";
+
+const billingOptions = [
+  { value: "monthly", label: "Monthly Billing" },
+  { value: "yearly", label: "Annual Billing · Save 20%" },
+] as const;
 
 const plans = [
   {
@@ -60,50 +66,34 @@ const plans = [
 ] as const;
 
 /** Presents plans and updates the displayed Pro price when the billing interval changes. */
-export function PricingView() {
-  const [interval, setInterval] = useState<BillingInterval>("monthly");
+export function PricingView({
+  initialInterval = "monthly",
+}: { initialInterval?: BillingInterval } = {}) {
+  const [interval, setInterval] = useState<BillingInterval>(initialInterval);
   const isAnnual = interval === "yearly";
   const prices = { Free: "$0", Pro: isAnnual ? "$16" : "$20", Enterprise: "Custom" };
 
   return (
     <>
-      <section aria-labelledby="pricing-title" className="mx-auto max-w-2xl text-center">
+      <section aria-labelledby="pricing-title" className="max-w-3xl">
         <h1
           id="pricing-title"
-          className="font-heading text-display leading-tight font-semibold tracking-tight text-balance sm:text-5xl"
+          className="scroll-mt-20 text-hero-sm font-medium tracking-display text-balance sm:text-hero-md lg:text-hero-lg"
         >
           Simple Plans for Teams of Every Size
         </h1>
-        <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-pretty text-muted-foreground">
+        <p className="mt-4 max-w-[58ch] text-body text-pretty text-text-muted">
           Start for free, then scale seamlessly with custom AI guardrails, high PR review capacity,
           and deep engineering velocity analytics.
         </p>
 
-        <div
-          role="group"
-          aria-label="Billing interval"
-          className="mt-8 inline-flex max-w-full flex-wrap justify-center gap-1 rounded-xl border border-border bg-surface p-1"
-        >
-          <Button
-            variant={isAnnual ? "outline" : "default"}
-            aria-pressed={!isAnnual}
-            onClick={() => setInterval("monthly")}
-            className="h-11 text-sm motion-reduce:transition-none"
-          >
-            Monthly Billing
-          </Button>
-          <Button
-            variant={isAnnual ? "default" : "outline"}
-            aria-pressed={isAnnual}
-            onClick={() => setInterval("yearly")}
-            className="h-11 text-sm motion-reduce:transition-none"
-          >
-            <span>Annual Billing</span>
-            <span className={cn("text-xs tabular-nums", !isAnnual && "text-success")}>
-              Save 20%
-            </span>
-          </Button>
-        </div>
+        <SegmentedControl
+          label="Billing interval"
+          options={billingOptions}
+          value={interval}
+          onValueChange={setInterval}
+          className="mt-6 w-full max-w-sm"
+        />
       </section>
 
       <section aria-label="Pricing plans" className="grid gap-4 lg:grid-cols-3">
@@ -114,15 +104,16 @@ export function PricingView() {
           return (
             <Card
               key={plan.name}
+              variant={isPro ? "default" : "outline"}
               className={cn(
-                "grid min-w-0 gap-6 bg-background p-6 lg:row-span-3 lg:grid-rows-subgrid",
-                isPro && "border-primary bg-surface"
+                "grid min-w-0 gap-6 p-5 sm:p-6 lg:row-span-3 lg:grid-rows-subgrid",
+                !isPro && "bg-panel"
               )}
             >
               <CardHeader className="gap-2 p-0">
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                  <h2 className="font-heading text-xl font-semibold">{plan.name}</h2>
-                  {isPro && <Badge className="px-2">Most Popular</Badge>}
+                  <h2 className="text-section font-medium tracking-tight">{plan.name}</h2>
+                  {isPro && <Badge variant="secondary">Most Popular</Badge>}
                 </div>
                 <CardDescription className="leading-relaxed">{plan.description}</CardDescription>
               </CardHeader>
@@ -133,18 +124,18 @@ export function PricingView() {
                   aria-live={isPro ? "polite" : undefined}
                   aria-atomic={isPro ? true : undefined}
                 >
-                  <span className="text-display leading-none font-semibold tracking-tight tabular-nums">
+                  <span className="text-display font-medium tracking-display tabular-nums">
                     {prices[plan.name]}
                   </span>
                   {!isEnterprise && (
-                    <span className="text-sm text-muted-foreground">
+                    <span className="text-ui text-text-muted">
                       {isPro && isAnnual ? "/ month (billed annually)" : "/ month"}
                     </span>
                   )}
                 </p>
                 <Button
                   variant={isPro ? "default" : "outline"}
-                  className="h-11 w-full text-sm motion-reduce:transition-none"
+                  className="h-auto min-h-(--target) w-full text-sm motion-reduce:transition-none sm:h-auto"
                   render={isEnterprise ? <a href={plan.href} /> : <Link href={plan.href} />}
                 >
                   {plan.action}
@@ -152,12 +143,15 @@ export function PricingView() {
                 </Button>
               </CardContent>
 
-              <CardContent className="space-y-3 border-t border-border p-0 pt-4">
-                <p className="text-sm font-semibold">{plan.featuresLabel}</p>
-                <ul className="space-y-2 text-sm leading-relaxed text-muted-foreground tabular-nums">
+              <CardContent className="space-y-3 border-t border-hairline p-0 pt-4">
+                <p className="text-ui font-medium">{plan.featuresLabel}</p>
+                <ul className="space-y-2 text-ui text-text-muted tabular-nums">
                   {plan.features.map((feature) => (
                     <li key={feature} className="flex items-start gap-2">
-                      <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
+                      <Check
+                        aria-hidden="true"
+                        className="mt-0.5 size-4 shrink-0 text-text-muted"
+                      />
                       <span>{feature}</span>
                     </li>
                   ))}

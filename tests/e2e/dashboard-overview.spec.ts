@@ -60,8 +60,25 @@ test("workspace overview retains its layout when metrics load and fits both them
   await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(workspace).toBeFocused();
+
+  const approvals = workspace.getByRole("region", { name: "Approvals waiting" });
+  const approval = approvals.getByRole("radio", { name: /Fix authentication timeout bug/ });
   await page.keyboard.press("Tab");
-  await expect(repo).toBeFocused();
+  await expect(approval).toBeFocused();
+  await expect(approval).toBeChecked();
+
+  const activityLinks = workspace.getByTestId("overview-recent-runs").getByRole("link");
+  await expect(activityLinks).toHaveCount(3);
+  for (const link of [
+    approvals.getByRole("link", { name: "Review", exact: true }),
+    workspace.getByRole("link", { name: "View run", exact: true }),
+    workspace.getByRole("link", { name: "View costs", exact: true }),
+    ...(await activityLinks.all()),
+    repo,
+  ]) {
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+  }
   await expect(repo).toHaveCSS("outline-style", "solid");
 
   for (const colorScheme of ["light", "dark"] as const) {

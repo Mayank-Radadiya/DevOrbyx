@@ -1,26 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Activity, Cpu, Building2, RadioTower } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type {
-  PlatformKpiMetrics,
-  PlatformActivityItem,
-  TemporalTelemetryData,
-  OpsOverview,
-} from "@/lib/admin/telemetry";
-import { KpiCards } from "./kpi-cards";
-import { RecentActivityFeed } from "./recent-activity-feed";
-import { SystemHealthTab } from "./system-health-tab";
-import { OrgSearch } from "./org-search";
-import { OpsMetrics } from "./ops-metrics";
-
-export interface AdminOverviewViewProps {
-  kpis: PlatformKpiMetrics;
-  recentActivities: PlatformActivityItem[];
-  temporalTelemetry: TemporalTelemetryData;
-  maintenanceMode: boolean;
-  ops: OpsOverview;
+interface AdminOverviewViewProps {
+  overview: ReactNode;
+  health: ReactNode;
+  tenants: ReactNode;
+  live: ReactNode;
 }
 
 const overviewSections = [
@@ -31,18 +18,16 @@ const overviewSections = [
 ] as const;
 
 /** Displays the selected telemetry section and keeps the section controls available. */
-export function AdminOverviewView({
-  kpis,
-  recentActivities,
-  temporalTelemetry,
-  maintenanceMode,
-  ops,
-}: AdminOverviewViewProps) {
+export function AdminOverviewView(panels: AdminOverviewViewProps) {
   const [activeTab, setActiveTab] = useState<(typeof overviewSections)[number]["id"]>("overview");
 
   return (
     <div className="min-w-0 space-y-6">
-      <div role="group" aria-label="Telemetry sections" className="flex flex-wrap gap-2">
+      <div
+        role="group"
+        aria-label="Telemetry sections"
+        className="flex flex-wrap gap-2 rounded-xl border border-hairline bg-surface p-1.5"
+      >
         {overviewSections.map(({ id, label, icon: Icon, testId }) => (
           <Button
             key={id}
@@ -50,6 +35,7 @@ export function AdminOverviewView({
             size="sm"
             variant={activeTab === id ? "default" : "outline"}
             aria-pressed={activeTab === id}
+            className="min-h-(--target) forced-colors:aria-pressed:border-[Highlight]"
             onClick={() => setActiveTab(id)}
             data-testid={testId}
           >
@@ -59,27 +45,7 @@ export function AdminOverviewView({
         ))}
       </div>
 
-      {/* Tab 1: Overview & Metrics */}
-      {activeTab === "overview" && (
-        <div className="space-y-6">
-          <KpiCards kpis={kpis} />
-          <RecentActivityFeed initialActivities={recentActivities} />
-        </div>
-      )}
-
-      {/* Tab 2: System Health & Temporal */}
-      {activeTab === "health" && (
-        <SystemHealthTab
-          initialMaintenanceMode={maintenanceMode}
-          initialTemporalTelemetry={temporalTelemetry}
-        />
-      )}
-
-      {/* Tab 3: Organization Search */}
-      {activeTab === "tenants" && <OrgSearch />}
-
-      {/* Tab 4: Live Ops (Task 156 cross-tenant runs/repos grids) */}
-      {activeTab === "live" && <OpsMetrics overview={ops} temporal={temporalTelemetry} />}
+      {panels[activeTab]}
     </div>
   );
 }

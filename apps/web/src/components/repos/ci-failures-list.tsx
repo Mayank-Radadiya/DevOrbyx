@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { CircleX, ExternalLink, Loader2, Wrench } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toastManager } from "@/components/ui/toast";
@@ -26,10 +25,6 @@ export interface CiFailureSummary {
 export function CiFailuresList({ failures }: { failures: CiFailureSummary[] }) {
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [dispatchedIds, setDispatchedIds] = useState<Set<string>>(new Set());
-
-  if (failures.length === 0) {
-    return null;
-  }
 
   const onFix = async (failure: CiFailureSummary) => {
     setLoadingId(failure.id);
@@ -81,30 +76,26 @@ export function CiFailuresList({ failures }: { failures: CiFailureSummary[] }) {
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <CircleX className="size-4 text-destructive" />
-          Failing CI runs
-        </CardTitle>
-        <CardDescription>External CI failures awaiting a fix.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-2" data-testid="repo-ci-failures">
+    <section className="min-w-0 rounded-xl border border-hairline bg-panel">
+      <header className="flex flex-wrap items-center gap-2 border-b border-hairline px-4 py-3">
+        {failures.length > 0 && <CircleX aria-hidden="true" className="size-4 text-danger" />}
+        <h2 className="text-section font-medium tracking-tight">Failing CI runs</h2>
+        {failures.length > 0 && <Badge variant="destructive">{failures.length} shown</Badge>}
+      </header>
+      {failures.length === 0 && (
+        <p className="px-4 py-5 text-caption text-text-muted">No unresolved CI failures.</p>
+      )}
+      <ul className="divide-y divide-hairline" data-testid="repo-ci-failures">
         {failures.map((f) => (
-          <div
-            key={f.id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/60 px-3 py-2"
-          >
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">
+          <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+            <div className="min-w-0 flex-[1_1_14rem]">
+              <p className="text-ui wrap-anywhere font-medium">
                 {f.jobName ?? f.eventType}
                 {f.branchName && (
-                  <span className="ml-2 font-mono text-xs text-muted-foreground">
-                    {f.branchName}
-                  </span>
+                  <span className="ml-2 font-mono text-xs text-text-muted">{f.branchName}</span>
                 )}
               </p>
-              <p className="mt-0.5 flex items-center gap-2 font-mono text-xs text-muted-foreground">
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-caption wrap-anywhere text-text-muted">
                 <span>{f.commitSha.slice(0, 7)}</span>
                 <Badge variant="outline" className="font-mono text-[11px]">
                   {f.eventType}
@@ -114,10 +105,10 @@ export function CiFailuresList({ failures }: { failures: CiFailureSummary[] }) {
                     href={f.logUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-0.5 hover:underline"
+                    className="inline-flex min-h-(--target) items-center gap-1 rounded-sm text-primary hover:underline"
                   >
-                    logs
-                    <ExternalLink className="size-3" />
+                    Logs
+                    <ExternalLink aria-hidden="true" className="size-3" />
                   </a>
                 )}
               </p>
@@ -130,15 +121,15 @@ export function CiFailuresList({ failures }: { failures: CiFailureSummary[] }) {
               data-testid={`fix-with-devorbit-${f.id}`}
             >
               {loadingId === f.id ? (
-                <Loader2 className="size-4 animate-spin" />
+                <Loader2 aria-hidden="true" className="size-4 motion-safe:animate-spin" />
               ) : (
-                <Wrench className="size-4" />
+                <Wrench aria-hidden="true" className="size-4" />
               )}
               <span>{dispatchedIds.has(f.id) ? "Fix Dispatched" : "Fix with DevOrbyx"}</span>
             </Button>
-          </div>
+          </li>
         ))}
-      </CardContent>
-    </Card>
+      </ul>
+    </section>
   );
 }

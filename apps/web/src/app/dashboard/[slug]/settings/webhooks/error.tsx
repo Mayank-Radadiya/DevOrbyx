@@ -1,8 +1,15 @@
 "use client";
 
-import { AuditSettingsRouteError } from "@/components/audit/settings-feedback";
+import { ErrorState } from "@/components/errors/error-state";
 
-/** Displays recoverable failures in this settings route. */
-export default function Error({ retry }: { retry: () => void }) {
-  return <AuditSettingsRouteError title="Outbound Webhooks" retry={retry} />;
+/** Offers a retry when this route fails to load. */
+export default function SettingsRouteError({ retry }: { retry: () => void }) {
+  return (
+    <ErrorState
+      title="Outbound webhooks"
+      description="Webhook settings could not be loaded."
+      onRetry={retry}
+      returnToDashboard={false}
+    />
+  );
 }

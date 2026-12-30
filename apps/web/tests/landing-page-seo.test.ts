@@ -6,7 +6,6 @@ import * as navigation from "next/navigation";
 // Mock next/font/google before dynamic imports
 mock.module("next/font/google", () => ({
   Geist: () => ({ variable: "font-sans", className: "font-sans" }),
-  Instrument_Serif: () => ({ variable: "font-serif", className: "font-serif" }),
   Geist_Mono: () => ({ variable: "font-mono", className: "font-mono" }),
 }));
 
@@ -119,14 +118,13 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
       expect(rootMetadata).toBeDefined();
 
       // Title & template
-      const titleObj = rootMetadata.title as { default?: string; template?: string } | null;
-      if (titleObj && typeof titleObj === "object") {
-        expect(titleObj.default).toContain("DevOrbyx");
-        expect(titleObj.template).toBe("%s | DevOrbyx");
-      }
+      const title = "DevOrbyx — AI Agents Write Code. Your Team Writes the Rules.";
+      const description =
+        "Control who can dispatch autonomous AI coding agents, what code they can touch and what they can spend.";
+      expect(rootMetadata.title).toEqual({ default: title, template: "%s | DevOrbyx" });
 
       // Descriptions & keywords
-      expect(rootMetadata.description).toContain("autonomous AI");
+      expect(rootMetadata.description).toBe(description);
       expect(rootMetadata.applicationName).toBe("DevOrbyx");
       expect(Array.isArray(rootMetadata.keywords)).toBe(true);
       expect(rootMetadata.keywords).toContain("AI Code Review");
@@ -135,7 +133,8 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
       // OpenGraph
       const og = rootMetadata.openGraph;
       expect(og).toBeDefined();
-      expect(og?.title).toBeDefined();
+      expect(og?.title).toBe(title);
+      expect(og?.description).toBe(description);
       expect(og?.siteName).toBe("DevOrbyx");
       expect(og).toMatchObject({ type: "website" });
 
@@ -143,7 +142,8 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
       const twitter = rootMetadata.twitter;
       expect(twitter).toBeDefined();
       expect(twitter).toMatchObject({ card: "summary_large_image" });
-      expect(twitter?.title).toBeDefined();
+      expect(twitter?.title).toBe(title);
+      expect(twitter?.description).toBe(description);
 
       // Robots
       expect(rootMetadata.robots).toBeDefined();
@@ -151,8 +151,9 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
 
     it("validates public pricing page SEO metadata", () => {
       expect(pricingMetadata).toBeDefined();
-      expect(pricingMetadata.title).toContain("Pricing");
-      expect(pricingMetadata.title).toContain("DevOrbyx");
+      expect(pricingMetadata.title).toEqual({
+        absolute: "DevOrbyx Pricing — Transparent Plans for Fast Teams",
+      });
       expect(pricingMetadata.description).toContain("plan");
       expect(pricingMetadata.openGraph?.title).toContain("Pricing");
     });
@@ -201,7 +202,7 @@ describe("Task 108: Public Landing Page, Pricing & SEO Metadata", () => {
       expect(html).toContain("Now in early access");
       expect(html).toContain("Start building");
       expect(html).toContain('href="/sign-in"');
-      expect(html).toMatch(/<a\b[^>]*href="\/developers\/api"[^>]*>Watch the governance loop/);
+      expect(html).toMatch(/<a\b[^>]*href="#how-it-works"[^>]*>Watch the governance loop/);
     });
   });
 

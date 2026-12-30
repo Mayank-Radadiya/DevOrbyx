@@ -1,8 +1,15 @@
 "use client";
 
-import { AuditSettingsRouteError } from "@/components/audit/settings-feedback";
+import { ErrorState } from "@/components/errors/error-state";
 
-/** Displays recoverable failures in this settings route. */
-export default function Error({ retry }: { retry: () => void }) {
-  return <AuditSettingsRouteError title="Audit Log Streaming" retry={retry} />;
+/** Offers a retry when this route fails to load. */
+export default function SettingsRouteError({ retry }: { retry: () => void }) {
+  return (
+    <ErrorState
+      title="Audit streaming"
+      description="Audit streaming settings could not be loaded."
+      onRetry={retry}
+      returnToDashboard={false}
+    />
+  );
 }

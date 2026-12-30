@@ -10,15 +10,20 @@ export type TableVariant = "default" | "card";
 export type TableProps = React.ComponentProps<"table"> & {
   variant?: TableVariant;
   render?: useRender.ComponentProps<"div">["render"];
+  /** Layout and accessibility attributes for the native scroll container. */
+  containerProps?: Pick<React.ComponentPropsWithoutRef<"div">, "className" | "role" | "aria-label" | "tabIndex">;
 };
 
+/** Renders a native table within a horizontally scrollable container. */
 export function Table({
   className,
   variant = "default",
   render,
+  containerProps,
   ...props
 }: TableProps): React.ReactElement {
   const defaultProps = {
+    ...containerProps,
     children: (
       <table
         className={cn(
@@ -29,7 +34,7 @@ export function Table({
         {...props}
       />
     ),
-    className: "relative w-full overflow-x-auto",
+    className: cn("relative w-full overflow-x-auto", containerProps?.className),
     "data-slot": "table-container",
     "data-variant": variant,
   };
@@ -48,6 +53,7 @@ export function TableHeader({
   return <thead className={cn("[&_tr]:border-b", className)} data-slot="table-header" {...props} />;
 }
 
+/** Groups the table rows. */
 export function TableBody({
   className,
   ...props
@@ -55,7 +61,7 @@ export function TableBody({
   return (
     <tbody
       className={cn(
-        "relative in-data-[variant=card]:rounded-xl [&_tr:last-child]:border-0 in-data-[variant=card]:*:[tr]:border-0 in-data-[variant=card]:*:[tr]:*:[td]:border-b in-data-[variant=card]:*:[tr]:*:[td]:bg-card in-data-[variant=card]:*:[tr]:first:*:[td]:first:rounded-ss-xl in-data-[variant=card]:*:[tr]:*:[td]:first:border-s in-data-[variant=card]:*:[tr]:first:*:[td]:border-t in-data-[variant=card]:*:[tr]:last:*:[td]:last:rounded-ee-xl in-data-[variant=card]:*:[tr]:*:[td]:last:border-e in-data-[variant=card]:*:[tr]:first:*:[td]:last:rounded-se-xl in-data-[variant=card]:*:[tr]:last:*:[td]:first:rounded-es-xl in-data-[variant=card]:*:[tr]:hover:*:[td]:bg-[color-mix(in_srgb,var(--card),var(--color-black)_2%)] in-data-[variant=card]:*:[tr]:data-[state=selected]:*:[td]:bg-[color-mix(in_srgb,var(--card),var(--color-black)_4%)] dark:in-data-[variant=card]:*:[tr]:data-[state=selected]:*:[td]:bg-[color-mix(in_srgb,var(--card),var(--color-white)_4%)] dark:in-data-[variant=card]:*:[tr]:hover:*:[td]:bg-[color-mix(in_srgb,var(--card),var(--color-white)_2%)]",
+        "relative in-data-[variant=card]:rounded-xl [&_tr:last-child]:border-0 in-data-[variant=card]:*:[tr]:border-0 in-data-[variant=card]:*:[tr]:*:[td]:border-b in-data-[variant=card]:*:[tr]:*:[td]:bg-panel in-data-[variant=card]:*:[tr]:first:*:[td]:first:rounded-ss-xl in-data-[variant=card]:*:[tr]:*:[td]:first:border-s in-data-[variant=card]:*:[tr]:first:*:[td]:border-t in-data-[variant=card]:*:[tr]:last:*:[td]:last:rounded-ee-xl in-data-[variant=card]:*:[tr]:*:[td]:last:border-e in-data-[variant=card]:*:[tr]:first:*:[td]:last:rounded-se-xl in-data-[variant=card]:*:[tr]:last:*:[td]:first:rounded-es-xl in-data-[variant=card]:*:[tr]:hover:*:[td]:bg-surface-hover in-data-[variant=card]:*:[tr]:data-[state=selected]:*:[td]:bg-tint-accent",
         className
       )}
       data-slot="table-body"
@@ -64,6 +70,7 @@ export function TableBody({
   );
 }
 
+/** Groups the final or summary rows. */
 export function TableFooter({
   className,
   ...props
@@ -71,7 +78,7 @@ export function TableFooter({
   return (
     <tfoot
       className={cn(
-        "border-t in-data-[variant=card]:border-none bg-transparent not-in-data-[variant=card]:bg-[color-mix(in_srgb,var(--card),var(--color-black)_2%)] font-medium dark:not-in-data-[variant=card]:bg-[color-mix(in_srgb,var(--card),var(--color-white)_2%)] [&>tr]:last:border-b-0",
+        "border-t in-data-[variant=card]:border-none bg-transparent not-in-data-[variant=card]:bg-surface-hover font-medium [&>tr]:last:border-b-0",
         className
       )}
       data-slot="table-footer"
@@ -80,11 +87,12 @@ export function TableFooter({
   );
 }
 
+/** Renders a native table row with selection feedback. */
 export function TableRow({ className, ...props }: React.ComponentProps<"tr">): React.ReactElement {
   return (
     <tr
       className={cn(
-        "relative border-b not-in-data-[variant=card]:hover:bg-[color-mix(in_srgb,var(--background),var(--color-black)_2%)] not-in-data-[variant=card]:data-[state=selected]:bg-[color-mix(in_srgb,var(--background),var(--color-black)_4%)] dark:not-in-data-[variant=card]:data-[state=selected]:bg-[color-mix(in_srgb,var(--background),var(--color-white)_4%)] dark:not-in-data-[variant=card]:hover:bg-[color-mix(in_srgb,var(--background),var(--color-white)_2%)]",
+        "relative border-b not-in-data-[variant=card]:hover:bg-surface-hover not-in-data-[variant=card]:data-[state=selected]:bg-tint-accent",
         className
       )}
       data-slot="table-row"

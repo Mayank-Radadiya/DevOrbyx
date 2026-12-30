@@ -57,10 +57,9 @@ function expectNoNestedActions() {
 }
 
 const navLinks: [string, string][] = [
-  ["Features", "/#features"],
-  ["How It Works", "/#how-it-works"],
+  ["How it works", "/#how-it-works"],
+  ["Explore", "/explore"],
   ["Pricing", "/pricing"],
-  ["Docs", docsUrl],
   ["Developers", "/developers/api"],
   ["Status", "/status"],
 ];
@@ -84,8 +83,8 @@ test("guest CTAs are focusable links and the mobile disclosure retains its label
   expect(header.querySelectorAll('button[aria-label="Switch to dark mode"]')).toHaveLength(2);
   expectLinks(header, [
     ["DevOrbyx", "/"],
-    ["Sign In", "/sign-in"],
-    ["Get Started", "/sign-in"],
+    ["Sign in", "/sign-in"],
+    ["Start building", "/sign-in"],
   ]);
 
   toggle.focus();
@@ -97,8 +96,8 @@ test("guest CTAs are focusable links and the mobile disclosure retains its label
   expectNoNestedActions();
   expectLinks(get('nav[aria-label="Mobile navigation"]'), navLinks);
   expectLinks(get(`[id="${panel?.id}"]`), [
-    ["Sign In", "/sign-in"],
-    ["Get Started for Free", "/sign-in"],
+    ["Sign in", "/sign-in"],
+    ["Start building", "/sign-in"],
   ]);
 
   const cta = get<HTMLAnchorElement>(`[id="${panel?.id}"] a[href="/sign-in"]`);
@@ -122,20 +121,22 @@ test("pending sessions guard the loading pulse and authenticated CTAs link to th
   await act(async () => root.render(<MarketingHeader />));
   expectLinks(get("header"), [["Dashboard", "/dashboard"]]);
   await act(async () => get('button[aria-label="Open menu"]').click());
-  expectLinks(get("header"), [["Go to Dashboard", "/dashboard"]]);
+  const panelId = get('button[aria-label="Close menu"]').getAttribute("aria-controls");
+  expectLinks(get(`[id="${panelId}"]`), [["Dashboard", "/dashboard"]]);
   expect(host.querySelector('a[href="/sign-in"]')).toBeNull();
   expectNoNestedActions();
 });
 
-test("footer preserves the status, documentation and product links with reduced motion", async () => {
+test("footer preserves status, documentation and product links without decorative motion", async () => {
   await act(async () => root.render(<MarketingFooter />));
   const footer = get('[data-testid="marketing-footer"]');
   expectNoNestedActions();
   expectLinks(footer, [
     ["DevOrbyx", "/"],
-    ["All Systems Operational", "/status"],
-    ["System Status", "/status"],
-    ["Pricing & Quotas", "/pricing"],
+    ["Status", "/status"],
+    ["Pricing", "/pricing"],
+    ["How it works", "/#how-it-works"],
+    ["Explore", "/explore"],
     ["Documentation", docsUrl],
     ["REST API Reference", "/developers/api"],
     ["Terms of Service", "/legal/terms"],
@@ -146,7 +147,6 @@ test("footer preserves the status, documentation and product links with reduced 
   );
   expect(docs?.target).toBe("_blank");
   expect(docs?.rel).toBe("noopener noreferrer");
-  const ping = get(".animate-ping");
-  expect(ping.classList.contains("motion-reduce:animate-none")).toBe(true);
-  expect(ping.closest('[aria-hidden="true"]')).toBeInstanceOf(HTMLElement);
+  expect(footer.querySelector(".animate-ping")).toBeNull();
+  expect(footer.querySelector('a[href="/#architecture"], a[href^="https://github.com"], a[href^="https://twitter.com"]')).toBeNull();
 });

@@ -13,7 +13,6 @@ const expectedDocsUrl = process.env.NEXT_PUBLIC_DOCS_URL || "/developers/api";
 describe("Documentation cross-linking", () => {
   it.each([
     ["Dashboard footer", DashboardFooter, "Documentation"],
-    ["Landing navigation", Nav, "Docs"],
     ["Landing footer", LandingFooter, "Documentation"],
     ["Landing final CTA", FinalCtaSection, "Read the docs"],
     ["Marketing footer", MarketingFooter, "Documentation"],
@@ -22,6 +21,12 @@ describe("Documentation cross-linking", () => {
     const anchors = Array.from(html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g));
     const docs = anchors.find(([, , content]) => content.includes(label));
     expect(docs?.[1]).toContain(`href="${expectedDocsUrl}"`);
+    expect(html).not.toMatch(/docs\.devorbit\.com/);
+  });
+
+  it("links the unified public navigation to the first-party developer reference", () => {
+    const html = renderToString(React.createElement(Nav));
+    expect(html).toMatch(/<a\b[^>]*href="\/developers\/api"[^>]*>Developers<\/a>/);
     expect(html).not.toMatch(/docs\.devorbit\.com/);
   });
 

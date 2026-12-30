@@ -1,0 +1,82 @@
+@font-face {
+  font-family: Geist;
+  src: url("../prototypes/fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../prototypes/fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #FFFFFF;
+  --surface: #F6F7F9;
+  --border: #E3E6EB;
+  --border-control: #868E9C;
+  --text: #161A22;
+  --text-muted: #586173;
+  --accent: #3451D1;
+  --on-accent: var(--bg);
+  --success: #0F7A55;
+  --warning: #8F5400;
+  --danger: #C22F45;
+  --brand-blue: #4D85FF;
+  --shadow-card: 0 1px 2px rgb(15 18 23 / 4%), 0 4px 12px rgb(15 18 23 / 3%);
+  --shadow-float: 0 12px 36px rgb(15 18 23 / 14%);
+  --surface-raised: var(--bg);
+  --panel: var(--bg);
+  --evidence-surface: var(--surface);
+  --segmented-track: var(--surface);
+  --font-sans: Geist, system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --target: 36px;
+  --radius-control: 7px;
+  --radius-panel: 12px;
+  --dur-base: 320ms;
+  --dur-slow: 700ms;
+  --ease-out-cubic: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0F1217;
+  --surface: #171B23;
+  --border: #2A303C;
+  --border-control: #697283;
+  --text: #E9ECF2;
+  --text-muted: #9AA4B5;
+  --accent: #8B9DFF;
+  --on-accent: var(--bg);
+  --success: #4CC38A;
+  --warning: #E5A84B;
+  --danger: #F2778A;
+  --panel: color-mix(in srgb, var(--surface) 96%, var(--text));
+  --evidence-surface: var(--surface);
+  --segmented-track: var(--surface);
+  --surface-raised: color-mix(in srgb, var(--surface) 94%, var(--text));
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 4%) inset;
+  --shadow-float: 0 12px 36px rgb(0 0 0 / 36%);
+}
+
+:root, :root[data-theme="dark"] {
+  --hairline: var(--border);
+  --surface-hover: color-mix(in srgb, var(--text) 5%, var(--panel));
+  --tint-accent: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  --tint-success: color-mix(in srgb, var(--success) 7%, var(--panel));
+  --tint-warning: color-mix(in srgb, var(--warning) 8%, var(--panel));
+  --tint-danger: color-mix(in srgb, var(--danger) 7%, var(--panel));
+  --diff-add-bg: color-mix(in srgb, var(--success) 6%, var(--panel));
+  --diff-del-bg: color-mix(in srgb, var(--danger) 5%, var(--panel));
+  --scrim: color-mix(in srgb, var(--bg) 12%, rgb(15 18 23 / 46%));
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  :root { --target: 44px; }
+}

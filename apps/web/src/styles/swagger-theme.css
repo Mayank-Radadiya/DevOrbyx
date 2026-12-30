@@ -1,556 +1,439 @@
-/* ==========================================================================
-   DevOrbit Swagger UI Custom Theme & Dark Mode Integration
-   ========================================================================== */
-
-.swagger-ui-container {
-  width: 100%;
-}
-
+/* Swagger UI reads the same Foundation tokens in light and dark. */
 .swagger-ui {
-  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif !important;
-  color: var(--foreground) !important;
+  color: var(--text);
+  font-family: var(--font-sans);
+  overflow-wrap: anywhere;
 }
 
-/* Typography & General */
+.swagger-ui .wrapper {
+  max-width: none;
+  padding: 0;
+}
+
 .swagger-ui .info {
-  margin: 1.5rem 0 2rem 0 !important;
+  margin: 0 0 1.5rem;
 }
 
 .swagger-ui .info .title {
-  color: var(--foreground) !important;
-  font-family: var(--font-sans) !important;
-  font-weight: 700 !important;
-  font-size: 1.75rem !important;
-  letter-spacing: -0.025em !important;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-title);
+  font-weight: 500;
+  letter-spacing: var(--tracking-tight);
 }
 
-.swagger-ui .info .title small {
-  background: var(--muted) !important;
-  color: var(--muted-foreground) !important;
-  border-radius: var(--radius) !important;
-  padding: 2px 8px !important;
-  font-size: 0.75rem !important;
-  margin-left: 8px !important;
+.swagger-ui .info .title small,
+.swagger-ui .info .title small.version-stamp {
+  margin-inline-start: 0.5rem;
+  background: var(--surface);
 }
 
-.swagger-ui .info p,
-.swagger-ui .info li,
-.swagger-ui .info table {
-  color: var(--muted-foreground) !important;
-  font-size: 0.875rem !important;
-  line-height: 1.6 !important;
+.swagger-ui .info .title small pre {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
 }
 
-.swagger-ui .info a {
-  color: var(--primary) !important;
-  text-decoration: none !important;
-  font-weight: 500 !important;
+.swagger-ui .info .markdown :is(h1, h2, h3, h4, h5, h6) {
+  color: var(--text);
+  font-family: var(--font-sans);
 }
 
-.swagger-ui .info a:hover {
-  text-decoration: underline !important;
+.swagger-ui :is(.info, .renderedMarkdown, .markdown) :is(p, li, table, pre),
+.swagger-ui :is(.base-url, .response-col_links, .response-col_description, .response-undocumented) {
+  color: var(--text-muted);
 }
 
-.swagger-ui .info .base-url {
-  color: var(--muted-foreground) !important;
-  font-family: var(--font-mono) !important;
-  font-size: 0.8125rem !important;
+.swagger-ui :is(.info, .renderedMarkdown, .markdown, .dialog-ux, .opblock-tag) a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
-/* Scheme Container & Servers */
 .swagger-ui .scheme-container {
-  background: transparent !important;
-  box-shadow: none !important;
-  border-top: 1px solid var(--border) !important;
-  border-bottom: 1px solid var(--border) !important;
-  padding: 1rem 0 !important;
-  margin-bottom: 1.5rem !important;
+  margin-block: 0 1rem;
+  border-block: 1px solid var(--hairline);
+  background: transparent;
+  box-shadow: none;
+  padding: 0.75rem 0;
 }
 
-.swagger-ui .schemes > label {
-  color: var(--foreground) !important;
-  font-size: 0.8125rem !important;
-  font-weight: 600 !important;
+.swagger-ui .scheme-container .schemes {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
 }
 
-/* Filter Input */
+.swagger-ui .scheme-container .schemes > .schemes-server-container {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.swagger-ui .scheme-container .schemes > .schemes-server-container > label {
+  margin: 0;
+  color: var(--text);
+}
+
+.swagger-ui .scheme-container .schemes > .schemes-server-container > label select {
+  text-transform: none;
+}
+
+/* Fields and actions keep a visible control edge and keyboard focus in both themes. */
+.swagger-ui :is(select, input:not([type="checkbox"]):not([type="radio"]), textarea) {
+  min-block-size: var(--target);
+  max-inline-size: 100%;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.swagger-ui select {
+  appearance: auto;
+}
+
 .swagger-ui .filter .operation-filter-input {
-  background: var(--card) !important;
-  color: var(--foreground) !important;
-  border: 1px solid var(--border) !important;
-  border-radius: var(--radius) !important;
-  padding: 8px 12px !important;
-  font-size: 0.875rem !important;
+  max-inline-size: none;
+  margin-block: 0 1rem;
+  border: 1px solid var(--border-control);
 }
 
-/* Authorize Button & Dialog */
-.swagger-ui .btn.authorize {
-  color: var(--primary) !important;
-  border-color: var(--primary) !important;
-  background: transparent !important;
-  border-radius: var(--radius) !important;
-  font-weight: 600 !important;
-  font-size: 0.8125rem !important;
-  padding: 6px 14px !important;
-  transition: all 0.15s ease !important;
+.swagger-ui :is(input, textarea)::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
 }
 
-.swagger-ui .btn.authorize:hover {
-  background: color-mix(in srgb, var(--primary) 15%, transparent) !important;
+.swagger-ui :is(input, textarea, select).invalid {
+  border-color: var(--danger);
+  background: var(--tint-danger);
 }
 
-.swagger-ui .btn.authorize svg {
-  fill: var(--primary) !important;
+.swagger-ui :is(input, textarea, select):disabled,
+.swagger-ui textarea.curl {
+  background: var(--surface);
+  color: var(--text-muted);
 }
 
-.swagger-ui .dialog-ux .backdrop-ux {
-  background: rgba(0, 0, 0, 0.65) !important;
-  backdrop-filter: blur(4px) !important;
-}
-
-.swagger-ui .dialog-ux .modal-ux {
-  background: var(--card) !important;
-  border: 1px solid var(--border) !important;
-  border-radius: var(--radius-xl) !important;
-  color: var(--foreground) !important;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5) !important;
-}
-
-.swagger-ui .dialog-ux .modal-ux-header {
-  border-bottom: 1px solid var(--border) !important;
-  padding: 1rem 1.5rem !important;
-}
-
-.swagger-ui .dialog-ux .modal-ux-header h3 {
-  color: var(--foreground) !important;
-  font-weight: 600 !important;
-  font-size: 1.125rem !important;
-}
-
-.swagger-ui .dialog-ux .modal-ux-content {
-  padding: 1.5rem !important;
-}
-
-.swagger-ui .dialog-ux .modal-ux-content h4 {
-  color: var(--foreground) !important;
-  font-size: 0.875rem !important;
-  font-weight: 600 !important;
-}
-
-.swagger-ui .dialog-ux .modal-ux-content p {
-  color: var(--muted-foreground) !important;
-  font-size: 0.8125rem !important;
-}
-
-.swagger-ui .auth-container input[type="text"],
-.swagger-ui .auth-container input[type="password"] {
-  background: var(--background) !important;
-  color: var(--foreground) !important;
-  border: 1px solid var(--border) !important;
-  border-radius: var(--radius) !important;
-  padding: 6px 10px !important;
-}
-
-/* Tag Sections */
-.swagger-ui .opblock-tag-section {
-  margin-bottom: 1.5rem !important;
-}
-
-.swagger-ui .opblock-tag {
-  color: var(--foreground) !important;
-  font-family: var(--font-sans) !important;
-  font-weight: 600 !important;
-  font-size: 1.125rem !important;
-  border-bottom: 1px solid var(--border) !important;
-  padding: 10px 0 !important;
-  letter-spacing: -0.015em !important;
-}
-
-.swagger-ui .opblock-tag small {
-  color: var(--muted-foreground) !important;
-  font-size: 0.8125rem !important;
-}
-
-.swagger-ui .opblock-tag svg {
-  fill: var(--muted-foreground) !important;
-}
-
-/* Operation Blocks (General) */
-.swagger-ui .opblock {
-  border-radius: var(--radius-lg) !important;
-  margin: 0 0 1rem 0 !important;
-  border: 1px solid var(--border) !important;
-  box-shadow: none !important;
-  background: var(--card) !important;
-  transition: border-color 0.15s ease !important;
-}
-
-.swagger-ui .opblock .opblock-summary {
-  padding: 8px 14px !important;
-  border-color: transparent !important;
-}
-
-.swagger-ui .opblock .opblock-summary-method {
-  border-radius: var(--radius-sm) !important;
-  font-family: var(--font-mono) !important;
-  font-weight: 700 !important;
-  font-size: 0.75rem !important;
-  min-width: 68px !important;
-  text-align: center !important;
-  padding: 4px 8px !important;
-  letter-spacing: 0.05em !important;
-}
-
-.swagger-ui .opblock .opblock-summary-path,
-.swagger-ui .opblock .opblock-summary-path__deprecated {
-  color: var(--foreground) !important;
-  font-family: var(--font-mono) !important;
-  font-size: 0.8125rem !important;
-  font-weight: 600 !important;
-}
-
-.swagger-ui .opblock .opblock-summary-description {
-  color: var(--muted-foreground) !important;
-  font-size: 0.8125rem !important;
-}
-
-.swagger-ui .opblock-body {
-  border-top: 1px solid var(--border) !important;
-  background: var(--card) !important;
-  padding: 1rem 1.25rem !important;
-}
-
-/* HTTP Method Variant Colors */
-.swagger-ui .opblock.opblock-get {
-  background: color-mix(in srgb, var(--chart-1, #3b82f6) 6%, var(--card)) !important;
-  border-color: color-mix(in srgb, var(--chart-1, #3b82f6) 30%, var(--border)) !important;
-}
-.swagger-ui .opblock.opblock-get .opblock-summary-method {
-  background: var(--chart-1, #3b82f6) !important;
-  color: #ffffff !important;
-}
-
-.swagger-ui .opblock.opblock-post {
-  background: color-mix(in srgb, var(--chart-2, #10b981) 6%, var(--card)) !important;
-  border-color: color-mix(in srgb, var(--chart-2, #10b981) 30%, var(--border)) !important;
-}
-.swagger-ui .opblock.opblock-post .opblock-summary-method {
-  background: var(--chart-2, #10b981) !important;
-  color: #ffffff !important;
-}
-
-.swagger-ui .opblock.opblock-delete {
-  background: color-mix(in srgb, var(--destructive, #ef4444) 6%, var(--card)) !important;
-  border-color: color-mix(in srgb, var(--destructive, #ef4444) 30%, var(--border)) !important;
-}
-.swagger-ui .opblock.opblock-delete .opblock-summary-method {
-  background: var(--destructive, #ef4444) !important;
-  color: #ffffff !important;
-}
-
-.swagger-ui .opblock.opblock-put {
-  background: color-mix(in srgb, #f59e0b 6%, var(--card)) !important;
-  border-color: color-mix(in srgb, #f59e0b 30%, var(--border)) !important;
-}
-.swagger-ui .opblock.opblock-put .opblock-summary-method {
-  background: #f59e0b !important;
-  color: #ffffff !important;
-}
-
-.swagger-ui .opblock.opblock-patch {
-  background: color-mix(in srgb, #8b5cf6 6%, var(--card)) !important;
-  border-color: color-mix(in srgb, #8b5cf6 30%, var(--border)) !important;
-}
-.swagger-ui .opblock.opblock-patch .opblock-summary-method {
-  background: #8b5cf6 !important;
-  color: #ffffff !important;
-}
-
-/* Operation Descriptions & Parameters */
-.swagger-ui .opblock-description-wrapper,
-.swagger-ui .opblock-section-header {
-  color: var(--foreground) !important;
-  background: transparent !important;
-  padding: 0 !important;
-  margin-bottom: 1rem !important;
-}
-
-.swagger-ui .opblock-section-header h4 {
-  color: var(--foreground) !important;
-  font-size: 0.875rem !important;
-  font-weight: 600 !important;
-}
-
-.swagger-ui .opblock-description-wrapper p,
-.swagger-ui .opblock-description-wrapper li {
-  color: var(--muted-foreground) !important;
-  font-size: 0.8125rem !important;
-}
-
-.swagger-ui .opblock-description-wrapper code {
-  background: var(--muted) !important;
-  color: var(--foreground) !important;
-  font-family: var(--font-mono) !important;
-  padding: 2px 5px !important;
-  border-radius: var(--radius-sm) !important;
-  font-size: 0.75rem !important;
-}
-
-/* Tables & Parameters */
-.swagger-ui table {
-  width: 100% !important;
-  padding: 0 !important;
-}
-
-.swagger-ui table thead tr th {
-  color: var(--muted-foreground) !important;
-  font-size: 0.75rem !important;
-  font-weight: 600 !important;
-  text-transform: uppercase !important;
-  letter-spacing: 0.05em !important;
-  border-bottom: 1px solid var(--border) !important;
-  padding: 8px 10px !important;
-}
-
-.swagger-ui table tbody tr td {
-  padding: 10px !important;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent) !important;
-  color: var(--foreground) !important;
-  font-size: 0.8125rem !important;
-}
-
-.swagger-ui .parameter__name {
-  color: var(--foreground) !important;
-  font-family: var(--font-mono) !important;
-  font-size: 0.8125rem !important;
-  font-weight: 600 !important;
-}
-
-.swagger-ui .parameter__name.required {
-  font-weight: 700 !important;
-}
-
-.swagger-ui .parameter__name.required:after {
-  color: var(--destructive) !important;
-}
-
-.swagger-ui .parameter__type {
-  color: var(--primary) !important;
-  font-family: var(--font-mono) !important;
-  font-size: 0.75rem !important;
-}
-
-.swagger-ui .parameter__in {
-  color: var(--muted-foreground) !important;
-  font-family: var(--font-mono) !important;
-  font-size: 0.75rem !important;
-}
-
-.swagger-ui .parameter__deprecated {
-  color: var(--destructive) !important;
-}
-
-/* Form Controls (Inputs, Selects, Buttons) */
-.swagger-ui select,
-.swagger-ui input[type="text"],
-.swagger-ui textarea {
-  background: var(--background) !important;
-  color: var(--foreground) !important;
-  border: 1px solid var(--border) !important;
-  border-radius: var(--radius) !important;
-  padding: 6px 10px !important;
-  font-family: var(--font-sans) !important;
-  font-size: 0.8125rem !important;
-  outline: none !important;
-}
-
-.swagger-ui select:focus,
-.swagger-ui input[type="text"]:focus,
-.swagger-ui textarea:focus {
-  border-color: var(--ring) !important;
-  box-shadow: 0 0 0 1px var(--ring) !important;
+.swagger-ui :is(button, a, select, input, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  scroll-margin-block-start: 5rem;
 }
 
 .swagger-ui .btn {
-  border-radius: var(--radius) !important;
-  border: 1px solid var(--border) !important;
-  color: var(--foreground) !important;
-  background: var(--secondary) !important;
-  font-size: 0.8125rem !important;
-  font-weight: 500 !important;
-  padding: 6px 12px !important;
-  box-shadow: none !important;
-  transition: all 0.15s ease !important;
+  min-block-size: var(--target);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  box-shadow: none;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  transition: none;
 }
 
 .swagger-ui .btn:hover {
-  background: color-mix(in srgb, var(--secondary) 80%, var(--foreground)) !important;
+  background: var(--surface-hover);
+}
+
+.swagger-ui .btn.authorize {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.swagger-ui :is(.btn.authorize, .authorization__btn) svg {
+  fill: currentColor;
 }
 
 .swagger-ui .btn.execute {
-  background: var(--primary) !important;
-  color: var(--primary-foreground) !important;
-  border: none !important;
-  font-weight: 600 !important;
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .swagger-ui .btn.execute:hover {
-  opacity: 0.92 !important;
+  text-decoration: underline;
 }
 
 .swagger-ui .btn.cancel {
-  border-color: var(--destructive) !important;
-  color: var(--destructive) !important;
+  border-color: var(--hairline);
+  color: var(--danger);
 }
 
-.swagger-ui .try-out {
-  padding: 0 !important;
-  margin-bottom: 0.5rem !important;
+.swagger-ui .dialog-ux .backdrop-ux {
+  background: var(--scrim);
 }
 
-.swagger-ui .try-out__btn {
-  font-size: 0.75rem !important;
-  padding: 4px 10px !important;
+.swagger-ui .dialog-ux .modal-ux {
+  min-inline-size: 0;
+  inline-size: min(40rem, calc(100% - 2rem));
+  max-block-size: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-dialog);
+  background: var(--panel);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
 }
 
-/* Responses & Status Codes */
-.swagger-ui .responses-inner h4,
-.swagger-ui .responses-inner h5 {
-  color: var(--foreground) !important;
-  font-size: 0.875rem !important;
-  font-weight: 600 !important;
+.swagger-ui .dialog-ux .modal-ux-header,
+.swagger-ui .dialog-ux .auth-container {
+  border-color: var(--hairline);
 }
 
-.swagger-ui .response-col_status {
-  color: var(--foreground) !important;
-  font-family: var(--font-mono) !important;
-  font-weight: 700 !important;
-  font-size: 0.875rem !important;
+.swagger-ui .dialog-ux .modal-ux .modal-ux-header h3,
+.swagger-ui .dialog-ux .modal-ux .modal-ux-content :is(h4, h6, label) {
+  color: var(--text);
+  font-family: var(--font-sans);
 }
 
-.swagger-ui .response-col_description {
-  color: var(--muted-foreground) !important;
+.swagger-ui .dialog-ux .modal-ux .modal-ux-content code {
+  color: var(--text);
 }
 
-.swagger-ui .response-col_description__inner div.markdown p {
-  color: var(--muted-foreground) !important;
-  font-size: 0.8125rem !important;
+.swagger-ui .dialog-ux .modal-ux .modal-ux-content :is(p, li) {
+  color: var(--text-muted);
 }
 
-/* Code & Syntax Highlighting */
-.swagger-ui .highlight-code,
-.swagger-ui .example {
-  border-radius: var(--radius) !important;
-  overflow: hidden !important;
+.swagger-ui .auth-container :is(input[type="text"], input[type="password"]) {
+  min-inline-size: 0;
+  inline-size: 100%;
 }
 
-.swagger-ui .highlight-code pre,
-.swagger-ui pre.microlight,
-.swagger-ui .example pre {
-  background: color-mix(in srgb, var(--card) 60%, #000) !important;
-  color: color-mix(in srgb, var(--foreground) 90%, #fff) !important;
-  font-family: var(--font-mono) !important;
-  font-size: 0.8125rem !important;
-  padding: 12px 14px !important;
-  border-radius: var(--radius) !important;
-  border: 1px solid var(--border) !important;
-  line-height: 1.5 !important;
+/* Readable method names identify operations independently of the tint. */
+.swagger-ui .opblock {
+  --swagger-method-ink: var(--text-muted);
+  --swagger-method-tint: var(--surface);
+
+  margin-block: 0 0.5rem;
+  border: 1px solid var(--hairline) !important;
+  border-radius: var(--radius-control);
+  background: var(--panel) !important;
+  box-shadow: none;
 }
 
-.swagger-ui .model-example {
-  margin-top: 0.5rem !important;
+.swagger-ui .opblock.opblock-get {
+  --swagger-method-ink: var(--accent);
+  --swagger-method-tint: var(--tint-accent);
 }
 
-.swagger-ui .tab {
-  margin-bottom: 0.5rem !important;
+.swagger-ui .opblock.opblock-post {
+  --swagger-method-ink: var(--success);
+  --swagger-method-tint: var(--tint-success);
 }
 
-.swagger-ui .tab li {
-  font-size: 0.75rem !important;
-  color: var(--muted-foreground) !important;
-  font-weight: 500 !important;
+.swagger-ui .opblock.opblock-delete {
+  --swagger-method-ink: var(--danger);
+  --swagger-method-tint: var(--tint-danger);
 }
 
-.swagger-ui .tab li.active {
-  color: var(--primary) !important;
-  font-weight: 600 !important;
-  text-decoration: underline !important;
+.swagger-ui .opblock.opblock-put {
+  --swagger-method-ink: var(--warning);
+  --swagger-method-tint: var(--tint-warning);
 }
 
-/* Models / Schemas Section */
+.swagger-ui .opblock .opblock-summary-method {
+  min-inline-size: 4.25rem;
+  border-radius: var(--radius-control);
+  background: var(--swagger-method-tint) !important;
+  color: var(--swagger-method-ink);
+  font: 600 var(--text-meta) var(--font-mono);
+  text-shadow: none;
+}
+
+.swagger-ui .opblock .opblock-summary {
+  min-block-size: var(--target);
+  border-color: var(--hairline) !important;
+  padding: 0.375rem 0.625rem;
+}
+
+.swagger-ui .opblock .opblock-summary:hover,
+.swagger-ui .opblock-tag:hover {
+  background: var(--surface-hover);
+}
+
+.swagger-ui .opblock .opblock-summary-control {
+  min-inline-size: 0;
+  gap: 0.5rem;
+}
+
+.swagger-ui .opblock .opblock-summary-control :is(.opblock-summary-path, .opblock-summary-path__deprecated) {
+  min-inline-size: 0;
+  color: var(--text);
+  font: 500 var(--text-caption) var(--font-mono);
+}
+
+.swagger-ui .opblock .opblock-summary-description {
+  min-inline-size: 0;
+  padding-inline: 0;
+  color: var(--text-muted);
+}
+
+.swagger-ui :is(.opblock-tag, .opblock-tag small, .opblock-description-wrapper, .opblock-section-header h4, .opblock-title_normal) {
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
+.swagger-ui .opblock-tag {
+  border-color: var(--hairline);
+  font-size: var(--text-section);
+  font-weight: 500;
+}
+
+.swagger-ui :is(.opblock-tag, .opblock-summary, .models-control, .close-modal) svg {
+  fill: var(--text-muted);
+}
+
+.swagger-ui .opblock-body {
+  background: var(--panel);
+}
+
+.swagger-ui .opblock .opblock-section-header {
+  background: var(--surface);
+  box-shadow: none;
+}
+
+.swagger-ui .opblock .opblock-section-header :is(label, select) {
+  max-inline-size: 100%;
+  color: var(--text);
+}
+
+.swagger-ui .opblock-body select {
+  min-inline-size: 0;
+}
+
+.swagger-ui table :is(th, td) {
+  border-color: var(--hairline);
+  color: var(--text);
+  font-size: var(--text-caption);
+  overflow-wrap: anywhere;
+}
+
+.swagger-ui table thead th {
+  color: var(--text-muted);
+}
+
+.swagger-ui :is(.parameter__name, .response-col_status, .responses-inner h4, .responses-inner h5, .model-title, .model .property, .tab li button) {
+  color: var(--text);
+}
+
+.swagger-ui :is(.parameter__type, .prop-type, .tab li.active button) {
+  color: var(--accent);
+}
+
+.swagger-ui :is(.parameter__in, .parameter__extension, .response__extension, .prop-format) {
+  color: var(--text-muted);
+}
+
+.swagger-ui :is(.parameter__deprecated, .parameter__name.required span, .parameter__name.required::after, .model .star) {
+  color: var(--danger);
+}
+
+.swagger-ui .response-control-media-type--accept-controller select {
+  border-color: var(--border-control);
+}
+
+.swagger-ui .response-control-media-type__accept-message {
+  color: var(--success);
+}
+
+.swagger-ui :is(.markdown, .renderedMarkdown) code {
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+
+.swagger-ui :is(.highlight-code, .example) pre,
+.swagger-ui pre.microlight {
+  max-inline-size: 100%;
+  padding: 0.75rem;
+  overflow-x: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  font: var(--text-caption)/1.5 var(--font-mono) !important;
+}
+
+/* Swagger highlights response fragments inline. Keep every fragment legible on the themed code surface. */
+.swagger-ui :is(.highlight-code, .example) pre span,
+.swagger-ui pre.microlight span {
+  color: inherit !important;
+}
+
 .swagger-ui section.models {
-  border: 1px solid var(--border) !important;
-  border-radius: var(--radius-xl) !important;
-  background: var(--card) !important;
-  margin: 2rem 0 !important;
-  overflow: hidden !important;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
 }
 
-.swagger-ui section.models.is-open {
-  padding: 0 0 1rem 0 !important;
+.swagger-ui section.models :is(h4, h5) {
+  border-color: var(--hairline);
+  color: var(--text);
+  font-family: var(--font-sans);
+  transition: none;
 }
 
-.swagger-ui section.models h4 {
-  color: var(--foreground) !important;
-  font-size: 1rem !important;
-  font-weight: 600 !important;
-  border-bottom: 1px solid var(--border) !important;
-  padding: 12px 16px !important;
+.swagger-ui section.models .model-container {
+  border: 1px solid var(--hairline);
+  background: var(--surface);
+  transition: none;
 }
 
-.swagger-ui section.models h4 svg {
-  fill: var(--muted-foreground) !important;
+.swagger-ui :is(.model, .model-example) {
+  color: var(--text-muted);
 }
 
-.swagger-ui .model-container {
-  background: var(--background) !important;
-  border: 1px solid var(--border) !important;
-  border-radius: var(--radius) !important;
-  margin: 0.75rem 1rem !important;
-  padding: 12px !important;
+.swagger-ui .errors-wrapper {
+  border-color: var(--danger);
+  border-radius: var(--radius-panel);
+  background: var(--tint-danger);
+  animation: none;
 }
 
-.swagger-ui .model-box {
-  background: transparent !important;
+.swagger-ui .errors-wrapper :is(h4, small, .message) {
+  color: var(--danger);
 }
 
-.swagger-ui .model-title {
-  color: var(--foreground) !important;
-  font-family: var(--font-mono) !important;
-  font-size: 0.8125rem !important;
-  font-weight: 600 !important;
-}
-
-.swagger-ui .model {
-  color: var(--muted-foreground) !important;
-  font-family: var(--font-mono) !important;
-  font-size: 0.75rem !important;
-}
-
-.swagger-ui .model .property {
-  color: var(--foreground) !important;
-}
-
-.swagger-ui .model .property.primitive {
-  color: var(--primary) !important;
-}
-
-.swagger-ui .prop-type {
-  color: var(--primary) !important;
-}
-
-.swagger-ui .prop-format {
-  color: var(--muted-foreground) !important;
-}
-
-/* Hide Swagger UI Topbar */
-.swagger-ui .topbar {
-  display: none !important;
-}
-
-/* Loading & Empty states */
 .swagger-ui .loading-container {
-  padding: 40px 0 !important;
-  text-align: center !important;
-  color: var(--muted-foreground) !important;
+  color: var(--text-muted);
+}
+
+.swagger-ui .topbar {
+  display: none;
+}
+
+@media (max-width: 48rem) {
+  .swagger-ui .opblock .opblock-summary-control {
+    flex-wrap: wrap;
+    text-align: start;
+  }
+
+  .swagger-ui .opblock .opblock-summary-control :is(.opblock-summary-path, .opblock-summary-path__deprecated) {
+    flex: 1 1 8rem;
+  }
+
+  .swagger-ui .opblock .opblock-summary-description {
+    flex: 1 0 100%;
+  }
+
+  .swagger-ui :is(.parameters-container, .responses-inner) table {
+    table-layout: fixed;
+  }
+
+  .swagger-ui table :is(.col_header, .response-col_links) {
+    min-inline-size: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swagger-ui *,
+  .swagger-ui *::before,
+  .swagger-ui *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

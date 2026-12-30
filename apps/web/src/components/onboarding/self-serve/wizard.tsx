@@ -68,27 +68,26 @@ export function OnboardingWizard({ initialStep, org: initialOrg }: OnboardingWiz
 
   return (
     <div
-      className="relative flex min-h-screen w-full flex-col items-center bg-zinc-50 px-4 py-10 text-foreground transition-colors duration-300 sm:py-14 dark:bg-[#050506]"
+      className="flex min-h-svh w-full flex-col items-center bg-bg px-4 py-8 text-text sm:px-6 sm:py-12"
       data-testid="self-serve-onboarding"
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_80%_60%_at_50%_0%,rgba(248,249,250,0.6)_0%,rgba(228,231,236,0.92)_100%)] dark:bg-[radial-gradient(ellipse_80%_60%_at_50%_0%,rgba(14,16,25,0.4)_0%,rgba(5,5,6,0.95)_100%)]"
-      />
-
-      <div className="relative z-10 w-full max-w-2xl space-y-8">
-        <div className="flex flex-col items-center gap-2 text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200/80 bg-white/80 px-3.5 py-1.5 text-xs font-medium text-zinc-600 backdrop-blur-xl dark:border-white/8 dark:bg-[#0a0b10]/80 dark:text-zinc-400">
-            <Building2 className="size-3.5 text-blue-500" />
-            {org ? <span data-testid="wizard-org-name">{org.name}</span> : <span>Get started</span>}
+      <div className="w-full min-w-0 max-w-2xl space-y-6">
+        <div className="space-y-2">
+          <span className="flex max-w-full min-w-0 items-center gap-2 text-caption font-medium text-text-muted">
+            <Building2 aria-hidden="true" className="size-4 shrink-0" />
+            {org ? (
+              <span className="min-w-0 truncate" title={org.name} data-testid="wizard-org-name">
+                {org.name}
+              </span>
+            ) : (
+              <span>Get started</span>
+            )}
           </span>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-            Set up your workspace
-          </h1>
+          <h1 className="text-display font-medium tracking-display">Set up your workspace</h1>
         </div>
 
         <ol
-          className="flex items-center justify-center gap-2"
+          className="grid grid-cols-4 gap-2 border-y border-hairline py-3"
           aria-label="Onboarding progress"
           data-testid="wizard-stepper"
         >
@@ -97,14 +96,14 @@ export function OnboardingWizard({ initialStep, org: initialOrg }: OnboardingWiz
             const active = n === step;
             const done = n < step;
             return (
-              <li key={label} className="flex items-center gap-2">
+              <li key={label} className="flex min-w-0 flex-col gap-1.5 sm:flex-row sm:items-center">
                 <span
                   className={cn(
-                    "flex size-7 items-center justify-center rounded-full border text-xs font-semibold",
-                    done &&
-                      "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-                    active && "border-blue-500 bg-blue-500 text-white",
-                    !done && !active && "border-zinc-300 text-zinc-400 dark:border-white/10"
+                    "flex size-7 shrink-0 items-center justify-center rounded-full border text-caption font-medium tabular-nums",
+                    done && "border-hairline bg-tint-success text-success",
+                    active &&
+                      "border-primary bg-primary text-primary-foreground forced-colors:border-[Highlight]",
+                    !done && !active && "border-hairline text-text-muted"
                   )}
                   aria-current={active ? "step" : undefined}
                   data-testid={`wizard-step-${n}`}
@@ -112,18 +111,20 @@ export function OnboardingWizard({ initialStep, org: initialOrg }: OnboardingWiz
                 >
                   {n}
                 </span>
-                <span className="hidden text-xs font-medium text-zinc-500 sm:inline dark:text-zinc-400">
+                <span
+                  className={cn(
+                    "text-meta font-medium sm:text-caption",
+                    active ? "text-primary" : "text-text-muted"
+                  )}
+                >
                   {label}
                 </span>
-                {n < STEPS.length && (
-                  <span className="mx-1 h-px w-4 bg-zinc-300 dark:bg-white/10" />
-                )}
               </li>
             );
           })}
         </ol>
 
-        <div className="rounded-3xl border border-zinc-200/80 bg-white/90 p-6 shadow-sm backdrop-blur-2xl sm:p-8 dark:border-white/9 dark:bg-[#0a0b10]/95">
+        <div className="rounded-xl border border-hairline bg-panel p-4 sm:p-8">
           {step === 1 && <StepOrg initialOrg={org} onOrgCreated={handleOrgCreated} />}
           {step === 2 && org && (
             <StepGithub org={org} onNext={() => goToStep(3)} onBack={() => goToStep(1)} />

@@ -1,9 +1,10 @@
 "use client";
 
 import * as Sentry from "@sentry/nextjs";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { ErrorState } from "@/components/errors/error-state";
 
+/** Provides app-wide recovery when a page fails to render. */
 export default function RootError({
   error,
   reset,
@@ -13,27 +14,19 @@ export default function RootError({
   reset?: () => void;
   retry?: () => void;
 }) {
-  const [eventId, setEventId] = useState<string | null>(null);
-
   useEffect(() => {
     try {
-      const id = Sentry.captureException(error);
-      if (id && typeof id === "string") {
-        setEventId(id);
-      }
+      Sentry.captureException(error);
     } catch {
-      // Fail safely
+      // Recovery remains available if telemetry fails.
     }
   }, [error]);
-
-  const handleRetry = reset || retry;
 
   return (
     <ErrorState
       title="DevOrbyx ran into a problem"
-      eventId={eventId || undefined}
-      digest={error.digest}
-      onRetry={handleRetry}
+      onRetry={reset ?? retry}
+      className="min-h-[60vh] content-center"
     />
   );
 }

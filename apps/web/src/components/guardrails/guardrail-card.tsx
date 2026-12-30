@@ -1,5 +1,6 @@
 "use client";
 
+import { formatSettingsTimestamp } from "@/components/settings/settings-timestamp";
 import { useState } from "react";
 import {
   ShieldAlert,
@@ -252,11 +253,7 @@ export function GuardrailCard({
             <Clock aria-hidden="true" className="size-3.5" />
             <span>
               Updated{" "}
-              {new Date(guardrail.updatedAt || guardrail.createdAt).toLocaleDateString(undefined, {
-                month: "short",
-                day: "numeric",
-                year: "numeric",
-              })}
+              {formatSettingsTimestamp(guardrail.updatedAt || guardrail.createdAt, "date")}
             </span>
           </div>
 

@@ -6,7 +6,8 @@ import { ArrowLeft } from "lucide-react";
 import { db, agentEventLogs, budgetCaps, repos, runs, runSnapshots } from "@/db";
 import { getServerSession } from "@/lib/auth";
 import { getUserOrgRole, isValidUuid } from "@/lib/rbac";
-import { RunStatusBadge } from "@/components/runs/run-status-badge";
+import { RunTrack } from "@/components/redesign/run-track";
+import { PageHeader } from "@/components/redesign/page-header";
 import { Badge } from "@/components/ui/badge";
 import {
   RunReviewView,
@@ -19,14 +20,17 @@ import { getBillingOrgId } from "@/lib/claim";
 
 export const dynamic = "force-dynamic";
 
+/** Names the claim only when the route parameter is a valid run ID. */
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ runId: string }>;
 }): Promise<Metadata> {
   const { runId } = await params;
+  if (!isValidUuid(runId)) return { title: "Page Not Found" };
+
   return {
-    title: `My Claim ${runId.slice(0, 8)} | DevOrbit`,
+    title: `My Claim ${runId.slice(0, 8)}`,
     description: "Check the status and pull request for your claimed issue.",
   };
 }
@@ -70,7 +74,7 @@ export default async function TrackRunPage({ params }: { params: Promise<{ runId
   const backLink = (
     <Link
       href="/explore"
-      className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+      className="inline-flex min-h-(--target) w-fit items-center gap-2 rounded-md text-ui text-text-muted hover:text-text"
     >
       <ArrowLeft className="size-4" aria-hidden="true" />
       <span>Back to explore</span>
@@ -80,25 +84,20 @@ export default async function TrackRunPage({ params }: { params: Promise<{ runId
   // Return before fetching member data or instantiating the live review view.
   if (!orgRole) {
     return (
-      <main className="min-h-screen bg-background p-4 sm:p-8">
-        <div className="mx-auto max-w-4xl space-y-6">
-          {backLink}
-          <h1 className="text-2xl font-semibold text-foreground">My claim</h1>
-          <div className="flex flex-wrap items-center gap-3">
-            <RunStatusBadge status={tracking.status} />
-            {tracking.prUrl ? (
-              <a
-                href={tracking.prUrl}
-                className="text-sm text-primary underline underline-offset-2"
-              >
-                {tracking.prNumber ? `Pull request #${tracking.prNumber}` : "Open pull request"}
-              </a>
-            ) : (
-              <p className="text-sm text-muted-foreground">No pull request yet.</p>
-            )}
-          </div>
-        </div>
-      </main>
+      <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6">
+        {backLink}
+        <PageHeader
+          title="My claim"
+          description="Track the run status and pull request for your claim."
+        />
+        <RunTrack
+          mode="summary"
+          status={tracking.status}
+          prUrl={tracking.prUrl}
+          prNumber={tracking.prNumber}
+          className="rounded-xl border border-hairline bg-panel p-4 sm:p-6"
+        />
+      </div>
     );
   }
 
@@ -253,19 +252,23 @@ export default async function TrackRunPage({ params }: { params: Promise<{ runId
   return (
     <div className="min-h-screen bg-background p-4 sm:p-8">
       <div className="mx-auto max-w-4xl space-y-6">
-        <div className="flex flex-col gap-2 border-b border-border/60 pb-5">
+        <div className="space-y-2">
           {backLink}
-          <h1 className="flex flex-wrap items-center gap-2.5 text-2xl font-bold tracking-tight text-foreground">
-            <span>My claim</span>
-            <Badge variant="secondary" className="font-mono text-xs font-normal">
-              {repo.fullName}
+          <PageHeader
+            title="My claim"
+            description="Review the plan, execution progress, and pull request. Only maintainers can approve."
+          />
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <Badge
+              variant="secondary"
+              className="max-w-full min-w-0 font-mono text-meta font-normal"
+            >
+              <span className="min-w-0 truncate" title={repo.fullName}>
+                {repo.fullName}
+              </span>
             </Badge>
             {repo.isSponsored ? <Badge variant="secondary">Sponsored compute</Badge> : null}
-          </h1>
-          <p className="max-w-2xl text-muted-foreground text-sm">
-            Plan review, execution progress, and final PR. You can steer the plan in natural
-            language — only maintainers approve.
-          </p>
+          </div>
         </div>
 
         <RunReviewView

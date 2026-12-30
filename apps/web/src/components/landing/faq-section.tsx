@@ -27,18 +27,10 @@ const FAQS = [
 /** Keeps each answer independently expandable through native disclosure controls. */
 export function FaqSection() {
   return (
-    <section id="faq" className="scroll-mt-28 bg-bg py-12 lg:py-16">
-      <div className="mx-auto max-w-4xl px-6 lg:px-12">
-        <SectionHeader
-          eyebrow="FAQ"
-          title={
-            <>
-              Questions,{" "}
-              <span className="font-serif font-normal text-text-muted italic">answered.</span>
-            </>
-          }
-        />
-        <div className="mt-6 divide-y divide-border border-y border-border">
+    <section id="faq" className="scroll-mt-20 bg-bg py-12 lg:py-16">
+      <div className="mx-auto max-w-[79rem] px-4 sm:px-6 xl:px-8">
+        <SectionHeader title="Frequently asked questions" />
+        <div className="mt-6 max-w-3xl divide-y divide-hairline border-y border-hairline">
           {FAQS.map((faq) => (
             <details key={faq.q} className="group open:bg-surface">
               <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-md px-4 py-4 text-base font-medium text-text hover:bg-surface focus-visible:outline-offset-[-2px] [&::-webkit-details-marker]:hidden">

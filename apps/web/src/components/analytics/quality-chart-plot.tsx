@@ -39,7 +39,7 @@ export function QualityChartPlot({ scatter }: { scatter: QualityScatterPoint[] }
           tick={analyticsAxisTick}
           tickLine={false}
           axisLine={false}
-          tickFormatter={(v: number) => `${v.toLocaleString()}L`}
+          tickFormatter={(v: number) => `${v.toLocaleString("en-US")}L`}
         />
         <YAxis
           type="number"
@@ -55,7 +55,7 @@ export function QualityChartPlot({ scatter }: { scatter: QualityScatterPoint[] }
         <Tooltip
           cursor={{ strokeDasharray: "3 3" }}
           formatter={(value, name) => {
-            if (name === "PR Size") return [`${Number(value).toLocaleString()} lines`, "PR Size"];
+            if (name === "PR Size") return [`${Number(value).toLocaleString("en-US")} lines`, "PR Size"];
             if (name === "Review Time") return [formatMinutesHuman(Number(value)), "Review Time"];
             return [value, String(name)];
           }}
@@ -65,8 +65,9 @@ export function QualityChartPlot({ scatter }: { scatter: QualityScatterPoint[] }
           labelStyle={{ color: "var(--text-muted)" }}
         />
         <Legend wrapperStyle={{ fontSize: 11 }} />
-        <Scatter name="PRs" data={normalPoints} fill="var(--accent)" />
+        <Scatter isAnimationActive={false} name="PRs" data={normalPoints} fill="var(--accent)" />
         <Scatter
+          isAnimationActive={false}
           name="Reverts"
           shape="diamond"
           legendType="diamond"

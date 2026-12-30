@@ -7,26 +7,30 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/com
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { toggleMaintenanceModeAction } from "@/app/admin/overview/actions";
 
 interface SystemHealthTabProps {
   initialMaintenanceMode: boolean;
   initialTemporalTelemetry: TemporalTelemetryData;
+  toggleMaintenanceAction?: (
+    enabled: boolean
+  ) => Promise<{ success: boolean; maintenanceMode: boolean; error?: string }>;
 }
 
 /** Shows maintenance controls and Temporal worker health. */
 export function SystemHealthTab({
   initialMaintenanceMode,
   initialTemporalTelemetry,
+  toggleMaintenanceAction,
 }: SystemHealthTabProps) {
   const [maintenanceMode, setMaintenanceMode] = useState(initialMaintenanceMode);
   const [isPending, startTransition] = useTransition();
   const [toggleError, setToggleError] = useState<string | null>(null);
 
   const handleToggleMaintenance = (nextChecked: boolean) => {
+    if (!toggleMaintenanceAction) return;
     setToggleError(null);
     startTransition(async () => {
-      const res = await toggleMaintenanceModeAction(nextChecked);
+      const res = await toggleMaintenanceAction(nextChecked);
       if (res.success) {
         setMaintenanceMode(res.maintenanceMode);
       } else {
@@ -57,7 +61,7 @@ export function SystemHealthTab({
   return (
     <div className="space-y-6">
       {/* Maintenance Mode Control Card */}
-      <Card>
+      <Card variant="outline" className="min-w-0 bg-panel">
         <CardHeader className="pb-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">
@@ -80,13 +84,13 @@ export function SystemHealthTab({
             </div>
 
             {/* Quick Toggle Button */}
-            <div className="flex shrink-0 items-center gap-3 self-start rounded-lg border border-border bg-background p-2 sm:self-auto">
+            <div className="flex shrink-0 items-center gap-3 self-start rounded-lg border border-hairline bg-background p-2 sm:self-auto">
               <span className="text-xs font-semibold text-foreground">Quick Toggle:</span>
               <Switch
                 aria-label="Global Maintenance Mode"
                 className="motion-reduce:[&_[data-slot=switch-thumb]]:transition-none"
                 checked={maintenanceMode}
-                disabled={isPending}
+                disabled={isPending || !toggleMaintenanceAction}
                 onCheckedChange={handleToggleMaintenance}
                 data-testid="maintenance-mode-switch"
               />
@@ -102,7 +106,7 @@ export function SystemHealthTab({
       </Card>
 
       {/* Temporal Orchestration & Worker Queues */}
-      <Card>
+      <Card variant="outline" className="min-w-0 bg-panel">
         <CardHeader className="pb-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -133,7 +137,7 @@ export function SystemHealthTab({
               return (
                 <div
                   key={q.label}
-                  className="min-w-0 rounded-xl border border-border bg-background p-4"
+                  className="min-w-0 rounded-xl border border-hairline bg-background p-4"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-medium text-muted-foreground">{q.label}</span>
@@ -147,7 +151,7 @@ export function SystemHealthTab({
                     <span className="text-xs text-muted-foreground">In-Flight Tasks</span>
                   </div>
 
-                  <div className="mt-2 border-t border-border pt-2 font-mono text-xs text-muted-foreground wrap-anywhere">
+                  <div className="mt-2 border-t border-hairline pt-2 font-mono text-xs text-muted-foreground wrap-anywhere">
                     Type: {q.type}
                   </div>
                 </div>
@@ -156,7 +160,7 @@ export function SystemHealthTab({
           </div>
 
           {/* Infrastructure Health Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs text-muted-foreground tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-2 text-xs text-muted-foreground tabular-nums">
             <div className="flex flex-wrap items-center gap-2">
               <span>
                 Host:{" "}

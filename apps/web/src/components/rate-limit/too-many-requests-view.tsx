@@ -6,17 +6,10 @@ import { Clock, RefreshCw, LifeBuoy, ShieldAlert, ArrowLeft, CheckCircle2 } from
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 
 export interface TooManyRequestsViewProps {
-  initialRetryAfter?: number;
+  initialRetryAfter: number;
 }
 
 function formatSeconds(seconds: number): string {
@@ -28,17 +21,9 @@ function formatSeconds(seconds: number): string {
   return `${secs}s`;
 }
 
-export function TooManyRequestsView({ initialRetryAfter = 60 }: TooManyRequestsViewProps) {
-  const [secondsLeft, setSecondsLeft] = React.useState<number>(() => {
-    if (typeof window !== "undefined") {
-      const searchParam = new URLSearchParams(window.location.search).get("retryAfter");
-      if (searchParam) {
-        const parsed = parseInt(searchParam, 10);
-        if (!Number.isNaN(parsed) && parsed >= 0) return parsed;
-      }
-    }
-    return Math.max(0, initialRetryAfter);
-  });
+/** Displays the retry timer and keeps the original reload and support actions. */
+export function TooManyRequestsView({ initialRetryAfter }: TooManyRequestsViewProps) {
+  const [secondsLeft, setSecondsLeft] = React.useState(initialRetryAfter);
 
   const [isRefreshing, setIsRefreshing] = React.useState(false);
 
@@ -74,23 +59,21 @@ export function TooManyRequestsView({ initialRetryAfter = 60 }: TooManyRequestsV
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-xl flex-col justify-center px-4 py-12">
-      <Card className="border-border/60 shadow-lg">
-        <CardHeader className="text-center pb-4">
-          <div className="mx-auto mb-3 flex size-14 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-500">
-            <ShieldAlert className="size-7" aria-hidden="true" />
+      <Card variant="outline" className="bg-panel">
+        <CardHeader className="space-y-2 pb-4">
+          <div className="flex size-10 items-center justify-center rounded-lg border border-hairline bg-tint-warning text-warning">
+            <ShieldAlert className="size-5" aria-hidden="true" />
           </div>
-          <div className="flex items-center justify-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Badge variant="warning" className="px-2.5 py-0.5 text-xs font-semibold">
               HTTP 429
             </Badge>
-            <Badge variant="outline" className="px-2.5 py-0.5 text-xs text-muted-foreground">
+            <Badge variant="outline" className="px-2.5 py-0.5 text-caption text-text-muted">
               Rate Limit Exceeded
             </Badge>
           </div>
-          <CardTitle className="text-2xl font-bold tracking-tight text-foreground mt-2">
-            Too Many Requests
-          </CardTitle>
-          <CardDescription className="text-muted-foreground text-sm max-w-md mx-auto">
+          <h1 className="text-display font-medium tracking-display">Too Many Requests</h1>
+          <CardDescription className="max-w-prose text-ui text-text-muted">
             You&apos;ve been making too many requests. Please slow down and try again in a few
             minutes.
           </CardDescription>
@@ -99,9 +82,9 @@ export function TooManyRequestsView({ initialRetryAfter = 60 }: TooManyRequestsV
         <CardContent className="space-y-5">
           {/* Countdown & Status Banner */}
           {isReady ? (
-            <Alert variant="success" className="border-emerald-500/30 bg-emerald-500/10">
-              <CheckCircle2 className="size-4 text-emerald-500" />
-              <AlertTitle className="text-emerald-500 font-medium">
+            <Alert variant="success">
+              <CheckCircle2 className="size-4 text-success" />
+              <AlertTitle className="text-success font-medium">
                 Cool-down period completed
               </AlertTitle>
               <AlertDescription className="text-muted-foreground text-xs">
@@ -109,9 +92,9 @@ export function TooManyRequestsView({ initialRetryAfter = 60 }: TooManyRequestsV
               </AlertDescription>
             </Alert>
           ) : (
-            <div className="rounded-lg border border-border/60 bg-muted/40 p-4 text-center space-y-3">
-              <div className="flex items-center justify-center gap-2 text-foreground font-medium">
-                <Clock className="size-4 text-primary animate-pulse" aria-hidden="true" />
+            <div className="space-y-3 rounded-lg border border-hairline bg-surface p-4">
+              <div className="flex flex-wrap items-center gap-2 text-foreground font-medium">
+                <Clock className="size-4 text-primary" aria-hidden="true" />
                 <span>Retry available in:</span>
                 <span className="font-mono text-lg font-bold text-primary">
                   {formatSeconds(secondsLeft)}
@@ -120,19 +103,20 @@ export function TooManyRequestsView({ initialRetryAfter = 60 }: TooManyRequestsV
 
               {/* Progress bar */}
               <div
-                className="h-2 w-full overflow-hidden rounded-full bg-secondary"
+                className="h-2 w-full overflow-hidden rounded-full border border-border-control bg-panel"
                 role="progressbar"
+                aria-label="Time until rate limit resets"
                 aria-valuenow={progressPercent}
                 aria-valuemin={0}
                 aria-valuemax={100}
               >
                 <div
-                  className="h-full bg-primary transition-all duration-1000 ease-linear"
-                  style={{ width: `${progressPercent}%` }}
+                  className="h-full origin-left bg-primary motion-safe:transition-transform motion-safe:duration-1000 motion-safe:ease-linear"
+                  style={{ transform: `scaleX(${progressPercent / 100})` }}
                 />
               </div>
 
-              <p className="text-xs text-muted-foreground">
+              <p className="text-caption text-text-muted">
                 Automatic rate limiting protects DevOrbyx against runaway scripts and high-frequency
                 loops.
               </p>
@@ -140,7 +124,7 @@ export function TooManyRequestsView({ initialRetryAfter = 60 }: TooManyRequestsV
           )}
 
           {/* Tips / Guidance Box */}
-          <div className="text-xs text-muted-foreground space-y-2 border-t border-border/40 pt-4">
+          <div className="text-caption text-text-muted space-y-2 border-t border-hairline pt-4">
             <p className="font-medium text-foreground text-xs">Why did this happen?</p>
             <ul className="list-disc list-inside space-y-1 text-muted-foreground">
               <li>High-frequency API requests or rapid page refreshes</li>
@@ -150,16 +134,16 @@ export function TooManyRequestsView({ initialRetryAfter = 60 }: TooManyRequestsV
           </div>
         </CardContent>
 
-        <CardFooter className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-border/40 pt-5">
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+        <CardFooter className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-5">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               onClick={handleTryAgain}
               disabled={!isReady && isRefreshing}
               variant={isReady ? "default" : "secondary"}
-              className="w-full sm:w-auto"
+              className="min-h-(--target)"
             >
               <RefreshCw
-                className={`size-4 mr-1.5 ${isRefreshing ? "animate-spin" : ""}`}
+                className={`size-4 mr-1.5 ${isRefreshing ? "motion-safe:animate-spin" : ""}`}
                 aria-hidden="true"
               />
               {isReady ? "Try Again Now" : "Retry Request"}
@@ -168,14 +152,14 @@ export function TooManyRequestsView({ initialRetryAfter = 60 }: TooManyRequestsV
             <Button
               variant="outline"
               render={<Link href="/dashboard" />}
-              className="w-full sm:w-auto"
+              className="min-h-(--target)"
             >
-              <ArrowLeft className="size-4 mr-1.5" />
+              <ArrowLeft className="size-4" aria-hidden="true" />
               Dashboard
             </Button>
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+          <div className="flex flex-wrap items-center gap-2 justify-end">
             <Button
               variant="ghost"
               size="sm"
@@ -186,9 +170,9 @@ export function TooManyRequestsView({ initialRetryAfter = 60 }: TooManyRequestsV
                   rel="noopener noreferrer"
                 />
               }
-              className="text-xs text-muted-foreground hover:text-foreground"
+              className="text-caption text-text-muted hover:text-foreground"
             >
-              <LifeBuoy className="size-3.5 mr-1" />
+              <LifeBuoy className="size-4" aria-hidden="true" />
               Contact Support
             </Button>
           </div>

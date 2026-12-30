@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { toastManager } from "@/components/ui/toast";
 import {
   buildAuditLedgerExportUrl,
@@ -10,18 +10,14 @@ import {
 import { ExportControls } from "./export-controls";
 import { AuditPreviewTable } from "./preview-table";
 
-function defaultRange(): { from: string; to: string } {
-  const to = new Date();
-  const from = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-  return {
-    from: from.toISOString().slice(0, 10),
-    to: to.toISOString().slice(0, 10),
-  };
-}
+import { defaultAuditExportRange } from "./export-range";
 
 /** Connects the export controls to the ledger preview and download. */
-export function AuditExportView({ orgId }: { orgId: string }): React.ReactElement {
-  const initial = useMemo(defaultRange, []);
+export function AuditExportView({ orgId, initialRange }: {
+  orgId: string;
+  initialRange?: ReturnType<typeof defaultAuditExportRange>;
+}): React.ReactElement {
+  const [initial] = useState(() => initialRange ?? defaultAuditExportRange());
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
   const [format, setFormat] = useState<AuditExportFormat>("csv");
