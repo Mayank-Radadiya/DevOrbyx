@@ -264,11 +264,24 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 - Selection from the open mobile Settings picker with a full keyboard sequence. The saved probe captured Tab, plain ArrowDown and browser-API selection. The supplementary native keyboard attempt stopped on an ambiguous selector.
 - Exhaustive contrast across all states and the hover, focus and disabled treatments, assistive technology announcements, physical touch, browser zoom and browsers beyond Chromium. The 720px and 2× cases emulate a narrow layout at a higher device scale. The saved layout-shift values do not establish whether the recorder was present in every context. Full Onboarding transitions after changing steps were outside the initial motion probes.
 
+## Wave 2 merged recheck · 30 December 2026
+
+Rechecked `origin/v2.1.0` at `82cb40c1c3f2d52f94c6f889b512c12141f3def0` with Chromium 161.0.8219.4. The targeted `ui-audit.ts --wave 2 --screens workspace-roi,workspace-dora,workspace-security,workspace-settings-costs,workspace-settings-api-keys,workspace-settings-audit-logs,workspace-settings-audit-export,workspace-settings,account-privacy,workspace-onboarding,workspace-onboarding-step,admin-features,reject-link,approve-link,invite-landing,rate-limited --out /tmp/ui-audit-w2-recheck` selection covers 640 cases across 16 screens, 4 widths and 2 themes. Targeted browser checks used one UTC Chromium instance with reduced motion, plus a no-preference onboarding spot check. All 17 Wave 2 issues passed the merged recheck.
+
+**17 closed · 0 open.**
+
+| Wave 2 targeted audit |   Cases | Failed cases | Overflow | Console errors | Hydration warnings | Page errors | Broken links |
+| --------------------- | ------: | -----------: | -------: | -------------: | -----------------: | ----------: | -----------: |
+| 16 selected screens   | 640/640 |            0 |        0 |              0 |                  0 |           0 |            0 |
+
+The closing captures are in [screenshots/qa-w2](screenshots/qa-w2/). The rendered Danger Zone text measured 5.17:1 in light and 6.39:1 in dark for organization settings, and 6.23:1 in light and 6.23:1 in dark for account privacy. The Audit Export error toast measured 4.99:1 in light and 5.25:1 in dark.
+
 ## Wave 2 findings
 
 ### W2-001 · P1 · A zero-second rate limit recovers by replacing server HTML
 
-- **Status** — **OPEN** · Product.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — Server HTML and hydrated DOM both rendered the zero-second completed state in light and dark at 375px and dark at 1440px with zero hydration warnings. The absent and invalid query fallback consistently rendered 60 seconds.
 - **Screen and state** — Public `/too-many-requests?retryAfter=0`, 375px light and dark and 1440px dark, reduced motion. Also captured at 375px dark with JavaScript disabled.
 - **Reproduce** — Open the URL directly and compare navigation HTML with the hydrated page. The server displays “Retry available in: 1m 00s”, a progress bar and Retry Request. React reports a hydration recovery and the client displays “Cool-down period completed” and Try Again Now without a progress bar.
 - **Cause and expected fix** — The server's numeric fallback treats zero as missing. The client independently reads zero from the query. Normalize the value once on the route, preserve zero and initialize both renders from that value. [Route fallback](../../../apps/web/src/app/too-many-requests/page.tsx#L19), [client initializer](../../../apps/web/src/components/rate-limit/too-many-requests-view.tsx#L26).
@@ -276,7 +289,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-002 · P1 · ROI methodology tooltip causes a hydration recovery
 
-- **Status** — **OPEN** · Product component, reproduced in preview.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — Populated and stress ROI fixtures hydrated with zero warnings or recoveries at the sampled widths and themes.
 - **Screen and state** — Execution ROI and budget health, `populated/owner` and `stress/owner`, 375, 768, 1280 and 1440px, both themes.
 - **Reproduce** — Open `/ui-preview?screen=workspace-roi&state=populated&role=owner` or change to `state=stress`. React regenerates the subtree because the first client render expects a tooltip anchor `span` where the server sent the methodology `button`.
 - **Cause and expected fix** — Tooltip conditionally omits its wrapper when it cannot resolve the trigger passed across the server/client boundary. Keep the server and first client DOM structure identical and verify methodology focus after hydration. These cases also log React's inert script-tag message during gallery recovery, the same message family as W1-016. [ROI trigger](../../../apps/web/src/components/analytics/roi-metrics-grid.tsx#L28), [conditional fallback and wrapper](../../../apps/web/src/components/ui/tooltip.tsx#L210), [preview bootstrap host](../../../apps/web/src/app/ui-preview/preview-gallery.tsx#L49).
@@ -284,7 +298,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-003 · P2 · DORA assigns an Elite change failure rating with no deployments
 
-- **Status** — **OPEN** · Product component, reproduced in preview.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — The empty DORA fixture showed an em dash/unavailable change-failure value and omitted the Elite tier for 0 of 0 deploys.
 - **Screen and state** — DORA metrics, `empty/owner`, 375px in both themes.
 - **Reproduce** — Open `/ui-preview?screen=workspace-dora&state=empty&role=owner`. Change Failure Rate shows “0.0%” and “Elite” above “0 of 0 deploys caused outages”.
 - **Cause and expected fix** — The tier and percentage use the zero fallback without checking the denominator. Show the rate as unavailable and omit the tier for zero observed deployments. Preserve Elite for measured low failure rates. [DORA tier input](../../../apps/web/src/components/analytics/dora-kpis.tsx#L71), [rate and denominator](../../../apps/web/src/components/analytics/dora-kpis.tsx#L97).
@@ -292,7 +307,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-004 · P2 · Security preview reports a clean result while loading or failing
 
-- **Status** — **OPEN** · Preview fixture only.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — Loading showed skeleton content, error showed Unavailable, and only the successful empty fixture showed Clean.
 - **Screen and state** — Security Insights, `loading/owner` and `error/owner`, 375px in both themes.
 - **Reproduce** — Open `/ui-preview?screen=workspace-security&state=error&role=owner`. The KPI strip promises all active policies passed and says Clean while the violation log shows a load error. The loading variant shows the same verdict above the skeleton.
 - **Cause and expected fix** — The fixture treats unavailable logs as an empty array and feeds its length to the regular summary cards. Use a skeleton or unavailable summary when data is pending or failed. Show the clean result after a successful empty response. [Fixture state](../../../apps/web/src/lib/ui-preview/fixtures-w2a-1.tsx#L325), [summary cards](../../../apps/web/src/lib/ui-preview/fixtures-w2a-1.tsx#L338).
@@ -300,7 +316,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-005 · P2 · Repository spend exceeds the monthly total in the Costs fixture
 
-- **Status** — **OPEN** · Preview fixture only.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — The populated and stress cost fixtures reconciled repository spend with the monthly total. The closing populated sample is $19.561700 + $19.561700 = $39.1234.
 - **Screen and state** — LLM spend, `populated/owner` and `stress/owner`, 375 and 1440px in both themes.
 - **Reproduce** — Open `/ui-preview?screen=workspace-settings-costs&state=populated&role=owner`. Spend this month shows $39.1234. The two repository amounts are $39.123400 and $19.561700, which add to $58.685100.
 - **Cause and expected fix** — The fixture assigns the entire monthly total to the first repository and adds positive costs for other repositories. Derive the summary and breakdown from one consistent synthetic dataset. [Costs fixture](../../../apps/web/src/lib/ui-preview/fixtures-w2a-2.tsx#L154).
@@ -308,7 +325,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-006 · P2 · Developer API key names wrap to one or two letters per line
 
-- **Status** — **OPEN** · Product component, reproduced in preview.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — At 375px and 768px the key names remained readable in the horizontal table region, with no one- or two-character-per-line wrapping and no document overflow.
 - **Screen and state** — Developer API Keys, `populated/owner` and `stress/owner`, 375 and 768px in both themes.
 - **Reproduce** — Open `/ui-preview?screen=workspace-settings-api-keys&state=populated&role=owner`. “Review automation” uses 14 lines, 280px high, in a 12px text box at both sampled widths and in both themes.
 - **Cause and expected fix** — The text can shrink next to a nonshrinking icon and the other table columns, and the break-anywhere rule splits at each glyph. Give the name a usable minimum width inside the scrollable table or use a mobile row with readable name and metadata. [Name cell and wrapping](../../../apps/web/src/components/settings/api-keys-manager.tsx#L135).
@@ -316,7 +334,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-007 · P1 · The Audit Logs preview replaces seeded rows with a missing-response error
 
-- **Status** — **OPEN** · Preview fixture only.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — Strict Mode refresh settled without No preview response errors. Row counts were 2 populated, 0 empty, 200 stress and 2 read-only maintainer.
 - **Screen and state** — Organization Audit Logs, `populated/owner`, `empty/owner`, `stress/owner` and `read-only/maintainer`. Populated, empty and read-only captures show the issue across all widths and themes. Stress captures vary with timing. The error settled in the 375px dark and 768px light stress probes.
 - **Reproduce** — Open `/ui-preview?screen=workspace-settings-audit-logs&state=populated&role=owner` and wait for the table to settle. Activity Trail shows “No preview response is registered” and a failure toast while the footer still says “2 events loaded”. The stress probes had zero rendered table rows and “Page 1 · 200 events loaded”.
 - **Cause and expected fix** — The table's first development effect pass skips refresh for seeded rows and clears the guard. The next pass fetches a page of audit logs. The fixture supplies seed rows, and the separately registered audit export endpoint serves a different read. Register ledger pagination reads for the relevant variants and check the populated, empty and restricted views after refresh settles. [Fixture seed](../../../apps/web/src/lib/ui-preview/fixtures-w2a-2.tsx#L605), [table request](../../../apps/web/src/components/audit-logs/audit-table.tsx#L73), [refresh effect](../../../apps/web/src/components/audit-logs/audit-table.tsx#L90).
@@ -324,7 +343,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-008 · P1 · Workspace onboarding renders different motion styles at hydration
 
-- **Status** — **OPEN** · Product component, reproduced in preview.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — Reduced-motion onboarding and onboarding-step fixtures hydrated without warnings and settled at full opacity. The no-preference spot check also completed without warnings.
 - **Screen and state** — Workspace onboarding, `populated/owner`, `empty/owner`, `error/owner`, `stress/owner`. Activate a repository, `populated/owner`, `error/owner`, `stress/owner`. All four widths and both themes with reduced motion.
 - **Reproduce** — Emulate reduced motion and open `/ui-preview?screen=workspace-onboarding-step&state=populated&role=owner`. React reports differing attributes for the top bar, stepper and step body. The focused probe recorded server opacity 0 and vertical offsets of −6px, 8px and 12px. All three blocks settled at opacity 1 with no transform.
 - **Cause and expected fix** — The initial entrance styles vary with `useReducedMotion` before hydration has reconciled the two environments. Render a stable and readable first frame in both environments and apply entrance motion after hydration for users who allow it. [Motion preference and top bar](../../../apps/web/src/components/onboarding/onboarding-view.tsx#L19), [stepper and step initialization](../../../apps/web/src/components/onboarding/onboarding-view.tsx#L64).
@@ -332,7 +352,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-009 · P2 · Reject pushes Cancel past the confirmation card and viewport
 
-- **Status** — **OPEN** · Product component, reproduced in preview.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — Populated and empty reject fixtures at 375, 768, 1280 and 1440px had document scroll width equal to the viewport. The confirmation actions and focus rings stayed inside the card.
 - **Screen and state** — Reject run, `populated/owner` and `empty/owner`, 768 and 1280px in both themes.
 - **Reproduce** — Open `/ui-preview?screen=reject-link&state=populated&role=owner` and compare the footer to the card. Cancel extends to x=1085 at 768px and x=1341 at 1280px. The matching document widths are 1085px and 1341px. The 375 and 1440px matrix captures had no document overflow.
 - **Cause and expected fix** — The footer stops wrapping at the small breakpoint while both actions are full-width and the shared Button cannot shrink. Use a responsive stack or share the row between the actions while keeping both controls and focus rings within the card. [Confirmation footer](../../../apps/web/src/app/reject/%5Btoken%5D/rejection-client.tsx#L98), [nonshrinking button](../../../apps/web/src/components/ui/button.tsx#L12).
@@ -340,7 +361,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-010 · P1 · The decision success link points to an unregistered run route
 
-- **Status** — **OPEN** · Product links, reproduced in the Approve fixture.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — Enter on the approve success dashboard link landed on the registered workspace overview preview without a missing-preview error. The reject link target also resolved.
 - **Screen and state** — Approve run, `populated/owner`, all four widths and both themes. The Reject success variant shares the same URL construction in source.
 - **Reproduce** — Open `/ui-preview?screen=approve-link&state=populated&role=owner` and activate View Run in Dashboard. Its href is `/runs/preview-run`. The route checker could not match it in any of the eight cases. At 375px light, Enter left the URL unchanged and the gallery displayed “This destination has no registered preview.”
 - **Cause and expected fix** — Both decision clients construct `/runs/{runId}`. The registered dashboard review requires the workspace slug and repository ID. Build the link from authorized route context, provide a valid dashboard fallback when that context is unavailable and register the matching preview destination. [Approve link](../../../apps/web/src/app/approve/%5Btoken%5D/approval-client.tsx#L122), [Reject link](../../../apps/web/src/app/reject/%5Btoken%5D/rejection-client.tsx#L161), [registered review route](../../../apps/web/src/app/dashboard/%5Bslug%5D/repos/%5BrepoId%5D/runs/%5BrunId%5D/page.tsx#L31).
@@ -348,7 +370,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-011 · P1 · Feature Previews table wrapper classes disagree at hydration
 
-- **Status** — **OPEN** · Product component, reproduced in preview.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — Populated and stress admin fixtures hydrated without warnings. The named Global Flags and Org Overrides regions remained focusable and horizontally scrollable at 375px.
 - **Screen and state** — Admin Feature Previews, `populated/owner` and `stress/owner`, all four widths and both themes.
 - **Reproduce** — Open `/ui-preview?screen=admin-features&state=populated&role=owner` or change to `state=stress`. React logs one attribute warning per case. Its diff names the Global Flags and Org Overrides wrapper regions. The server emits `relative w-full overflow-x-auto` while the client expects the custom AdminTable classes beginning with `max-w-full rounded-lg`.
 - **Cause and expected fix** — The server-rendered AdminTable override passes its class name through a rendered element to the shared Table wrapper, which also supplies a class name. Compose both sets on a stable element so the server and client preserve local scrolling, the region label and keyboard focus styles. [Admin wrapper](../../../apps/web/src/components/admin/admin-table.tsx#L13), [shared Table wrapper](../../../apps/web/src/components/ui/table.tsx#L32).
@@ -356,7 +379,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-012 · P2 · ROI methodology is unavailable on a touch-only viewport
 
-- **Status** — **OPEN** · Product component, reproduced in preview.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — Touch tap opened the ROI methodology disclosure with a 44px target. Enter and Space keyboard activation opened the readable explanation, with no dangling aria-describedby.
 - **Screen and state** — Execution ROI and budget health, `populated/owner`, 375px light with emulated touch and no hover. Keyboard focus tested at the same width and theme with hover capability.
 - **Reproduce** — Tap the named ROI methodology button beside Estimated Dev Hours Saved. The 28×28px button receives focus but shows zero tooltips. Its `aria-describedby` points to an absent element. The desktop-style keyboard focus probe on the same layout opened the explanation.
 - **Cause and expected fix** — The shared tooltip gates both hover and focus on hover capability and only mounts its description when open. Expose the method through a tap- and keyboard-operable disclosure or persistent visible text. Keep the description association valid, allow a readable text width and preserve a 44px coarse-pointer hit area. [ROI trigger](../../../apps/web/src/components/analytics/roi-metrics-grid.tsx#L28), [hover gate](../../../apps/web/src/components/ui/tooltip.tsx#L173), [conditional description](../../../apps/web/src/components/ui/tooltip.tsx#L212).
@@ -364,7 +388,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-013 · P1 · Deletion warnings fall below the text contrast target
 
-- **Status** — **OPEN** · Product components, reproduced in preview.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — Rendered Danger Zone text met 4.5:1 in both themes. Organization settings measured 5.17:1 light and 6.39:1 dark. Account privacy measured 6.23:1 in light and dark.
 - **Screen and state** — Organization Settings, `populated/owner`, 375, 720 and 1440px light. Account Data & Privacy, `populated/owner`, 375px light and dark.
 - **Reproduce** — Open `/ui-preview?screen=workspace-settings&state=populated&role=owner` or `/ui-preview?screen=account-privacy&state=populated&role=owner`. Measure the descriptive text in the Danger Zone against its rendered card. Organization deletion measures 3.76:1 in light. Account deletion measures 4.00:1 in light and 4.22:1 in dark.
 - **Cause and expected fix** — Both descriptions reduce the opacity of the destructive text. Use a semantic foreground and surface pairing that reaches 4.5:1 while retaining clear destructive action labels. [Organization deletion description](../../../apps/web/src/components/settings/danger-zone.tsx#L97), [account deletion description](../../../apps/web/src/components/settings/privacy-settings.tsx#L209).
@@ -372,7 +397,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-014 · P2 · Error toast text falls below the text contrast target
 
-- **Status** — **OPEN** · Product toast styling, reproduced in preview.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — Rendered Audit Export error title and description met 4.5:1 in both themes. The toast measured 4.99:1 light and 5.25:1 dark.
 - **Screen and state** — Organization Audit Logs, `populated/owner` at 375px in both themes and `stress/owner` at 375px dark and 768px light. Audit Log Export, `error/owner` at 375px in both themes.
 - **Reproduce** — Open `/ui-preview?screen=workspace-settings-audit-export&state=error&role=owner` and sample the toast title and description. Both measure 4.35:1 with RGB(230, 0, 0) against RGB(255, 240, 240). The separate Audit Logs fixture read error produces the same colors.
 - **Cause and expected fix** — The shared toaster enables Sonner's rich error colors. Map the error toast to semantic foreground and surface tokens with at least 4.5:1 and verify both app themes. [Shared toaster](../../../apps/web/src/components/ui/toast.tsx#L44), [shared error toast](../../../apps/web/src/lib/utils/error-handler.ts#L55), [audit export error](../../../apps/web/src/components/audit/preview-table.tsx#L58).
@@ -380,7 +406,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-015 · P2 · Root 404 and invalid decision links inherit the marketing browser title
 
-- **Status** — **OPEN** · Product.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — The missing root returned a contextual Page Not Found title. Invalid Approve and Reject returned contextual titles with one brand suffix each.
 - **Screen and state** — Public missing root URL and invalid Approve/Reject tokens, 375px light and 1440px dark.
 - **Reproduce** — Open `/wave-2-qa-definitely-missing`, `/approve/preview-only` or `/reject/preview-only`. Each has one relevant on-page heading, while the navigation HTML and browser tab use “DevOrbyx — AI Agents Write Code. Your Team Writes the Rules.”
 - **Cause and expected fix** — The fallback and both decision segments rely on the root default title. Provide context-specific titles for missing pages and decision flows, and confirm the final rendered title has one brand suffix. [Root default](../../../apps/web/src/app/layout.tsx#L30), [not-found view](../../../apps/web/src/app/not-found.tsx#L4), [Approve route](../../../apps/web/src/app/approve/%5Btoken%5D/page.tsx#L20), [Reject route](../../../apps/web/src/app/reject/%5Btoken%5D/page.tsx#L20).
@@ -388,7 +415,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-016 · P2 · Invalid Track URLs display a claim title on a 404
 
-- **Status** — **OPEN** · Product.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — `/track/not-a-uuid` returned HTTP 404 with Page Not Found | DevOrbyx and no claim-derived title.
 - **Screen and state** — Public `/track/not-a-uuid`, 375px light and 1440px dark.
 - **Reproduce** — Open the URL directly. The response returns HTTP 404 and renders Page not found (404). The browser title settles to “My Claim not-a-uu | DevOrbyx”.
 - **Cause and expected fix** — Track metadata slices the raw path param into a title while the page rejects it as a malformed ID. Apply the same validity check before generating a claim title and verify that the 404 receives an appropriate title. [Track title and early not-found](../../../apps/web/src/app/track/%5BrunId%5D/page.tsx#L23).
@@ -396,7 +424,8 @@ The saved probe contains 202 completed browser results. Its page-error listener 
 
 ### W2-017 · P2 · Invite acceptance repeats the assigned role in the same row
 
-- **Status** — **OPEN** · Product component, reproduced in preview.
+- **Status** — **CLOSED** · Verified on merged `origin/v2.1.0` in the 30 December 2026 targeted recheck.
+- **Closing recheck** — Accepted and populated invite fixtures showed one Assigned Role value for Maintainer with no duplicate badge text.
 - **Screen and state** — Workspace invitation, `populated/owner` at 375px light and 1440px dark, and `accepted/owner` at 375px dark.
 - **Reproduce** — Open `/ui-preview?screen=invite-landing&state=accepted&role=owner` or the populated variant. Assigned Role presents “Maintainer” next to the shield icon and again as a badge on the same row.
 - **Cause and expected fix** — The invitation view renders both a formatted role label and the same role in a badge. Consolidate the role into one labeled value with any necessary visual status treatment. [Role label and badge](../../../apps/web/src/components/invites/invite-acceptance-view.tsx#L70).
