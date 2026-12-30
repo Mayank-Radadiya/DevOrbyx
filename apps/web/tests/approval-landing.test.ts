@@ -92,7 +92,9 @@ describe("Task 178: Instant-Submit Approval & Rejection Flows", () => {
     expect(html).toContain("Run Approved!");
     expect(html).toContain("Optimize database query");
     expect(html).toContain("acme/backend");
-    expect(html).toContain(`/runs/${RUN_ID}`);
+    expect(html).toContain('href="/dashboard"');
+    expect(html).toContain("Go to Dashboard");
+    expect(html).not.toContain(`/runs/${RUN_ID}`);
   });
 
   it("renders expired or invalid state cleanly", () => {

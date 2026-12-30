@@ -68,21 +68,20 @@ export function InviteAcceptanceView({
     <div className="space-y-6">
       {/* Role and Invitation Context */}
       <div className="rounded-xl border border-hairline bg-surface p-5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="space-y-1">
-            <div className="font-mono text-xs text-text-muted">Assigned Role</div>
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="size-4 text-primary" />
-              <span className="font-semibold text-text">{formattedRole}</span>
-            </div>
-          </div>
-          <Badge
-            variant={role === "owner" ? "default" : role === "maintainer" ? "secondary" : "outline"}
-            className="capitalize px-3 py-1 font-mono text-xs"
-          >
-            {role}
-          </Badge>
-        </div>
+        <dl className="flex flex-wrap items-center justify-between gap-3">
+          <dt className="font-mono text-xs text-text-muted">Assigned Role</dt>
+          <dd>
+            <Badge
+              variant={
+                role === "owner" ? "default" : role === "maintainer" ? "secondary" : "outline"
+              }
+              className="px-3 py-1 font-mono text-xs"
+            >
+              <ShieldCheck aria-hidden="true" className="size-4" />
+              {formattedRole}
+            </Badge>
+          </dd>
+        </dl>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-4 text-caption text-text-muted">
           <span>Signed in as</span>

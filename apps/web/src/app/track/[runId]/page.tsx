@@ -20,12 +20,15 @@ import { getBillingOrgId } from "@/lib/claim";
 
 export const dynamic = "force-dynamic";
 
+/** Names the claim only when the route parameter is a valid run ID. */
 export async function generateMetadata({
   params,
 }: {
   params: Promise<{ runId: string }>;
 }): Promise<Metadata> {
   const { runId } = await params;
+  if (!isValidUuid(runId)) return { title: "Page Not Found" };
+
   return {
     title: `My Claim ${runId.slice(0, 8)}`,
     description: "Check the status and pull request for your claimed issue.",

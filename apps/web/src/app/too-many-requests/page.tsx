@@ -7,16 +7,18 @@ export const metadata: Metadata = {
   title: "Too Many Requests (429)",
 };
 
+type RetrySearchParams = { retryAfter?: string | string[] };
+
 interface TooManyRequestsPageProps {
-  searchParams?: Promise<{ retryAfter?: string }> | { retryAfter?: string };
+  searchParams?: Promise<RetrySearchParams> | RetrySearchParams;
 }
 
 /** Shows the rate limiter recovery screen using the supplied retry interval. */
 export default async function TooManyRequestsPage({ searchParams }: TooManyRequestsPageProps) {
-  const resolvedParams = searchParams ? await Promise.resolve(searchParams) : undefined;
-  const rawRetryAfter = resolvedParams?.retryAfter;
-  // A literal zero falls back to 60 here. The client reads zero from the URL as ready.
-  const initialRetryAfter = rawRetryAfter ? parseInt(rawRetryAfter, 10) || 60 : 60;
+  const rawRetryAfter = (await searchParams)?.retryAfter;
+  const parsed =
+    typeof rawRetryAfter === "string" && /^\d+$/.test(rawRetryAfter) ? Number(rawRetryAfter) : NaN;
+  const initialRetryAfter = Number.isSafeInteger(parsed) ? parsed : 60;
 
-  return <TooManyRequestsView initialRetryAfter={initialRetryAfter} />;
+  return <TooManyRequestsView key={initialRetryAfter} initialRetryAfter={initialRetryAfter} />;
 }

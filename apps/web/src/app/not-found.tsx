@@ -1,4 +1,7 @@
+import type { Metadata } from "next";
 import { ErrorState } from "@/components/errors/error-state";
+
+export const metadata: Metadata = { title: "Page Not Found" };
 
 /** Returns visitors to a known destination when a page is missing. */
 export default function NotFound() {

@@ -41,6 +41,7 @@ interface PrivacySettingsProps {
   user: PrivacySettingsUser;
 }
 
+/** Provides account data export and deletion controls. */
 export function PrivacySettings({ user }: PrivacySettingsProps) {
   // Export State
   const [isExporting, setIsExporting] = useState(false);
@@ -206,7 +207,7 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
               >
                 Danger Zone: Delete Account
               </CardTitle>
-              <CardDescription className="text-sm text-destructive/80">
+              <CardDescription className="text-sm text-destructive">
                 Exercise your "Right to be Forgotten" (GDPR Article 17) by permanently erasing your
                 DevOrbyx account.
               </CardDescription>
@@ -215,7 +216,7 @@ export function PrivacySettings({ user }: PrivacySettingsProps) {
         </CardHeader>
 
         <CardContent className="space-y-3">
-          <p className="text-sm text-foreground/80">
+          <p className="text-sm text-text-muted">
             Permanently deletes your user profile, active sessions, personal access tokens, chat
             history, and notification records.
           </p>

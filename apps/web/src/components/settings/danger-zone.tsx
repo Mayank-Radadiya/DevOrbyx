@@ -86,7 +86,7 @@ export function DangerZone({
   return (
     <>
       <Card
-        className="border-destructive/40 bg-destructive/5 shadow-xs transition-all"
+        className="border-destructive/40 bg-tint-danger shadow-xs transition-all"
         data-testid="danger-zone-section"
       >
         <CardHeader className="pb-3">
@@ -94,7 +94,7 @@ export function DangerZone({
             <AlertTriangle className="size-5" />
             <CardTitle className="text-lg font-bold">Danger Zone</CardTitle>
           </div>
-          <CardDescription className="text-destructive/80">
+          <CardDescription className="text-destructive">
             Permanently delete this organization, code embeddings, agent run history, Slack
             integrations, and active billing subscriptions.
           </CardDescription>
