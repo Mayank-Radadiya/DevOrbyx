@@ -1,4 +1,4 @@
-import { Suspense, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import type { OrgRole } from "@/db";
@@ -229,16 +229,14 @@ export function WorkspaceSettingsFrame({
           )}
         </ol>
       </nav>
-      <Suspense fallback={content}>
-        <SettingsShell
-          activeHref={hrefFor(path)}
-          groups={navigation}
-          label="Workspace settings"
-          className="[&_a[aria-current=page]]:border-s-2 [&_a[aria-current=page]]:border-s-primary [&_a[aria-current=page]]:font-semibold forced-colors:[&_a[aria-current=page]]:border-s-[Highlight]"
-        >
-          {content}
-        </SettingsShell>
-      </Suspense>
+      <SettingsShell
+        activeHref={hrefFor(path)}
+        groups={navigation}
+        label="Workspace settings"
+        className="[&_a[aria-current=page]]:border-s-2 [&_a[aria-current=page]]:border-s-primary [&_a[aria-current=page]]:font-semibold forced-colors:[&_a[aria-current=page]]:border-s-[Highlight]"
+      >
+        {content}
+      </SettingsShell>
     </div>
   );
 }

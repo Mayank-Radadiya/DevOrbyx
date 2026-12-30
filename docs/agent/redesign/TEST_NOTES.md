@@ -161,3 +161,10 @@ The gallery includes network denied, the rate-limit countdown and ready-to-retry
 | `approval-landing.test.ts`          | A successful or already-processed approval with only a run ID links to `/dashboard`. An already-processed approval with a trusted run URL links to the review.         |
 | `too-many-requests-ui.test.ts`      | The route renders Try Again Now and omits the progress bar for `retryAfter=0`.                                                                                         |
 | `tests/e2e/public-recovery.spec.ts` | Checks the final 404 and decision page titles. Checks the rejection actions and focus clearance at 375, 768, 1280 and 1440px and attaches a screenshot at 768px in CI. |
+
+### v2.1.0 release checks
+
+| Test                         | Updated coverage                                                                                                                                                                          |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `org-creation-ui.test.ts`    | Requires “Acme Corp” as the workspace overview's H1 and checks the empty recent-runs message. The metadata assertion still checks the workspace slug.                                     |
+| `rate-limit-task150.test.ts` | Supplies an allowed network policy for plan generation and run creation. Both tests still use the real proxy and require ten accepted requests followed by a 429 with rate-limit headers. |

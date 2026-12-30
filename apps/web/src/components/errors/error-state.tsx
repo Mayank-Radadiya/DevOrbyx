@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+const dashboardHref = "/dashboard";
+
 interface ErrorStateProps {
   title?: string;
   description?: string;
@@ -45,7 +47,21 @@ export function ErrorState({
           <Button
             variant={onRetry ? "outline" : "default"}
             className="min-h-(--target)"
-            render={standalone ? <a href="/dashboard" /> : <Link href="/dashboard" />}
+            render={
+              <Link
+                href={dashboardHref}
+                prefetch={standalone ? false : undefined}
+                onNavigate={
+                  standalone
+                    ? (event) => {
+                        // Recover from a root layout failure with a fresh document.
+                        event.preventDefault();
+                        window.location.assign(dashboardHref);
+                      }
+                    : undefined
+                }
+              />
+            }
           >
             Return to Dashboard
           </Button>
