@@ -300,8 +300,8 @@ describe("Task 39: Org Creation UI & Onboarding Routing", () => {
         params: Promise.resolve({ slug: "acme-corp" }),
       });
       const html = renderToString(pageComponent);
-      expect(html).toContain("Workspace overview");
-      expect(html).toContain("Acme Corp");
+      expect(html).toMatch(/<h1\b[^>]*>Acme Corp<\/h1>/);
+      expect(html).toContain("There are no recent runs in active repositories.");
     });
   });
 });

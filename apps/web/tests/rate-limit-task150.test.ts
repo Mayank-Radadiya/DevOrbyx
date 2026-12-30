@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { NextRequest, NextResponse } from "next/server";
 import {
   checkRateLimit,
@@ -14,6 +14,7 @@ import {
 import { proxy } from "../src/proxy";
 import { POST as webhookPost } from "../src/app/api/github/webhooks/route";
 import * as githubModule from "../src/lib/github";
+import * as ipAllowlist from "../src/lib/ip-allowlist";
 
 describe("Task 150: Rate Limiting for API Routes", () => {
   beforeEach(() => {
@@ -236,6 +237,15 @@ describe("Task 150: Rate Limiting for API Routes", () => {
   });
 
   describe("4. High-Impact Endpoints: Plan Generation & Run Execution", () => {
+    beforeEach(() => {
+      // Use an allowed organization so the real proxy can exercise rate limits without Postgres.
+      spyOn(ipAllowlist, "isNetworkDenied").mockResolvedValue(false);
+    });
+
+    afterEach(() => {
+      mock.restore();
+    });
+
     it("classifies plan generation and run creation routes correctly", () => {
       expect(getRateLimitTier("/api/orgs/org-1/repos/repo-1/issues/issue-1/plan", "POST")).toBe(
         "plan_generation"
