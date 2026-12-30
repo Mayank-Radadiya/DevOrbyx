@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { and, eq } from "drizzle-orm";
 import { XCircle } from "lucide-react";
@@ -11,6 +12,8 @@ import { rejectRunAction } from "./actions";
 import { SetupFrame } from "@/components/onboarding/setup-frame";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = { title: "Reject Run" };
 
 interface RejectPageProps {
   params: Promise<{ token: string }> | { token: string };

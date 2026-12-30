@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 
 export interface TooManyRequestsViewProps {
-  initialRetryAfter?: number;
+  initialRetryAfter: number;
 }
 
 function formatSeconds(seconds: number): string {
@@ -22,17 +22,8 @@ function formatSeconds(seconds: number): string {
 }
 
 /** Displays the retry timer and keeps the original reload and support actions. */
-export function TooManyRequestsView({ initialRetryAfter = 60 }: TooManyRequestsViewProps) {
-  const [secondsLeft, setSecondsLeft] = React.useState<number>(() => {
-    if (typeof window !== "undefined") {
-      const searchParam = new URLSearchParams(window.location.search).get("retryAfter");
-      if (searchParam) {
-        const parsed = parseInt(searchParam, 10);
-        if (!Number.isNaN(parsed) && parsed >= 0) return parsed;
-      }
-    }
-    return Math.max(0, initialRetryAfter);
-  });
+export function TooManyRequestsView({ initialRetryAfter }: TooManyRequestsViewProps) {
+  const [secondsLeft, setSecondsLeft] = React.useState(initialRetryAfter);
 
   const [isRefreshing, setIsRefreshing] = React.useState(false);
 

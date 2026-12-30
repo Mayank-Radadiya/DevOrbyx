@@ -17,6 +17,8 @@ export interface RejectionClientProps {
     planSummary?: string;
   };
   initialState?: RejectionActionState;
+  /** Run destination supplied by a caller that already has the review context. */
+  runHref?: string;
   /** The live route supplies the decision action. */
   actionHandler?: (
     token: string,
@@ -26,10 +28,12 @@ export interface RejectionClientProps {
   ) => Promise<RejectionActionState>;
 }
 
+/** Confirms the rejection and displays the result and its navigation action. */
 export function RejectionClient({
   token,
   initialRunDetails,
   initialState = { status: "idle" },
+  runHref,
   actionHandler,
 }: RejectionClientProps) {
   const [reason, setReason] = useState("");
@@ -42,7 +46,6 @@ export function RejectionClient({
 
   const [state, formAction, isPending] = useActionState(boundAction, initialState);
 
-  const targetRunId = state.runId || initialRunDetails?.id;
   const targetTitle = state.runTitle || initialRunDetails?.title;
   const targetRepo = state.repoName || initialRunDetails?.repoName;
   const targetSummary = initialRunDetails?.planSummary;
@@ -95,12 +98,12 @@ export function RejectionClient({
             </div>
           </CardContent>
 
-          <CardFooter className="flex flex-wrap gap-2 border-t border-hairline pt-4 sm:flex-nowrap">
+          <CardFooter className="flex-col items-stretch gap-2 border-t border-hairline pt-4 sm:flex-row sm:flex-wrap">
             <Button
               type="submit"
               disabled={!actionHandler}
               variant="destructive"
-              className="min-h-(--target) w-full"
+              className="min-h-(--target) sm:grow"
             >
               Confirm Rejection
             </Button>
@@ -108,7 +111,7 @@ export function RejectionClient({
               type="button"
               variant="outline"
               render={<Link href="/dashboard" />}
-              className="min-h-(--target) w-full"
+              className="min-h-(--target) sm:grow"
             >
               Cancel
             </Button>
@@ -156,11 +159,8 @@ export function RejectionClient({
             )}
           </CardContent>
           <CardFooter className="flex flex-wrap gap-2 border-t border-hairline pt-4 sm:flex-nowrap">
-            {targetRunId ? (
-              <Button
-                render={<Link href={`/runs/${targetRunId}`} />}
-                className="min-h-(--target) w-full"
-              >
+            {runHref ? (
+              <Button render={<Link href={runHref} />} className="min-h-(--target) w-full">
                 <span>View Run in Dashboard</span>
                 <ArrowRight className="size-4 ml-2" />
               </Button>

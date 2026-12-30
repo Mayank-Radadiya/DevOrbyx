@@ -330,7 +330,12 @@ function Invite({ state }: Variant) {
   );
 }
 
-const decisionRun = { id: runId, title: "Respect webhook retry limits", repoName };
+const decisionRun = {
+  id: "preview-decision-run",
+  title: "Retry transient webhook failures",
+  repoName: "orchard-lab/api",
+  planSummary: "Use exponential backoff after a temporary webhook failure.",
+};
 
 function Approve({ state }: Variant) {
   return (
@@ -359,13 +364,16 @@ function Reject({ state }: Variant) {
     <SetupFrame>
       <RejectionClient
         token={previewToken}
-        initialRunDetails={
-          state === "empty"
-            ? undefined
-            : { ...decisionRun, planSummary: "Apply exponential backoff to webhook retries." }
-        }
+        initialRunDetails={state === "empty" ? undefined : decisionRun}
         initialState={{
-          status: state === "expired-token" ? "expired" : state === "error" ? "error" : "idle",
+          status:
+            state === "success"
+              ? "success"
+              : state === "expired-token"
+                ? "expired"
+                : state === "error"
+                  ? "error"
+                  : "idle",
         }}
       />
     </SetupFrame>
@@ -379,7 +387,7 @@ const completedRun: RunDetail = {
   planEditHistory: null,
   rejectionReason: null,
   plan: {
-    summary: decisionRun.title,
+    summary: "Respect webhook retry limits",
     steps: [{ id: "retry", description: "Bound retries to three attempts." }],
   },
   modelName: null,
@@ -540,6 +548,7 @@ export const wave2b1PreviewScreens: readonly Screen[] = [
     empty,
     error,
     expired,
+    { state: "success", label: "Run rejected" },
   ]),
   screen(
     "track-claim",

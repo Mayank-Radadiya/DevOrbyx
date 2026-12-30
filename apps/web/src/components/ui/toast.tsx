@@ -37,11 +37,27 @@ export const toastManager = {
   },
 };
 
+const richColorTokens = {
+  "--error-bg": "var(--tint-danger)",
+  "--error-border": "var(--danger)",
+  "--error-text": "var(--danger)",
+  "--info-bg": "var(--tint-accent)",
+  "--info-border": "var(--accent)",
+  "--info-text": "var(--accent)",
+  "--success-bg": "var(--tint-success)",
+  "--success-border": "var(--success)",
+  "--success-text": "var(--success)",
+  "--warning-bg": "var(--tint-warning)",
+  "--warning-border": "var(--warning)",
+  "--warning-text": "var(--warning)",
+} as React.CSSProperties;
+
+/** Hosts toasts whose rich colors follow the app theme. */
 export function ToastProvider({ children }: { children: React.ReactNode }): React.ReactElement {
   return (
     <>
       {children}
-      <SonnerToaster closeButton richColors />
+      <SonnerToaster closeButton richColors style={richColorTokens} />
     </>
   );
 }
