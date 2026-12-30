@@ -156,7 +156,7 @@ The recorded audits used Chromium with 375, 768, 1280 and 1440px viewports at 90
 | Wave 0 and 1 fixes and merged recheck, #140–#142 | All 176 Foundation and 1,088 Wave 1 cases | Foundation exit 0 with zero failed cases. Wave 1 exit 1 with eight repository stress overflows. Zero console errors, hydration warnings, page errors and broken links in both matrices. A separate Swagger probe reproduced W1-021. |
 | Wave 1 closing recheck, #143–#144 | Landing 32/32 and Repositories 48/48 | Exit 0, with zero failed cases, overflow, console errors, hydration warnings, page errors or broken links. **22 closed, 1 accepted upstream (W1-021), 0 open.** |
 | Wave 2 initial, #150 | 44 screens, 212 variants, 1,696/1,696 captures | 1,592 passed, 104 failed. Eight overflows, 88 console errors including 72 hydration warnings, 16 page errors and eight broken link occurrences. Exit 1. Opened 17 findings (7 P1, 10 P2). |
-| Wave 2 fixes and closing recheck, #151–#153 | 16 selected screens, 640/640 cases at `82cb40c1c3f2d52f94c6f889b512c12141f3def0` | Zero failed cases, overflow, console errors, hydration warnings, page errors or broken links. **17 closed, 0 open.** #152 also added the ready-to-retry rate-limit variant, bringing the current Wave 2 manifest to 213 variants. |
+| Wave 2 fixes and closing recheck, #151–#153 | 16 selected screens, 640/640 cases at `82cb40c1c3f2d52f94c6f889b512c12141f3def0` | Zero failed cases, overflow, console errors, hydration warnings, page errors or broken links. **17 closed, 0 open.** #152 added the `reject-link` success variant (“Run rejected”), bringing the current Wave 2 manifest to 213 variants. [Reject fixture registration](../../../apps/web/src/lib/ui-preview/manifest.ts#L296) |
 
 **Final ledger: 39 closed, 1 accepted upstream (W1-021), 0 open.** Unverified link occurrences stayed outside pass/fail totals. The initial loops recorded 672 in Wave 0, 15,176 in Wave 1 and 8,312 in Wave 2. The Wave 2 closing run covered the selected matrix and separate targeted probes. [Wave 2 closeout PR](https://github.com/Mayank-Radadiya/DevOrbyx/pull/153)
 
@@ -216,7 +216,7 @@ bun apps/web/scripts/ui-audit.ts --wave 1 --out run_artifacts/ui-audit/wave-1
 bun apps/web/scripts/ui-audit.ts --wave 2 --out run_artifacts/ui-audit/wave-2
 ```
 
-Before promoting `v2.1.0` to `v2.0.0` or `main`, stop the preview server to free port 3000. Run the remaining checks on the checked-out `v2.1.0` release candidate in a provisioned environment. Apply the production environment requirements for the build and start commands. Use the E2E workflow's disposable Postgres and Redis configuration for E2E. The Playwright configuration starts its own web and SSE servers. Review CI and E2E results for the candidate commit. [Production environment schema](../../../packages/configs/src/env.ts) · [CI workflow](../../../.github/workflows/ci.yml) · [E2E workflow](../../../.github/workflows/e2e.yml) · [Playwright config](../../../playwright.config.ts)
+Before promoting `v2.1.0` to `v2.0.0` or `main`, stop the preview server to free port 3000. Run the remaining checks on the checked-out `v2.1.0` release candidate in a provisioned environment. Apply the production environment requirements for the build and start commands. Manually dispatch both GitHub workflows, CI and E2E, using `workflow_dispatch`, then review the results for the candidate commit. [Production environment schema](../../../packages/configs/src/env.ts) · [CI workflow trigger](../../../.github/workflows/ci.yml#L4) · [E2E workflow trigger](../../../.github/workflows/e2e.yml#L4)
 
 ```sh
 git fetch origin --prune
@@ -226,11 +226,31 @@ scripts/agent/light.sh bun run --filter=@devorbyx/web typecheck
 scripts/agent/light.sh bunx eslint apps/web/src/components/redesign apps/web/src/lib/ui-preview apps/web/src/app/ui-preview
 bun run --filter=@devorbyx/web lint
 (cd apps/web && bun test --isolate)
-uv run --project apps/api pytest apps/api/tests
+uv run --project apps/api --extra dev pytest apps/api/tests
 bun run --filter=@devorbyx/web build
+```
+
+For local E2E on the verification machine, provision disposable Postgres with pgvector and Redis as in the E2E workflow. Use the example values below for those disposable services or substitute their test-only URLs and credentials. Playwright reads the root `.env.test` before applying environment overrides. The command creates an empty file only when needed and preserves an existing file. Playwright starts its own web and SSE servers. [E2E environment loader](../../../tests/e2e/helpers/env.ts#L22) · [Workflow test variables](../../../.github/workflows/e2e.yml#L11) · [Workflow file setup](../../../.github/workflows/e2e.yml#L62) · [Playwright config](../../../playwright.config.ts)
+
+```sh
 bunx playwright install chromium firefox webkit
-bun run test:e2e
+(test -f .env.test || (set -C; : > .env.test)) && \
+  DATABASE_URL=postgresql://postgres:postgres@localhost:5432/devorbyx_e2e \
+  DATABASE_READ_URL=postgresql://postgres:postgres@localhost:5432/devorbyx_e2e \
+  E2E_DB_NAME=devorbyx_e2e \
+  REDIS_URL=redis://localhost:6379 \
+  AUTH_SECRET=ci-e2e-auth-secret-0123456789abcdef \
+  BETTER_AUTH_SECRET=ci-e2e-better-auth-secret-0123456789abcdef \
+  BETTER_AUTH_URL=http://localhost:3000 \
+  NEXT_PUBLIC_APP_URL=http://localhost:3000 \
+  bun run test:e2e
+```
+
+Review the full release diffs. The unscoped whitespace check currently exits 2 with 143 inherited `trailing whitespace.` findings in 17 files under `.agents/skills/react-best-practices/`, all introduced by the vendored skill import in #126. Every product and documentation PR diff passed its individual whitespace check. The scoped release check below excludes only that vendored directory and exits 0.
+
+```sh
 git diff --check origin/v2.0.0...origin/v2.1.0
+git diff --check origin/v2.0.0...origin/v2.1.0 -- . ':(exclude).agents/skills/react-best-practices/'
 git diff --stat origin/v2.0.0...origin/v2.1.0
 git diff origin/v2.0.0...origin/v2.1.0
 git diff --stat origin/main...origin/v2.1.0
