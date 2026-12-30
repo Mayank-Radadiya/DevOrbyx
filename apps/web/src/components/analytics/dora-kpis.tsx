@@ -68,7 +68,7 @@ function getLeadTimeTier(medianMinutes?: number | null): {
 
 /** Compares the four delivery measures before the incident evidence. */
 export function DoraKpis({ summary, isLoading = false }: DoraKpisProps) {
-  const cfrTier = getCfrTier(summary.changeFailureRate);
+  const cfrTier = summary.totalDeployments > 0 ? getCfrTier(summary.changeFailureRate) : null;
   const mttrTier = getMttrTier(summary.meanTimeToRecoveryMinutes);
   const freqTier = getDeployFrequencyTier(summary.dailyDeploymentFrequency);
   const leadTimeTier = getLeadTimeTier(summary.medianLeadTimeMinutes);
@@ -97,9 +97,11 @@ export function DoraKpis({ summary, isLoading = false }: DoraKpisProps) {
           label: "Change Failure Rate",
           testId: "kpi-card-cfr",
           valueTestId: "kpi-change-failure-rate",
-          value: `${summary.changeFailureRate.toFixed(1)}%`,
-          status: <Badge variant={cfrTier.variant}>{cfrTier.label}</Badge>,
-          detail: `${summary.failedDeployments} of ${summary.totalDeployments} deploys caused outages`,
+          value: cfrTier ? `${summary.changeFailureRate.toFixed(1)}%` : "—",
+          status: cfrTier ? <Badge variant={cfrTier.variant}>{cfrTier.label}</Badge> : null,
+          detail: cfrTier
+            ? `${summary.failedDeployments} of ${summary.totalDeployments} deploys caused outages`
+            : "No production deployments observed",
         },
         {
           label: "Mean Time to Recovery",

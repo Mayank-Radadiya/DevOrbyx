@@ -10,15 +10,20 @@ export type TableVariant = "default" | "card";
 export type TableProps = React.ComponentProps<"table"> & {
   variant?: TableVariant;
   render?: useRender.ComponentProps<"div">["render"];
+  /** Layout and accessibility attributes for the native scroll container. */
+  containerProps?: Pick<React.ComponentPropsWithoutRef<"div">, "className" | "role" | "aria-label" | "tabIndex">;
 };
 
+/** Renders a native table within a horizontally scrollable container. */
 export function Table({
   className,
   variant = "default",
   render,
+  containerProps,
   ...props
 }: TableProps): React.ReactElement {
   const defaultProps = {
+    ...containerProps,
     children: (
       <table
         className={cn(
@@ -29,7 +34,7 @@ export function Table({
         {...props}
       />
     ),
-    className: "relative w-full overflow-x-auto",
+    className: cn("relative w-full overflow-x-auto", containerProps?.className),
     "data-slot": "table-container",
     "data-variant": variant,
   };

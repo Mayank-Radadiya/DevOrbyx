@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { motion, AnimatePresence, useReducedMotion } from "motion/react";
+import { useSyncExternalStore } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { Building2, X } from "lucide-react";
 import type { OrgRole } from "@/db";
 import { OnboardingProvider, useOnboarding, type OnboardingOrg } from "./onboarding-context";
@@ -13,19 +13,35 @@ import { StepFinish } from "./step-finish";
 import { ThemeToggle } from "@/components/motion/theme-toggle";
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const MOTION_QUERY = "(prefers-reduced-motion: no-preference)";
+const RESTING_STYLE = { opacity: 1, y: 0 };
+
+function subscribeToMotionPreference(onChange: () => void) {
+  const query = window.matchMedia?.(MOTION_QUERY);
+  query?.addEventListener("change", onChange);
+  return () => query?.removeEventListener("change", onChange);
+}
+
+const allowClientMotion = () => window.matchMedia?.(MOTION_QUERY).matches ?? false;
+const allowServerMotion = () => false;
 
 function OnboardingContent() {
   const { currentStep, org, skipOnboarding, isCompleting } = useOnboarding();
-  const reducedMotion = useReducedMotion();
+  // The server and hydration snapshots both render the wizard at rest.
+  const allowMotion = useSyncExternalStore(
+    subscribeToMotionPreference,
+    allowClientMotion,
+    allowServerMotion
+  );
 
   return (
     <div className="min-h-svh bg-bg text-text" data-testid="onboarding-flow-container">
       <div className="mx-auto max-w-4xl space-y-4 px-4 py-6 sm:px-6 sm:py-8">
         {/* Top Control Bar */}
         <motion.div
-          initial={reducedMotion ? false : { opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
+          initial={false}
+          animate={allowMotion ? { opacity: [0, 1], y: [-6, 0] } : RESTING_STYLE}
+          transition={allowMotion ? { duration: 0.35, ease: EASE_OUT_EXPO } : { duration: 0 }}
           className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-hairline pb-2"
         >
           {/* Breadcrumbs */}
@@ -62,63 +78,30 @@ function OnboardingContent() {
 
         {/* Stepper Progress Bar */}
         <motion.div
-          initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, delay: 0.05, ease: EASE_OUT_EXPO }}
+          initial={false}
+          animate={allowMotion ? { opacity: [0, 1], y: [8, 0] } : RESTING_STYLE}
+          transition={
+            allowMotion ? { duration: 0.35, delay: 0.05, ease: EASE_OUT_EXPO } : { duration: 0 }
+          }
         >
           <OnboardingStepper />
         </motion.div>
 
         {/* Animated Step Panels */}
         <div className="relative">
-          <AnimatePresence mode="wait">
-            {currentStep === 1 && (
-              <motion.div
-                key="step-1"
-                initial={reducedMotion ? false : { opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.3, ease: EASE_OUT_EXPO }}
-              >
-                <StepWelcome />
-              </motion.div>
-            )}
-
-            {currentStep === 2 && (
-              <motion.div
-                key="step-2"
-                initial={reducedMotion ? false : { opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.3, ease: EASE_OUT_EXPO }}
-              >
-                <StepActivateRepo />
-              </motion.div>
-            )}
-
-            {currentStep === 3 && (
-              <motion.div
-                key="step-3"
-                initial={reducedMotion ? false : { opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.3, ease: EASE_OUT_EXPO }}
-              >
-                <StepFirstInteraction />
-              </motion.div>
-            )}
-
-            {currentStep === 4 && (
-              <motion.div
-                key="step-4"
-                initial={reducedMotion ? false : { opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.3, ease: EASE_OUT_EXPO }}
-              >
-                <StepFinish />
-              </motion.div>
-            )}
+          <AnimatePresence initial={false} mode="wait">
+            <motion.div
+              key={currentStep}
+              initial={allowMotion ? { opacity: 0, y: 12 } : false}
+              animate={allowMotion ? { opacity: [0, 1], y: [12, 0] } : RESTING_STYLE}
+              exit={allowMotion ? { opacity: 0, y: -12 } : undefined}
+              transition={allowMotion ? { duration: 0.3, ease: EASE_OUT_EXPO } : { duration: 0 }}
+            >
+              {currentStep === 1 && <StepWelcome />}
+              {currentStep === 2 && <StepActivateRepo />}
+              {currentStep === 3 && <StepFirstInteraction />}
+              {currentStep === 4 && <StepFinish />}
+            </motion.div>
           </AnimatePresence>
         </div>
       </div>
@@ -133,6 +116,7 @@ export interface OnboardingViewProps {
   githubAppSlug?: string;
 }
 
+/** Provides the workspace onboarding wizard and its step state. */
 export function OnboardingView({
   org,
   userRole,

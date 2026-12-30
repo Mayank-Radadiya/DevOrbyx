@@ -5,6 +5,7 @@ import { ActivityView } from "@/components/activity/activity-view";
 import { ActivitySkeleton } from "@/components/activity/activity-skeleton";
 import { AnalyticsDashboardView } from "@/components/analytics/analytics-dashboard-view";
 import { DoraDashboardView } from "@/components/analytics/dora-dashboard-view";
+import { MetricStrip } from "@/components/analytics/metric-strip";
 import { QualityDashboardView } from "@/components/analytics/quality-dashboard-view";
 import { RoiDashboardView } from "@/components/analytics/roi-dashboard-view";
 import { TokenTrackerView } from "@/components/analytics/token-tracker-view";
@@ -323,7 +324,9 @@ function securityReads(state: string) {
 }
 
 function SecurityFixture({ state, role }: Variant) {
-  const logs = state === "loading" || state === "error" ? [] : securityLogs(state);
+  const loading = state === "loading";
+  const statsUnavailable = loading || state === "error";
+  const logs = statsUnavailable ? [] : securityLogs(state);
   const canManageGuardrails = role === "owner" || role === "maintainer";
   return (
     <Frame>
@@ -335,16 +338,41 @@ function SecurityFixture({ state, role }: Variant) {
           action={canManageGuardrails && <Button variant="outline" render={<a href={`${workspace}/settings/guardrails`} />}>Manage Guardrails</Button>}
         />
       </div>
-      <SecurityStatsCards stats={{
-        totalLast30Days: logs.length,
-        criticalViolations: logs.filter((row) => row.severity === "critical").length,
-        warningViolations: logs.filter((row) => row.severity === "warning").length,
-        infoViolations: logs.filter((row) => row.severity === "info").length,
-        topNoisyRepos: logs.length ? [{ repoId, repoName: repository(state, 0), count: logs.length }] : [],
-      }} />
+      {statsUnavailable ? (
+        <div className="[&_[data-slot=skeleton]]:animate-none">
+          {loading && (
+            <p role="status" className="sr-only">
+              Loading security insights
+            </p>
+          )}
+          <MetricStrip
+            columns="lg:grid-cols-[1fr_1fr_1.5fr]"
+            loading={loading}
+            metrics={[
+              { label: "Total Violations (Last 30 Days)", value: "Unavailable" },
+              { label: "Critical Violations", value: "Unavailable" },
+              { label: "Top 3 Noisiest Repositories", value: "Unavailable" },
+            ]}
+          />
+        </div>
+      ) : (
+        <SecurityStatsCards
+          stats={{
+            totalLast30Days: logs.length,
+            criticalViolations: logs.filter((row) => row.severity === "critical").length,
+            warningViolations: logs.filter((row) => row.severity === "warning").length,
+            infoViolations: logs.filter((row) => row.severity === "info").length,
+            topNoisyRepos: logs.length
+              ? [{ repoId, repoName: repository(state, 0), count: logs.length }]
+              : [],
+          }}
+        />
+      )}
       <section className="min-w-0 space-y-4" aria-labelledby="fixture-violation-log">
         <h2 id="fixture-violation-log" className="text-section font-medium">Guardrail Violations Log</h2>
-        {state === "loading" ? <TableSkeleton columns={6} /> : (
+        {loading ? (
+          <TableSkeleton columns={6} announce={false} />
+        ) : (
           <Suspense fallback={<TableSkeleton columns={6} />}>
             <ViolationTable
               orgId={orgId}

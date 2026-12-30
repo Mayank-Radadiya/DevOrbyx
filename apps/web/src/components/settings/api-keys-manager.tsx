@@ -90,14 +90,13 @@ export function ApiKeysManager({ orgId, initialKeys = [], initialTime }: ApiKeys
           aria-label="Organization API key metadata"
           className="min-w-[42rem] [&_td]:leading-5"
           data-testid="api-keys-table"
-          render={
-            <div
-              role="region"
-              aria-label="Organization API keys table"
-              tabIndex={0}
-              className="rounded-[var(--radius-panel)] border border-hairline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            />
-          }
+          containerProps={{
+            role: "region",
+            "aria-label": "Organization API keys table",
+            tabIndex: 0,
+            className:
+              "rounded-[var(--radius-panel)] border border-hairline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+          }}
         >
           <TableHeader>
             <TableRow className="border-hairline bg-surface">
@@ -132,7 +131,7 @@ export function ApiKeysManager({ orgId, initialKeys = [], initialTime }: ApiKeys
                   className={cn("border-hairline", expired && "bg-surface")}
                 >
                   {/* Name */}
-                  <TableCell className="py-3.5 font-medium text-foreground">
+                  <TableCell className="min-w-40 py-3.5 font-medium text-foreground">
                     <div className="flex items-center gap-2">
                       <KeyRound
                         aria-hidden="true"
